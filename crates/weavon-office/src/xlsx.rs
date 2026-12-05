@@ -261,7 +261,7 @@ fn decode_cell(
     let mut inlines = if native && cell.attr_unqualified("t") == Some("inlineStr") {
         inline_string(package, cell, ns, remaining_text)?
     } else {
-        read_value(package, cell, &value, strings, remaining_text)?
+        read_value(package, cell, &value, strings, remaining_text, native)?
     };
     if let Some(style) = index(cell, "s").and_then(|id| styles.get(id)) {
         if style.bold {
@@ -487,7 +487,7 @@ fn sheet_table(
         let mut inlines = if native && cell.attr_unqualified("t") == Some("inlineStr") {
             inline_string(package, cell, ns, remaining_text)?
         } else {
-            read_value(package, cell, &value, strings, remaining_text)?
+            read_value(package, cell, &value, strings, remaining_text, native)?
         };
         if inlines
             .iter()
@@ -545,8 +545,10 @@ fn read_value(
     value: &str,
     strings: &[SharedText],
     remaining_text: &mut u64,
+    native: bool,
 ) -> Result<Vec<Inline>> {
-    if cell.attr_unqualified("t") == Some("s") {
+    let cell_type = cell.attr_unqualified("t");
+    if cell_type == Some("s") {
         let (negative, digits) = number_lexeme(value);
         let (digits, radix) = radix_prefix(digits);
         let shared = integer_digits(digits, radix)
@@ -562,7 +564,9 @@ fn read_value(
         } else {
             Ok(Vec::new())
         }
-    } else if let Some(number) = read_double(value) {
+    } else if (!native || cell_type != Some("str"))
+        && let Some(number) = read_double(value)
+    {
         Ok(vec![Inline::Str(weavon_ast::Text::from(show_double(
             number,
         )))])

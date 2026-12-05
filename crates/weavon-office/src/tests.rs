@@ -1270,6 +1270,24 @@ fn xlsx_native_reads_inline_strings_and_rich_text_runs() {
 }
 
 #[test]
+fn xlsx_native_preserves_cached_string_results() {
+    let cells = concat!(
+        r#"<c r="A1" t="str"><f>TEXT(B1,"00000")</f><v>00123</v></c>"#,
+        r#"<c r="B1"><v>123</v></c>"#,
+    );
+    let bytes = xlsx(cells, "", "worksheets/sheet.xml");
+    let expected = [plain(&["00123"]), plain(&["123.0"])];
+    let doc = read("xlsx", &bytes, &mut native()).unwrap();
+    assert_eq!(first_row(&doc), expected);
+    let rows =
+        crate::extract_sheet_rows(&bytes, None, None, None, &mut native(), |_| Ok(vec![0, 1]))
+            .unwrap();
+    assert_eq!(rows[0].cells[0].content, expected[0]);
+    let compat = read("xlsx", &bytes, &mut Context::pure()).unwrap();
+    assert_eq!(first_row(&compat), [plain(&["123.0"]), plain(&["123.0"])]);
+}
+
+#[test]
 fn xlsx_native_charges_inline_strings_to_the_text_budget() {
     let mut cells = String::new();
     for row in 1..=32 {
