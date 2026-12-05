@@ -600,46 +600,41 @@ impl<'a> SvgParser<'a> {
 
         match tag.to_ascii_lowercase().as_str() {
             "svg" => {
+                let parent_viewport = (self.viewport_w, self.viewport_h);
                 if !is_root_svg {
-                    let (nx, ny, nvb, nw, nh) = self
-                        .nodes
-                        .get(node_id)
-                        .map(|n| {
-                            let x = n
-                                .attr("x")
-                                .and_then(|v| parse_length(v, self.viewport_w, style.font_size))
-                                .unwrap_or(0.0);
-                            let y = n
-                                .attr("y")
-                                .and_then(|v| parse_length(v, self.viewport_h, style.font_size))
-                                .unwrap_or(0.0);
-                            let vb = n.attr("viewBox").and_then(parse_view_box);
-                            let w = n
-                                .attr("width")
-                                .and_then(|v| parse_length(v, self.viewport_w, style.font_size))
-                                .or_else(|| vb.map(|v| v[2]));
-                            let h = n
-                                .attr("height")
-                                .and_then(|v| parse_length(v, self.viewport_h, style.font_size))
-                                .or_else(|| vb.map(|v| v[3]));
-                            (x, y, vb, w, h)
-                        })
-                        .unwrap_or((0.0, 0.0, None, None, None));
-                    xform = xform.multiply(Transform::translate(nx, ny));
-                    if let (Some(vb), Some(w), Some(h)) = (nvb, nw, nh) {
+                    let Some(node) = self.nodes.get(node_id) else {
+                        return Ok(());
+                    };
+                    let length = |name, reference| {
+                        node.attr(name)
+                            .and_then(|v| parse_length(v, reference, style.font_size))
+                    };
+                    let x = length("x", self.viewport_w).unwrap_or(0.0);
+                    let y = length("y", self.viewport_h).unwrap_or(0.0);
+                    let width = length("width", self.viewport_w).unwrap_or(self.viewport_w);
+                    let height = length("height", self.viewport_h).unwrap_or(self.viewport_h);
+                    if width <= 0.0 || height <= 0.0 {
+                        return Ok(());
+                    }
+                    xform = xform.multiply(Transform::translate(x, y));
+                    let view_box = node.attr("viewBox").and_then(parse_view_box);
+                    if view_box.is_some() {
                         let sub = Scene {
-                            width: w,
-                            height: h,
-                            view_box: Some(vb),
+                            width,
+                            height,
+                            view_box,
                             items: Vec::new(),
                         };
                         xform = xform.multiply(sub.view_box_transform());
                     }
+                    self.viewport_w = view_box.map_or(width, |vb| vb[2]);
+                    self.viewport_h = view_box.map_or(height, |vb| vb[3]);
                 }
                 let children = self.element_children(node_id);
                 for cid in children {
                     self.visit_element(cid, &style, xform, depth + 1, false, items)?;
                 }
+                (self.viewport_w, self.viewport_h) = parent_viewport;
             }
             "g" | "a" => {
                 let children = self.element_children(node_id);

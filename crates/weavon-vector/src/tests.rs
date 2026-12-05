@@ -239,6 +239,34 @@ fn parses_and_renders_all_svg_shapes_path_commands_and_arcs() {
 }
 
 #[test]
+fn nested_svg_percentages_use_the_local_viewport() {
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80">
+  <svg width="40%" height="25%">
+    <rect width="50%" height="50%" fill="red"/>
+  </svg>
+  <svg y="30" width="40" height="20" viewBox="0 0 8 4">
+    <rect width="50%" height="50%" fill="blue"/>
+  </svg>
+  <svg width="0" height="20"><rect width="100" height="80"/></svg>
+  <svg viewBox="0 0 10 8">
+    <rect x="80%" y="75%" width="1" height="1" fill="green"/>
+  </svg>
+  <rect x="50%" y="75%" width="5" height="5"/>
+</svg>"#;
+    let limits = SvgLimits::default();
+    let (scene, _) = parse_svg(svg, &limits).unwrap();
+    let img = render(&scene, 1.0, &limits, None).unwrap();
+
+    for (y, color) in [(0, [255, 0, 0, 255]), (30, [0, 0, 255, 255])] {
+        assert_eq!(img.pixel(19, y + 9), Some(color));
+        assert_eq!(img.pixel(20, y + 9), Some([0, 0, 0, 0]));
+        assert_eq!(img.pixel(19, y + 10), Some([0, 0, 0, 0]));
+    }
+    assert_eq!(img.pixel(85, 65), Some([0, 128, 0, 255]));
+    assert_eq!(img.pixel(52, 62), Some([0, 0, 0, 255]));
+}
+
+#[test]
 fn fill_rules_distinguish_nonzero_and_evenodd() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
   <path fill-rule="nonzero" fill="#ff0000"
