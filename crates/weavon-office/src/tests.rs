@@ -27,6 +27,15 @@ fn zipped(parts: &[(&str, &str)]) -> Vec<u8> {
 }
 
 fn xlsx(cells: &str, strings: &str, target: &str) -> Vec<u8> {
+    xlsx_with_styles(
+        cells,
+        strings,
+        target,
+        r#"<fonts><font><b val="0" /><i /></font></fonts><cellXfs><xf fontId="4" /></cellXfs>"#,
+    )
+}
+
+fn xlsx_with_styles(cells: &str, strings: &str, target: &str, styles: &str) -> Vec<u8> {
     zipped(&[
         (
             "_rels/.rels",
@@ -58,9 +67,7 @@ fn xlsx(cells: &str, strings: &str, target: &str) -> Vec<u8> {
         ),
         (
             "xl/styles.xml",
-            &format!(
-                r#"<styleSheet xmlns="{S}"><fonts><font><b val="0" /><i /></font></fonts><cellXfs><xf fontId="4" /></cellXfs></styleSheet>"#
-            ),
+            &format!(r#"<styleSheet xmlns="{S}">{styles}</styleSheet>"#),
         ),
     ])
 }
@@ -1267,6 +1274,34 @@ fn xlsx_native_reads_inline_strings_and_rich_text_runs() {
         first_row(&doc),
         [plain(&[]), plain(&[]), plain(&["Big", "Data", "x"])]
     );
+}
+
+#[test]
+fn native_xlsx_uses_the_font_of_the_cell_format() {
+    let bytes = xlsx_with_styles(
+        r#"<c r="A1" s="1"><v>1</v></c><c r="B1" s="2"><v>2</v></c>"#,
+        "",
+        "worksheets/sheet.xml",
+        concat!(
+            r#"<fonts><font/><font><b/></font></fonts>"#,
+            r#"<cellXfs><xf fontId="0"/><xf fontId="0" numFmtId="2"/><xf fontId="1" applyFont="1"/></cellXfs>"#,
+        ),
+    );
+    let bold = |value: &str| {
+        vec![Block::Plain(vec![Inline::Strong(vec![Inline::Str(
+            value.into(),
+        )])])]
+    };
+    let expected = [plain(&["1.0"]), bold("2.0")];
+    let doc = read("xlsx", &bytes, &mut native()).unwrap();
+    assert_eq!(first_row(&doc), expected);
+    let rows =
+        crate::extract_sheet_rows(&bytes, None, None, None, &mut native(), |_| Ok(vec![0, 1]))
+            .unwrap();
+    assert_eq!(rows[0].cells[0].content, expected[0]);
+    assert_eq!(rows[0].cells[1].content, expected[1]);
+    let compat = read("xlsx", &bytes, &mut Context::pure()).unwrap();
+    assert_eq!(first_row(&compat), [bold("1.0"), plain(&["2.0"])]);
 }
 
 #[test]

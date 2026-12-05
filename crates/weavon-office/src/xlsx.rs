@@ -108,7 +108,7 @@ where
                 .collect();
         } else if rel_kind(rel, "styles") {
             let path = target(&package, &workbook, rel, native)?;
-            styles = font_styles(&package.xml(&path)?.root, ns);
+            styles = font_styles(&package.xml(&path)?.root, ns, native);
         }
     }
 
@@ -306,7 +306,7 @@ impl BinaryReader for XlsxReader {
                     .collect();
             } else if rel_kind(rel, "styles") {
                 let path = target(&package, &workbook, rel, native)?;
-                styles = font_styles(&package.xml(&path)?.root, ns);
+                styles = font_styles(&package.xml(&path)?.root, ns, native);
             }
         }
         let rels = rel_index(rels);
@@ -410,14 +410,28 @@ struct Font {
     italic: bool,
 }
 
-fn font_styles(root: &XmlElement, ns: &str) -> Vec<Font> {
-    // Pandoc uses the cell's style number as an index into the font list.
-    root.child(ns, "fonts")
+fn font_styles(root: &XmlElement, ns: &str, native: bool) -> Vec<Font> {
+    let fonts: Vec<_> = root
+        .child(ns, "fonts")
         .into_iter()
         .flat_map(|fonts| fonts.children_ns(ns, "font"))
         .map(|font| Font {
             bold: font.child(ns, "b").is_some(),
             italic: font.child(ns, "i").is_some(),
+        })
+        .collect();
+    if !native {
+        // Pandoc uses the cell's style number as an index into the font list.
+        return fonts;
+    }
+    root.child(ns, "cellXfs")
+        .into_iter()
+        .flat_map(|formats| formats.children_ns(ns, "xf"))
+        .map(|format| {
+            index(format, "fontId")
+                .and_then(|id| fonts.get(id))
+                .copied()
+                .unwrap_or_default()
         })
         .collect()
 }
