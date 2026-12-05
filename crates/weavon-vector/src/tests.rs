@@ -285,6 +285,26 @@ fn fill_rules_distinguish_nonzero_and_evenodd() {
 }
 
 #[test]
+fn reused_gradient_resolves_percentages_in_each_viewport() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="30">
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x2="100%">
+    <stop stop-color="black"/><stop offset="1" stop-color="white"/>
+  </linearGradient></defs>
+  <rect width="100" height="10" fill="url(#g)"/>
+  <svg y="10" width="20" height="10">
+    <rect width="20" height="10" fill="url(#g)"/>
+  </svg>
+  <rect y="20" width="100" height="10" fill="url(#g)"/>
+</svg>"##;
+    let limits = SvgLimits::default();
+    let (scene, _) = parse_svg(svg, &limits).unwrap();
+    let img = render(&scene, 1.0, &limits, None).unwrap();
+    assert_eq!(img.pixel(9, 15), Some([121, 121, 121, 255]));
+    assert_eq!(img.pixel(9, 5), Some([24, 24, 24, 255]));
+    assert_eq!(img.pixel(9, 25), img.pixel(9, 5));
+}
+
+#[test]
 fn gradients_clip_paths_styles_and_transforms_render_accurately() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
   <style>

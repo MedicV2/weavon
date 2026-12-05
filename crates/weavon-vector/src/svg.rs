@@ -284,6 +284,11 @@ fn find_svg_root(nodes: &[Node], node_id: usize) -> Option<usize> {
     None
 }
 
+struct CachedGradient {
+    viewport: (f64, f64),
+    paint: Option<Paint>,
+}
+
 #[allow(clippy::type_complexity)]
 type CachedClip = Option<(Arc<[(Vec<PathSeg>, FillRule)]>, Transform, bool)>;
 
@@ -300,7 +305,7 @@ struct SvgParser<'a> {
     use_expansions: usize,
     use_stack: Vec<usize>,
     clip_cache: HashMap<usize, CachedClip>,
-    gradient_cache: HashMap<usize, Option<Paint>>,
+    gradient_cache: HashMap<usize, CachedGradient>,
     viewport_w: f64,
     viewport_h: f64,
 }
@@ -941,11 +946,20 @@ impl<'a> SvgParser<'a> {
 
     fn resolve_gradient(&mut self, id: &str) -> Option<Paint> {
         let &node_id = self.ids.get(id)?;
-        if let Some(cached) = self.gradient_cache.get(&node_id) {
-            return cached.clone();
+        let viewport = (self.viewport_w, self.viewport_h);
+        if let Some(cached) = self.gradient_cache.get(&node_id)
+            && cached.viewport == viewport
+        {
+            return cached.paint.clone();
         }
         let paint = self.resolve_gradient_uncached(node_id);
-        self.gradient_cache.insert(node_id, paint.clone());
+        self.gradient_cache.insert(
+            node_id,
+            CachedGradient {
+                viewport,
+                paint: paint.clone(),
+            },
+        );
         paint
     }
 
