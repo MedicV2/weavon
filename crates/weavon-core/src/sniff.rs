@@ -306,7 +306,11 @@ fn root_element(mut text: &str) -> (Option<&str>, Option<&str>) {
             .get(..9)
             .is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"))
         {
-            let end = text.find('>').map_or(text.len(), |at| at + 1);
+            let mut scanner = crate::shared::xml_scan::Scanner::new(text.as_bytes());
+            if scanner.read().is_err() {
+                return (None, Some(text));
+            }
+            let end = scanner.position();
             doctype = Some(&text[..end]);
             text = &text[end..];
         } else {
@@ -754,6 +758,16 @@ mod tests {
 
     #[test]
     fn identifies_xml_formats() {
+        check(
+            r#"<!DOCTYPE opml [<!ELEMENT opml ANY>]><opml version="2.0"/>"#,
+            "opml",
+            SniffConfidence::High,
+        );
+        check(
+            r#"<!DOCTYPE TEI SYSTEM "local>a.dtd"><TEI/>"#,
+            "tei",
+            SniffConfidence::High,
+        );
         check(
             "<?xml version=\"1.0\"?>\n<book xmlns=\"http://docbook.org/ns/docbook\" version=\"5.0\">",
             "docbook",
