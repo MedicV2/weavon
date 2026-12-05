@@ -251,6 +251,11 @@ pub fn resolve_url(base: &str, reference: &str) -> String {
         return reference.to_owned();
     }
     let base = base.split(['#', '?']).next().unwrap_or(base);
+    if reference.trim() == reference
+        && let Some(url) = weavon_core::resolve_redirect(base, reference)
+    {
+        return url;
+    }
     let (scheme, rest) = match base.find("://") {
         Some(at) => (&base[..at + 3], &base[at + 3..]),
         None => ("", base),
