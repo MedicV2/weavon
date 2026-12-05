@@ -614,20 +614,20 @@ pub fn sample_gradient_stops(stops: &[GradientStop], t: f64, spread: SpreadMetho
         return first.color;
     }
     let u = match spread {
-        SpreadMethod::Pad => t.clamp(0.0, 1.0),
+        SpreadMethod::Pad => t,
         SpreadMethod::Repeat => t.rem_euclid(1.0),
         SpreadMethod::Reflect => {
             let p = t.rem_euclid(2.0);
             if p <= 1.0 { p } else { 2.0 - p }
         }
     };
-    if u <= first.offset {
+    if u < first.offset {
         return first.color;
     }
     if u >= last.offset {
         return last.color;
     }
-    let idx = stops.partition_point(|s| s.offset < u);
+    let idx = stops.partition_point(|s| s.offset <= u);
     if idx == 0 {
         return first.color;
     }
@@ -636,7 +636,7 @@ pub fn sample_gradient_stops(stops: &[GradientStop], t: f64, spread: SpreadMetho
     };
     let a = stops[idx - 1];
     let span = b.offset - a.offset;
-    if !span.is_finite() || span <= 1e-12 {
+    if !span.is_finite() || span <= 0.0 {
         return b.color;
     }
     let f = ((u - a.offset) / span).clamp(0.0, 1.0);

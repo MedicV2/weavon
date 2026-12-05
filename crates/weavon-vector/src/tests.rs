@@ -824,6 +824,24 @@ fn rejects_huge_cubic_curve_explosion_via_point_budget() {
 }
 
 #[test]
+fn decreasing_gradient_offsets_keep_the_color_transition_in_place() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="5" height="1">
+  <defs><linearGradient id="g">
+    <stop offset="50%" stop-color="red"/>
+    <stop offset="25%" stop-color="blue"/>
+    <stop offset="100%" stop-color="blue"/>
+  </linearGradient></defs>
+  <rect width="5" height="1" fill="url(#g)"/>
+</svg>"##;
+    let limits = SvgLimits::default();
+    let (scene, _) = parse_svg(svg, &limits).unwrap();
+    let img = render(&scene, 1.0, &limits, None).unwrap();
+    assert_eq!(img.pixel(1, 0), Some([255, 0, 0, 255]));
+    assert_eq!(img.pixel(2, 0), Some([0, 0, 255, 255]));
+    assert_eq!(img.pixel(3, 0), Some([0, 0, 255, 255]));
+}
+
+#[test]
 fn caps_gradient_stops_at_parse_time_and_binary_searches_in_raster() {
     let limits = SvgLimits::default();
 

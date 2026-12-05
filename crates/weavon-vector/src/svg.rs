@@ -999,6 +999,7 @@ impl<'a> SvgParser<'a> {
 
         // First gradient in the chain that has `<stop>` children provides stops.
         let mut stops = Vec::new();
+        let mut previous_offset = 0.0;
         for &cid in &chain {
             let Some(gnode) = self.nodes.get(cid) else {
                 continue;
@@ -1021,7 +1022,8 @@ impl<'a> SvgParser<'a> {
                     .get("offset")
                     .and_then(|v| parse_fraction(v))
                     .unwrap_or(0.0)
-                    .clamp(0.0, 1.0);
+                    .clamp(previous_offset, 1.0);
+                previous_offset = offset;
                 let color = sprops
                     .get("stop-color")
                     .and_then(|v| Color::parse(v))
@@ -1039,7 +1041,6 @@ impl<'a> SvgParser<'a> {
                 break;
             }
         }
-        stops.sort_by(|a, b| a.offset.total_cmp(&b.offset));
 
         let grad_coord = |name: &str, default_val: f64, ref_len: f64| -> f64 {
             match attr_chain(name) {
