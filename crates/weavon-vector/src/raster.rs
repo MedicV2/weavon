@@ -1217,7 +1217,7 @@ fn stroke_subpath(
             let n1 = normals[prev];
             let n2 = normals[i];
             let cross = tangents[prev].0 * tangents[i].1 - tangents[prev].1 * tangents[i].0;
-            add_join(&mut left, p, n1, n2, hw, join, miter_limit, cross > 0.0);
+            add_join(&mut left, p, n1, n2, hw, join, miter_limit, cross < 0.0);
             add_join(
                 &mut right,
                 p,
@@ -1226,7 +1226,7 @@ fn stroke_subpath(
                 hw,
                 join,
                 miter_limit,
-                cross < 0.0,
+                cross > 0.0,
             );
         }
         right.reverse();
@@ -1244,7 +1244,7 @@ fn stroke_subpath(
             let n1 = normals[i - 1];
             let n2 = normals[i];
             let cross = tangents[i - 1].0 * tangents[i].1 - tangents[i - 1].1 * tangents[i].0;
-            add_join(&mut left, p, n1, n2, hw, join, miter_limit, cross > 0.0);
+            add_join(&mut left, p, n1, n2, hw, join, miter_limit, cross < 0.0);
             add_join(
                 &mut right,
                 p,
@@ -1253,7 +1253,7 @@ fn stroke_subpath(
                 hw,
                 join,
                 miter_limit,
-                cross < 0.0,
+                cross > 0.0,
             );
         }
 

@@ -361,6 +361,27 @@ fn gradients_clip_paths_styles_and_transforms_render_accurately() {
 }
 
 #[test]
+fn stroke_joins_paint_the_outside_of_the_bend() {
+    let limits = SvgLimits::default();
+    for (join, corner_alpha) in [("miter", 255), ("bevel", 0), ("round", 0)] {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="30">
+  <g fill="none" stroke="black" stroke-width="10" stroke-linejoin="{join}">
+    <path d="M5 10 H20 V25"/>
+    <path d="M35 10 L50 25 V10 Z"/>
+  </g>
+</svg>"#
+        );
+        let (scene, _) = parse_svg(svg.as_bytes(), &limits).unwrap();
+        let img = render(&scene, 1.0, &limits, None).unwrap();
+        for x in [20, 50] {
+            assert_eq!(img.pixel(x + 1, 8), Some([0, 0, 0, 255]), "{join}");
+            assert_eq!(img.pixel(x + 4, 5), Some([0, 0, 0, corner_alpha]), "{join}");
+        }
+    }
+}
+
+#[test]
 fn stroked_dashes_and_alpha_blending_work_correctly() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">
   <rect x="0" y="0" width="40" height="40" fill="#ff0000"/>
