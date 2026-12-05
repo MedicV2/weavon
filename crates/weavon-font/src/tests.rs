@@ -485,9 +485,11 @@ fn shape_falls_back_to_presentation_forms_without_gsub() {
         (0x0627, 6),
         (0x0628, 1),
         (0x0644, 5),
+        (0xFE8E, 2),
         (0xFE90, 4),
         (0xFE91, 2),
         (0xFE92, 3),
+        (0xFEDF, 3),
         (0xFEFB, 7),
     ])
     .unwrap_or_default();
@@ -505,6 +507,16 @@ fn shape_falls_back_to_presentation_forms_without_gsub() {
     assert_eq!(ids, [7]);
     assert_eq!(run.glyphs.first().map(|g| g.cluster.clone()), Some(0..4));
     assert!(run.missing_chars.is_empty());
+
+    for (control, alef, lam) in [('\u{200c}', 6, 5), ('\u{200d}', 2, 3)] {
+        let run = shape(&format!("ل{control}ا"), &stack, Direction::Rtl);
+        let glyphs: Vec<_> = run
+            .glyphs
+            .iter()
+            .map(|g| (g.glyph.0, g.cluster.clone()))
+            .collect();
+        assert_eq!(glyphs, [(alef, 5..7), (lam, 0..2)]);
+    }
 }
 
 #[test]

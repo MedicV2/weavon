@@ -260,6 +260,7 @@ struct Item {
     cluster: Range<usize>,
     ch: char,
     form: Option<Form>,
+    ligature_group: usize,
 }
 
 /// Returns the kerning between two glyphs of one face with cached `GPOS`
@@ -322,6 +323,8 @@ fn ligature_at(
     form: Form,
 ) -> Option<(GlyphId, usize)> {
     let first = window.first()?;
+    let end = window.partition_point(|item| item.ligature_group == first.ligature_group);
+    let window = &window[..end];
     match gsub {
         Some(lookups) => {
             let seq: Vec<u16> = window
@@ -363,6 +366,7 @@ pub fn shape(run: &str, stack: &FontStack, dir: Direction) -> ShapedRun {
     let mut missing_chars = Vec::new();
     let mut complex_scripts = Vec::new();
     let mut items: Vec<Item> = Vec::with_capacity(chars.len());
+    let mut ligature_group = 0;
     for (k, &(start, c)) in chars.iter().enumerate() {
         if let Some(script) = needs_complex_shaper(c)
             && !complex_scripts.contains(&script)
@@ -370,6 +374,10 @@ pub fn shape(run: &str, stack: &FontStack, dir: Direction) -> ShapedRun {
             complex_scripts.push(script);
         }
         if ignorable(c) {
+            // Both join controls interrupt Arabic ligatures, even though neither draws a glyph.
+            if matches!(c, '\u{200c}' | '\u{200d}') {
+                ligature_group += 1;
+            }
             continue;
         }
         let (face, glyph) = match stack.resolve_char(c) {
@@ -389,6 +397,7 @@ pub fn shape(run: &str, stack: &FontStack, dir: Direction) -> ShapedRun {
             glyph,
             cluster: start..start + c.len_utf8(),
             ch: c,
+            ligature_group,
             form: forms.get(k).copied().flatten().filter(|_| glyph.0 != 0),
         });
     }
