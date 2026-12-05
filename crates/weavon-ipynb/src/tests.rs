@@ -19,6 +19,7 @@ fn write(doc: &Pandoc, context: &mut Context) -> weavon_core::Result<String> {
     let mut options = WriterOptions::default();
     options.extensions = default_extensions("ipynb");
     options.wrap_text = WrapOption::WrapNone;
+    options.native_features = context.compat_mode().is_native();
     super::writer::write(doc, &options, context).map(weavon_ast::Text::into_string)
 }
 
@@ -465,6 +466,40 @@ fn writer_keeps_base64_images_and_traceback_lines() {
         .map(|item| item.as_str().unwrap())
         .collect();
     assert_eq!(traceback, ["one\n", "two\n", "\n"]);
+}
+
+#[test]
+fn native_notebook_ids_are_unique() {
+    let reserved = "00000000-0000-4000-8000-000000000000";
+    let mut doc = Pandoc::default();
+    for id in ["same", "same", reserved, ""] {
+        doc.blocks.push(Block::div(
+            Attr::new(id, vec!["cell".into(), "markdown".into()], vec![]),
+            vec![],
+        ));
+    }
+    let ids = |context: &mut Context| {
+        let written = write(&doc, context).unwrap();
+        let tape = parse_value(&written, 128).unwrap();
+        tape.root()
+            .lookup("cells")
+            .unwrap()
+            .items()
+            .map(|cell| cell.lookup("id").unwrap().as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let native = ids(&mut Context::pure().with_compat(weavon_core::CompatMode::Native));
+    assert_eq!(native[0], "same");
+    assert_eq!(native[2], reserved);
+    assert_eq!(
+        native
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len(),
+        4
+    );
+    let compat = ids(&mut Context::pure());
+    assert_eq!(&compat[..3], ["same", "same", reserved]);
 }
 
 #[test]

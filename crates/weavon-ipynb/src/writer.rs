@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet, btree_map},
+    collections::{BTreeMap, HashMap, btree_map, hash_map},
     path::Path,
 };
 
@@ -90,7 +90,7 @@ pub(crate) fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context
         context,
         options,
         budget: limit,
-        ids: doc
+        emitted_ids: doc
             .blocks
             .iter()
             .filter_map(|block| {
@@ -98,7 +98,7 @@ pub(crate) fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context
                     && cell_kind(block).is_some()
                     && valid_id(&b.0.id)
                 {
-                    return Some(b.0.id.to_string());
+                    return Some((b.0.id.to_string(), false));
                 }
                 None
             })
@@ -575,13 +575,17 @@ struct NotebookWriter<'a> {
     context: &'a mut Context,
     options: &'a WriterOptions,
     budget: usize,
-    ids: HashSet<String>,
+    // Reserve explicit IDs before generating any. Each value tracks whether the ID was written.
+    emitted_ids: HashMap<String, bool>,
     next_id: u64,
 }
 
 impl NotebookWriter<'_> {
     fn id(&mut self, id: &str) -> String {
-        if valid_id(id) {
+        if let Some(emitted) = self.emitted_ids.get_mut(id)
+            && (!*emitted || !self.options.native_features)
+        {
+            *emitted = true;
             return id.into();
         }
         let mut bytes = [0; 16];
@@ -592,7 +596,8 @@ impl NotebookWriter<'_> {
         bytes[8] = (bytes[8] & 0x3f) | 0x80;
         loop {
             let id = uuid_text(&bytes);
-            if self.ids.insert(id.clone()) {
+            if let hash_map::Entry::Vacant(entry) = self.emitted_ids.entry(id.clone()) {
+                entry.insert(true);
                 return id;
             }
             // A deterministic host can return the same bytes on each call.
