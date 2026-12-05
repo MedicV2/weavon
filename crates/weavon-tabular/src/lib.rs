@@ -256,13 +256,13 @@ impl<'a> StreamScanner<'a> {
             let end = self.pos - 1;
             if self.byte() != Some(quote) {
                 let text = if let Some(mut text) = decoded {
-                    push_without_cr(&mut text, &self.input[segment..end]);
+                    push_normalized_field(&mut text, &self.input[segment..end]);
                     Cow::Owned(text)
                 } else {
                     let raw = &self.input[start..end];
                     if raw.as_bytes().contains(&b'\r') {
                         let mut clean = String::with_capacity(raw.len());
-                        push_without_cr(&mut clean, raw);
+                        push_normalized_field(&mut clean, raw);
                         Cow::Owned(clean)
                     } else {
                         Cow::Borrowed(raw)
@@ -284,7 +284,7 @@ impl<'a> StreamScanner<'a> {
                 return Ok(text);
             }
             let text = decoded.get_or_insert_with(String::new);
-            push_without_cr(text, &self.input[segment..end]);
+            push_normalized_field(text, &self.input[segment..end]);
             text.push(char::from(quote));
             self.pos += 1;
             segment = self.pos;
@@ -310,12 +310,13 @@ impl<'a> StreamScanner<'a> {
     }
 }
 
-fn push_without_cr(out: &mut String, slice: &str) {
-    if slice.as_bytes().contains(&b'\r') {
-        out.extend(slice.chars().filter(|&ch| ch != '\r'));
-    } else {
-        out.push_str(slice);
+fn push_normalized_field(out: &mut String, mut text: &str) {
+    while let Some((line, rest)) = text.split_once('\r') {
+        out.push_str(line);
+        out.push('\n');
+        text = rest.strip_prefix('\n').unwrap_or(rest);
     }
+    out.push_str(text);
 }
 
 fn input_limit() -> Error {
@@ -620,6 +621,23 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
+    }
+
+    #[test]
+    fn scan_records_normalizes_line_breaks_in_quoted_fields() {
+        let options = CsvOptions {
+            delimiter: b',',
+            quote: Some(b'"'),
+            keep_space: false,
+        };
+        let input = "\"north\rsouth\",\"a\r\"\"b\r\nc\n\"\r";
+        let mut rows = Vec::new();
+        scan_records(input, options, 2, |fields| {
+            rows.push(fields.iter().map(|f| f.to_string()).collect::<Vec<_>>());
+            Ok(ControlFlow::Continue(()))
+        })
+        .unwrap();
+        assert_eq!(rows, [["north\nsouth", "a\n\"b\nc\n"]]);
     }
 
     #[test]
