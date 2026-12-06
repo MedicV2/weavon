@@ -52,6 +52,17 @@ fn urls_resolve_against_a_base() {
 }
 
 #[test]
+fn drive_letter_references_resolve_against_the_base_directory() {
+    let base = "https://example.com/docs/page.html";
+    for reference in ["C:/x", r"d:\x", "C:x"] {
+        assert_eq!(
+            resolve_url(base, reference),
+            format!("https://example.com/docs/{reference}")
+        );
+    }
+}
+
+#[test]
 fn the_cleaner_removes_noise_and_keeps_meaning() {
     let mut doc = read(
         "# Title {#top .big}\n\n\

@@ -251,7 +251,11 @@ pub fn resolve_url(base: &str, reference: &str) -> String {
         return reference.to_owned();
     }
     let base = base.split(['#', '?']).next().unwrap_or(base);
-    if reference.trim() == reference
+    // A drive prefix is a path here, even though RFC 3986 accepts a one-letter scheme.
+    let drive_path =
+        matches!(reference.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    if !drive_path
+        && reference.trim() == reference
         && let Some(url) = weavon_core::resolve_redirect(base, reference)
     {
         return url;
