@@ -107,6 +107,9 @@ pub struct Inl<'p, 's> {
     sequence: Option<(MemoKey, usize)>,
     /// The most recent successful contents of each nested quote type.
     quote_suffixes: [Option<(MemoKey, usize)>; 2],
+    /// The window end and the starts of the last `<` link destination that
+    /// found no `>`. A scan from any of these starts stops at the same line end.
+    angle_miss: (usize, Range<usize>),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -222,6 +225,7 @@ impl<'p, 's> Inl<'p, 's> {
             spare,
             sequence: None,
             quote_suffixes: [None; 2],
+            angle_miss: (0, 0..0),
         }
     }
 

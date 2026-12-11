@@ -527,11 +527,14 @@ impl Inl<'_, '_> {
 
 impl<'s> Inl<'_, 's> {
     #[inline]
-    fn angle_destination(&self, k: usize) -> Option<LinkDestination<'s>> {
+    fn angle_destination(&mut self, k: usize) -> Option<LinkDestination<'s>> {
         let mut url_needs_slow = false;
         let mut j = k + 1;
         let bytes = self.s.bytes();
         let hi = self.s.hi;
+        if self.angle_miss.0 == hi && self.angle_miss.1.contains(&j) {
+            return None;
+        }
         while j < hi && !matches!(bytes[j], b'>' | b'\n') {
             let b = bytes[j];
             if b >= 0x7F
@@ -545,7 +548,9 @@ impl<'s> Inl<'_, 's> {
             }
             j += 1;
         }
+        crate::step(j - k);
         if self.s.byte(j) != Some(b'>') {
+            self.angle_miss = (hi, k + 1..j + 1);
             return None;
         }
         Some(LinkDestination {

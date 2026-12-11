@@ -20,6 +20,8 @@ const PATTERNS: &[(&str, &str)] = &[
     ("list markers", "- "),
     ("brackets", "["),
     ("link openers", "[a]("),
+    ("angle link destinations", "[a](<"),
+    ("angle image destinations", "![a](<"),
     ("images", "!["),
     ("wiki brackets", "[["),
     ("backticks", "`"),
