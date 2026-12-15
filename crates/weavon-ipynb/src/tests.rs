@@ -441,6 +441,44 @@ fn native_attachments_without_cell_ids_keep_both_payloads() {
 }
 
 #[test]
+fn native_attachments_with_colliding_cell_prefixes_keep_both_payloads() {
+    let svg = |label: &str| {
+        format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><text>{label}</text></svg>"#)
+    };
+    let cell = |id: &str, name: &str, label: &str| {
+        let image = svg(label).replace('"', r#"\""#);
+        format!(
+            r#"{{"id":"{id}","cell_type":"markdown","metadata":{{}},
+            "source":"![{label}](attachment:{name})",
+            "attachments":{{"{name}":{{"image/svg+xml":"{image}"}}}}}}"#,
+        )
+    };
+    let source = format!(
+        r#"{{"nbformat":4,"nbformat_minor":5,"metadata":{{}},"cells":[{},{}]}}"#,
+        cell("report", "summary-chart.svg", "first"),
+        cell("report-summary", "chart.svg", "second")
+    );
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let mut doc = read(&source, &mut context).unwrap();
+    let mut urls = Vec::new();
+    weavon_ast::walk::walk_inlines_mut(&mut doc, |inline| {
+        if let Inline::Image(image) = inline {
+            urls.push(image.2.url.clone());
+        }
+    });
+    let [first, second] = urls.as_slice() else {
+        panic!("expected one image reference in each cell");
+    };
+    assert_ne!(first, second);
+    for (url, label) in [(first, "first"), (second, "second")] {
+        assert_eq!(
+            context.media.get(url.as_str()).unwrap().contents,
+            svg(label).as_bytes()
+        );
+    }
+}
+
+#[test]
 fn markdown_cells_keep_internal_line_breaks_and_trim_the_end() {
     let doc = Pandoc {
         blocks: vec![Block::raw_block(
