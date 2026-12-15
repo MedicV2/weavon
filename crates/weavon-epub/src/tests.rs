@@ -6,12 +6,19 @@ const CONTAINER: &str = r#"<container xmlns="urn:oasis:names:tc:opendocument:xml
 const OPF: &str = r#"<package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata><dc:title>Book</dc:title><dc:creator>A</dc:creator><dc:creator>B</dc:creator></metadata><manifest><item id="one" href="text/one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/><item id="cover" href="images/cover.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>"#;
 
 fn fixture(package: &str, one: &str, two: &str) -> Vec<u8> {
+    fixture_chapters(
+        package,
+        [("OPS/text/one.xhtml", one), ("OPS/two.xhtml", two)],
+    )
+}
+
+fn fixture_chapters(package: &str, chapters: [(&str, &str); 2]) -> Vec<u8> {
     let mut zip = ArchiveWriter::new();
     for (name, bytes) in [
         ("META-INF/container.xml", CONTAINER.as_bytes()),
         ("OPS/content.opf", package.as_bytes()),
-        ("OPS/text/one.xhtml", one.as_bytes()),
-        ("OPS/two.xhtml", two.as_bytes()),
+        (chapters[0].0, chapters[0].1.as_bytes()),
+        (chapters[1].0, chapters[1].1.as_bytes()),
         ("OPS/images/cover.png", b"PNG".as_slice()),
         ("top.png", b"top image".as_slice()),
     ] {
@@ -78,6 +85,55 @@ fn reads_spine_metadata_links_and_cover() {
     );
     assert_eq!(context.media.len(), 1);
     assert!(matches!(doc.blocks.last(), Some(Block::Header(b)) if b.1.id == "two.xhtml_other"));
+}
+
+#[test]
+fn native_links_keep_chapters_with_the_same_filename_distinct() {
+    let package = OPF
+        .replace("text/one.xhtml", "north/details.xhtml")
+        .replace("two.xhtml", "south/details.xhtml");
+    let bytes = fixture_chapters(
+        &package,
+        [
+            (
+                "OPS/north/details.xhtml",
+                r##"<h1 id="summary">North</h1><p><a href="../south/details.xhtml#summary">South</a> <a href="../south/details.xhtml">South chapter</a></p>"##,
+            ),
+            (
+                "OPS/south/details.xhtml",
+                r##"<h1 id="summary">South</h1><p><a href="#summary">Here</a></p>"##,
+            ),
+        ],
+    );
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let doc = read(&bytes, &mut context).unwrap();
+    let headers: Vec<_> = doc
+        .blocks
+        .iter()
+        .filter_map(|block| match block {
+            Block::Header(header) => Some(header.1.id.as_str()),
+            _ => None,
+        })
+        .collect();
+    let [north, south] = headers.as_slice() else {
+        panic!("expected two chapter headings");
+    };
+    assert_ne!(north, south);
+    let mut links = Vec::new();
+    weavon_ast::walk::query_inlines(&doc.blocks, |inline| {
+        if let Inline::Link(link) = inline {
+            links.push(link.2.url.clone());
+        }
+    });
+    let chapter = south.strip_suffix("_summary").unwrap();
+    assert_eq!(
+        links,
+        [
+            format!("#{south}"),
+            format!("#{chapter}"),
+            format!("#{south}")
+        ]
+    );
 }
 
 #[test]
