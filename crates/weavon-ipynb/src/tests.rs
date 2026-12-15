@@ -404,6 +404,43 @@ fn attachment_names_without_ids_use_the_last_payload() {
 }
 
 #[test]
+fn native_attachments_without_cell_ids_keep_both_payloads() {
+    let cell = |label: &str| {
+        format!(
+            r#"{{"cell_type":"markdown","metadata":{{}},
+            "source":"![first](attachment:figure.svg) ![again](attachment:figure.svg)",
+            "attachments":{{"figure.svg":{{"image/svg+xml":"<svg xmlns=\"http://www.w3.org/2000/svg\"><text>{label}</text></svg>"}}}}}}"#,
+        )
+    };
+    let source = format!(
+        r#"{{"nbformat":4,"nbformat_minor":4,"metadata":{{}},"cells":[{},{}]}}"#,
+        cell("first"),
+        cell("second")
+    );
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let mut doc = read(&source, &mut context).unwrap();
+    let mut urls = Vec::new();
+    weavon_ast::walk::walk_inlines_mut(&mut doc, |inline| {
+        if let Inline::Image(image) = inline {
+            urls.push(image.2.url.clone());
+        }
+    });
+    let [first, repeated_first, second, repeated_second] = urls.as_slice() else {
+        panic!("expected two image references in each cell");
+    };
+    assert_eq!(first, repeated_first);
+    assert_eq!(second, repeated_second);
+    assert_ne!(first, second);
+    for (url, label) in [(first, "first"), (second, "second")] {
+        assert_eq!(
+            context.media.get(url.as_str()).unwrap().contents,
+            format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><text>{label}</text></svg>"#)
+                .as_bytes()
+        );
+    }
+}
+
+#[test]
 fn markdown_cells_keep_internal_line_breaks_and_trim_the_end() {
     let doc = Pandoc {
         blocks: vec![Block::raw_block(
