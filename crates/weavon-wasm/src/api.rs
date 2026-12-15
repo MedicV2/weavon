@@ -398,12 +398,11 @@ pub fn convert(request: &[u8]) -> WasmOutput {
     )
 }
 
-/// Converts a document and returns a JSON object containing the converted
-/// output and the Pandoc-compatible structured log (`context.log`).
+/// Converts a document and returns the output, the Pandoc-compatible `log`,
+/// and the Weavon `diagnostics` array.
 ///
-/// For text output formats, the JSON payload is `{"output": "...", "log": [...]}`.
-/// For binary output formats (such as `pdf`, `docx`, or `epub`), the JSON
-/// payload is `{"output_base64": "...", "log": [...]}`.
+/// The result contains `output` for text formats and `output_base64` for
+/// binary formats such as `pdf`, `docx`, and `epub`.
 pub fn convert_with_log(request: &[u8]) -> WasmOutput {
     let result = parse(request)
         .and_then(convert_request_with_context)
@@ -434,6 +433,13 @@ pub fn convert_with_log(request: &[u8]) -> WasmOutput {
                         context.log(),
                         context.limits.max_nesting_depth,
                     );
+                });
+                w.field("diagnostics", |w| {
+                    let diagnostics = weavon_core::diagnostics::render_json(
+                        context.diagnostics(),
+                        context.source_map(),
+                    );
+                    w.raw(diagnostics.trim_end());
                 });
             });
             Ok(writer.into_string().into_bytes())

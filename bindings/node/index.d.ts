@@ -5,7 +5,7 @@ import type {
   BinaryOutputFormat,
   ChunkOptions,
   ConvertOptions,
-  ConvertWithLogResult,
+  ConversionDiagnostic,
   DiffOptions,
   HtmlMathMethod,
   LintFinding,
@@ -25,7 +25,8 @@ export type {
   ChunkOptions,
   CiteMethod,
   ConvertOptions,
-  ConvertWithLogResult,
+  ConversionDiagnostic,
+  DiagnosticLocation,
   DiffOptions,
   EmailObfuscation,
   HighlightStyle,
@@ -242,6 +243,13 @@ export declare const Document: NativeDocumentConstructor;
 export declare function version(): WeavonVersion;
 export declare function convert(input: string | BinaryInput, options?: NativeConvertOptions): string | Buffer;
 export declare function convert(options: ConvertOptions & { cancelToken?: CancelToken; progress?: (event: ProgressEvent) => void }): string | Buffer;
+/** Result of a conversion with its Pandoc log and, on WebAssembly, native diagnostics. */
+export interface ConvertWithLogResult<TOutput = string | Uint8Array> {
+  output: TOutput;
+  log: LogEntry[];
+  diagnostics?: ConversionDiagnostic[];
+}
+
 export declare function convertWithLog(
   input: string | BinaryInput,
   options?: NativeConvertOptions,

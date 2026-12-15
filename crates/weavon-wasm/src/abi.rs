@@ -215,8 +215,8 @@ pub unsafe extern "C" fn weavon_wasm_convert(ptr: *const u8, len: usize) -> *mut
     unsafe { call(ptr, len, api::convert) }
 }
 
-/// Converts a document and returns the output together with the Pandoc-compatible
-/// structured log as JSON. See [`api::convert_with_log`].
+/// Converts a document and returns the output, Pandoc-compatible log, and
+/// Weavon diagnostics as JSON. See [`api::convert_with_log`].
 ///
 /// # Safety
 ///

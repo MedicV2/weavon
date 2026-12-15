@@ -152,12 +152,34 @@ export interface LogEntry {
   [key: string]: unknown;
 }
 
+/** Source location with one-based lines and character columns. */
+export interface DiagnosticLocation {
+  file: string;
+  start_line: number;
+  start_col: number;
+  end_line: number;
+  end_col: number;
+}
+
+/** A Weavon diagnostic recorded during conversion. */
+export interface ConversionDiagnostic {
+  code: string;
+  severity: string;
+  message: string;
+  location: DiagnosticLocation | null;
+  secondary: { location: DiagnosticLocation | null; label: string }[];
+  help: string | null;
+  suggestion: string | null;
+}
+
 /** Result of `convertWithLog` / `convertBytesWithLog`. */
 export interface ConvertWithLogResult<TOutput = string | Uint8Array> {
   /** The converted document (`string` for text formats, `Uint8Array` for binary formats). */
   output: TOutput;
   /** The Pandoc-compatible structured warning/info log entries recorded during conversion. */
   log: LogEntry[];
+  /** Weavon diagnostics, including PDF glyph and shaping warnings. */
+  diagnostics: ConversionDiagnostic[];
 }
 
 /** The options of `WeavonWasm.convert`, `convertBytes`, `convertWithLog`, and `convertBytesWithLog`. */
@@ -393,15 +415,14 @@ export declare class WeavonWasm {
   convert(options: ConvertOptions): string;
   /** Converts a document and returns the output bytes. */
   convertBytes(options: ConvertOptions): Uint8Array;
-  /** Converts a document to a binary format and returns `{ output, log }`. */
+  /** Converts a document to a binary format and returns `{ output, log, diagnostics }`. */
   convertWithLog(options: ConvertOptions & { to: BinaryOutputFormat }): ConvertWithLogResult<Uint8Array>;
   /**
-   * Converts a document and returns `{ output, log }`, where `output` is a
-   * string for text formats or a `Uint8Array` for binary formats, and `log` is
-   * the Pandoc-compatible structured warning/info log array.
+   * Converts a document and returns `{ output, log, diagnostics }`. The output
+   * is a string for text formats or a `Uint8Array` for binary formats.
    */
   convertWithLog(options: ConvertOptions): ConvertWithLogResult<string | Uint8Array>;
-  /** Converts a document and returns `{ output, log }` with `output` always as `Uint8Array`. */
+  /** Converts a document and returns `{ output, log, diagnostics }` with byte output. */
   convertBytesWithLog(options: ConvertOptions): ConvertWithLogResult<Uint8Array>;
   /** Compares two documents and returns the PDF or DOCX bytes. */
   diff(options: DiffOptions & { to: "pdf" | "docx" }): Uint8Array;

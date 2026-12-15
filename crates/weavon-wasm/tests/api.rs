@@ -967,6 +967,29 @@ mod pdf {
         );
     }
 
+    #[test]
+    fn convert_with_log_reports_missing_pdf_glyphs() {
+        let payload = convert_with_log_json(json!({
+            "input": "<p>你好</p>",
+            "from": "html",
+            "to": "pdf",
+            "standalone": true,
+        }));
+        assert!(payload["output_base64"].as_str().is_some());
+        assert_eq!(payload["log"], json!([]));
+        assert!(
+            payload["diagnostics"]
+                .as_array()
+                .is_some_and(|diagnostics| {
+                    diagnostics.iter().any(|entry| {
+                        entry["code"] == "W_PDF_GLYPH_MISSING" && entry["severity"] == "warning"
+                    })
+                }),
+            "expected a missing-glyph diagnostic: {}",
+            payload["diagnostics"]
+        );
+    }
+
     fn output_is_pdf(output: &WasmOutput) -> bool {
         output.is_ok() && output.data.starts_with(b"%PDF-1.7")
     }

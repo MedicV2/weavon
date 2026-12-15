@@ -122,6 +122,7 @@ check("convertWithLog returns output and structured Pandoc warnings", () => {
   const clean = weavon.convertWithLog({ input: "*hi*", to: "html" });
   assert.equal(clean.output, "<p><em>hi</em></p>\n");
   assert.deepEqual(clean.log, []);
+  assert.deepEqual(clean.diagnostics, []);
 
   const warned = weavon.convertWithLog({
     input: "[dup]: https://a.example\n[dup]: https://b.example\n\n[dup]\n",
@@ -313,6 +314,17 @@ if (withPdf) {
     assert.deepEqual(withLog.output, pdf);
     assert.ok(Array.isArray(withLog.log));
     rejects(() => weavon.convert(options), ResultCode.INVALID_ARG, /binary/);
+  });
+
+  check("PDF conversion reports missing glyphs separately from the Pandoc log", () => {
+    const options = { input: "<p>你好</p>", from: "html", to: "pdf", standalone: true };
+    for (const result of [weavon.convertWithLog(options), weavon.convertBytesWithLog(options)]) {
+      assert.ok(result.output instanceof Uint8Array);
+      assert.deepEqual(result.log, []);
+      assert.ok(result.diagnostics.some((entry) =>
+        entry.code === "W_PDF_GLYPH_MISSING" && entry.severity === "warning"
+      ), JSON.stringify(result.diagnostics));
+    }
   });
 
   check("PDF reads images from the media map", () => {

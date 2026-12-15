@@ -340,25 +340,26 @@ export class WeavonWasm {
   }
 
   /**
-   * Converts a document and returns `{ output, log }`, where `output` is a
-   * string for text formats or a `Uint8Array` for binary formats, and `log` is
-   * the Pandoc-compatible structured warning/info log array.
+   * Converts a document and returns `{ output, log, diagnostics }`. The output is
+   * a string for text formats or a `Uint8Array` for binary formats. The Pandoc
+   * log and Weavon diagnostics are separate arrays.
    */
   convertWithLog(options) {
     const text = textDecoder.decode(this.#call("weavon_wasm_convert_with_log", requestBytes(options)));
     const parsed = JSON.parse(text);
     const output =
       typeof parsed.output_base64 === "string" ? decodeBase64(parsed.output_base64) : parsed.output;
-    return { output, log: parsed.log };
+    return { output, log: parsed.log, diagnostics: parsed.diagnostics ?? [] };
   }
 
   /**
-   * Converts a document and returns `{ output, log }`, where `output` is always
-   * a `Uint8Array` and `log` is the Pandoc-compatible structured log array.
+   * Converts a document and returns `{ output, log, diagnostics }` with `output`
+   * always as a `Uint8Array`.
    */
   convertBytesWithLog(options) {
-    const { output, log } = this.convertWithLog(options);
-    return { output: typeof output === "string" ? encoder.encode(output) : output, log };
+    const result = this.convertWithLog(options);
+    const { output } = result;
+    return { ...result, output: typeof output === "string" ? encoder.encode(output) : output };
   }
 
   /** Compares two documents. A PDF or DOCX diff gives bytes, other formats give text. */

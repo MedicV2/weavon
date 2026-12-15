@@ -462,6 +462,15 @@ test("convertWithLog and convertBytesWithLog return Pandoc-compatible warnings a
   );
 });
 
+test("the WebAssembly client returns PDF diagnostics alongside its Pandoc log", async () => {
+  const client = await loadWeavon(wasmPath);
+  const options = { input: "<p>你好</p>", from: "html", to: "pdf", standalone: true };
+  const result = client.convertBytesWithLog(options);
+  assert.ok(result.output instanceof Uint8Array);
+  assert.deepEqual(result.log, []);
+  assert.ok(result.diagnostics.some((entry) => entry.code === "W_PDF_GLYPH_MISSING"));
+});
+
 test("extended Pandoc ConvertOptions work through WeavonClient", () => {
   const html = weavon.convert({
     input: "# One\n\n## Two\n\n<!-- secret -->\n\ncafé $x^2$\n",

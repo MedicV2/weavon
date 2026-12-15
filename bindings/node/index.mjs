@@ -643,7 +643,7 @@ export function convert(input, options) {
  * Synchronously converts a document and returns `{ output, log }`, where
  * `output` is a `string` for text formats or a `Buffer` (or `Uint8Array` in
  * browsers) for binary formats, and `log` is the Pandoc-compatible structured
- * warning/info log array.
+ * warning/info log array. The WebAssembly backend also returns `diagnostics`.
  */
 export function convertWithLog(input, options) {
   const [data, opts] = splitInputAndOptions(input, options);
@@ -663,12 +663,13 @@ export function convertWithLog(input, options) {
   const { cancelToken, progress, ...wasmOpts } = opts;
   void cancelToken;
   void progress;
-  const { output, log } = getSyncWasmClient().convertWithLog({ ...wasmOpts, input: data });
+  const { output, log, diagnostics } = getSyncWasmClient().convertWithLog({ ...wasmOpts, input: data });
   emitProgress(opts.progress, "write");
   checkNotCancelled(opts.cancelToken);
   return {
     output: typeof output === "string" ? output : toBuffer(output),
     log,
+    diagnostics,
   };
 }
 
@@ -926,7 +927,8 @@ export class WeavonClient {
   /**
    * Converts a document and returns `{ output, log }`, where `output` is a
    * string for text formats or a `Uint8Array` for binary formats, and `log` is
-   * the Pandoc-compatible structured warning/info log array.
+   * the Pandoc-compatible structured warning/info log array. The WebAssembly
+   * backend also returns `diagnostics`.
    */
   convertWithLog(options) {
     const [clean, cancelToken] = this.#prepareWasmOptions(options);
