@@ -414,9 +414,14 @@ impl Edges {
         }
     }
 
+    /// The first or the last edge of `inlines`, as [`Self::of`] finds it.
+    /// Finding only one edge keeps nested spans linear.
     fn side(self, inlines: &[Inline], at_end: bool) -> Option<Edge> {
-        let body = self.of(inlines, false);
-        if at_end { body.last } else { body.first }
+        if at_end {
+            inlines.iter().rev().find_map(|item| self.edge(item, true))
+        } else {
+            inlines.iter().find_map(|item| self.edge(item, false))
+        }
     }
 
     /// The character that `escape` writes for `ch` at one edge of a text.
