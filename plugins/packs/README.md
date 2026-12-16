@@ -70,8 +70,8 @@ An input that passes a cap ends with the failure `Limit`. The constants are in `
 
 The host gives each run a fuel budget. `PluginLimits::restricted()` gives a smaller budget than the default. A run that uses all of its fuel ends with `PluginError::OutOfFuel`.
 
-- A `.msg` file uses fuel that grows with the square of its attachment count. `CfbArchive::read_stream` finds each stream with a search from the start of the directory.
-- The other formats use fuel in proportion to the input size. For a text body, most of the fuel writes the Pandoc JSON. For a base64 attachment, most of the fuel decodes the part in `weavon_archive::message`.
+- A `.msg` file uses fuel that grows with its directory entries and its stream bytes. `CfbArchive::read_stream` finds each stream through an index of the names in the directory.
+- The other formats use fuel in proportion to the input size. For a text body, most of the fuel writes the Pandoc JSON. The plugin parses a message with `AttachmentBodies::Skip`, so `weavon_archive::message` counts the decoded bytes of an attachment and does not keep them. A base64 attachment still uses fuel for each input byte, so a message with a large attachment can use more fuel than `PluginLimits::restricted()` gives.
 
 ### Not read
 

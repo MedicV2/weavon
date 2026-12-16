@@ -26,7 +26,7 @@ mod sectors;
 
 pub use error::{CfbError, CfbFault};
 
-use directory::Directory;
+use directory::{Children, Directory};
 use header::{HEADER_LEN, Header, MINI_STREAM_CUTOFF};
 use sectors::{Chain, Geometry, Layout, MiniStream, Piece, Pieces};
 
@@ -142,6 +142,7 @@ pub struct CfbArchive<'a> {
     first_mini_fat: u32,
     fat: Vec<u32>,
     entries: Vec<CfbEntry>,
+    children: Children,
     mini: OnceLock<MiniStream>,
     used: AtomicU64,
 }
@@ -188,7 +189,7 @@ impl<'a> CfbArchive<'a> {
                 .collect::<Result<_, _>>()?,
             version: header.version,
         };
-        let entries = directory::walk(&directory, &limits)?;
+        let (entries, children) = directory::walk(&directory, &limits)?;
         Ok(CfbArchive {
             limits,
             version: header.version,
@@ -196,6 +197,7 @@ impl<'a> CfbArchive<'a> {
             first_mini_fat: header.first_mini_fat,
             fat,
             entries,
+            children,
             mini: OnceLock::new(),
             used: AtomicU64::new(0),
             source,
@@ -214,14 +216,16 @@ impl<'a> CfbArchive<'a> {
         &self.entries
     }
 
-    /// Returns the first entry whose path matches `path`. The match ignores
-    /// empty components, so `/a//b/` matches `a/b`. Names match when they
-    /// are equal after each character becomes its simple uppercase form of
+    /// Returns the entry whose path matches `path`. The match ignores empty
+    /// components, so `/a//b/` matches `a/b`. Names match when they are
+    /// equal after each character becomes its simple uppercase form of
     /// Unicode, as MS-CFB compares names.
     pub fn entry(&self, path: &str) -> Option<&CfbEntry> {
-        self.entries
-            .iter()
-            .find(|entry| same_path(&entry.path, path))
+        let mut at = 0;
+        for name in path.split('/').filter(|name| !name.is_empty()) {
+            at = *self.children.get(&(at, upper_name(name)))?;
+        }
+        self.entries.get(at)
     }
 
     /// Returns the bytes of the stream at `path`.
@@ -359,20 +363,8 @@ fn read_header(source: &dyn ByteSource) -> Result<Header, CfbError> {
     header::parse(&bytes)
 }
 
-fn same_path(stored: &str, wanted: &str) -> bool {
-    let mut stored = stored.split('/').filter(|name| !name.is_empty());
-    let mut wanted = wanted.split('/').filter(|name| !name.is_empty());
-    loop {
-        match (stored.next(), wanted.next()) {
-            (None, None) => return true,
-            (Some(a), Some(b)) if same_name(a, b) => {}
-            _ => return false,
-        }
-    }
-}
-
-fn same_name(a: &str, b: &str) -> bool {
-    a.chars().map(simple_upper).eq(b.chars().map(simple_upper))
+fn upper_name(name: &str) -> String {
+    name.chars().map(simple_upper).collect()
 }
 
 /// Returns the simple uppercase mapping of `c` (field 12 of

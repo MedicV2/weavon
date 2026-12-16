@@ -1,3 +1,4 @@
+use super::AttachmentBodies;
 use super::headers::trim_wsp_end;
 
 /// The `Content-Transfer-Encoding` of a part (RFC 2045 section 6).
@@ -36,6 +37,7 @@ impl TransferEncoding {
 
 pub(super) struct Decoded {
     pub(super) bytes: Vec<u8>,
+    pub(super) len: usize,
     pub(super) malformed: bool,
 }
 
@@ -45,16 +47,33 @@ pub(super) fn decode(
     encoding: &TransferEncoding,
     input: &[u8],
     cap: usize,
+    body_mode: AttachmentBodies,
 ) -> Result<Decoded, OverCap> {
-    match encoding {
-        TransferEncoding::Base64 => base64(input, cap),
-        TransferEncoding::QuotedPrintable => quoted_printable(input, cap),
+    match (encoding, body_mode) {
+        (TransferEncoding::Base64, AttachmentBodies::Keep) => base64(input, cap),
+        (TransferEncoding::Base64, AttachmentBodies::Skip) => base64_len(input, cap),
+        (TransferEncoding::QuotedPrintable, AttachmentBodies::Keep) => {
+            quoted_printable(input, Output::new(input.len(), cap))
+        }
+        (TransferEncoding::QuotedPrintable, AttachmentBodies::Skip) => {
+            quoted_printable(input, Count { len: 0, cap })
+        }
         _ if input.len() > cap => Err(OverCap),
         _ => Ok(Decoded {
-            bytes: input.to_vec(),
+            bytes: match body_mode {
+                AttachmentBodies::Keep => input.to_vec(),
+                AttachmentBodies::Skip => Vec::new(),
+            },
+            len: input.len(),
             malformed: false,
         }),
     }
+}
+
+trait Sink {
+    fn push(&mut self, byte: u8) -> Result<(), OverCap>;
+    fn extend(&mut self, bytes: &[u8]) -> Result<(), OverCap>;
+    fn finish(self, malformed: bool) -> Decoded;
 }
 
 struct Output {
@@ -69,7 +88,9 @@ impl Output {
             cap,
         }
     }
+}
 
+impl Sink for Output {
     fn push(&mut self, byte: u8) -> Result<(), OverCap> {
         if self.bytes.len() == self.cap {
             return Err(OverCap);
@@ -85,8 +106,48 @@ impl Output {
         self.bytes.extend_from_slice(bytes);
         Ok(())
     }
+
+    fn finish(self, malformed: bool) -> Decoded {
+        Decoded {
+            len: self.bytes.len(),
+            bytes: self.bytes,
+            malformed,
+        }
+    }
 }
 
+struct Count {
+    len: usize,
+    cap: usize,
+}
+
+impl Sink for Count {
+    fn push(&mut self, _: u8) -> Result<(), OverCap> {
+        if self.len == self.cap {
+            return Err(OverCap);
+        }
+        self.len += 1;
+        Ok(())
+    }
+
+    fn extend(&mut self, bytes: &[u8]) -> Result<(), OverCap> {
+        if bytes.len() > self.cap - self.len {
+            return Err(OverCap);
+        }
+        self.len += bytes.len();
+        Ok(())
+    }
+
+    fn finish(self, malformed: bool) -> Decoded {
+        Decoded {
+            bytes: Vec::new(),
+            len: self.len,
+            malformed,
+        }
+    }
+}
+
+#[inline(always)]
 fn sextet(byte: u8) -> Option<u8> {
     match byte {
         b'A'..=b'Z' => Some(byte - b'A'),
@@ -132,9 +193,35 @@ fn base64(input: &[u8], cap: usize) -> Result<Decoded, OverCap> {
             malformed = true;
         }
     }
+    Ok(out.finish(malformed || !valid_group_end(sextets, pads)))
+}
+
+fn base64_len(input: &[u8], cap: usize) -> Result<Decoded, OverCap> {
+    let decoded_len = |run: usize| run / 4 * 3 + (run % 4).saturating_sub(1);
+    let (mut len, mut malformed) = (0usize, false);
+    let (mut run, mut pads) = (0usize, 0u8);
+    for &byte in input {
+        if sextet(byte).is_some() {
+            if pads > 0 {
+                malformed |= !valid_group_end((run % 4) as u8, pads);
+                len += decoded_len(run);
+                (run, pads) = (0, 0);
+            }
+            run += 1;
+        } else if byte == b'=' {
+            pads = pads.saturating_add(1);
+        } else if !byte.is_ascii_whitespace() {
+            malformed = true;
+        }
+    }
+    len += decoded_len(run);
+    if len > cap {
+        return Err(OverCap);
+    }
     Ok(Decoded {
-        bytes: out.bytes,
-        malformed: malformed || !valid_group_end(sextets, pads),
+        bytes: Vec::new(),
+        len,
+        malformed: malformed || !valid_group_end((run % 4) as u8, pads),
     })
 }
 
@@ -146,8 +233,7 @@ pub(super) fn hex(byte: u8) -> Option<u8> {
 
 /// The decoder deletes the spaces and tabs at the end of each line, as rule 3
 /// of RFC 2045 section 6.7 requires.
-fn quoted_printable(input: &[u8], cap: usize) -> Result<Decoded, OverCap> {
-    let mut out = Output::new(input.len(), cap);
+fn quoted_printable(input: &[u8], mut out: impl Sink) -> Result<Decoded, OverCap> {
     let mut malformed = false;
     let mut rest = input;
     while !rest.is_empty() {
@@ -193,8 +279,5 @@ fn quoted_printable(input: &[u8], cap: usize) -> Result<Decoded, OverCap> {
             out.extend(eol)?;
         }
     }
-    Ok(Decoded {
-        bytes: out.bytes,
-        malformed,
-    })
+    Ok(out.finish(malformed))
 }

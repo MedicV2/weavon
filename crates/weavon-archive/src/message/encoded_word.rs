@@ -1,5 +1,5 @@
-use super::charset;
 use super::transfer::{self, TransferEncoding, hex};
+use super::{AttachmentBodies, charset};
 
 struct Word<'a> {
     charset: &'a str,
@@ -23,8 +23,13 @@ fn word(text: &str) -> Option<Word<'_>> {
     }
     let bytes = match encoding {
         "B" | "b" => {
-            let decoded =
-                transfer::decode(&TransferEncoding::Base64, encoded.as_bytes(), usize::MAX).ok()?;
+            let decoded = transfer::decode(
+                &TransferEncoding::Base64,
+                encoded.as_bytes(),
+                usize::MAX,
+                AttachmentBodies::Keep,
+            )
+            .ok()?;
             if decoded.malformed {
                 return None;
             }

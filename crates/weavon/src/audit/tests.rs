@@ -9,7 +9,7 @@ use weavon_core::{
     ReaderOptions, SourceMap, SourcePos, TrackChanges, default_extensions,
 };
 
-use super::office::rules::{count_elements, docx, odt};
+use super::office::rules::{count_elements, docx, odt, pptx};
 use super::*;
 
 fn native(files: &[&str]) -> Context {
@@ -773,6 +773,37 @@ fn odt_annotations_and_shapes() {
             "office-tracked-change-dropped",
         ]
     );
+}
+
+#[test]
+fn pptx_slide_charts_shapes_and_comments() {
+    let slide =
+        "<p:sld><p:graphicFrame><c:chart r:id=\"rId2\"/></p:graphicFrame><p:cxnSp/></p:sld>";
+    let comments = "<p:cmLst><p:cm authorId=\"0\"/><p:cm authorId=\"1\"/></p:cmLst>";
+    let names: Vec<String> = [
+        "ppt/slides/slide1.xml",
+        "ppt/slideLayouts/slideLayout1.xml",
+        "ppt/comments/comment1.xml",
+        "ppt/slides/slide2.xml",
+    ]
+    .map(str::to_owned)
+    .into();
+    let mut part = |name: &str| match name {
+        "ppt/slides/slide1.xml" | "ppt/slideLayouts/slideLayout1.xml" => Some(slide.to_owned()),
+        "ppt/comments/comment1.xml" => Some(comments.to_owned()),
+        _ => None,
+    };
+    let events = pptx(&mut part, &names, &ok).unwrap();
+    assert_eq!(
+        codes(&events),
+        [
+            "office-chart-dropped",
+            "office-shape-dropped",
+            "office-comment-dropped",
+        ]
+    );
+    let counts: Vec<u32> = events.iter().map(|event| event.count).collect();
+    assert_eq!(counts, [1, 1, 2]);
 }
 
 #[test]

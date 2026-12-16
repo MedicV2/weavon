@@ -141,9 +141,7 @@ impl HttpState {
     }
 
     /// Starts a session, or returns `None` when the server has the largest
-    /// number of live sessions. The id comes from the system random source
-    /// (`/dev/urandom` on Unix; elsewhere the standard library hash keys,
-    /// which come from the random source of the operating system).
+    /// number of live sessions.
     fn new_session(&self, version: ProtocolVersion) -> Option<String> {
         let mut sessions = self.sessions();
         if sessions.len() >= MAX_SESSIONS {

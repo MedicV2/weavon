@@ -820,9 +820,6 @@ fn the_lockfile_write_replaces_a_file_and_refuses_a_link() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A network host that implements only [`Host::fetch`], as a real host
-/// does: it records the URL and the `Accept` header of each request, and
-/// gives a redirect, a reply or a status from its table.
 #[cfg(feature = "format-markdown")]
 #[derive(Default)]
 struct FetchState {

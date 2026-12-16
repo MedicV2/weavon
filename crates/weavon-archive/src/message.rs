@@ -4,10 +4,11 @@
 //!
 //! [`Message::parse`] splits each header section, decodes RFC 2047 encoded
 //! words and RFC 2231 parameters, walks the multipart tree without
-//! recursion, and decodes the base64 and quoted-printable bodies. The parse
-//! is lenient. A fault in the input gives a [`MessageWarning`] and keeps
-//! the bytes of the part. Only a limit of [`MessageLimits`] or a failed read
-//! gives a [`MessageError`].
+//! recursion, and decodes the base64 and quoted-printable bodies.
+//! [`Message::parse_with`] can skip the bodies of the attachments and keep
+//! only their decoded lengths. The parse is lenient. A fault in the input
+//! gives a [`MessageWarning`] and keeps the bytes of the part. Only a limit
+//! of [`MessageLimits`] or a failed read gives a [`MessageError`].
 //!
 //! Each part has a path. The top part is `1`, and child `N` of the part
 //! with path `P` is `P.N`. The message in a `message/rfc822` part with path
@@ -31,6 +32,19 @@ pub use params::{ContentType, Disposition};
 pub use transfer::TransferEncoding;
 
 const MAX_DEPTH_CAP: usize = 16;
+
+/// What a parse keeps of the body of each attachment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AttachmentBodies {
+    /// Keep the decoded body in [`Part::body`].
+    #[default]
+    Keep,
+    /// Decode the body without keeping it. [`Part::body`] stays empty, and
+    /// [`Part::body_len`], the limits and the warnings are the same as with
+    /// [`AttachmentBodies::Keep`]. A `message/rfc822` attachment keeps its
+    /// body, because the parse reads its message.
+    Skip,
+}
 
 /// Resource bounds of one parse.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,9 +112,14 @@ pub struct Part {
     /// The `Content-Transfer-Encoding`.
     pub transfer_encoding: TransferEncoding,
     /// The decoded body. It is empty for a multipart, whose children are
-    /// the next parts. A `message/rfc822` part keeps the decoded bytes of
-    /// its message.
+    /// the next parts, and for an attachment that the parse skipped with
+    /// [`AttachmentBodies::Skip`]. A `message/rfc822` part keeps the decoded
+    /// bytes of its message.
     pub body: Vec<u8>,
+    /// The length of the decoded body in bytes. When the parse skips the
+    /// body, `body_len` keeps the length that [`Part::body`] has without
+    /// the skip.
+    pub body_len: usize,
     /// The message of a `message/rfc822` part.
     pub nested_message: Option<Box<Message>>,
 }
@@ -147,13 +166,27 @@ impl Message {
     ///
     /// The input or a part passes a limit of `limits`.
     pub fn parse(bytes: &[u8], limits: MessageLimits) -> Result<Message, MessageError> {
+        Message::parse_with(bytes, limits, AttachmentBodies::Keep)
+    }
+
+    /// Parses the message in `bytes` as [`Message::parse`] does, and keeps
+    /// the body of each attachment as `bodies` says.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Message::parse`].
+    pub fn parse_with(
+        bytes: &[u8],
+        limits: MessageLimits,
+        bodies: AttachmentBodies,
+    ) -> Result<Message, MessageError> {
         if bytes.len() > limits.max_input_bytes {
             return Err(MessageError::InputTooLarge {
                 size: bytes.len() as u64,
                 limit: limits.max_input_bytes,
             });
         }
-        parse::parse(bytes, &limits)
+        parse::parse(bytes, &limits, bodies)
     }
 
     /// Reads the message from `source` and parses it.
@@ -165,6 +198,20 @@ impl Message {
     pub fn parse_source(
         source: &dyn ByteSource,
         limits: MessageLimits,
+    ) -> Result<Message, MessageError> {
+        Message::parse_source_with(source, limits, AttachmentBodies::Keep)
+    }
+
+    /// Reads the message from `source` and parses it as
+    /// [`Message::parse_with`] does.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Message::parse_source`].
+    pub fn parse_source_with(
+        source: &dyn ByteSource,
+        limits: MessageLimits,
+        bodies: AttachmentBodies,
     ) -> Result<Message, MessageError> {
         let size = source.len();
         let len = usize::try_from(size)
@@ -180,7 +227,7 @@ impl Message {
             .map_err(|error| MessageError::Io {
                 detail: error.to_string(),
             })?;
-        Message::parse(&bytes, limits)
+        Message::parse_with(&bytes, limits, bodies)
     }
 
     /// Returns the top part. Its header fields are the header fields of the

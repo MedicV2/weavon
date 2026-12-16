@@ -193,6 +193,27 @@ fn lookup_ignores_case_and_empty_path_components() {
 }
 
 #[test]
+fn a_name_in_two_storages_gives_the_entry_of_the_storage_in_the_path() {
+    let bytes = build(
+        CfbVersion::V3,
+        vec![
+            storage("A", vec![stream("Data", pattern(5, 1))]),
+            storage("B", vec![stream("Data", pattern(7, 2))]),
+            stream("Data", pattern(3, 3)),
+        ],
+    );
+    let archive = CfbArchive::open_slice(&bytes, CfbLimits::default()).unwrap();
+    assert_eq!(archive.read_stream("a/data").unwrap(), pattern(5, 1));
+    assert_eq!(archive.read_stream("B/DATA").unwrap(), pattern(7, 2));
+    assert_eq!(archive.read_stream("Data").unwrap(), pattern(3, 3));
+    assert!(archive.entry("Data/Data").is_none());
+    assert!(archive.entry("A/B").is_none());
+    for entry in archive.entries() {
+        assert_eq!(archive.entry(&entry.path.to_lowercase()), Some(entry));
+    }
+}
+
+#[test]
 fn unicode_names_read_back_and_match_without_case() {
     let bytes = build(
         CfbVersion::V4,

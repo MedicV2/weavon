@@ -3,8 +3,11 @@ use std::ops::Range;
 
 use super::headers::{self, Header};
 use super::params::{self, ContentType};
-use super::transfer::{self, TransferEncoding};
-use super::{Message, MessageError, MessageLimits, MessageWarning, Part, charset, multipart};
+use super::transfer::{self, Decoded, TransferEncoding};
+use super::{
+    AttachmentBodies, Message, MessageError, MessageLimits, MessageWarning, Part, charset,
+    multipart,
+};
 
 struct Pending {
     range: Range<usize>,
@@ -65,7 +68,11 @@ impl Budget<'_> {
     }
 }
 
-pub(super) fn parse(input: &[u8], limits: &MessageLimits) -> Result<Message, MessageError> {
+pub(super) fn parse(
+    input: &[u8],
+    limits: &MessageLimits,
+    bodies: AttachmentBodies,
+) -> Result<Message, MessageError> {
     let mut budget = Budget {
         limits,
         parts: 0,
@@ -89,6 +96,7 @@ pub(super) fn parse(input: &[u8], limits: &MessageLimits) -> Result<Message, Mes
         let (part, next) = read_part(
             &current.source,
             &pending,
+            bodies,
             &mut budget,
             &mut current.message.warnings,
         )?;
@@ -109,6 +117,7 @@ pub(super) fn parse(input: &[u8], limits: &MessageLimits) -> Result<Message, Mes
 fn read_part(
     source: &[u8],
     pending: &Pending,
+    bodies: AttachmentBodies,
     budget: &mut Budget<'_>,
     warnings: &mut Vec<MessageWarning>,
 ) -> Result<(Part, Next), MessageError> {
@@ -162,11 +171,24 @@ fn read_part(
         }
         budget.reserve_parts(1)?;
     }
-    let decoded = decode(body, &part.transfer_encoding, path, budget, warnings)?;
+    let body_mode = if is_message || !part.is_attachment() {
+        AttachmentBodies::Keep
+    } else {
+        bodies
+    };
+    let decoded = decode(
+        body,
+        &part.transfer_encoding,
+        body_mode,
+        path,
+        budget,
+        warnings,
+    )?;
+    part.body_len = decoded.len;
     if is_message {
-        return Ok((part, Next::Nested(decoded)));
+        return Ok((part, Next::Nested(decoded.bytes)));
     }
-    part.body = decoded;
+    part.body = decoded.bytes;
     Ok((part, Next::Leaf))
 }
 
@@ -222,6 +244,7 @@ fn part_from_headers(
         content_id,
         transfer_encoding,
         body: Vec::new(),
+        body_len: 0,
         nested_message: None,
     }
 }
@@ -236,14 +259,15 @@ fn too_deep(path: &str, limits: &MessageLimits) -> MessageError {
 fn decode(
     body: &[u8],
     encoding: &TransferEncoding,
+    body_mode: AttachmentBodies,
     path: &str,
     budget: &mut Budget<'_>,
     warnings: &mut Vec<MessageWarning>,
-) -> Result<Vec<u8>, MessageError> {
+) -> Result<Decoded, MessageError> {
     let limits = budget.limits;
     let remaining = limits.max_decoded_bytes.saturating_sub(budget.decoded);
     let cap = limits.max_part_bytes.min(remaining);
-    let decoded = transfer::decode(encoding, body, cap).map_err(|_| {
+    let decoded = transfer::decode(encoding, body, cap, body_mode).map_err(|_| {
         if remaining < limits.max_part_bytes {
             MessageError::TotalTooLarge {
                 limit: limits.max_decoded_bytes,
@@ -255,7 +279,7 @@ fn decode(
             }
         }
     })?;
-    budget.decoded += decoded.bytes.len();
+    budget.decoded += decoded.len;
     if decoded.malformed {
         let path = path.to_owned();
         warnings.push(match encoding {
@@ -263,5 +287,5 @@ fn decode(
             _ => MessageWarning::MalformedQuotedPrintable { path },
         });
     }
-    Ok(decoded.bytes)
+    Ok(decoded)
 }

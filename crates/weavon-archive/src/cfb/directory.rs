@@ -1,10 +1,10 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use weavon_core::byte_source::ByteSource;
 
 use super::header::{u16_at, u32_at, u64_at};
 use super::sectors::{self, Geometry};
-use super::{CfbEntry, CfbEntryKind, CfbError, CfbFault, CfbLimits, CfbVersion, simple_upper};
+use super::{CfbEntry, CfbEntryKind, CfbError, CfbFault, CfbLimits, CfbVersion, upper_name};
 
 const ENTRY_LEN: usize = 128;
 const NO_STREAM: u32 = 0xFFFF_FFFF;
@@ -30,10 +30,12 @@ enum Task {
     Emit { raw: Raw, parent: usize },
 }
 
+pub(super) type Children = BTreeMap<(usize, String), usize>;
+
 pub(super) fn walk(
     directory: &Directory<'_>,
     limits: &CfbLimits,
-) -> Result<Vec<CfbEntry>, CfbError> {
+) -> Result<(Vec<CfbEntry>, Children), CfbError> {
     let mut seen = HashSet::new();
     let mut parse = |id: u32| {
         if !seen.insert(id) {
@@ -59,7 +61,7 @@ pub(super) fn walk(
     }
     let mut entries = vec![root.entry];
     let mut depths = vec![0];
-    let mut names = HashSet::new();
+    let mut children = Children::new();
     while let Some(task) = stack.pop() {
         match task {
             Task::SiblingTree { id, parent } => {
@@ -89,8 +91,10 @@ pub(super) fn walk(
                         limit: limits.max_depth,
                     });
                 }
-                let upper: String = entry.name.chars().map(simple_upper).collect();
-                if !names.insert((parent, upper)) {
+                if children
+                    .insert((parent, upper_name(&entry.name)), entries.len())
+                    .is_some()
+                {
                     return Err(CfbFault::DuplicateName { id }.into());
                 }
                 entry.path = match entries[parent].path.as_str() {
@@ -109,7 +113,7 @@ pub(super) fn walk(
             }
         }
     }
-    Ok(entries)
+    Ok((entries, children))
 }
 
 impl Directory<'_> {

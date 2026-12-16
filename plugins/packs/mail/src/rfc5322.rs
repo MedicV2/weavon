@@ -1,7 +1,7 @@
 //! RFC 5322 messages with MIME parts, through
 //! `weavon_archive::message`.
 
-use weavon_archive::message::{Message, MessageError, MessageLimits};
+use weavon_archive::message::{AttachmentBodies, Message, MessageError, MessageLimits};
 use weavon_core::byte_source::ByteSource;
 
 use crate::model::{Attachment, Body, Mail, clean};
@@ -45,12 +45,14 @@ pub(crate) fn read(source: &dyn ByteSource) -> Result<Mail, MailError> {
     if source.len() > MAX_MESSAGE_BYTES as u64 {
         return Err(MailError::Limit);
     }
-    let message = Message::parse_source(source, limits()).map_err(message_error)?;
+    let message = Message::parse_source_with(source, limits(), AttachmentBodies::Skip)
+        .map_err(message_error)?;
     mail(&message)
 }
 
 pub(crate) fn parse(bytes: &[u8]) -> Result<Mail, MailError> {
-    let message = Message::parse(bytes, limits()).map_err(message_error)?;
+    let message =
+        Message::parse_with(bytes, limits(), AttachmentBodies::Skip).map_err(message_error)?;
     mail(&message)
 }
 
@@ -83,7 +85,7 @@ fn mail(message: &Message) -> Result<Mail, MailError> {
                 "{}/{}",
                 content_type.media_type, content_type.subtype
             )),
-            size: Some(part.body.len() as u64),
+            size: Some(part.body_len as u64),
         })?;
     }
     Ok(mail)

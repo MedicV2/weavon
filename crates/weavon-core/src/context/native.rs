@@ -245,29 +245,21 @@ fn map_windows_dir_error(path: &str, error: io::Error) -> io::Error {
 pub struct NativeHost;
 
 impl Host for NativeHost {
+    /// Returns `count` bytes from the random number generator of the
+    /// operating system.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the operating system gives no random bytes. On a target
+    /// other than Unix and Windows, panics when `count` is not zero.
+    #[expect(
+        clippy::panic,
+        reason = "the method has no error result, and weak bytes must not take the place of random bytes"
+    )]
     fn random_bytes(&mut self, count: usize) -> Vec<u8> {
-        use std::hash::{BuildHasher, RandomState};
-
         let mut bytes = vec![0; count];
-        if bytes.is_empty() {
-            return bytes;
-        }
-        #[cfg(unix)]
-        {
-            use std::io::Read;
-            if std::fs::File::open("/dev/urandom")
-                .and_then(|mut source| source.read_exact(&mut bytes))
-                .is_ok()
-            {
-                return bytes;
-            }
-        }
-        // Use the standard library's randomized hash seed if the device is unavailable.
-        let seed = RandomState::new();
-        for (index, chunk) in bytes.chunks_mut(8).enumerate() {
-            for (d, s) in chunk.iter_mut().zip(seed.hash_one(index).to_ne_bytes()) {
-                *d = s;
-            }
+        if let Err(error) = fill_random(&mut bytes) {
+            panic!("weavon: the operating system gave no random bytes ({error})");
         }
         bytes
     }
@@ -532,6 +524,20 @@ impl Host for NativeHost {
             }
         }
         Err(last_error.unwrap_or_else(|| io::Error::from(io::ErrorKind::AlreadyExists)))
+    }
+}
+
+#[cfg(any(unix, windows))]
+fn fill_random(bytes: &mut [u8]) -> std::result::Result<(), getrandom::Error> {
+    getrandom::fill(bytes)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn fill_random(bytes: &mut [u8]) -> std::result::Result<(), &'static str> {
+    if bytes.is_empty() {
+        Ok(())
+    } else {
+        Err("random bytes need Unix or Windows")
     }
 }
 

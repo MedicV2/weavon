@@ -15,6 +15,8 @@ fn native_host_generates_random_bytes() {
     assert_eq!(first.len(), 33);
     assert_eq!(second.len(), 33);
     assert_ne!(first, second);
+    assert_ne!(first, [0; 33]);
+    assert_ne!(second, [0; 33]);
 }
 
 #[test]

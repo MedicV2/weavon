@@ -449,6 +449,21 @@ fn render_one_human(out: &mut TerminalText, diagnostic: &Diagnostic, sources: &S
     }
 }
 
+fn snippet_text(c: char) -> Option<Cow<'static, str>> {
+    match c {
+        '\t' => Some(Cow::Borrowed("    ")),
+        c if reorders_or_hides_text(c) => Some(Cow::Owned(format!("\\u{{{:X}}}", u32::from(c)))),
+        _ => None,
+    }
+}
+
+fn reorders_or_hides_text(c: char) -> bool {
+    let bidi_format = matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+    let zero_width = matches!(c, '\u{200B}' | '\u{2060}' | '\u{FEFF}');
+    let tag = matches!(c, '\u{E0000}'..='\u{E007F}');
+    bidi_format || zero_width || tag
+}
+
 #[derive(Clone, Copy)]
 struct Marker {
     first: char,
@@ -484,7 +499,13 @@ fn render_snippet(
     let line = sources
         .line_text(range.byte_span.file, range.start.line)
         .unwrap_or("");
-    let shown = line.replace('\t', "    ");
+    let shown = line.chars().fold(String::new(), |mut shown, c| {
+        match snippet_text(c) {
+            Some(text) => shown.push_str(&text),
+            None => shown.push(c),
+        }
+        shown
+    });
     let number = format!("{:>width$}", range.start.line, width = pad.len());
     out.paint(Paint::Blue, &number);
     out.push(" ");
@@ -505,11 +526,10 @@ fn render_snippet(
             .skip(from)
             .take(to.saturating_sub(from))
             .map(|c| {
-                if c == '\t' {
-                    4
-                } else {
-                    weavon_layout::char_width(terminal_char(c).unwrap_or(c))
-                }
+                snippet_text(c).map_or_else(
+                    || weavon_layout::char_width(terminal_char(c).unwrap_or(c)),
+                    |text| text.len(),
+                )
             })
             .sum()
     };
@@ -1005,6 +1025,30 @@ error: m
   |       ^~
 ";
         assert_eq!(render_human(&[diagnostic], &map, false), expected);
+    }
+
+    #[test]
+    fn a_snippet_shows_bidirectional_and_tag_characters_as_code_points() {
+        let mut map = SourceMap::new();
+        let file = map.add_file("doc.md", "a\u{202e}b <x>\n\u{e0061}c\n");
+        let after_override = Diagnostic::warning("c", "m").with_span(ByteSpan::new(file, 6, 9));
+        let on_tag = Diagnostic::warning("c", "m").with_span(ByteSpan::new(file, 10, 14));
+        let expected = r"warning[c]: m
+ --> doc.md:1:5
+  |
+1 | a\u{202E}b <x>
+  |            ^~~
+
+warning[c]: m
+ --> doc.md:2:1
+  |
+2 | \u{E0061}c
+  | ^~~~~~~~~
+";
+        assert_eq!(
+            render_human(&[after_override, on_tag], &map, false),
+            expected
+        );
     }
 
     #[test]
