@@ -29,6 +29,7 @@ mod encoding;
 mod filters;
 mod footnotes;
 mod layout;
+mod page_copy;
 mod pages;
 pub(crate) mod parser;
 mod tables;
@@ -45,6 +46,7 @@ use content::{PageContent, ResourceCache};
 use document::Document;
 use parser::{Dict, Object};
 
+pub use page_copy::copy_pdf_page;
 pub use pages::{PdfPages, extract_pdf_pages};
 
 /// The diagnostic code of a page that has images and no extractable

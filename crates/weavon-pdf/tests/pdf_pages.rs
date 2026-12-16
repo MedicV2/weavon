@@ -1,4 +1,5 @@
-//! Tests of `extract_pdf_pages` for each `/Rotate` value and with a crop box.
+//! Tests of `extract_pdf_pages` for each `/Rotate` value and with a crop box,
+//! and of `copy_pdf_page`.
 
 #![cfg(test)]
 
@@ -563,6 +564,8 @@ fn cancelling_between_pages_stops_before_the_next_page() {
 mod attributes;
 #[path = "pdf_pages/clip.rs"]
 mod clip;
+#[path = "pdf_pages/copy.rs"]
+mod copy;
 #[path = "pdf_pages/encode.rs"]
 mod encode;
 #[path = "pdf_pages/fonts.rs"]

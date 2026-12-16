@@ -14,7 +14,9 @@ Options:
       --envelope          Wrap the output in an untrusted-document envelope.
       --allow-network     Permit HTTP and HTTPS input.
       --timeout SECS      Time limit in seconds (default: 30).
-      --ocr CMD           Run CMD for scanned PDF pages (reads PDF from stdin with
-                          WEAVON_OCR_PAGE, WEAVON_OCR_WIDTH_PT, WEAVON_OCR_HEIGHT_PT,
-                          and WEAVON_OCR_IMAGE_COUNT).
+      --ocr CMD           Run CMD for each scanned PDF page. CMD reads a one-page PDF of
+                          the page from stdin, with WEAVON_OCR_PAGE, WEAVON_OCR_WIDTH_PT,
+                          WEAVON_OCR_HEIGHT_PT, and WEAVON_OCR_IMAGE_COUNT. It writes
+                          Pandoc JSON, HTML, Markdown, or plain text to stdout.
+      --ocr-max-pages N   Run CMD on N scanned pages at most.
   -h, --help              Show this text.

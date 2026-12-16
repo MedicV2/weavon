@@ -133,11 +133,12 @@ pub use weavon_citeproc as citeproc;
 pub use weavon_core::*;
 /// The born-digital PDF reader (ADR 34 item 6). Give a [`PdfPageFallback`]
 /// to [`read_pdf_with_fallback`] to extract pages that have no text, for
-/// example with OCR.
+/// example with OCR. [`copy_pdf_page`] gives one page as a PDF file of its
+/// own, for an OCR program.
 #[cfg(feature = "reader-pdf")]
 pub use weavon_pdf::{
     PAGE_TRUNCATED_DIAGNOSTIC_CODE, PdfPageFallback, PdfPageInfo, SCANNED_PAGE_DIAGNOSTIC_CODE,
-    STREAM_SKIPPED_DIAGNOSTIC_CODE, STRUCTURE_TREE_DIAGNOSTIC_CODE, read_pdf,
+    STREAM_SKIPPED_DIAGNOSTIC_CODE, STRUCTURE_TREE_DIAGNOSTIC_CODE, copy_pdf_page, read_pdf,
     read_pdf_with_fallback,
 };
 

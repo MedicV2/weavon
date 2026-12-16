@@ -415,7 +415,8 @@ The opt-in Cargo feature `reader-pdf` adds `weavon_pdf::read_pdf` and
    `reader/layout.rs` gives the blocks of each page that the tree does not
    cover.
 4. A page with images and no text goes to the `PdfPageFallback` hook. With
-   no hook, it gives `W_PDF_SCANNED_PAGE_NEEDS_OCR`.
+   no hook, it gives `W_PDF_SCANNED_PAGE_NEEDS_OCR`. `reader/page_copy.rs`
+   copies one page to a PDF file of its own, for example for an OCR program.
 
 The reader treats each file as hostile. A parsed object shares its data
 through `Rc`, so the object cache and the inherited page attributes copy

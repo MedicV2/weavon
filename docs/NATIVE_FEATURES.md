@@ -769,6 +769,76 @@ weavon diff old.md new.md -t html -s -o diff.html
 
 Output formats (`-t` or inferred from `-o`) are `criticmarkup` (default), `html`, `markdown`, `docx`, `json`, and `pdf`. Additional options are `-f`, `--from-old`, `--from-new`, `--author`, `--date`, `--no-word-level`, `--stats`, `-s` (`--standalone`), and `-o`.
 
+### `weavon extract --ocr`
+
+The PDF reader does no optical character recognition (OCR). A page with images and no text is a scanned page. `weavon extract --ocr CMD` runs the program `CMD` for each scanned page and uses the output of the program as the content of the page.
+
+```sh
+weavon extract scan.pdf --ocr ./ocr-tesseract.sh --ocr-max-pages 50 --timeout 600 -o scan.md
+```
+
+Weavon starts `CMD` one time for each scanned page:
+
+- The standard input is a PDF file with only that page. The page keeps its media box, crop box, rotation, resources, and content streams.
+- `WEAVON_OCR_PAGE` is the number of the page in the input file. The first page is 1. `WEAVON_OCR_WIDTH_PT` and `WEAVON_OCR_HEIGHT_PT` give the size of the media box in points, and `WEAVON_OCR_IMAGE_COUNT` gives the number of images on the page.
+- The program writes the text of the page to the standard output, at most 1 MiB, and exits with code 0.
+
+Weavon reads the output as Pandoc JSON when it starts with `{`, as HTML when it starts with `<`, and as Markdown in all other cases. Output that is not Pandoc JSON also reads as Markdown. The headings, tables, and lists of the output stay headings, tables, and lists. Plain text reads as Markdown, so the plain text of Tesseract gives one paragraph for each block of lines. A form feed is a line end.
+
+When the program fails, exits with a code that is not 0, or writes no text, Weavon prints a warning and the page gives the warning `W_PDF_SCANNED_PAGE_NEEDS_OCR`. The other pages do not change. `--ocr-max-pages N` runs `CMD` on the first N scanned pages only, and each scanned page after them gives `W_PDF_SCANNED_PAGE_NEEDS_OCR`. `--timeout` is the time limit of the full command with each OCR run, and its default is 30 seconds.
+
+This adapter makes an image of the page with `pdftoppm` of Poppler and reads the image with Tesseract:
+
+```sh
+#!/bin/sh
+# ocr-tesseract.sh: writes the text of the one-page PDF file on standard input.
+set -eu
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cat > "$dir/page.pdf"
+pdftoppm -r 300 -png -singlefile "$dir/page.pdf" "$dir/page"
+tesseract "$dir/page.png" stdout
+```
+
+This adapter sends the image of the page to a vision language model through an OpenAI-compatible chat completions API and writes the Markdown answer. Set `OCR_URL` to the address of the chat completions endpoint, for example `http://localhost:8000/v1/chat/completions`. Set `OCR_MODEL` to the name of the model, and `OCR_API_KEY` when the API needs a key. On Windows, give `--ocr "python ocr-vlm.py"`.
+
+```python
+#!/usr/bin/env python3
+"""ocr-vlm.py: writes the one-page PDF file on standard input as Markdown."""
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+with tempfile.TemporaryDirectory() as folder:
+    pdf = os.path.join(folder, "page.pdf")
+    with open(pdf, "wb") as file:
+        file.write(sys.stdin.buffer.read())
+    subprocess.run(["pdftoppm", "-r", "150", "-png", "-singlefile", pdf, os.path.join(folder, "page")], check=True)
+    with open(os.path.join(folder, "page.png"), "rb") as file:
+        image = base64.b64encode(file.read()).decode()
+prompt = "Write the text of this page as Markdown. Use # for headings and pipe tables for tables. Write only the Markdown."
+body = {
+    "model": os.environ["OCR_MODEL"],
+    "messages": [{"role": "user", "content": [
+        {"type": "text", "text": prompt},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64," + image}},
+    ]}],
+}
+headers = {"Content-Type": "application/json"}
+if "OCR_API_KEY" in os.environ:
+    headers["Authorization"] = "Bearer " + os.environ["OCR_API_KEY"]
+request = urllib.request.Request(os.environ["OCR_URL"], json.dumps(body).encode(), headers)
+with urllib.request.urlopen(request, timeout=120) as response:
+    text = json.load(response)["choices"][0]["message"]["content"].strip()
+if text.startswith("```"):
+    text = text.split("\n", 1)[-1].rsplit("```", 1)[0]
+print(text)
+```
+
 ### `weavon fmt`
 
 `weavon fmt` formats Markdown files into canonical form and compares the parsed document AST before and after formatting. If the formatted output would change the AST, `weavon fmt` refuses to write it.

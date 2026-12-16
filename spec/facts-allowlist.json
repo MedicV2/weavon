@@ -4225,6 +4225,18 @@
       "reason": "documentation example, parser/resource limit, or specification note"
     },
     {
+      "path": "docs/NATIVE_FEATURES.md",
+      "text": "- The program writes the text of the page to the standard output, at most 1 MiB, and exits with code 0.",
+      "class": "not-a-fact",
+      "reason": "documentation example, parser/resource limit, or specification note"
+    },
+    {
+      "path": "docs/NATIVE_FEATURES.md",
+      "text": "When the program fails, exits with a code that is not 0, or writes no text, Weavon prints a warning and the page gives the warning `W_PDF_SCANNED_PAGE_NEEDS_OCR`. The other pages do not change. `--ocr-max-pages N` runs `CMD` on the first N scanned pages only, and each scanned page after them gives `W_PDF_SCANNED_PAGE_NEEDS_OCR`. `--timeout` is the time limit of the full command with each OCR run, and its default is 30 seconds.",
+      "class": "not-a-fact",
+      "reason": "documentation example, parser/resource limit, or specification note"
+    },
+    {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "The tool exits with 1 when a test of the baseline does not pass, and with 0",
       "class": "not-a-fact",

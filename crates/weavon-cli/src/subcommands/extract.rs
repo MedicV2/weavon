@@ -10,9 +10,10 @@ use weavon::rag::{ChunkOptions, chunk_document, chunks_to_jsonl, clean_ast_for_l
 use weavon::revision::Sha256Digest;
 use weavon::shared::{stringify, stringify_blocks};
 use weavon::{
-    CompatMode, ConfiguredNativeHost, Context, Error, FetchRequest, FetchResponse, FormatId,
-    GuardedNativeHost, Host, NativeHost, NetworkPolicy, PdfPageFallback, PdfPageInfo,
-    ProcessRequest, ReaderOptions, Result, WriterOptions, formats, read_pdf_with_fallback,
+    CancelToken, CompatMode, ConfiguredNativeHost, Context, Error, FetchRequest, FetchResponse,
+    FormatId, GuardedNativeHost, Host, Limits, NativeHost, NetworkPolicy, PdfPageFallback,
+    PdfPageInfo, ProcessRequest, ReaderOptions, Result, Source, Sources, WriterOptions,
+    copy_pdf_page, formats, read_pdf_with_fallback,
 };
 
 use crate::convert::clipper::{ClippedPage, clip_html_article, fetch_page};
@@ -21,14 +22,14 @@ use crate::convert::is_http_url;
 use super::args::{Arg, Args};
 use super::document::{LoadOptions, load_bytes, note, note_diagnostics, read_bytes, write_output};
 
-const OPTIONS: &str = "from output to format max-tokens overlap clean main-content ocr allow-network timeout envelope";
+const OPTIONS: &str = "from output to format max-tokens overlap clean main-content ocr ocr-max-pages allow-network timeout envelope";
 
 #[inline(never)]
 pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut args = Args::new("extract", OPTIONS, arguments);
     let mut load = LoadOptions::default();
     let mut chunks = ChunkOptions::default();
-    let (mut input, mut output, mut ocr) = (None, None, None);
+    let (mut input, mut output, mut ocr, mut ocr_max_pages) = (None, None, None, None);
     let (mut allow_network, mut envelope, mut timeout) = (false, false, 30);
     let mut format = "markdown".to_owned();
     while let Some(arg) = args.next_arg() {
@@ -43,6 +44,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 "--overlap" => chunks.overlap_tokens = args.number(&name, value)?,
                 "--timeout" => timeout = args.number(&name, value)?,
                 "--ocr" => ocr = Some(command_words(&args.value(&name, value)?)?),
+                "--ocr-max-pages" => ocr_max_pages = Some(args.number(&name, value)?),
                 "--clean" | "--main-content" | "--allow-network" | "--envelope" => {
                     args.flag(&name, value)?;
                     match name.as_str() {
@@ -66,6 +68,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         ));
     }
     let input = input.ok_or_else(|| crate::opt_err("Specify an input for extract."))?;
+    let ocr = match (ocr, ocr_max_pages) {
+        (Some(argv), max_pages) => Some((argv, max_pages.unwrap_or(usize::MAX))),
+        (None, Some(_)) => return Err(crate::opt_err("Use --ocr-max-pages with --ocr.")),
+        (None, None) => None,
+    };
     let deadline = Instant::now()
         .checked_add(Duration::from_secs(timeout as u64))
         .filter(|_| timeout != 0)
@@ -121,7 +128,7 @@ struct ReadDocument {
 fn read_document(
     input: &str,
     load: &mut LoadOptions,
-    ocr: Option<Vec<Text>>,
+    ocr: Option<(Vec<Text>, usize)>,
     deadline: Instant,
     envelope: bool,
     context: &mut Context,
@@ -174,7 +181,7 @@ fn read_document(
         )
     };
     let input_digest = envelope.then(|| Sha256Digest::of(&bytes));
-    if let Some(argv) = ocr {
+    if let Some((argv, max_pages)) = ocr {
         let format = match load.from.as_deref() {
             Some(format) => format,
             None => formats::native_input_format(&name, &bytes)?,
@@ -187,11 +194,22 @@ fn read_document(
         options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
         let mut ocr = Ocr {
             argv,
+            pages_left: max_pages,
+            skipped: 0,
             bytes: &bytes,
             deadline,
-            context: Context::new(Box::new(NativeHost)),
+            limits: context.limits,
+            cancel: context.cancel_token().cloned(),
+            host: Context::new(Box::new(NativeHost)),
         };
         let mut doc = read_pdf_with_fallback(&bytes, &options, context, Some(&mut ocr))?;
+        if ocr.skipped > 0 {
+            let plural = if ocr.skipped == 1 { "" } else { "s" };
+            note(&format!(
+                "Warning: --ocr-max-pages={max_pages} skipped OCR on {} scanned page{plural}.",
+                ocr.skipped
+            ));
+        }
         if load.clean {
             clean_ast_for_llm(&mut doc, None);
         }
@@ -251,19 +269,38 @@ impl Host for RemoteHost {
 
 struct Ocr<'a> {
     argv: Vec<Text>,
+    pages_left: usize,
+    skipped: usize,
     bytes: &'a [u8],
     deadline: Instant,
-    context: Context,
+    limits: Limits,
+    cancel: Option<CancelToken>,
+    host: Context,
 }
 
 impl PdfPageFallback for Ocr<'_> {
     fn extract_page(&mut self, page: &PdfPageInfo) -> Option<Vec<Block>> {
         let (program, arguments) = self.argv.split_first()?;
+        let number = page.page_number;
+        if self.pages_left == 0 {
+            self.skipped += 1;
+            return None;
+        }
+        let mut context = Context::pure();
+        context.limits = self.limits;
+        context.set_compat_mode(CompatMode::Native);
+        context.set_deadline(Some(self.deadline));
+        context.set_cancel_token(self.cancel.clone());
+        let input = match copy_pdf_page(self.bytes, number, &context) {
+            Ok(input) => input,
+            Err(error) => {
+                note(&format!("Warning: OCR skipped page {number}. {error}"));
+                return None;
+            }
+        };
+        self.pages_left -= 1;
         let environment = [
-            (
-                "WEAVON_OCR_PAGE".into(),
-                Some(page.page_number.to_string().into()),
-            ),
+            ("WEAVON_OCR_PAGE".into(), Some(number.to_string().into())),
             (
                 "WEAVON_OCR_WIDTH_PT".into(),
                 Some(page.width_pt.to_string().into()),
@@ -281,53 +318,68 @@ impl PdfPageFallback for Ocr<'_> {
             program,
             arguments,
             environment: &environment,
-            input: self.bytes,
+            input: &input,
             working_directory: None,
             max_stdout_bytes: Some(1 << 20),
             max_stderr_bytes: Some(64 << 10),
         };
-        let page = page.page_number;
-        let result =
-            match self
-                .context
-                .host()
-                .run_process_until(&request, Some(self.deadline), None)
-            {
-                Ok(result) => result,
-                Err(error) => {
-                    note(&format!("Warning: OCR failed on page {page}. {error}"));
-                    return None;
-                }
-            };
+        let result = match self.host.host().run_process_until(
+            &request,
+            Some(self.deadline),
+            self.cancel.as_ref(),
+        ) {
+            Ok(result) => result,
+            Err(error) => {
+                note(&format!("Warning: OCR failed on page {number}. {error}"));
+                return None;
+            }
+        };
         if result.exit_code != 0 {
             note(&format!(
-                "Warning: OCR failed on page {page} with exit code {}.",
+                "Warning: OCR failed on page {number} with exit code {}.",
                 result.exit_code
             ));
             return None;
         }
         let Ok(text) = String::from_utf8(result.stdout) else {
             note(&format!(
-                "Warning: OCR returned invalid UTF-8 on page {page}."
+                "Warning: OCR returned invalid UTF-8 on page {number}."
             ));
             return None;
         };
-        let blocks: Vec<_> = text
-            .lines()
-            .filter(|line| !line.trim().is_empty())
-            .map(|line| {
-                let mut inlines = Vec::new();
-                for word in line.split_whitespace() {
-                    if !inlines.is_empty() {
-                        inlines.push(Inline::Space);
-                    }
-                    inlines.push(Inline::Str(word.into()));
-                }
-                Block::Para(inlines)
-            })
-            .collect();
-        (!blocks.is_empty()).then_some(blocks)
+        match ocr_blocks(&text, &mut context) {
+            Ok(blocks) => (!blocks.is_empty()).then_some(blocks),
+            Err(error) => {
+                note(&format!(
+                    "Warning: Weavon cannot read the OCR output of page {number}. {error}"
+                ));
+                None
+            }
+        }
     }
+}
+
+fn ocr_blocks(text: &str, context: &mut Context) -> Result<Vec<Block>> {
+    let text = text.replace('\x0c', "\n").replace('\r', "");
+    let mode = CompatMode::Native;
+    let mut read = |format: &str| {
+        let reader = formats::text_reader_with_mode(format, mode)
+            .ok_or_else(|| Error::UnknownReader(format.into()))?;
+        let mut options = ReaderOptions::default();
+        options.extensions =
+            formats::format_spec_with_mode(format, mode).extensions_with_mode(mode)?;
+        let sources = Sources(vec![Source {
+            name: Text::default(),
+            text: text.as_str().into(),
+        }]);
+        reader.read(&sources, &options, context)
+    };
+    let doc = match text.trim_start().as_bytes().first() {
+        Some(b'{') => read("json").or_else(|_| read("markdown")),
+        Some(b'<') => read("html"),
+        _ => read("markdown"),
+    }?;
+    Ok(doc.blocks)
 }
 
 fn command_words(command: &str) -> Result<Vec<Text>> {
