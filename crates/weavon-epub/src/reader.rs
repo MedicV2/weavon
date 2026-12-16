@@ -281,7 +281,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
         blocks.extend(chapter);
     }
     Ok(Pandoc {
-        meta: read_metadata(metadata),
+        meta: read_metadata(metadata, context.compat_mode().is_native()),
         blocks,
     })
 }
@@ -296,7 +296,7 @@ fn remove_title_pages(blocks: &mut Vec<Block>) {
     walk_mut(blocks, &mut TitlePages);
 }
 
-fn read_metadata(metadata: Option<&XmlElement>) -> Meta {
+fn read_metadata(metadata: Option<&XmlElement>, native: bool) -> Meta {
     let mut values: Vec<(Text, Vec<MetaValue>)> = Vec::new();
     for element in metadata.into_iter().flat_map(XmlElement::elements) {
         if element.name.ns.as_deref() != Some(DC) {
@@ -323,7 +323,9 @@ fn read_metadata(metadata: Option<&XmlElement>) -> Meta {
                 .pop()
                 .unwrap_or_else(|| MetaValue::MetaList(Vec::new()))
         } else {
-            entries.reverse();
+            if !native || key != "author" {
+                entries.reverse();
+            }
             MetaValue::MetaList(entries)
         };
         map.insert(key, value);
