@@ -11,7 +11,7 @@ use weavon_ast::{
     Attr, Block, Inline, ListAttributes, ListNumberDelim, ListNumberStyle, MathType, Target, Text,
 };
 
-use crate::package::{A, RelIndex, internal_target, rel_attr};
+use crate::package::{A, P, RelIndex, internal_target, rel_attr};
 
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 /// The `mc:Choice` requirements that this reader understands. A choice with
@@ -27,6 +27,7 @@ pub(super) struct RichText<'a> {
     pub slides: &'a [(String, usize)],
     pub max_depth: usize,
     pub native: bool,
+    pub shape_link: Option<(Text, Text)>,
 }
 
 /// The formatting of one run.
@@ -74,6 +75,21 @@ struct OpenList {
 }
 
 impl RichText<'_> {
+    pub(super) fn with_shape_link(mut self, shape: &XmlElement) -> Self {
+        if self.native {
+            self.shape_link = shape
+                .child(P, "nvSpPr")
+                .and_then(|props| props.child(P, "cNvPr"))
+                .and_then(|props| self.link(props))
+                .filter(|(_, url)| {
+                    url.starts_with("https://")
+                        || url.starts_with("http://")
+                        || url.starts_with("#slide-")
+                });
+        }
+        self
+    }
+
     /// Appends the paragraphs of the text body `body` to `output`.
     ///
     /// A paragraph with an explicit bullet (`a:buChar`, `a:buAutoNum`) is a
@@ -193,6 +209,13 @@ impl RichText<'_> {
                 _ => {}
             }
         }
+        if let Some(shape) = &self.shape_link {
+            for (link, _) in &mut pieces {
+                if link.is_none() {
+                    *link = Some(shape.clone());
+                }
+            }
+        }
         build_inlines(pieces, self.native)
     }
 
@@ -217,7 +240,7 @@ impl RichText<'_> {
         }
     }
 
-    /// Returns the relationship id and target of the `a:hlinkClick` of a run.
+    /// Returns the relationship id and target of the `a:hlinkClick`.
     fn link(&self, props: &XmlElement) -> Option<(Text, Text)> {
         let click = props.child(A, "hlinkClick")?;
         let id = rel_attr(click, "id")?;

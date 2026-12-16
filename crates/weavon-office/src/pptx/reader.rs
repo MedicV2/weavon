@@ -144,6 +144,7 @@ impl SlideReader<'_, '_> {
             slides,
             max_depth: self.context.limits.max_nesting_depth,
             native: self.native,
+            shape_link: None,
         }
     }
 
@@ -177,11 +178,16 @@ impl SlideReader<'_, '_> {
             .and_then(|layout| layout.root.child(P, "cSld"))
             .and_then(|slide| slide.attr_unqualified("name"));
         let slides = Rc::clone(&self.slide_numbers);
-        let title_body = tree
+        let title = tree
             .and_then(|tree| tree.children_ns(P, "sp").find(|shape| is_title(shape)))
-            .and_then(|shape| shape.child(P, "txBody"));
-        let title = title_body
-            .map(|body| self.rich(path, &rels, &slides).line(body))
+            .and_then(|shape| {
+                let body = shape.child(P, "txBody")?;
+                Some(
+                    self.rich(path, &rels, &slides)
+                        .with_shape_link(shape)
+                        .line(body),
+                )
+            })
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| {
                 if self.native {
@@ -345,8 +351,11 @@ impl SlideReader<'_, '_> {
                 "sp" if !is_title(shape) && !is_auxiliary_placeholder(shape) => {
                     if let Some(body) = shape.child(P, "txBody") {
                         let list_default = is_body_placeholder(shape);
-                        self.rich(path, rels, &slides)
-                            .body(body, list_default, target);
+                        self.rich(path, rels, &slides).with_shape_link(shape).body(
+                            body,
+                            list_default,
+                            target,
+                        );
                     }
                 }
                 "pic" => {

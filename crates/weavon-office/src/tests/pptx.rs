@@ -1660,6 +1660,62 @@ fn pptx_native_reads_slide_jump_links_breaks_and_fallbacks() {
 }
 
 #[test]
+fn pptx_native_keeps_text_shape_links_and_run_overrides() {
+    let tree = concat!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Report"><a:hlinkClick r:id="shape"/></p:cNvPr></p:nvSpPr>"#,
+        r#"<p:txBody><a:p><a:r><a:t>Read </a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="run"/></a:rPr><a:t>appendix</a:t></a:r></a:p></p:txBody></p:sp>"#,
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="Jump"><a:hlinkClick r:id="self" action="ppaction://hlinksldjump"/></p:cNvPr></p:nvSpPr>"#,
+        r#"<p:txBody><a:p><a:r><a:t>Back</a:t></a:r></a:p></p:txBody></p:sp>"#,
+    );
+    let mut parts = pptx_parts(&grouped_pptx(tree));
+    let slide = std::str::from_utf8(&parts["ppt/slides/slide1.xml"])
+        .unwrap()
+        .replace(r#"xmlns:a="#, &format!(r#"xmlns:r="{R}" xmlns:a="#));
+    parts.insert("ppt/slides/slide1.xml".into(), slide.into_bytes());
+    parts.insert(
+        "ppt/slides/_rels/slide1.xml.rels".into(),
+        format!(
+            r#"<Relationships xmlns="{RELS}">
+            <Relationship Id="shape" Type="{R}/hyperlink" Target="https://example.org/report" TargetMode="External"/>
+            <Relationship Id="run" Type="{R}/hyperlink" Target="https://example.org/appendix" TargetMode="External"/>
+            <Relationship Id="self" Type="{R}/slide" Target="slide1.xml"/>
+            </Relationships>"#
+        )
+        .into_bytes(),
+    );
+    let mut zip = ArchiveWriter::new();
+    for (path, bytes) in &parts {
+        zip.write_deflated(path, bytes).unwrap();
+    }
+    let bytes = zip.finish().unwrap();
+    let link = |text, url| Inline::link(Attr::default(), words(text), Target::new(url, ""));
+    let doc = read("pptx", &bytes, &mut native()).unwrap();
+    assert_eq!(
+        doc.blocks[1..],
+        [
+            Block::Para(vec![
+                link("Read", "https://example.org/report"),
+                Inline::Space,
+                link("appendix", "https://example.org/appendix"),
+            ]),
+            Block::Para(vec![link("Back", "#slide-1")]),
+        ]
+    );
+    let compat = read("pptx", &bytes, &mut Context::pure()).unwrap();
+    assert_eq!(
+        compat.blocks[1..],
+        [
+            Block::Para(vec![
+                Inline::Str("Read".into()),
+                Inline::Space,
+                link("appendix", "https://example.org/appendix"),
+            ]),
+            para("Back"),
+        ]
+    );
+}
+
+#[test]
 fn pptx_accepts_undeclared_a14_math_wrapper_in_table_cell() {
     use weavon_ast::MathType;
 
