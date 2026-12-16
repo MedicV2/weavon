@@ -352,6 +352,48 @@ mod tests {
     }
 
     #[test]
+    fn native_image_descriptions_are_independent_of_captions() -> Result<()> {
+        use weavon_core::{CompatMode, shared::stringify};
+
+        let frame = format!(
+            r#"<draw:frame xmlns:svg="{}"><draw:image xlink:href="chart.png"/><svg:title>Sales chart</svg:title><svg:desc>Revenue rose &amp; costs fell.</svg:desc></draw:frame>"#,
+            crate::ns::SVG,
+        );
+        let undescribed = r#"<draw:frame><draw:image xlink:href="chart.png"/></draw:frame>"#;
+        for (mode, plain_alt, described_alt) in [
+            (
+                CompatMode::Native,
+                "Revenue rose & costs fell.",
+                "Revenue rose & costs fell.",
+            ),
+            (CompatMode::Pandoc3_14, "", "Caption text"),
+        ] {
+            let body = format!(
+                "<text:p>{frame}</text:p><text:p><draw:frame><draw:text-box><text:p>{frame}Caption text</text:p></draw:text-box></draw:frame></text:p><text:p><draw:frame><draw:text-box><text:p>{undescribed}Caption text</text:p></draw:text-box></draw:frame></text:p>"
+            );
+            let doc = flat("", &body, &mut Context::pure().with_compat(mode))?;
+            let [
+                Block::Para(plain),
+                Block::Figure(described),
+                Block::Figure(control),
+            ] = doc.blocks.as_slice()
+            else {
+                return Err(Error::App("Expected an image and two figures.".into()).into());
+            };
+            assert!(matches!(plain.as_slice(), [Inline::Image(image)]
+                if stringify(&image.1) == plain_alt && image.2.title == "sales-chart"));
+            for (figure, alt) in [(described, described_alt), (control, "Caption text")] {
+                assert!(matches!(figure.1.long.as_slice(), [Block::Plain(caption)]
+                    if stringify(caption) == "Caption text"));
+                assert!(matches!(figure.2.as_slice(), [Block::Plain(inlines)]
+                    if matches!(inlines.as_slice(), [Inline::Image(image)]
+                        if stringify(&image.1) == alt)));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn text_box_figure_extracts_its_image_once() -> Result<()> {
         let mut context = Context::pure();
         let doc = flat(
