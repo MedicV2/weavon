@@ -250,8 +250,8 @@ impl<'a, 'b> Converter<'a, 'b> {
                 inlines,
             )));
         } else if is_el(el, TEXT, "list") {
-            let block = self.convert_list(el, None, 1, depth + 1)?;
-            out.push(RawBlock::Block(block));
+            let blocks = self.convert_list(el, None, 1, depth + 1)?;
+            out.extend(blocks.into_iter().map(RawBlock::Block));
         } else if is_el(el, TABLE, "table") {
             let table = self.convert_table(el, depth + 1)?;
             out.push(RawBlock::Block(Block::Table(Box::new(table))));
