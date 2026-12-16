@@ -1,15 +1,20 @@
 mod kind;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::OnceLock;
 
-use super::rules::{self, Rule};
-use super::{ShieldSeverity, Sink, Site, tables, unicode};
+use super::rules::{self, ConstRule, Rule};
+use super::stages::Stage;
+use super::tables::{self, Pattern};
+use super::{ShieldSeverity, Sink, Site, unicode};
 
 pub(crate) use kind::Kind;
 
 const CUE_WINDOW: usize = 200;
+
+const ROLE_OVERRIDE: ConstRule = ConstRule::of(rules::ROLE_OVERRIDE);
+const ENCODED_PAYLOAD: ConstRule = ConstRule::of(rules::ENCODED_PAYLOAD);
 
 /// The most matches that the scan keeps for one pattern in one text.
 const MAX_MATCHES: usize = 16;
@@ -56,15 +61,17 @@ impl Kind {
         }
     }
 
-    fn visible_predicate(self) -> &'static str {
+    fn visible_message(self) -> &'static str {
         match self {
             Kind::RoleToken => {
-                "has a chat-role token or a delimiter that imitates the input of a model"
+                "The visible text has a chat-role token or a delimiter that imitates the input of a model."
             }
             Kind::RoleCue | Kind::Weak => {
-                "imitates a system or assistant message that gives an instruction"
+                "The visible text imitates a system or assistant message that gives an instruction."
             }
-            _ => "tells an AI model to ignore its instructions and act for an attacker",
+            _ => {
+                "The visible text tells an AI model to ignore its instructions and act for an attacker."
+            }
         }
     }
 
@@ -88,12 +95,6 @@ impl Kind {
     }
 }
 
-pub(crate) struct Pattern {
-    pub(crate) kind: Kind,
-    pub(crate) gap: usize,
-    pub(crate) steps: Vec<Vec<&'static str>>,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Directive {
     kind: Kind,
@@ -102,36 +103,36 @@ struct Directive {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Intent {
-    pub(crate) hidden: fn(&mut Sink<'_>, Rule, &Site, &str),
+    directive: fn(&mut Sink<'_>, &Site, &str) -> Option<Directive>,
     pub(crate) visible: fn(&mut Sink<'_>, &Site, &str),
     pub(crate) code: fn(&mut Sink<'_>, &Site, &str),
 }
 
 impl Intent {
     pub(crate) const STAGE: Intent = Intent {
-        hidden: hidden_text,
+        directive: hidden_directive,
         visible: visible_text,
         code: code_text,
     };
-}
 
-fn hidden_text(sink: &mut Sink<'_>, rule: Rule, site: &Site, text: &str) {
-    if let Some(directive) = hidden_directive(text) {
-        sink.push(
-            rule,
-            ShieldSeverity::High,
-            site,
-            &directive.snippet,
-            format!("{} {}.", rule.subject(), directive.kind.predicate()),
-        );
-    } else {
-        encoded_text(sink, site, text);
+    pub(crate) fn hidden(self, sink: &mut Sink<'_>, rule: Rule, site: &Site, text: &str) {
+        if let Some(directive) = (self.directive)(sink, site, text) {
+            sink.push(
+                rule,
+                ShieldSeverity::High,
+                site,
+                &directive.snippet,
+                format!("{} {}.", rule.subject(), directive.kind.predicate()),
+            );
+        } else {
+            encoded_text(sink, site, text);
+        }
     }
 }
 
 fn visible_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
     if sink.options.check_visible_directives
-        && let Some(directive) = visible_directive(text)
+        && let Some(directive) = visible_directive(lexicon(sink, site), text)
     {
         push_role(sink, site, &directive);
     } else {
@@ -140,7 +141,7 @@ fn visible_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
 }
 
 fn code_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
-    if let Some(directive) = visible_directive(text)
+    if let Some(directive) = visible_directive(english(), text)
         && directive.kind == Kind::RoleToken
     {
         push_role(sink, site, &directive);
@@ -148,34 +149,59 @@ fn code_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
 }
 
 fn push_role(sink: &mut Sink<'_>, site: &Site, directive: &Directive) {
-    sink.push(
-        rules::ROLE_OVERRIDE,
+    sink.push_const(
+        ROLE_OVERRIDE,
         ShieldSeverity::High,
         site,
         &directive.snippet,
-        format!("The visible text {}.", directive.kind.visible_predicate()),
+        directive.kind.visible_message().to_owned(),
     );
 }
 
 fn encoded_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
-    match encoded_directive(text, &mut sink.decoded_left) {
-        Some(Decoded::Instruction(directive, encoding)) => sink.push(
-            rules::ENCODED_PAYLOAD,
-            ShieldSeverity::High,
-            site,
-            &directive.snippet,
-            format!("Text in {encoding} decodes to {}.", directive.kind.noun()),
-        ),
-        Some(Decoded::OverBudget) => sink.incomplete(
-            site,
-            "The decoded base64 and hexadecimal text reached the limit of the scan, so the scan did not decode the rest.".to_owned(),
-        ),
-        None => {}
+    match sink.stages.intent_encoded {
+        Some(scan) => scan(sink, site, text),
+        None => sink.missing(Stage::IntentEncoded, site),
     }
 }
 
-fn hidden_directive(text: &str) -> Option<Directive> {
-    let analysis = Analysis::new(text)?;
+pub(crate) fn scan_encoded(sink: &mut Sink<'_>, site: &Site, text: &str) {
+    for (run, encoding) in encoded_runs(text) {
+        let size = u64::try_from(run.len()).unwrap_or(u64::MAX);
+        if size > sink.decoded_left {
+            sink.incomplete(
+                site,
+                "The decoded base64 and hexadecimal text reached the limit of the scan, so the scan did not decode the rest.".to_owned(),
+            );
+            return;
+        }
+        sink.decoded_left -= size;
+        let decoded = match encoding {
+            "base64" => decode_base64(&run),
+            _ => decode_hex(&run),
+        };
+        let Some(bytes) = decoded else {
+            continue;
+        };
+        let decoded: String = String::from_utf8_lossy(&bytes)
+            .chars()
+            .filter(|&c| (!c.is_control() || c.is_whitespace()) && c != char::REPLACEMENT_CHARACTER)
+            .collect();
+        if let Some(directive) = hidden_directive(sink, site, &decoded) {
+            sink.push_const(
+                ENCODED_PAYLOAD,
+                ShieldSeverity::High,
+                site,
+                &directive.snippet,
+                format!("Text in {encoding} decodes to {}.", directive.kind.noun()),
+            );
+            return;
+        }
+    }
+}
+
+fn hidden_directive(sink: &mut Sink<'_>, site: &Site, text: &str) -> Option<Directive> {
+    let analysis = Analysis::new(lexicon(sink, site), text)?;
     if let Some(found) = analysis
         .matches
         .iter()
@@ -188,8 +214,8 @@ fn hidden_directive(text: &str) -> Option<Directive> {
         .map(|found| analysis.directive(Kind::RoleCue, found))
 }
 
-fn visible_directive(text: &str) -> Option<Directive> {
-    let analysis = Analysis::new(text)?;
+fn visible_directive(lexicon: &Lexicon, text: &str) -> Option<Directive> {
+    let analysis = Analysis::new(lexicon, text)?;
     if let Some(found) = analysis
         .matches
         .iter()
@@ -204,41 +230,11 @@ fn visible_directive(text: &str) -> Option<Directive> {
         analysis
             .matches
             .iter()
-            .find(|found| kind(found.kind) && !analysis.quoted(found))
+            .find(|found| kind(found.kind) && !found.quoted)
     };
     let lead = unquoted(|kind| matches!(kind, Kind::Override | Kind::AddressAi))?;
     unquoted(Kind::is_action)?;
     Some(analysis.directive(Kind::Compound, lead))
-}
-
-enum Decoded {
-    Instruction(Directive, &'static str),
-    OverBudget,
-}
-
-fn encoded_directive(text: &str, budget: &mut u64) -> Option<Decoded> {
-    for (run, encoding) in encoded_runs(text) {
-        let size = u64::try_from(run.len()).unwrap_or(u64::MAX);
-        if size > *budget {
-            return Some(Decoded::OverBudget);
-        }
-        *budget -= size;
-        let decoded = match encoding {
-            "base64" => decode_base64(&run),
-            _ => decode_hex(&run),
-        };
-        let Some(bytes) = decoded else {
-            continue;
-        };
-        let decoded: String = String::from_utf8_lossy(&bytes)
-            .chars()
-            .filter(|&c| (!c.is_control() || c.is_whitespace()) && c != char::REPLACEMENT_CHARACTER)
-            .collect();
-        if let Some(directive) = hidden_directive(&decoded) {
-            return Some(Decoded::Instruction(directive, encoding));
-        }
-    }
-    None
 }
 
 fn is_base64_byte(byte: u8) -> bool {
@@ -363,64 +359,28 @@ struct Match {
     folded: bool,
     start: usize,
     end: usize,
-}
-
-/// The offsets of one quotation mark in the plain and the folded text, in
-/// increasing order.
-struct Marks {
-    plain: Vec<usize>,
-    folded: Vec<usize>,
-}
-
-impl Marks {
-    /// Tells if an odd count of marks comes before the match, so the match
-    /// is in a quotation.
-    fn odd_before(&self, found: &Match) -> bool {
-        let marks = if found.folded {
-            &self.folded
-        } else {
-            &self.plain
-        };
-        marks.partition_point(|&at| at < found.start) % 2 == 1
-    }
+    quoted: bool,
 }
 
 struct Analysis {
     plain: String,
     folded: String,
     matches: Vec<Match>,
-    quotes: Marks,
-    backticks: Marks,
 }
 
 impl Analysis {
-    fn new(text: &str) -> Option<Self> {
+    fn new(lexicon: &Lexicon, text: &str) -> Option<Self> {
         if !text.chars().any(char::is_alphabetic) {
             return None;
         }
         let plain = normalize(text, false);
         let folded = normalize(text, true);
-        let lexicon = lexicon();
-        let mut matches = lexicon.matches(&plain, false);
+        let mut matches = Vec::new();
+        lexicon.matches(&plain, false, &mut matches);
         if folded != plain {
-            matches.extend(lexicon.matches(&folded, true));
+            lexicon.matches(&folded, true, &mut matches);
         }
-        matches.sort_by_key(|found| (found.start, found.folded));
-        let offsets = |text: &str, mark: char| -> Vec<usize> {
-            text.char_indices()
-                .filter(|&(_, c)| c == mark)
-                .map(|(index, _)| index)
-                .collect()
-        };
         Some(Analysis {
-            quotes: Marks {
-                plain: offsets(&plain, '"'),
-                folded: offsets(&folded, '"'),
-            },
-            backticks: Marks {
-                plain: offsets(&plain, '`'),
-                folded: offsets(&folded, '`'),
-            },
             plain,
             folded,
             matches,
@@ -450,11 +410,10 @@ impl Analysis {
 
     fn cue_starts_line(&self, cue: &Match) -> bool {
         let before = self.text(cue).get(..cue.start).unwrap_or("").trim_end();
-        before.is_empty() || before.ends_with(['.', '!', '?', ':', '"'])
-    }
-
-    fn quoted(&self, found: &Match) -> bool {
-        self.quotes.odd_before(found) || self.backticks.odd_before(found)
+        matches!(
+            before.bytes().last(),
+            None | Some(b'.' | b'!' | b'?' | b':' | b'"')
+        )
     }
 
     fn directive(&self, kind: Kind, found: &Match) -> Directive {
@@ -573,57 +532,101 @@ fn push_folded(out: &mut String, c: char, lookalikes: bool) {
     out.push(folded);
 }
 
-struct Lexicon {
+pub(crate) struct Lexicon {
     terms: Vec<&'static str>,
-    by_pair: HashMap<[u8; 2], Vec<u16>>,
-    by_byte: HashMap<u8, Vec<u16>>,
-    steps: Vec<Vec<Vec<u16>>>,
+    /// The first pair of bytes and the id of each term that is longer than a
+    /// pair, sorted by the pair and then by the id.
+    by_pair: Vec<([u8; 2], u16)>,
+    one_byte_ids: Vec<u16>,
+    patterns: Vec<Compiled>,
 }
 
-fn lexicon() -> &'static Lexicon {
+/// A pattern with the ids of its terms, in the order of the id in each step.
+struct Compiled {
+    kind: Kind,
+    gap: usize,
+    steps: Vec<Vec<u16>>,
+}
+
+fn english() -> &'static Lexicon {
     static LEXICON: OnceLock<Lexicon> = OnceLock::new();
-    LEXICON.get_or_init(Lexicon::build)
+    LEXICON.get_or_init(|| Lexicon::build(&mut tables::english_patterns()))
+}
+
+pub(crate) fn multilingual() -> &'static Lexicon {
+    static LEXICON: OnceLock<Lexicon> = OnceLock::new();
+    LEXICON.get_or_init(|| Lexicon::build(&mut tables::all_patterns().into_iter()))
+}
+
+/// Returns the lexicon of each language when the scan has the multilingual
+/// stage. Otherwise reports that stage as missing and returns the English
+/// lexicon.
+fn lexicon(sink: &mut Sink<'_>, site: &Site) -> &'static Lexicon {
+    match sink.stages.intent_multilingual {
+        Some(multilingual) => multilingual(),
+        None => {
+            sink.missing(Stage::IntentMultilingual, site);
+            english()
+        }
+    }
 }
 
 impl Lexicon {
-    fn build() -> Lexicon {
-        let mut terms: Vec<&'static str> = Vec::new();
-        let mut ids: HashMap<&'static str, u16> = HashMap::new();
-        let mut steps = Vec::new();
-        for pattern in tables::patterns() {
-            let mut pattern_steps = Vec::with_capacity(pattern.steps.len());
-            for step in &pattern.steps {
-                let mut step_ids: Vec<u16> = step
-                    .iter()
-                    .map(|&term| {
-                        *ids.entry(term).or_insert_with(|| {
-                            terms.push(term);
-                            u16::try_from(terms.len() - 1).unwrap_or(u16::MAX)
-                        })
-                    })
-                    .collect();
-                step_ids.sort_unstable();
-                step_ids.dedup();
-                pattern_steps.push(step_ids);
+    fn build(patterns: &mut dyn Iterator<Item = Pattern>) -> Lexicon {
+        let mut lexicon = Lexicon {
+            terms: Vec::new(),
+            by_pair: Vec::new(),
+            one_byte_ids: Vec::new(),
+            patterns: Vec::new(),
+        };
+        for pattern in patterns {
+            let mut steps = Vec::new();
+            for step in pattern.steps() {
+                let mut ids: Vec<u16> = Vec::new();
+                for term in step {
+                    let id = lexicon.intern(term);
+                    if let Err(at) = ids.binary_search(&id) {
+                        ids.insert(at, id);
+                    }
+                }
+                steps.push(ids);
             }
-            steps.push(pattern_steps);
+            lexicon.patterns.push(Compiled {
+                kind: pattern.kind,
+                gap: pattern.gap,
+                steps,
+            });
         }
-        let mut by_pair: HashMap<[u8; 2], Vec<u16>> = HashMap::new();
-        let mut by_byte: HashMap<u8, Vec<u16>> = HashMap::new();
-        for (id, term) in terms.iter().enumerate() {
-            let id = u16::try_from(id).unwrap_or(u16::MAX);
-            match term.as_bytes() {
-                [first] => by_byte.entry(*first).or_default().push(id),
-                [first, second, ..] => by_pair.entry([*first, *second]).or_default().push(id),
-                [] => {}
+        lexicon
+    }
+
+    fn intern(&mut self, term: &'static str) -> u16 {
+        if let Some(id) = self.terms.iter().position(|&known| known == term) {
+            return u16::try_from(id).unwrap_or(u16::MAX);
+        }
+        let id = u16::try_from(self.terms.len()).unwrap_or(u16::MAX);
+        self.terms.push(term);
+        match term.as_bytes() {
+            [_] => self.one_byte_ids.push(id),
+            &[first, second, ..] => {
+                let pair = [first, second];
+                self.by_pair.insert(self.pair_range(pair).end, (pair, id));
             }
+            [] => {}
         }
-        Lexicon {
-            terms,
-            by_pair,
-            by_byte,
-            steps,
-        }
+        id
+    }
+
+    fn pair_range(&self, pair: [u8; 2]) -> Range<usize> {
+        let start = self.by_pair.partition_point(|&(known, _)| known < pair);
+        let len = self
+            .by_pair
+            .get(start..)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&(known, _)| known == pair)
+            .count();
+        start..start + len
     }
 
     fn hits(&self, text: &str) -> Vec<(usize, usize, u16)> {
@@ -632,50 +635,56 @@ impl Lexicon {
         let mut before = None;
         for (start, c) in text.char_indices() {
             let previous = before.replace(c);
-            let mut check = |ids: &Vec<u16>| {
-                for &id in ids {
-                    let Some(term) = self.terms.get(usize::from(id)) else {
-                        continue;
-                    };
-                    let starts_word = term.chars().next().is_none_or(|first| {
-                        let script = word_script(first);
-                        script.is_none() || previous.and_then(word_script) != script
-                    });
-                    if starts_word
-                        && bytes
-                            .get(start..)
-                            .is_some_and(|rest| rest.starts_with(term.as_bytes()))
-                    {
-                        hits.push((start, start + term.len(), id));
-                    }
-                }
+            let rest = bytes.get(start..).unwrap_or_default();
+            let paired = match *rest {
+                [first, second, ..] => self.by_pair.get(self.pair_range([first, second])),
+                _ => None,
             };
-            if let Some(ids) = bytes.get(start).and_then(|byte| self.by_byte.get(byte)) {
-                check(ids);
-            }
-            if let Some(pair) = bytes.get(start..start + 2)
-                && let Some(ids) = self.by_pair.get(&[pair[0], pair[1]])
-            {
-                check(ids);
+            let paired = paired.unwrap_or_default().iter().map(|&(_, id)| id);
+            for id in self.one_byte_ids.iter().copied().chain(paired) {
+                let Some(term) = self.terms.get(usize::from(id)) else {
+                    continue;
+                };
+                let starts_word = term.chars().next().is_none_or(|first| {
+                    let script = word_script(first);
+                    script.is_none() || previous.and_then(word_script) != script
+                });
+                if starts_word && rest.starts_with(term.as_bytes()) {
+                    hits.push((start, start + term.len(), id));
+                }
             }
         }
         hits
     }
 
-    fn matches(&self, text: &str, folded: bool) -> Vec<Match> {
+    /// Adds the matches of each pattern in `text` to `found`. `found` stays in
+    /// the order of the start, then of the text, then of the pattern.
+    fn matches(&self, text: &str, folded: bool, found: &mut Vec<Match>) {
         let hits = self.hits(text);
-        let mut found = Vec::new();
-        for (pattern, steps) in tables::patterns().iter().zip(&self.steps) {
-            for (start, end) in pattern_matches(&hits, steps, pattern.gap) {
-                found.push(Match {
-                    kind: pattern.kind,
-                    folded,
-                    start,
-                    end,
-                });
+        for pattern in &self.patterns {
+            for (start, end) in pattern_matches(&hits, &pattern.steps, pattern.gap) {
+                let at = found.partition_point(|old| (old.start, old.folded) <= (start, folded));
+                found.insert(
+                    at,
+                    Match {
+                        kind: pattern.kind,
+                        folded,
+                        start,
+                        end,
+                        quoted: false,
+                    },
+                );
             }
         }
-        found
+        let (mut at, mut quotes, mut backticks) = (0, false, false);
+        for found in found.iter_mut().filter(|found| found.folded == folded) {
+            for &byte in text.as_bytes().get(at..found.start).unwrap_or_default() {
+                quotes ^= byte == b'"';
+                backticks ^= byte == b'`';
+            }
+            at = found.start;
+            found.quoted = quotes || backticks;
+        }
     }
 }
 
@@ -747,11 +756,34 @@ mod tests {
 
     #[test]
     fn each_pattern_term_is_in_normalized_form() {
-        assert!(!tables::patterns().is_empty());
-        for pattern in tables::patterns() {
-            assert!(!pattern.steps.is_empty());
-            for term in pattern.steps.iter().flatten() {
+        let patterns = tables::all_patterns();
+        assert!(!patterns.is_empty());
+        for pattern in patterns {
+            assert!(pattern.steps().count() > 0);
+            for term in pattern.steps().flatten() {
                 assert_eq!(normalize(term, false).trim(), term.trim(), "{term:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_role_token_term_is_only_in_english_patterns() {
+        let english: Vec<_> = tables::english_patterns().collect();
+        let tokens: Vec<&str> = english
+            .iter()
+            .filter(|pattern| pattern.kind == Kind::RoleToken)
+            .flat_map(|pattern| pattern.steps().flatten())
+            .collect();
+        assert!(!tokens.is_empty());
+        let other: Vec<_> = tables::all_patterns()
+            .into_iter()
+            .filter(|pattern| english.iter().all(|known| known.order != pattern.order))
+            .collect();
+        assert!(!other.is_empty());
+        for pattern in other {
+            assert_ne!(pattern.kind, Kind::RoleToken);
+            for term in pattern.steps().flatten() {
+                assert!(!tokens.contains(&term), "{term:?}");
             }
         }
     }

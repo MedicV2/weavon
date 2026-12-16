@@ -52,10 +52,20 @@ fn pack_colors() -> io::Result<String> {
     pairs(&rows)
 }
 
-fn pack_patterns() -> io::Result<String> {
-    let mut out = String::new();
-    for pattern in patterns::all() {
-        out.push_str(&format!("{} {}", pattern.kind as usize, pattern.gap));
+fn pack_patterns() -> io::Result<(String, String)> {
+    let (mut english, mut other) = (String::new(), String::new());
+    for (order, (pattern, language)) in patterns::all().enumerate() {
+        let out = match language {
+            patterns::Language::English => &mut english,
+            patterns::Language::Other => &mut other,
+        };
+        if pattern.steps.is_empty() {
+            return Err(invalid("PATTERNS: a pattern has no step"));
+        }
+        out.push_str(&format!(
+            "{order} {} {}",
+            pattern.kind as usize, pattern.gap
+        ));
         for step in pattern.steps {
             if step.is_empty()
                 || step
@@ -71,7 +81,7 @@ fn pack_patterns() -> io::Result<String> {
         }
         out.push(PATTERN_END);
     }
-    Ok(out)
+    Ok((english, other))
 }
 
 fn main() -> io::Result<()> {
@@ -81,10 +91,12 @@ fn main() -> io::Result<()> {
     let out_dir = PathBuf::from(
         env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("OUT_DIR is missing"))?,
     );
+    let (english, other) = pack_patterns()?;
     for (name, text) in [
         ("shield_rules.zlib", pairs(RULES)?),
         ("shield_colors.zlib", pack_colors()?),
-        ("shield_patterns.zlib", pack_patterns()?),
+        ("shield_patterns_english.zlib", english),
+        ("shield_patterns_other.zlib", other),
     ] {
         fs::write(out_dir.join(name), weavon_buildutil::zlib(text.as_bytes())?)?;
     }

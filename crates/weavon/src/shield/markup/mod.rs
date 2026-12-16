@@ -142,14 +142,13 @@ pub(crate) fn scan(sink: &mut Sink<'_>, text: &str, kind: TextKind, base: &Site)
             Some(scan) => scan(sink, text, kind, base),
             None => sink.missing(Stage::MarkupLatexRtf, base),
         },
-        TextKind::Markdown
-        | TextKind::Rst
-        | TextKind::Asciidoc
-        | TextKind::Org
-        | TextKind::Plain => match sink.stages.markup_basic {
-            Some(scan) => scan(sink, text, kind, base),
-            None => sink.missing(Stage::MarkupBasic, base),
-        },
+        TextKind::Plain => visible_paragraphs(sink, base, text),
+        TextKind::Markdown | TextKind::Rst | TextKind::Asciidoc | TextKind::Org => {
+            match sink.stages.markup_basic {
+                Some(scan) => scan(sink, text, kind, base),
+                None => sink.missing(Stage::MarkupBasic, base),
+            }
+        }
     }
     role_tokens_hidden_by_markup(sink, base, text);
 }

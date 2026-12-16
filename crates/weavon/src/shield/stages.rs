@@ -11,6 +11,8 @@ use super::{Sink, Site, intent, markup, office, pdf, unicode};
 pub(crate) enum Stage {
     Unicode,
     Intent,
+    IntentEncoded,
+    IntentMultilingual,
     MarkupBasic,
     MarkupHtmlCss,
     MarkupLatexRtf,
@@ -27,6 +29,8 @@ impl Stage {
         match self {
             Stage::Unicode => "unicode",
             Stage::Intent => "intent",
+            Stage::IntentEncoded => "intent-encoded",
+            Stage::IntentMultilingual => "intent-multilingual",
             Stage::MarkupBasic => "markup-basic",
             Stage::MarkupHtmlCss => "markup-html-css",
             Stage::MarkupLatexRtf => "markup-latex-rtf",
@@ -51,6 +55,8 @@ impl Stage {
 pub struct ScanStages {
     pub(super) unicode: Option<fn(&mut Sink<'_>, &Site, &str, bool)>,
     pub(super) intent: Option<intent::Intent>,
+    pub(super) intent_encoded: Option<fn(&mut Sink<'_>, &Site, &str)>,
+    pub(super) intent_multilingual: Option<fn() -> &'static intent::Lexicon>,
     pub(super) markup_basic: Option<markup::TextScan>,
     pub(super) markup_html_css: Option<markup::Html>,
     pub(super) markup_latex_rtf: Option<markup::TextScan>,
@@ -64,6 +70,8 @@ impl ScanStages {
     pub const NONE: ScanStages = ScanStages {
         unicode: None,
         intent: None,
+        intent_encoded: None,
+        intent_multilingual: None,
         markup_basic: None,
         markup_html_css: None,
         markup_latex_rtf: None,
@@ -76,6 +84,8 @@ impl ScanStages {
     pub const ALL: ScanStages = ScanStages::NONE
         .with_unicode()
         .with_intent()
+        .with_intent_encoded()
+        .with_intent_multilingual()
         .with_markup_basic()
         .with_markup_html_css()
         .with_markup_latex_rtf()
@@ -92,14 +102,32 @@ impl ScanStages {
         self
     }
 
-    /// Adds the check of text for instructions to an AI model.
+    /// Adds the check of text for instructions in English to an AI model and
+    /// for chat-role tokens.
     #[must_use]
     pub const fn with_intent(mut self) -> Self {
         self.intent = Some(intent::Intent::STAGE);
         self
     }
 
-    /// Adds Markdown, reStructuredText, AsciiDoc, Org and plain text.
+    /// Adds the check of base64 and hexadecimal text for instructions to an
+    /// AI model. It works only with [`with_intent`](Self::with_intent).
+    #[must_use]
+    pub const fn with_intent_encoded(mut self) -> Self {
+        self.intent_encoded = Some(intent::scan_encoded);
+        self
+    }
+
+    /// Adds the patterns that find instructions to an AI model in languages
+    /// other than English. It works only with
+    /// [`with_intent`](Self::with_intent).
+    #[must_use]
+    pub const fn with_intent_multilingual(mut self) -> Self {
+        self.intent_multilingual = Some(intent::multilingual);
+        self
+    }
+
+    /// Adds Markdown, reStructuredText, AsciiDoc and Org.
     #[must_use]
     pub const fn with_markup_basic(mut self) -> Self {
         self.markup_basic = Some(markup::basic);

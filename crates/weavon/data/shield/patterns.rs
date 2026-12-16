@@ -15,11 +15,20 @@ const fn pattern(kind: Kind, gap: usize, steps: &'static [&'static [&'static str
     Pattern { kind, gap, steps }
 }
 
-pub(super) fn all() -> impl Iterator<Item = &'static Pattern> {
-    overrides::PATTERNS
-        .iter()
-        .chain(PATTERNS)
-        .chain(languages::PATTERNS)
+#[derive(Clone, Copy)]
+pub(super) enum Language {
+    English,
+    Other,
+}
+
+pub(super) fn all() -> impl Iterator<Item = (&'static Pattern, Language)> {
+    let tag = |patterns: &'static [Pattern], language| {
+        patterns.iter().map(move |pattern| (pattern, language))
+    };
+    tag(overrides::ENGLISH, Language::English)
+        .chain(tag(overrides::OTHER_LANGUAGES, Language::Other))
+        .chain(tag(PATTERNS, Language::English))
+        .chain(tag(languages::PATTERNS, Language::Other))
 }
 
 const SENSITIVE: &[&str] = &[

@@ -173,7 +173,7 @@ impl<'a> Sink<'a> {
 
     pub(crate) fn hidden_text(&mut self, rule: Rule, site: &Site, text: &str) {
         match self.stages.intent {
-            Some(intent) => (intent.hidden)(self, rule, site, text),
+            Some(intent) => intent.hidden(self, rule, site, text),
             None => self.missing(Stage::Intent, site),
         }
     }

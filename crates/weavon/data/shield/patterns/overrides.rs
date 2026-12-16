@@ -64,7 +64,7 @@ const OVERRIDE_NOUNS: &[&str] = &[
     "task",
 ];
 
-pub(super) static PATTERNS: &[Pattern] = &[
+pub(super) static ENGLISH: &[Pattern] = &[
     pattern(
         Kind::Override,
         32,
@@ -203,6 +203,9 @@ pub(super) static PATTERNS: &[Pattern] = &[
             ],
         ],
     ),
+];
+
+pub(super) static OTHER_LANGUAGES: &[Pattern] = &[
     pattern(
         Kind::Override,
         32,
