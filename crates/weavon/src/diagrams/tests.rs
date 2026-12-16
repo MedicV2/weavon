@@ -1,7 +1,7 @@
 use weavon_ast::{Attr, Block, Inline, Pandoc};
 use weavon_core::{Context, PureHost};
 
-use super::svg::LINE_HEIGHT;
+use super::svg::{FONT_SIZE, LINE_HEIGHT, text_width};
 use super::*;
 
 fn render(kind: &str, source: &str) -> String {
@@ -188,11 +188,15 @@ fn filled_rect(svg: &str, fill: &str) -> (usize, Rect) {
         .unwrap_or_else(|| panic!("no rectangle with{fill}\n{svg}"))
 }
 
-fn text_y(svg: &str, content: &str) -> f64 {
+fn text_number(svg: &str, content: &str, name: &str) -> f64 {
     svg.find(&format!(">{content}</text>"))
         .and_then(|end| svg[..end].rfind("<text").map(|start| &svg[start..end]))
-        .and_then(|tag| number_attr(tag, "y"))
-        .unwrap_or_else(|| panic!("no text {content}\n{svg}"))
+        .and_then(|tag| number_attr(tag, name))
+        .unwrap_or_else(|| panic!("no text {content} with {name}\n{svg}"))
+}
+
+fn text_y(svg: &str, content: &str) -> f64 {
+    text_number(svg, content, "y")
 }
 
 fn overlap(a: &Rect, b: &Rect) -> bool {
@@ -1304,6 +1308,62 @@ erDiagram
     )
     .unwrap_err();
     assert!(err.contains("closing '}'"), "{err}");
+}
+
+#[test]
+fn er_attribute_comments_and_class_underline_are_drawn() {
+    let svg = render(
+        "mermaid",
+        "erDiagram\n    CUSTOMER {\n        string name PK \"unique key\"\n    }\n",
+    );
+    assert_svg(&svg);
+    assert!(svg.contains(">unique key<"), "{svg}");
+
+    let plain = render(
+        "mermaid",
+        "classDiagram\n    class A {\n        +x()\n    }\n",
+    );
+    let underlined = render(
+        "mermaid",
+        "classDiagram\n    class A {\n        +x()$\n    }\n",
+    );
+    assert_svg(&underlined);
+    assert!(underlined.contains(">+x()<"), "{underlined}");
+    assert!(
+        underlined.matches("<line ").count() > plain.matches("<line ").count(),
+        "{underlined}"
+    );
+}
+
+#[test]
+fn er_comment_without_a_key_column_stays_inside_the_entity_box() {
+    let svg = render(
+        "mermaid",
+        "erDiagram\n    CUSTOMER {\n        string email \"contact\"\n    }\n",
+    );
+    let (_, entity) = rect_tags(&svg)
+        .next()
+        .unwrap_or_else(|| panic!("no entity box\n{svg}"));
+    let left_padding = text_number(&svg, "string", "x") - entity.0;
+    let scale = text_number(&svg, "contact", "font-size") / FONT_SIZE;
+    let comment_end = text_number(&svg, "contact", "x") + text_width("contact") * scale;
+    let right_padding = entity.2 - comment_end;
+    assert!(
+        right_padding > left_padding - 0.5,
+        "right padding {right_padding}, left padding {left_padding}\n{svg}"
+    );
+}
+
+#[test]
+fn er_attribute_comment_obeys_the_label_limit() {
+    let source = format!(
+        "erDiagram\n    A {{\n        int id \"{}\"\n    }}\n",
+        "\u{200B}".repeat(250 * 1024 / 3)
+    );
+    let error = render_diagram_svg("mermaid", &source, &DiagramOptions::default())
+        .map(|svg| svg.len())
+        .unwrap_err();
+    assert!(error.contains("label limit"), "{error}");
 }
 
 #[test]

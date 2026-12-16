@@ -622,6 +622,16 @@ fn measure_class(cls: &ClassBox) -> ClassMetrics {
     }
 }
 
+fn draw_underline(svg: &mut Svg, x: f64, y: f64, text: &str) {
+    let scale = MEMBER_FONT / FONT_SIZE;
+    let width = text_width(text) * scale;
+    svg.line(
+        (x, y + MEMBER_FONT * 0.6),
+        (x + width, y + MEMBER_FONT * 0.6),
+        false,
+    );
+}
+
 fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::StrResult<String> {
     let metrics: Vec<ClassMetrics> = diagram.classes.iter().map(measure_class).collect();
     let sizes: Vec<(f64, f64)> = metrics.iter().map(|m| (m.width, m.height)).collect();
@@ -751,6 +761,7 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
             for (i, field) in cls.fields.iter().enumerate() {
                 let y = cursor_y + PAD_Y / 2.0 + (i as f64 + 0.5) * ROW_H;
                 let italic = field.ends_with('*');
+                let underline = field.ends_with('$');
                 let display = field.trim_end_matches(['*', '$']);
                 svg.text_styled(
                     left + PAD_X,
@@ -762,6 +773,9 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
                     false,
                     italic,
                 );
+                if underline {
+                    draw_underline(&mut svg, left + PAD_X, y, display);
+                }
             }
             cursor_y += m.fields_h;
             if !cls.methods.is_empty() {
@@ -772,6 +786,7 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
             for (i, method) in cls.methods.iter().enumerate() {
                 let y = cursor_y + PAD_Y / 2.0 + (i as f64 + 0.5) * ROW_H;
                 let italic = method.ends_with('*');
+                let underline = method.ends_with('$');
                 let display = method.trim_end_matches(['*', '$']);
                 svg.text_styled(
                     left + PAD_X,
@@ -783,6 +798,9 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
                     false,
                     italic,
                 );
+                if underline {
+                    draw_underline(&mut svg, left + PAD_X, y, display);
+                }
             }
         }
     }
