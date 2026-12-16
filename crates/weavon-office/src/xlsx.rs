@@ -1,7 +1,11 @@
+use std::collections::HashMap;
+
 use crate::CrateResult as Result;
 use weavon_archive::opc::Relationship;
 use weavon_archive::xml::XmlElement;
-use weavon_ast::{Attr, Block, Cell, Inline, Pandoc, Row, SortCold as _, json::show_double};
+use weavon_ast::{
+    Attr, Block, Cell, Inline, Pandoc, Row, SortCold as _, Target, json::show_double,
+};
 use weavon_core::{BinaryReader, Context, ReaderOptions};
 
 use crate::package::{Package, internal_target, rel_attr, rel_index, rel_kind, table};
@@ -175,19 +179,45 @@ fn read_xlsx_inner(bytes: &[u8], context: &mut Context, tables: Tables) -> Resul
         ));
         if tables == Tables::Dense
             && let Some(data) = xml.root.child(ns, "sheetData")
-            && let Some(table) = sheet_table(
+        {
+            let mut links = HashMap::new();
+            let sheet_rels;
+            if context.compat_mode().is_native()
+                && let Some(hyperlinks) = xml.root.child(ns, "hyperlinks")
+            {
+                sheet_rels = rel_index(package.relationships(&path)?);
+                for link in hyperlinks.children_ns(ns, "hyperlink") {
+                    let position = link.attr_unqualified("ref").and_then(coordinate);
+                    let relationship = rel_attr(link, "id").and_then(|id| sheet_rels.get(id));
+                    if let (Some(position), Some(rel)) = (position, relationship)
+                        && rel.external
+                        && rel_kind(rel, "hyperlink")
+                        && link.attr_unqualified("location").is_none_or(str::is_empty)
+                        && rel.target.split_once("://").is_some_and(|(scheme, rest)| {
+                            !rest.is_empty()
+                                && (scheme.eq_ignore_ascii_case("https")
+                                    || scheme.eq_ignore_ascii_case("http"))
+                        })
+                    {
+                        let title = link.attr_unqualified("tooltip").unwrap_or_default();
+                        links.insert(position, (rel.target.as_str(), title));
+                    }
+                }
+            }
+            if let Some(table) = sheet_table(
                 &package,
                 &xml.root,
                 data,
                 ns,
                 &strings,
                 &styles,
+                &links,
                 date1904,
                 &mut remaining_cells,
                 &mut remaining_text,
-            )?
-        {
-            blocks.push(table);
+            )? {
+                blocks.push(table);
+            }
         }
     }
     Ok(Pandoc {
@@ -326,6 +356,7 @@ fn sheet_table(
     ns: &str,
     strings: &[SharedText],
     styles: &[Font],
+    links: &HashMap<(usize, usize), (&str, &str)>,
     date1904: bool,
     remaining_cells: &mut usize,
     remaining_text: &mut u64,
@@ -391,10 +422,10 @@ fn sheet_table(
             }
             _ => read_value(package, cell, &value, strings, remaining_text, true)?,
         };
-        if inlines
+        let has_text = inlines
             .iter()
-            .any(|inline| matches!(inline, Inline::Str(_)))
-        {
+            .any(|inline| matches!(inline, Inline::Str(_)));
+        if has_text {
             last_nonempty = last_nonempty.max(row);
         }
         if let Some(style) = style {
@@ -406,6 +437,16 @@ fn sheet_table(
             }
         }
         if !inlines.is_empty() {
+            if has_text && let Some(&(url, title)) = links.get(&(row, col)) {
+                *remaining_text = remaining_text
+                    .checked_sub(url.len().saturating_add(title.len()) as u64)
+                    .ok_or_else(|| package.error("Cell link exceeds the output limit"))?;
+                inlines = vec![Inline::link(
+                    Attr::default(),
+                    inlines,
+                    Target::new(url, title),
+                )];
+            }
             contents.push(((row, col), inlines));
         }
     }
@@ -719,6 +760,10 @@ mod tests {
     const S: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
     fn build_workbook(sheet_xml: &str) -> Vec<u8> {
+        build_workbook_with_parts(sheet_xml, &[])
+    }
+
+    fn build_workbook_with_parts(sheet_xml: &str, extra_parts: &[(&str, &str)]) -> Vec<u8> {
         let mut zip = ArchiveWriter::new();
         let parts = [
             (
@@ -744,7 +789,49 @@ mod tests {
         for (name, body) in parts {
             zip.write_deflated(name, body.as_bytes()).unwrap();
         }
+        for &(name, body) in extra_parts {
+            zip.write_deflated(name, body.as_bytes()).unwrap();
+        }
         zip.finish().unwrap()
+    }
+
+    #[test]
+    fn native_xlsx_preserves_external_cell_links() {
+        use weavon_core::{CompatMode, shared::stringify};
+
+        let sheet = format!(
+            r#"<worksheet xmlns="{S}" xmlns:r="{R}"><sheetData>
+<row r="1"><c r="A1" t="str"><v>Reference</v></c><c r="B1" t="str"><v>Control</v></c></row>
+<row r="2"><c r="A2" t="str"><v>Style guide</v></c><c r="B2" t="str"><v>Plain text</v></c></row>
+</sheetData><hyperlinks><hyperlink ref="A2" r:id="rId1" tooltip="Reference for contributors"/></hyperlinks></worksheet>"#
+        );
+        let rels = format!(
+            r#"<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{R}/hyperlink" Target="https://example.com/style-guide" TargetMode="External"/></Relationships>"#
+        );
+        let bytes =
+            build_workbook_with_parts(&sheet, &[("xl/worksheets/_rels/sheet1.xml.rels", &rels)]);
+        for mode in [CompatMode::Native, CompatMode::Pandoc3_14] {
+            let table = read_xlsx_table(&bytes, &mut Context::pure().with_compat(mode))
+                .unwrap()
+                .unwrap();
+            let row = &table.bodies[0].body[0];
+            let [Block::Plain(inlines)] = row.cells[0].content.as_slice() else {
+                panic!("expected label");
+            };
+            assert_eq!(stringify(inlines), "Style guide");
+            assert_eq!(cell_text(&row.cells[1]), "Plain text");
+            if mode.is_native() {
+                assert!(matches!(inlines.as_slice(), [Inline::Link(link)]
+                    if link.2.url == "https://example.com/style-guide"
+                        && link.2.title == "Reference for contributors"));
+            } else {
+                assert!(
+                    !inlines
+                        .iter()
+                        .any(|inline| matches!(inline, Inline::Link(_)))
+                );
+            }
+        }
     }
 
     fn cell_text(cell: &Cell) -> String {
