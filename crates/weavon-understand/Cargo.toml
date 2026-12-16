@@ -1,0 +1,18 @@
+[package]
+name = "weavon-understand"
+description = "Document structure from positioned pages: reading order, headings, lists, tables and figures"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+weavon-ast = { workspace = true }
+weavon-core = { workspace = true }
+weavon-pages = { workspace = true }
+
+[lints]
+workspace = true

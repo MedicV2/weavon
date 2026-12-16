@@ -39,15 +39,15 @@
       "source": "rust-toolchain.toml"
     },
     "crates": {
-      "value": 66,
+      "value": 67,
       "source": "Cargo.toml"
     },
     "cratesPublished": {
-      "value": 65,
+      "value": 66,
       "source": "Cargo.toml"
     },
     "cratesForbidUnsafe": {
-      "value": 62,
+      "value": 63,
       "source": "Cargo.toml"
     },
     "releaseTargets": {
@@ -197,7 +197,7 @@
       "source": "benchmarks/results/0ce1977-macos-arm64.json"
     },
     {
-      "claim": "62 of 66 workspace crates enforce #![forbid(unsafe_code)], and only weavon-c, weavon-lua, weavon-wasm, and weavon-alloc hold audited unsafe code, at an FFI or WebAssembly boundary or in the global allocator. 65 crates are published on crates.io.",
+      "claim": "63 of 67 workspace crates enforce #![forbid(unsafe_code)], and only weavon-c, weavon-lua, weavon-wasm, and weavon-alloc hold audited unsafe code, at an FFI or WebAssembly boundary or in the global allocator. 66 crates are published on crates.io.",
       "source": "README.md"
     },
     {

@@ -1377,6 +1377,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "weavon-understand"
+version = "0.3.1"
+dependencies = [
+ "weavon-ast",
+ "weavon-core",
+ "weavon-pages",
+]
+
+[[package]]
 name = "weavon-vector"
 version = "0.3.1"
 dependencies = [
