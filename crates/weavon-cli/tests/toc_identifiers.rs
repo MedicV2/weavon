@@ -7,7 +7,8 @@
     reason = "a failed program start or pipe operation stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 const WEAVON: &str = env!("CARGO_BIN_EXE_weavon");
@@ -25,12 +26,7 @@ fn convert(args: &[&str], input: &str) -> String {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    child_stdin::write(child.stdin.take().unwrap(), input.as_bytes());
     let out = child.wait_with_output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(

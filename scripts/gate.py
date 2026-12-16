@@ -108,6 +108,7 @@ GATE_WORKFLOWS: dict[str, dict[str, bool]] = {
         "--profile musl": True,
         "--profile semver": True,
         "--profile linux-packages": True,
+        "--profile plugin-packs": True,
     },
     ".github/workflows/benchmarks.yml": {"--check bench-results": True},
     ".github/workflows/speed-probe.yml": {"--check bench-results": True},
@@ -136,6 +137,7 @@ GATE_WORKFLOWS: dict[str, dict[str, bool]] = {
 }
 
 PINNED_TOOLS = {"cargo-deny": "0.22.1", "cargo-audit": "0.23.0", "cargo-semver-checks": "0.52.0"}
+PLUGIN_PACKS = "plugins/packs/Cargo.toml"
 # The Asciidoctor gem that ci.yml installs for the asciidoc-grid check.
 ASCIIDOCTOR_VERSION = "2.0.26"
 SEMVER_BASELINE = "0.3.0"
@@ -659,6 +661,7 @@ def check_cargo_deny(ctx: GateContext) -> Result:
         ("Cargo.toml", "deny.toml"),
         ("bindings/python/native/Cargo.toml", "bindings/python/native/deny.toml"),
         ("bindings/node/native/Cargo.toml", "bindings/node/native/deny.toml"),
+        (PLUGIN_PACKS, "plugins/packs/deny.toml"),
     ]
     for manifest, config in targets:
         manifest_path = ctx.root / manifest
@@ -1133,6 +1136,25 @@ def check_wasm(ctx: GateContext) -> Result:
         code, _ = run_cmd(argv, ctx, env=env)
         if code != 0:
             return failed(f"wasm check failed: {' '.join(argv)} (exit {code})")
+    return PASSED
+
+
+def check_plugin_packs(ctx: GateContext) -> Result:
+    if missing := missing_wasm_target(ctx):
+        return missing
+    workspace = ["--locked", "--manifest-path", PLUGIN_PACKS, "--workspace"]
+    wasm = ["--target", "wasm32-unknown-unknown"]
+    for argv, env in (
+        (["cargo", "fmt", "--manifest-path", PLUGIN_PACKS, "--all", "--", "--check"], None),
+        (["cargo", "build", *workspace, "--release", *wasm], None),
+        (["cargo", "clippy", *workspace, *wasm, "--", "-D", "warnings"], None),
+        (["cargo", "clippy", *workspace, "--all-targets", "--", "-D", "warnings"], None),
+        (["cargo", "doc", *workspace, "--no-deps"], {"RUSTDOCFLAGS": "-D warnings"}),
+        (["cargo", "test", *workspace], None),
+    ):
+        code, _ = run_cmd(argv, ctx, env=env)
+        if code != 0:
+            return failed(f"exit code {code} of {' '.join(argv)}")
     return PASSED
 
 
@@ -2356,6 +2378,7 @@ CHECKS: list[Check] = [
     Check("trust-second-user", check_trust_second_user, ("ci",), "A second user cannot change a trusted program, in a container with two users", hosts=("linux",)),
     Check("cargo-features", check_cargo_features, ("ci",), "Each Cargo feature set of weavon, and server isolation"),
     Check("wasm-check", check_wasm, ("ci",), "WebAssembly wasm32 build and all-formats tests"),
+    Check("plugin-packs", check_plugin_packs, ("local", "plugin-packs"), "Format, wasm32 build, clippy, rustdoc, and tests of the plugins/packs workspace"),
     Check("docs-fmt", check_docs_fmt, ("local", "ci", "release"), "weavon fmt --check and AST round-trip on repo docs"),
     Check("ecosystem-tests", check_ecosystem_tests, ("local", "ci", "release", "publish"), "Installer and ecosystem integration tests"),
     Check("bench-results", check_bench_results, ("local", "ci", "measure"), "Benchmark result files: fields, medians, inputs, and a measured commit in the history"),

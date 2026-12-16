@@ -9,7 +9,8 @@
     reason = "a failed program start or package build stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 use nix::sys::resource::{UsageWho, getrusage};
@@ -60,7 +61,7 @@ fn convert(package: &[u8]) -> String {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(package).unwrap();
+    child_stdin::write(child.stdin.take().unwrap(), package);
     let output = child.wait_with_output().unwrap();
     assert!(
         output.status.success(),

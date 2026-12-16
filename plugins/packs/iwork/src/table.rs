@@ -255,29 +255,49 @@ fn decimal_text(bytes: &[u8; 16]) -> Option<String> {
     Some(text)
 }
 
+/// The fraction of a second has the digits of the shortest decimal that
+/// gives back the `f64`, rounded to nanoseconds.
 fn date_text(seconds: f64) -> Option<String> {
     const MAX_SECONDS: f64 = 1e12;
-    const MILLIS_PER_DAY: i64 = 86_400_000;
-    const _: () = assert!(MAX_SECONDS * 1000.0 < (1u64 << f64::MANTISSA_DIGITS) as f64);
+    const SECONDS_PER_DAY: i64 = 86_400;
+    const NANOS_PER_SECOND: u32 = 1_000_000_000;
+    const FRACTION_DIGITS: usize = 9;
     if !seconds.is_finite() || seconds.abs() > MAX_SECONDS {
         return None;
     }
-    let total = (seconds * 1000.0).round() as i64 + APPLE_EPOCH * 1000;
-    let (days, millis) = (
-        total.div_euclid(MILLIS_PER_DAY),
-        total.rem_euclid(MILLIS_PER_DAY),
+    let magnitude = seconds.abs();
+    let mut decimal = magnitude.to_string();
+    if decimal
+        .split_once('.')
+        .is_some_and(|(_, fraction)| fraction.len() > FRACTION_DIGITS)
+    {
+        decimal = format!("{magnitude:.FRACTION_DIGITS$}");
+    }
+    let (whole, fraction) = decimal.split_once('.').unwrap_or((&decimal, ""));
+    let mut whole: i64 = whole.parse().ok()?;
+    let mut nanos: u32 = format!("{fraction:0<FRACTION_DIGITS$}").parse().ok()?;
+    if seconds.is_sign_negative() {
+        whole = -whole;
+        if nanos != 0 {
+            whole -= 1;
+            nanos = NANOS_PER_SECOND - nanos;
+        }
+    }
+    let total = whole + APPLE_EPOCH;
+    let (days, time) = (
+        total.div_euclid(SECONDS_PER_DAY),
+        total.rem_euclid(SECONDS_PER_DAY),
     );
     let (year, month, day) = civil_from_days(days);
     let date = format!("{year:04}-{month:02}-{day:02}");
-    if millis == 0 {
+    if time == 0 && nanos == 0 {
         return Some(date);
     }
-    let (time, fraction) = (millis / 1000, millis % 1000);
     let (hour, minute, second) = (time / 3600, time / 60 % 60, time % 60);
     let mut text = format!("{date}T{hour:02}:{minute:02}:{second:02}");
-    if fraction != 0 {
+    if nanos != 0 {
         text.push('.');
-        text.push_str(format!("{fraction:03}").trim_end_matches('0'));
+        text.push_str(format!("{nanos:0FRACTION_DIGITS$}").trim_end_matches('0'));
     }
     Some(text)
 }
@@ -503,7 +523,39 @@ mod tests {
             date_text(731_255_400.125).as_deref(),
             Some("2024-03-04T14:30:00.125")
         );
-        assert_eq!(date_text(59.9996).as_deref(), Some("2001-01-01T00:01:00"));
-        assert_eq!(date_text(-0.0004).as_deref(), Some("2001-01-01"));
+    }
+
+    #[test]
+    fn date_cells_keep_fractions_below_a_millisecond() {
+        assert_eq!(
+            date_text(0.0004).as_deref(),
+            Some("2001-01-01T00:00:00.0004")
+        );
+        assert_eq!(
+            date_text(-0.0004).as_deref(),
+            Some("2000-12-31T23:59:59.9996")
+        );
+        assert_eq!(
+            date_text(59.9996).as_deref(),
+            Some("2001-01-01T00:00:59.9996")
+        );
+        assert_eq!(
+            date_text(731_255_400.000_001).as_deref(),
+            Some("2024-03-04T14:30:00.000001")
+        );
+        assert_eq!(
+            date_text(731_255_400.000_4).as_deref(),
+            Some("2024-03-04T14:30:00.0004")
+        );
+        assert_eq!(
+            date_text(0.000_000_001).as_deref(),
+            Some("2001-01-01T00:00:00.000000001")
+        );
+        assert_eq!(date_text(0.000_000_000_4).as_deref(), Some("2001-01-01"));
+        assert_eq!(date_text(-0.0).as_deref(), Some("2001-01-01"));
+        assert_eq!(
+            date_text(59.999_999_999_9).as_deref(),
+            Some("2001-01-01T00:01:00")
+        );
     }
 }

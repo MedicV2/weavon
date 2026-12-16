@@ -10,8 +10,9 @@
     reason = "a failed command or temp file operation stops the test"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -74,12 +75,7 @@ impl Work {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
+        child_stdin::write(child.stdin.take().unwrap(), input.as_bytes());
         child.wait_with_output().unwrap()
     }
 

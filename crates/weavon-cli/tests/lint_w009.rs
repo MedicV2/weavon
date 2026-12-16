@@ -6,7 +6,8 @@
     reason = "integration test failures stop on unexpected I/O or process errors"
 )]
 
-use std::io::Write as _;
+mod child_stdin;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -64,9 +65,8 @@ impl Work {
             .stderr(Stdio::piped())
             .spawn()
             .expect("run weavon binary");
-        if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            pipe.write_all(text.as_bytes())
-                .expect("write standard input");
+        if let (Some(text), Some(pipe)) = (stdin, child.stdin.take()) {
+            child_stdin::write(pipe, text.as_bytes());
         }
         let output = child.wait_with_output().expect("wait for weavon");
         let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).replace("\r\n", "\n");

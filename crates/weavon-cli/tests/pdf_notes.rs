@@ -7,8 +7,9 @@
     reason = "a failed step stops the test with a panic"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -30,7 +31,7 @@ fn run(args: &[&str], input: &[u8]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn weavon");
-    child.stdin.take().unwrap().write_all(input).unwrap();
+    child_stdin::write(child.stdin.take().unwrap(), input);
     child.wait_with_output().expect("wait for weavon")
 }
 

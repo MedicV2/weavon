@@ -142,6 +142,14 @@ fn multipart_message_with_quoted_printable_and_base64() {
 }
 
 #[test]
+fn large_base64_attachments_give_their_rows_inside_the_fuel() {
+    assert_eq!(
+        convert(&eml_with_attachments(&ONE_MIB_OF_ATTACHMENTS)),
+        ONE_MIB_OF_ATTACHMENTS_OUTLINE
+    );
+}
+
+#[test]
 fn hostile_inputs_end_with_a_status() {
     const MALFORMED: i32 = 2;
     const LIMIT: i32 = 3;

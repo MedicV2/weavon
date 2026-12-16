@@ -508,6 +508,70 @@ pub(crate) fn eml() -> Vec<u8> {
     .into_bytes()
 }
 
+/// The base64 text of `data` in lines of 76 characters, as RFC 2045
+/// section 6.8 gives them.
+fn base64_lines(data: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const GROUPS_PER_LINE: usize = 76 / 4;
+    let mut text = String::new();
+    for (index, group) in data.chunks(3).enumerate() {
+        if index > 0 && index % GROUPS_PER_LINE == 0 {
+            text.push_str("\r\n");
+        }
+        let bits = group.iter().enumerate().fold(0u32, |bits, (at, &byte)| {
+            bits | u32::from(byte) << (16 - 8 * at)
+        });
+        for sextet in 0..4 {
+            text.push(if sextet <= group.len() {
+                char::from(ALPHABET[(bits >> (18 - 6 * sextet) & 0x3F) as usize])
+            } else {
+                '='
+            });
+        }
+    }
+    text
+}
+
+pub(crate) const ONE_MIB_OF_ATTACHMENTS: [usize; 3] = [640 << 10, 256 << 10, 128 << 10];
+
+pub(crate) const ONE_MIB_OF_ATTACHMENTS_OUTLINE: &str = "\
+meta author: alice@example.com
+meta title: Scans
+From: alice@example.com
+para: The scans are attached.
+h1: Attachments
+row: Name | Type | Size (bytes)
+row: part-0.bin | application/octet-stream | 655360
+row: part-1.bin | application/octet-stream | 262144
+row: part-2.bin | application/octet-stream | 131072";
+
+pub(crate) fn eml_with_attachments(sizes: &[usize]) -> Vec<u8> {
+    let mut text = format!(
+        "From: {SENDER}\r\n\
+         Subject: Scans\r\n\
+         Content-Type: multipart/mixed; boundary=\"b1\"\r\n\
+         \r\n\
+         --b1\r\n\
+         Content-Type: text/plain\r\n\
+         \r\n\
+         The scans are attached.\r\n"
+    );
+    for (index, &size) in sizes.iter().enumerate() {
+        let data: Vec<u8> = (0..size).map(|at| (at * 7 + at / 251) as u8).collect();
+        text.push_str(&format!(
+            "--b1\r\n\
+             Content-Type: application/octet-stream\r\n\
+             Content-Disposition: attachment; filename=\"part-{index}.bin\"\r\n\
+             Content-Transfer-Encoding: base64\r\n\
+             \r\n\
+             {}\r\n",
+            base64_lines(&data)
+        ));
+    }
+    text.push_str("--b1--\r\n");
+    text.into_bytes()
+}
+
 pub(crate) fn short_message(subject: &str, body: &str) -> String {
     format!("From: {SENDER}\nSubject: {subject}\n\n{body}\n")
 }

@@ -260,6 +260,60 @@ fn a_skipped_base64_attachment_has_the_length_and_warnings_of_the_decoded_one() 
 }
 
 #[test]
+fn a_long_skipped_base64_attachment_has_the_length_and_warnings_of_the_decoded_one() {
+    let line =
+        b"QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODkrLw";
+    let mut bodies = Vec::new();
+    for at in 0..line.len() {
+        for byte in 0..=u8::MAX {
+            let mut body = line.to_vec();
+            body[at] = byte;
+            bodies.push(body);
+        }
+    }
+    let groups: [&[u8]; 5] = [b"QUJDREVG", b"QQ==", b"QUI=", b"=", b"\r\n"];
+    let mut last = vec![Vec::new()];
+    for _ in 0..5 {
+        last = last
+            .iter()
+            .flat_map(|body| groups.map(|group| [body.as_slice(), group].concat()))
+            .collect();
+        bodies.extend_from_slice(&last);
+    }
+    for body in bodies {
+        let text = [
+            b"Content-Disposition: attachment\r\nContent-Transfer-Encoding: base64\r\n\r\n"
+                .as_slice(),
+            &body,
+        ]
+        .concat();
+        let parse = |bodies| Message::parse_with(&text, MessageLimits::default(), bodies).unwrap();
+        let (kept, skipped) = (parse(AttachmentBodies::Keep), parse(AttachmentBodies::Skip));
+        let body = String::from_utf8_lossy(&body);
+        assert_eq!(skipped.root().body_len, kept.root().body.len(), "{body:?}");
+        assert_eq!(skipped.warnings(), kept.warnings(), "{body:?}");
+    }
+}
+
+#[test]
+fn a_delimiter_after_a_body_of_any_length_and_bytes_ends_the_part() {
+    for len in 0..=17 {
+        for byte in [0x00, b'\t', b'\n', 0x0B, b'\r', b'-', 0x80, 0x8A, u8::MAX] {
+            let body = vec![byte; len];
+            let text = [
+                b"Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\r\n".as_slice(),
+                &body,
+                b"\r\n--b\r\n\r\nend\r\n--b--\r\n",
+            ]
+            .concat();
+            let message = parse_bytes(&text);
+            assert_eq!(message.parts()[1].body, body, "{len} x {byte:#04x}");
+            assert_eq!(message.parts()[2].body, b"end", "{len} x {byte:#04x}");
+        }
+    }
+}
+
+#[test]
 fn a_skipped_attachment_counts_toward_the_limits() {
     let text = crlf(
         "Content-Type: multipart/mixed; boundary=mix\n\n--mix\n\nhi\n\

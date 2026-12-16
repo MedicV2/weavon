@@ -2,7 +2,9 @@
 
 #![cfg(all(feature = "server", unix))]
 
-use std::io::{self, Write};
+mod child_stdin;
+
+use std::io;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
@@ -21,8 +23,8 @@ fn cgi_program_names_serve_one_request() -> io::Result<()> {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        if let Some(mut input) = child.stdin.take() {
-            input.write_all(&[body.as_slice(), b"ignored"].concat())?;
+        if let Some(input) = child.stdin.take() {
+            child_stdin::write(input, [body.as_slice(), b"ignored"].concat().as_slice());
         }
         let response = child.wait_with_output()?;
         assert!(response.status.success());
@@ -47,8 +49,8 @@ fn cgi_invalid_content_length_reads_an_empty_body() -> io::Result<()> {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
-        if let Some(mut input) = child.stdin.take() {
-            input.write_all(br#"{"text":"hi"}"#)?;
+        if let Some(input) = child.stdin.take() {
+            child_stdin::write(input, br#"{"text":"hi"}"#.as_slice());
         }
         let output = child.wait_with_output()?;
         assert!(output.status.success());
@@ -156,10 +158,10 @@ fn a_cgi_conversion_over_the_memory_limit_gets_413() -> io::Result<()> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
-    let mut input = child.stdin.take().expect("stdin is piped");
-    let writer = std::thread::spawn(move || input.write_all(body.as_bytes()));
+    let input = child.stdin.take().expect("stdin is piped");
+    let writer = std::thread::spawn(move || child_stdin::write(input, body.as_bytes()));
     let response = child.wait_with_output()?;
-    writer.join().expect("the writer ends")?;
+    writer.join().expect("the writer ends");
     assert!(response.status.success());
     assert_eq!(
         String::from_utf8_lossy(&response.stdout),
@@ -183,7 +185,7 @@ fn a_cgi_body_that_stops_before_its_length_gets_503_at_the_time_limit() -> io::R
         .spawn()?;
     let mut input = child.stdin.take();
     if let Some(input) = input.as_mut() {
-        input.write_all(br#"{"text":"hi","#)?;
+        child_stdin::write(input, br#"{"text":"hi","#.as_slice());
     }
     let started = std::time::Instant::now();
     while child.try_wait()?.is_none() && started.elapsed().as_secs() < 5 {

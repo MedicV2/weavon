@@ -7,6 +7,8 @@
     reason = "a failed command, socket, or temp file operation stops the test"
 )]
 
+mod child_stdin;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -127,12 +129,7 @@ fn generate_docx(dir: &Path, text: &str) -> Vec<u8> {
         .stderr(Stdio::piped())
         .spawn()
         .expect("spawn weavon for docx");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(text.as_bytes())
-        .expect("write markdown");
+    child_stdin::write(child.stdin.take().expect("stdin"), text.as_bytes());
     let out = child.wait_with_output().expect("wait docx");
     assert!(
         out.status.success(),

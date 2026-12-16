@@ -33,6 +33,14 @@ fn check(case: Regression) {
 }
 
 #[test]
+fn large_base64_attachments_give_their_names_types_and_sizes() {
+    assert_eq!(
+        convert(&eml_with_attachments(&ONE_MIB_OF_ATTACHMENTS)),
+        ONE_MIB_OF_ATTACHMENTS_OUTLINE
+    );
+}
+
+#[test]
 fn single_part_message_that_is_an_attachment_gives_its_row() {
     check(single_part_attachment());
 }

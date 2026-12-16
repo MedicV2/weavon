@@ -19,6 +19,8 @@ cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unk
 cargo test --manifest-path plugins/packs/Cargo.toml
 ```
 
+The `plugin-packs` job of CI runs `python3 -B scripts/gate.py --profile plugin-packs`. It checks the format, builds each module for `wasm32-unknown-unknown`, and runs clippy on the host and on `wasm32-unknown-unknown`, rustdoc, and the tests. The `cargo-deny` check of the gate also reads `deny.toml` of this folder.
+
 The modules are `plugins/packs/target/wasm32-unknown-unknown/release/mail.wasm` and `plugins/packs/target/wasm32-unknown-unknown/release/iwork.wasm`, the files that the `plugin.json` descriptors name. The tests in `mail/tests/wasm.rs` and `iwork/tests/wasm.rs` build the release module and run it in `weavon_wasm_filter` with `PluginLimits::restricted()`. The other tests run the plugin on the host through `weavon_plugin_sdk::run_on_bytes`.
 
 ## Write a plugin

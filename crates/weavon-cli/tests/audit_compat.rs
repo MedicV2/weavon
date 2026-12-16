@@ -12,7 +12,8 @@
     reason = "a broken fixture or a failed conversion stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
@@ -45,12 +46,10 @@ fn audited_writers_match_pandoc() {
             .stderr(Stdio::piped())
             .spawn()
             .expect("the program starts");
-        child
-            .stdin
-            .take()
-            .expect("standard input")
-            .write_all(case["input"].as_str().expect("input").as_bytes())
-            .expect("the input is written");
+        child_stdin::write(
+            child.stdin.take().expect("standard input"),
+            case["input"].as_str().expect("input").as_bytes(),
+        );
         let output = child.wait_with_output().expect("the program ends");
         let expected = &case["expected"];
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -80,12 +79,10 @@ fn native(args: &[&str], input: &str) -> String {
         .stderr(Stdio::null())
         .spawn()
         .expect("the program starts");
-    child
-        .stdin
-        .take()
-        .expect("standard input")
-        .write_all(input.as_bytes())
-        .expect("the input is written");
+    child_stdin::write(
+        child.stdin.take().expect("standard input"),
+        input.as_bytes(),
+    );
     let output = child.wait_with_output().expect("the program ends");
     String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n")
 }

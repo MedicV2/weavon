@@ -76,6 +76,30 @@ fn package_with_no_text_gives_the_preview_notice() {
 }
 
 #[test]
+fn preview_in_a_bundle_folder_next_to_other_files_gives_the_preview_notice() {
+    let image: &[u8] = b"\xFF\xD8";
+    let readme: (&str, &[u8]) = ("README.txt", b"Read me");
+    assert_eq!(
+        convert(&zip(&[
+            readme,
+            ("Report.pages/QuickLook/Preview.jpg", image)
+        ])),
+        preview_outline("QuickLook/Preview.jpg")
+    );
+    assert_eq!(
+        convert(&zip(&[readme, ("Report.pages/preview.jpg", image)])),
+        preview_outline("preview.jpg")
+    );
+    assert_eq!(
+        status(&zip(&[
+            ("A.pages/preview.jpg", image),
+            ("B.pages/preview.jpg", image)
+        ])),
+        MALFORMED
+    );
+}
+
+#[test]
 fn iwork_09_index_gives_its_paragraphs() {
     assert_eq!(convert(&legacy_pages()), LEGACY_PAGES_OUTLINE);
     let other_root = zip(&[("index.xml", b"<html><p>x</p></html>")]);

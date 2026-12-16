@@ -72,12 +72,19 @@ fn relative<'n>(name: &'n str, root: &str) -> Option<&'n str> {
     normal.then_some(rest)
 }
 
-fn marked_root<'n>(names: &[&'n str]) -> Result<Option<&'n str>, Failure> {
+fn folder_prefixes(name: &str) -> impl Iterator<Item = &str> {
+    std::iter::once("").chain(name.match_indices('/').map(|(at, _)| &name[..=at]))
+}
+
+fn document_root<'n>(
+    names: &[&'n str],
+    is_part: impl Fn(&str) -> bool,
+) -> Result<Option<&'n str>, Failure> {
     let mut roots: Vec<&str> = names
         .iter()
+        .copied()
         .filter(|name| relative(name, "").is_some())
-        .filter_map(|name| MARKERS.iter().find_map(|marker| name.strip_suffix(marker)))
-        .filter(|root| root.is_empty() || root.ends_with('/'))
+        .flat_map(|name| folder_prefixes(name).filter(|folder| is_part(&name[folder.len()..])))
         .collect();
     roots.sort_unstable();
     roots.dedup();
@@ -90,21 +97,6 @@ fn marked_root<'n>(names: &[&'n str]) -> Result<Option<&'n str>, Failure> {
         (Some(_), Some(_)) => Err(Failure::Malformed),
         (root, _) => Ok(root),
     }
-}
-
-fn fallback_root<'n>(names: &[&'n str]) -> &'n str {
-    if names
-        .iter()
-        .any(|name| relative(name, "").and_then(Part::of).is_some())
-    {
-        return "";
-    }
-    let Some(first) = names.first() else {
-        return "";
-    };
-    let folder = first.split_inclusive('/').next().unwrap_or_default();
-    let shared = folder.ends_with('/') && names.iter().all(|name| name.starts_with(folder));
-    if shared { folder } else { "" }
 }
 
 #[derive(Debug)]
@@ -131,7 +123,10 @@ impl<'i> Package<'i> {
             .collect();
         names.sort_unstable();
         let paths: Vec<&str> = names.iter().map(|(name, _)| *name).collect();
-        let root = marked_root(&paths)?.unwrap_or_else(|| fallback_root(&paths));
+        let root = match document_root(&paths, |rest| MARKERS.contains(&rest))? {
+            Some(root) => root,
+            None => document_root(&paths, |rest| Part::of(rest).is_some())?.unwrap_or_default(),
+        };
         let entries = names
             .iter()
             .filter_map(|(name, archive_index)| {

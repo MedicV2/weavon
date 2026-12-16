@@ -6,7 +6,8 @@
     reason = "a failed step stops the test with a panic"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Output, Stdio};
 
 mod eol;
@@ -26,9 +27,7 @@ fn run(mode: &str, args: &[&str], ghcrts: Option<&str>) -> Output {
         command.env("GHCRTS", ghcrts);
     }
     let mut child = command.spawn().unwrap();
-    if let Err(error) = child.stdin.take().unwrap().write_all(b"# Hi\n") {
-        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
-    }
+    child_stdin::write(child.stdin.take().unwrap(), b"# Hi\n".as_slice());
     child.wait_with_output().unwrap()
 }
 

@@ -7,6 +7,8 @@
     reason = "a failed program start or file write stops the test"
 )]
 
+mod child_stdin;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -374,12 +376,7 @@ fn the_interpreter_computes_as_a_native_build_does() {
         .stdout(Stdio::piped())
         .spawn()
         .expect("the native build starts");
-    {
-        use std::io::Write;
-        let mut pipe = native.stdin.take().expect("stdin");
-        pipe.write_all(input.stdout.as_bytes())
-            .expect("the input is written");
-    }
+    child_stdin::write(native.stdin.take().expect("stdin"), input.stdout.as_bytes());
     let expected = native.wait_with_output().expect("the native build ends");
     let expected = String::from_utf8_lossy(&expected.stdout).into_owned();
     assert!(

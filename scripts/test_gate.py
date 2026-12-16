@@ -1744,6 +1744,17 @@ class MockedCommandPlantedFaultTests(GateTestCase):
                 mock.patch.object(gate, "run_cmd", return_value=(0, "aarch64-apple-darwin\n")):
             self.assertIn("wasm32-unknown-unknown", self.assertSkips(gate.check_wasm(gate.GateContext(profile="local"))))
 
+    @planted_fault("plugin-packs")
+    def test_planted_fault_plugin_packs_test_failure_and_missing_target(self) -> None:
+        with mock.patch.object(gate, "missing_wasm_target", return_value=None), \
+                mock.patch.object(gate, "run_cmd", side_effect=[(0, "")] * 5 + [(101, "")]) as run:
+            reason = self.assertFails(gate.check_plugin_packs(gate.GateContext(profile="local")))
+        self.assertIn("cargo test --locked --manifest-path plugins/packs/Cargo.toml --workspace", reason)
+        self.assertEqual(run.call_count, 6)
+        with mock.patch.object(shutil, "which", return_value="/bin/rustup"), \
+                mock.patch.object(gate, "run_cmd", return_value=(0, "aarch64-apple-darwin\n")):
+            self.assertIn("wasm32-unknown-unknown", self.assertSkips(gate.check_plugin_packs(gate.GateContext(profile="local"))))
+
     @planted_fault("msrv-check")
     def test_planted_fault_msrv_compile_error_fails(self) -> None:
         calls: list[list[str]] = []

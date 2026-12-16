@@ -170,6 +170,15 @@ fn numbers_sheets_with_tables() {
 #[test]
 fn preview_only_package_gives_a_notice() {
     assert_eq!(convert(&preview_only()), preview_outline("preview.jpg"));
+    let image: &[u8] = b"\xFF\xD8";
+    let beside_a_readme = zip(&[
+        ("README.txt", b"Read me"),
+        ("Report.pages/QuickLook/Preview.jpg", image),
+    ]);
+    assert_eq!(
+        convert(&beside_a_readme),
+        preview_outline("QuickLook/Preview.jpg")
+    );
 }
 
 #[test]

@@ -7,7 +7,8 @@
     reason = "a failed program start stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 use nix::sys::resource::{UsageWho, getrusage};
@@ -47,12 +48,7 @@ fn convert(input: &str, args: &[&str]) {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    child_stdin::write(child.stdin.take().unwrap(), input.as_bytes());
     let output = child.wait_with_output().unwrap();
     assert!(
         output.status.success(),

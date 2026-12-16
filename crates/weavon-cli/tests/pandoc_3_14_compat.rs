@@ -5,7 +5,8 @@
     reason = "a failed program start or file write stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -64,8 +65,8 @@ fn run_stdin(work: &Work, args: &[&str], input: &str, setup: impl FnOnce(&mut Co
     }
     setup(&mut cmd);
     let mut child = cmd.spawn().expect("spawn weavon");
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(input.as_bytes()).expect("write stdin");
+    if let Some(stdin) = child.stdin.take() {
+        child_stdin::write(stdin, input.as_bytes());
     }
     let out = child.wait_with_output().expect("wait for weavon");
     Run {

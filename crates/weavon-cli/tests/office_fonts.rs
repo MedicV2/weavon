@@ -3,8 +3,9 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, reason = "test fixtures")]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -122,12 +123,7 @@ fn a_docx_on_standard_input_produces_a_pdf() {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&docx(1, &[]))
-        .unwrap();
+    child_stdin::write(child.stdin.take().unwrap(), docx(1, &[]).as_slice());
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(

@@ -7,7 +7,8 @@
     reason = "a failed step stops the test with a panic"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -38,9 +39,7 @@ fn weavon(dir: &Path, args: &[&str], stdin: &[u8]) -> Output {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    if let Err(error) = child.stdin.take().unwrap().write_all(stdin) {
-        assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
-    }
+    child_stdin::write(child.stdin.take().unwrap(), stdin);
     child.wait_with_output().unwrap()
 }
 

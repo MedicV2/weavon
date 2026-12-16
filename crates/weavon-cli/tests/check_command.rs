@@ -2,6 +2,8 @@
 
 #![allow(clippy::expect_used, reason = "a broken fixture stops the test")]
 
+mod child_stdin;
+
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 
@@ -46,7 +48,6 @@ impl Work {
     }
 
     fn command(&self, args: &[&str], input: &str, setup: impl FnOnce(&mut Command)) -> Output {
-        use std::io::Write;
         let mut command = Command::new(WEAVON);
         command
             .args(args)
@@ -58,12 +59,10 @@ impl Work {
             .stderr(Stdio::piped());
         setup(&mut command);
         let mut child = command.spawn().expect("weavon starts");
-        child
-            .stdin
-            .take()
-            .expect("standard input")
-            .write_all(input.as_bytes())
-            .expect("the input is written");
+        child_stdin::write(
+            child.stdin.take().expect("standard input"),
+            input.as_bytes(),
+        );
         child.wait_with_output().expect("weavon ends")
     }
 

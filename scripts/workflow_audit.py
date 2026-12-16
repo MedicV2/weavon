@@ -87,6 +87,7 @@ NON_CHECK_STEPS: dict[tuple[str, str, str], str] = {
     (SPEED, "probe", "Allow perf events for samply on Linux"): "setup: lets samply record on Linux, only when the run asks for it",
     (SPEED, "probe", "Record the samply profiles"): "build: writes the profile file, which is not a timing result",
     (CI, "check", "Install the Rust toolchain from rust-toolchain.toml and wasm32 target"): _RUST + " and the wasm32 target",
+    (CI, "plugin-packs", "Install the Rust toolchain from rust-toolchain.toml and wasm32 target"): _RUST + " and the wasm32 target",
     (CI, "check", "Install LuaJIT and Vim for the editor plugin tests"): "setup: installs LuaJIT and Vim for the neovim-plugin and vim-plugin checks",
     (CI, "check", "Install Asciidoctor 2.0.26 with a SHA-256 check"): "setup: installs Asciidoctor for the asciidoc-grid check",
     (CI, "check", "Install open CJK fonts for embedded PDF tests"): "setup: installs Noto CJK fonts for the rust-tests check",

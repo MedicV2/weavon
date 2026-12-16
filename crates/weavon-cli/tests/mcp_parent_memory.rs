@@ -17,7 +17,9 @@
     reason = "a failed program start stops the test"
 )]
 
-use std::io::Write;
+mod child_stdin;
+
+use std::io::Read;
 use std::process::{Child, ChildStdin, Command, Stdio};
 
 use nix::sys::resource::{UsageWho, getrusage};
@@ -49,15 +51,10 @@ fn session() -> Child {
 /// Writes one `convert` call with an input of `size` bytes in small pieces,
 /// so this program does not keep the call in memory. The `\n` escape makes
 /// the parent keep a decoded copy of the input next to the message.
-fn write_call(mut stdin: ChildStdin, size: u64) {
-    stdin
-        .write_all(br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"convert","arguments":{"to":"html","input":"\n"#)
-        .unwrap();
-    let piece = [b'a'; 1 << 16];
-    for _ in 0..size >> 16 {
-        stdin.write_all(&piece).unwrap();
-    }
-    stdin.write_all(b"\"}}}\n").unwrap();
+fn write_call(stdin: ChildStdin, size: u64) {
+    let head = br#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"convert","arguments":{"to":"html","input":"\n"#;
+    let text = std::io::repeat(b'a').take(size);
+    child_stdin::write(stdin, head.chain(text).chain(b"\"}}}\n".as_slice()));
 }
 
 /// Sends a call of `size` bytes, waits for the session to end and returns the

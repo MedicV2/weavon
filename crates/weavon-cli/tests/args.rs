@@ -1,9 +1,11 @@
 //! Tests of the program with arguments that unit tests cannot give.
 
 #[cfg(unix)]
+mod child_stdin;
+
+#[cfg(unix)]
 #[test]
 fn an_argument_that_is_not_utf8_becomes_a_replacement_character() {
-    use std::io::Write;
     use std::os::unix::ffi::OsStrExt;
     // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> gives the metadata value "a\u{fffd}b" and exit code 0.
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_weavon"))
@@ -15,10 +17,11 @@ fn an_argument_that_is_not_utf8_becomes_a_replacement_character() {
         .stdout(std::process::Stdio::piped())
         .spawn()
         .expect("the program starts");
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(br#"{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[]}"#)
-            .expect("the input is written");
+    if let Some(stdin) = child.stdin.take() {
+        child_stdin::write(
+            stdin,
+            br#"{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[]}"#.as_slice(),
+        );
     }
     let output = child.wait_with_output().expect("the program ends");
     assert_eq!(output.status.code(), Some(0));

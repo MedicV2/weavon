@@ -7,8 +7,9 @@
     reason = "a failed program start or file read stops the test"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -66,7 +67,7 @@ impl Work {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        child.stdin.take().unwrap().write_all(stdin).unwrap();
+        child_stdin::write(child.stdin.take().unwrap(), stdin);
         child.wait_with_output().unwrap()
     }
 

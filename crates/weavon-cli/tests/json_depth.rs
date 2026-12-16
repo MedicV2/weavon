@@ -1,6 +1,7 @@
 //! Converts JSON documents at the nesting limit of the program.
 
-use std::io::Write;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 fn nested_block_quotes(depth: usize) -> String {
@@ -21,8 +22,8 @@ fn convert(input: &str) -> std::io::Result<std::process::Output> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(input.as_bytes())?;
+    if let Some(stdin) = child.stdin.take() {
+        child_stdin::write(stdin, input.as_bytes());
     }
     child.wait_with_output()
 }

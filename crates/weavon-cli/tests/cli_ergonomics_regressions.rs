@@ -7,6 +7,8 @@
     reason = "a failed program start or file read stops the test"
 )]
 
+mod child_stdin;
+
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -109,12 +111,7 @@ fn run_in_with(
     configure(&mut cmd);
     let mut child = cmd.spawn().expect("spawn weavon");
     if let Some(bytes) = stdin_data {
-        child
-            .stdin
-            .take()
-            .expect("stdin")
-            .write_all(bytes)
-            .expect("write stdin");
+        child_stdin::write(child.stdin.take().expect("stdin"), bytes);
     }
     let output = child.wait_with_output().expect("wait weavon");
     RunOutput {

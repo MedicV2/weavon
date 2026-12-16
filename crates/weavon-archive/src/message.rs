@@ -25,6 +25,7 @@ mod multipart;
 mod params;
 mod parse;
 mod transfer;
+mod word_scan;
 
 pub use error::{MessageError, MessageWarning};
 pub use headers::Header;

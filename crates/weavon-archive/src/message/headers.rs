@@ -1,4 +1,4 @@
-use super::{MessageError, MessageLimits, encoded_word};
+use super::{MessageError, MessageLimits, encoded_word, word_scan};
 
 /// One header field (RFC 5322 section 2.2).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +26,7 @@ pub(super) struct Section {
 
 pub(super) fn line_at(bytes: &[u8], start: usize) -> (&[u8], usize) {
     let rest = &bytes[start..];
-    match rest.iter().position(|&byte| byte == b'\n') {
+    match word_scan::find(rest, b'\n') {
         Some(at) => {
             let line = &rest[..at];
             (line.strip_suffix(b"\r").unwrap_or(line), start + at + 1)

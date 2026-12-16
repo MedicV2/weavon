@@ -4,9 +4,10 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::unwrap_used, reason = "a fixture error must stop the test")]
 
+mod child_stdin;
+
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -102,11 +103,7 @@ impl Fixture {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        // Weavon can exit with an option error before it reads the input.
-        let written = child.stdin.take().unwrap().write_all(input.as_bytes());
-        if let Err(error) = written {
-            assert_eq!(error.kind(), std::io::ErrorKind::BrokenPipe, "{error}");
-        }
+        child_stdin::write(child.stdin.take().unwrap(), input.as_bytes());
         child.wait_with_output().unwrap()
     }
 

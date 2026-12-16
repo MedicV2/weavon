@@ -1,6 +1,7 @@
 use std::ops::Range;
 
 use super::headers::line_at;
+use super::word_scan;
 
 pub(super) struct Split {
     pub(super) parts: Vec<Range<usize>>,
@@ -23,18 +24,30 @@ fn delimiter(line: &[u8], boundary: &[u8]) -> Option<Delimiter> {
     }
 }
 
+fn next_dash_line(body: &[u8], mut from: usize) -> Option<usize> {
+    loop {
+        let dash = from + word_scan::find(body.get(from..)?, b'-')?;
+        if matches!(body[..dash].last(), None | Some(b'\n')) {
+            return Some(dash);
+        }
+        from = dash + 1;
+    }
+}
+
 /// The line break before a delimiter belongs to the delimiter (RFC 2046
 /// section 5.1.1).
 pub(super) fn split(body: &[u8], boundary: &[u8], max_parts: usize) -> Option<Split> {
     let mut parts = Vec::new();
     let mut open: Option<usize> = None;
     let mut position = 0;
-    let mut previous_break = 0;
-    while position < body.len() {
-        let (line, next) = line_at(body, position);
+    while let Some(line_start) = next_dash_line(body, position) {
+        let (line, next) = line_at(body, line_start);
         if let Some(kind) = delimiter(line, boundary) {
             if let Some(start) = open {
-                parts.push(start..previous_break.max(start));
+                let end = body[..line_start]
+                    .strip_suffix(b"\n")
+                    .map_or(0, |text| text.strip_suffix(b"\r").unwrap_or(text).len());
+                parts.push(start..end.max(start));
             }
             if kind == Delimiter::Close || parts.len() > max_parts {
                 let closed = kind == Delimiter::Close;
@@ -42,7 +55,6 @@ pub(super) fn split(body: &[u8], boundary: &[u8], max_parts: usize) -> Option<Sp
             }
             open = Some(next);
         }
-        previous_break = position + line.len();
         position = next;
     }
     let start = open?;

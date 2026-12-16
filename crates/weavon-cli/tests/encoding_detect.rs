@@ -8,8 +8,9 @@
     reason = "a failed command or temp file operation stops the test"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -66,9 +67,9 @@ fn run(dir: &Path, args: &[&str], stdin: Option<&[u8]>) -> Output {
         .stderr(Stdio::piped());
     let mut child = command.spawn().expect("spawn weavon");
     if let Some(bytes) = stdin
-        && let Some(mut pipe) = child.stdin.take()
+        && let Some(pipe) = child.stdin.take()
     {
-        pipe.write_all(bytes).expect("write stdin");
+        child_stdin::write(pipe, bytes);
     }
     let output = child.wait_with_output().expect("wait for weavon");
     Output {

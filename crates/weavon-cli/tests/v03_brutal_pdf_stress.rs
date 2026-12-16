@@ -9,8 +9,9 @@
     reason = "a failed step stops the test with a panic"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -51,7 +52,7 @@ fn run_weavon(args: &[&str], stdin_bytes: Option<&[u8]>) -> Output {
     }
     let mut child = cmd.spawn().expect("spawn weavon");
     if let Some(bytes) = stdin_bytes {
-        child.stdin.take().unwrap().write_all(bytes).unwrap();
+        child_stdin::write(child.stdin.take().unwrap(), bytes);
     }
     child.wait_with_output().expect("wait for weavon")
 }

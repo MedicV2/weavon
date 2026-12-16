@@ -1,5 +1,5 @@
-use super::AttachmentBodies;
 use super::headers::trim_wsp_end;
+use super::{AttachmentBodies, word_scan};
 
 /// The `Content-Transfer-Encoding` of a part (RFC 2045 section 6).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -200,19 +200,24 @@ fn base64_len(input: &[u8], cap: usize) -> Result<Decoded, OverCap> {
     let decoded_len = |run: usize| run / 4 * 3 + (run % 4).saturating_sub(1);
     let (mut len, mut malformed) = (0usize, false);
     let (mut run, mut pads) = (0usize, 0u8);
-    for &byte in input {
-        if sextet(byte).is_some() {
-            if pads > 0 {
-                malformed |= !valid_group_end((run % 4) as u8, pads);
-                len += decoded_len(run);
-                (run, pads) = (0, 0);
-            }
-            run += 1;
-        } else if byte == b'=' {
+    let mut rest = input;
+    loop {
+        let sextets = word_scan::base64_prefix_len(rest);
+        if sextets > 0 && pads > 0 {
+            malformed |= !valid_group_end((run % 4) as u8, pads);
+            len += decoded_len(run);
+            (run, pads) = (0, 0);
+        }
+        run += sextets;
+        let Some((&byte, after)) = rest.get(sextets..).and_then(<[u8]>::split_first) else {
+            break;
+        };
+        if byte == b'=' {
             pads = pads.saturating_add(1);
         } else if !byte.is_ascii_whitespace() {
             malformed = true;
         }
+        rest = after;
     }
     len += decoded_len(run);
     if len > cap {
@@ -237,7 +242,7 @@ fn quoted_printable(input: &[u8], mut out: impl Sink) -> Result<Decoded, OverCap
     let mut malformed = false;
     let mut rest = input;
     while !rest.is_empty() {
-        let (line, eol, after) = match rest.iter().position(|&byte| byte == b'\n') {
+        let (line, eol, after) = match word_scan::find(rest, b'\n') {
             Some(at) => {
                 let end = if at > 0 && rest[at - 1] == b'\r' {
                     at - 1

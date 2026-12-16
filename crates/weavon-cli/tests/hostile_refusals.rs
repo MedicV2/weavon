@@ -10,8 +10,9 @@
     reason = "a failed command or temp file operation stops the test"
 )]
 
+mod child_stdin;
+
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -778,12 +779,10 @@ fn mcp_convert(dir: &Path, arguments: &str) -> String {
         .stderr(Stdio::null())
         .spawn()
         .expect("run weavon mcp");
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(format!("{call}\n").as_bytes())
-        .expect("write the call");
+    child_stdin::write(
+        child.stdin.take().expect("stdin is piped"),
+        format!("{call}\n").as_bytes(),
+    );
     let out = child.wait_with_output().expect("weavon mcp ends");
     String::from_utf8_lossy(&out.stdout).into_owned()
 }

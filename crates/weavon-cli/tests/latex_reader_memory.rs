@@ -5,7 +5,8 @@
 #![cfg(unix)]
 #![allow(clippy::expect_used, reason = "test fixtures panic on broken setup")]
 
-use std::io::Write as _;
+mod child_stdin;
+
 use std::process::{Command, Stdio};
 
 use nix::sys::resource::{UsageWho, getrusage};
@@ -20,13 +21,10 @@ fn peak_memory(input: Vec<u8>) -> (Option<i32>, u64) {
         .stderr(Stdio::null())
         .spawn()
         .expect("start weavon");
-    let mut stdin = child.stdin.take().expect("stdin of weavon");
-    let writer = std::thread::spawn(move || stdin.write_all(&input));
+    let stdin = child.stdin.take().expect("stdin of weavon");
+    let writer = std::thread::spawn(move || child_stdin::write(stdin, input.as_slice()));
     let status = child.wait().expect("wait for weavon");
-    writer
-        .join()
-        .expect("writer thread")
-        .expect("write the input");
+    writer.join().expect("writer thread");
     let usage = getrusage(UsageWho::RUSAGE_CHILDREN).expect("usage of the children");
     let max_rss = u64::try_from(usage.max_rss()).unwrap_or(0);
     let bytes = if cfg!(target_vendor = "apple") {

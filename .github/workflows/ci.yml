@@ -130,6 +130,28 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -B scripts/gate.py --profile musl --keep-going
 
+  plugin-packs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the Rust toolchain from rust-toolchain.toml and wasm32 target
+        run: |
+          rustup show
+          rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@401aff9a7a08acb9d27b64936a90db81024cff97 # v2.8.2
+        with:
+          workspaces: plugins/packs -> target
+      - name: Run the unified plugin packs gate
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -B scripts/gate.py --profile plugin-packs --keep-going
+
   dist-check:
     strategy:
       fail-fast: false
