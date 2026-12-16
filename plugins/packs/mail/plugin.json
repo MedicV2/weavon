@@ -1,0 +1,11 @@
+{
+  "abi": "weavon-plugin-1",
+  "output": "pandoc-json",
+  "formats": [
+    {"name": "msg", "extensions": ["msg"], "module": "mail.wasm"},
+    {"name": "tnef", "extensions": ["tnef"], "module": "mail.wasm"},
+    {"name": "eml", "extensions": ["eml"], "module": "mail.wasm"},
+    {"name": "mbox", "extensions": ["mbox", "mbx"], "module": "mail.wasm"},
+    {"name": "maildir", "extensions": [], "module": "mail.wasm"}
+  ]
+}

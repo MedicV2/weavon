@@ -1,0 +1,49 @@
+[workspace]
+resolver = "3"
+members = ["weavon-plugin-sdk", "mail"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/weavon/weavon"
+homepage = "https://weavon.org/"
+authors = ["The Weavon contributors"]
+publish = false
+
+[workspace.dependencies]
+weavon-plugin-sdk = { path = "weavon-plugin-sdk" }
+weavon-archive = { path = "../../crates/weavon-archive" }
+weavon-ast = { path = "../../crates/weavon-ast" }
+weavon-core = { path = "../../crates/weavon-core" }
+weavon-wasm-filter = { path = "../../crates/weavon-wasm-filter" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+allow_attributes_without_reason = "deny"
+unwrap_used = "warn"
+expect_used = "warn"
+todo = "warn"
+unimplemented = "warn"
+panic = "warn"
+dbg_macro = "warn"
+
+[profile.dev]
+debug = false
+
+[profile.test]
+debug = false
+
+# The plugin modules. `wasm32-unknown-unknown` aborts on a panic in all
+# profiles, and the linker drops each function and table that no export uses.
+[profile.release]
+opt-level = "z"
+codegen-units = 1
+debug = false
+strip = true
+panic = "abort"

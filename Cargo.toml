@@ -75,6 +75,7 @@ members = [
 exclude = [
     "bindings/python/native",
     "bindings/node/native",
+    "plugins/packs",
     "crates/weavon-ast/fuzz",
     "crates/weavon-citeproc/fuzz",
     "crates/weavon-cli/fuzz",

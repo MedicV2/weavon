@@ -1,0 +1,27 @@
+[package]
+name = "weavon-plugin-mail"
+description = "Weavon plugin that reads Outlook .msg files, TNEF winmail.dat files, and RFC 5322 messages, mbox files and Maildir archives"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mail"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+weavon-plugin-sdk = { workspace = true }
+weavon-archive = { workspace = true }
+weavon-ast = { workspace = true }
+weavon-core = { workspace = true }
+
+[dev-dependencies]
+weavon-wasm-filter = { workspace = true }
+
+[lints]
+workspace = true
