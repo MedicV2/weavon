@@ -1,10 +1,9 @@
 // Ported from `doclayout` 0.6 (BSD-3-Clause), Copyright John MacFarlane.
 // See third_party/licences/doclayout.txt.
 
-use std::time::Instant;
-
 use super::tape::{Break, Cursor, Ev, Event, Tape};
 use super::to_isize;
+use crate::Stop;
 use crate::width::{is_space, str_length};
 
 /// The pending breaks of one level, joined as `normalize` joins them. The
@@ -128,8 +127,7 @@ pub(super) struct Engine {
     pub(super) written: usize,
     pub(super) limit: usize,
     pub(super) exceeded: bool,
-    pub(super) deadline: Option<Instant>,
-    steps: usize,
+    pub(super) stop: Option<Stop>,
     pub(super) line_length: Option<isize>,
     pub(super) column: isize,
     pub(super) newlines: usize,
@@ -162,7 +160,7 @@ impl Engine {
     pub(super) fn new(
         width: Option<usize>,
         max_bytes: usize,
-        deadline: Option<Instant>,
+        stop: Option<Stop>,
         count_only: bool,
     ) -> Engine {
         Engine {
@@ -172,8 +170,7 @@ impl Engine {
             written: 0,
             limit: max_bytes,
             exceeded: false,
-            deadline,
-            steps: 0,
+            stop,
             line_length: width.map(to_isize),
             column: 0,
             newlines: 2,
@@ -260,11 +257,8 @@ impl Engine {
         }
     }
 
-    fn expired(&mut self) -> bool {
-        self.deadline.is_some_and(|deadline| {
-            self.steps = self.steps.wrapping_add(1);
-            self.steps % 256 == 1 && Instant::now() >= deadline
-        })
+    fn stopped(&mut self) -> bool {
+        self.stop.as_mut().is_some_and(Stop::step)
     }
 
     /// Executes or buffers one event.
@@ -272,7 +266,7 @@ impl Engine {
         if self.exceeded {
             return;
         }
-        if self.expired() {
+        if self.stopped() {
             self.exceeded = true;
             return;
         }
@@ -378,7 +372,7 @@ impl Engine {
         let now_all_text = look.all_text;
         match term {
             None => {
-                if now_all_text && self.deadline.is_none() && !self.count_only {
+                if now_all_text && self.stop.is_none() && !self.count_only {
                     if let Ev::Text(parts, _) = ev {
                         for part in parts {
                             self.buffer.text.push_str(part);

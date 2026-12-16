@@ -1191,4 +1191,304 @@ ot	__GNUC__
 
 "#,
     ),
+    (
+        r#"perl/values-and-patterns"#,
+        r#"perl"#,
+        false,
+        r#"use v5.36;
+  no warnings 'once';
+use Foo::Bar 1.2 qw(x) $y; # c
+require Foo::Bar; use strict;
+$a->b->c; $a->[0] / 2; $x++ + 1; $_->g; $1x; *main::foo = \&f;
+x / 2 /; ( /d/ ); split /,/, $s; $j // $k; $a x= 2; @a / 2;
+2 * 3; 2*3; 2 ** 3; x *; y; -e $f; -E $f; $a - --$b; %h->x;
+"$a->b $c::d $_->e $+->f $+x %-5s @{a} @- $1x";
+print <<~'T';
+  t $x
+  T
+@*; $#*; $#{a};
+__DATA__
+data $x # c"#,
+        r#"im	use
+co	 
+kw	v5.36
+--	;
+
+--	  
+im	no
+co	 
+kw	warnings
+--	 
+ot	'
+ss	once
+ot	'
+--	;
+
+im	use
+co	 
+--	Foo::Bar 
+fl	1.2
+--	 
+ot	qw(
+--	x
+ot	)
+--	 
+dt	$y
+--	; 
+co	# c
+
+fu	require
+--	 
+fu	Foo::Bar
+--	; 
+fu	use
+--	 
+kw	strict
+--	;
+
+dt	$a
+--	->
+dt	b
+--	->
+dt	c
+--	; 
+dt	$a
+--	->[
+dv	0
+--	] / 
+dv	2
+--	; 
+dt	$x
+--	++ 
+op	+
+--	 
+dv	1
+--	; 
+wa	$_
+--	->
+dt	g
+--	; 
+wa	$1
+dt	x
+--	; 
+dt	*main
+--	::
+dt	foo
+--	 
+op	=
+--	 \\
+op	&
+--	f;
+
+--	x / 
+dv	2
+--	 /; ( 
+ot	/d/
+--	 ); 
+fu	split
+--	 
+ot	/,/
+--	, 
+dt	$s
+--	; 
+dt	$j
+--	 // 
+dt	$k
+--	; 
+dt	$a
+--	 x= 
+dv	2
+--	; 
+dt	@a
+--	 / 
+dv	2
+--	;
+
+dv	2
+--	 
+ot	*
+--	 
+dv	3
+--	; 
+dv	2
+op	*
+dv	3
+--	; 
+dv	2
+--	 
+op	*
+ot	*
+--	 
+dv	3
+--	; x 
+wa	*;
+--	 
+ot	y; -e $f; -E $f;
+--	 
+dt	$a
+--	 
+op	-
+--	 
+op	--
+dt	$b
+--	; 
+dt	%h
+--	->
+dt	x
+--	;
+
+ot	"
+dt	$a
+--	->
+dt	b
+st	 
+dt	$c
+--	::
+dt	d
+st	 
+wa	$_
+st	->e 
+wa	$+
+--	->
+dt	f
+st	 
+wa	$+
+st	x 
+wa	%-
+dt	5s
+st	 
+dt	@{a}
+st	 
+wa	@-
+st	 
+wa	$1
+dt	x
+ot	"
+--	;
+
+fu	print
+--	 
+op	<<~
+ot	'
+ss	T
+ot	'
+--	;
+
+--	  t 
+dt	$x
+
+--	  T
+
+dt	@
+wa	*;
+--	 
+wa	$#*;
+--	 
+wa	$#
+--	{a};
+
+kw	__DATA__
+
+--	data $x # c
+
+"#,
+    ),
+    (
+        r#"php/open-tags"#,
+        r#"php"#,
+        false,
+        r#"<?= $a ?>
+<p>Hello <?= $name ?></p>
+<?php echo 1; ?><?PHP echo 2; ?>
+
+<?php echo 3; ?> 
+<?php echo 4; ?>x<?php echo 5; ?>
+  <? echo 6; ?>
+<?phpx"#,
+        r#"kw	<?
+op	=
+--	 
+va	$a
+--	 
+kw	?>
+
+op	<
+--	p
+op	>
+--	Hello 
+op	<
+ot	?
+op	=
+--	 
+va	$name
+--	 
+kw	?>
+op	</
+--	p
+op	>
+
+op	<
+ot	?
+--	php 
+kw	echo
+--	 
+dv	1
+ot	;
+--	 
+kw	?><?PHP
+--	 
+kw	echo
+--	 
+dv	2
+ot	;
+--	 
+kw	?>
+
+
+kw	<?php
+--	 
+kw	echo
+--	 
+dv	3
+ot	;
+--	 
+kw	?>
+--	 
+
+op	<
+ot	?
+--	php 
+kw	echo
+--	 
+dv	4
+ot	;
+--	 
+kw	?>
+--	x
+op	<
+ot	?
+--	php 
+kw	echo
+--	 
+dv	5
+ot	;
+--	 
+kw	?>
+
+--	  
+op	<
+ot	?
+--	 
+kw	echo
+--	 
+dv	6
+ot	;
+--	 
+kw	?>
+
+kw	<?php
+--	x
+
+"#,
+    ),
 ];

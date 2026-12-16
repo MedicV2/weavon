@@ -57,7 +57,7 @@ impl Context {
     ) -> Result<Option<String>> {
         let output = template
             .render_doc_until(fields, work_bytes, || self.check_deadline().is_err())
-            .and_then(|doc| doc.render_limited_until(width, output_bytes, self.inner.deadline));
+            .and_then(|doc| doc.render_limited_with_stop(width, output_bytes, self.layout_stop()));
         self.check_deadline()?;
         Ok(output)
     }
@@ -96,7 +96,6 @@ impl Context {
     ) -> Result<String> {
         if fields.get("body").is_none() && !body.is_empty() {
             let (limit, work_limit) = self.template_limits();
-            let deadline = self.inner.deadline;
             if let Some((before, after)) =
                 template.render_around_until(&mut fields, "body", work_limit, || {
                     self.check_deadline().is_err()
@@ -107,7 +106,7 @@ impl Context {
                 body.remove_final_newline();
                 tape.append(&body);
                 tape.append(&after);
-                let output = tape.render_limited_until(width, limit, deadline);
+                let output = tape.render_limited_with_stop(width, limit, self.layout_stop());
                 self.check_deadline()?;
                 return output.ok_or_else(output_limit_error);
             }
@@ -132,7 +131,7 @@ impl Context {
         let (before, after) = template.render_around_until(fields, "body", work_limit, || {
             self.check_deadline().is_err()
         })?;
-        let mut out = Stream::limited(width, limit).until(self.inner.deadline);
+        let mut out = Stream::limited(width, limit).with_stop(self.layout_stop());
         out.push(before);
         Some(TemplateBody {
             out,

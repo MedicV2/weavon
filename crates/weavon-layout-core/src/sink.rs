@@ -48,6 +48,7 @@
 
 use std::time::Instant;
 
+use crate::Stop;
 use crate::width::str_length;
 
 mod engine;
@@ -114,7 +115,7 @@ impl Sink {
     /// Makes a sink that lays text out at `width`, or without wrapping for
     /// `None`, up to `max_bytes` bytes of output.
     pub fn new(width: Option<usize>, max_bytes: usize) -> Sink {
-        Sink::with_deadline(width, max_bytes, None)
+        Sink::with_stop(width, max_bytes, None)
     }
 
     /// Makes a sink as [`Sink::new`] does, which also stops at the deadline.
@@ -123,8 +124,14 @@ impl Sink {
         max_bytes: usize,
         deadline: Option<Instant>,
     ) -> Sink {
+        Sink::with_stop(width, max_bytes, deadline.map(Stop::at))
+    }
+
+    /// Makes a sink as [`Sink::new`] does. The sink also stops when `stop`
+    /// ends the layout.
+    pub fn with_stop(width: Option<usize>, max_bytes: usize, stop: Option<Stop>) -> Sink {
         Sink {
-            base: Base::Layout(Box::new(Engine::new(width, max_bytes, deadline, false))),
+            base: Base::Layout(Box::new(Engine::new(width, max_bytes, stop, false))),
             base_deferred: Vec::new(),
             stack: Vec::new(),
             pool: Vec::new(),
@@ -275,7 +282,7 @@ impl Sink {
                 && self.base_deferred.is_empty()
                 && let Base::Layout(engine) = &mut self.base
                 && !engine.exceeded
-                && engine.deadline.is_none()
+                && engine.stop.is_none()
                 && !engine.count_only
                 && engine.pending.is_empty()
                 && engine.look.is_none()
@@ -336,7 +343,7 @@ impl Sink {
             && self.base_deferred.is_empty()
             && let Base::Layout(engine) = &mut self.base
             && !engine.exceeded
-            && engine.deadline.is_none()
+            && engine.stop.is_none()
             && !engine.count_only
             && engine.look.is_none()
             && engine.in_place.is_none()
@@ -378,7 +385,7 @@ impl Sink {
 
     /// Opens a register-local fast writer for runs of plain printable ASCII
     /// words and breakable spaces when the sink has no look-ahead buffer,
-    /// deferred breaks, or deadline (including under short ASCII prefixes).
+    /// deferred breaks, or stop (including under short ASCII prefixes).
     #[inline]
     pub fn try_fast_line(&mut self) -> Option<FastLine<'_>> {
         if !self.stack.is_empty() || !self.base_deferred.is_empty() {
@@ -388,7 +395,7 @@ impl Sink {
             return None;
         };
         if engine.exceeded
-            || engine.deadline.is_some()
+            || engine.stop.is_some()
             || engine.count_only
             || !engine.pending.is_empty()
             || engine.look.is_some()
@@ -779,7 +786,7 @@ impl Sink {
     }
 
     /// Ends the layout and returns the text, or `None` when the text
-    /// exceeds the byte limit or the deadline passed. A recorder gives the
+    /// exceeds the byte limit or the stop ended the layout. A recorder gives the
     /// text of its tape without a limit.
     pub fn finish(mut self) -> Option<String> {
         while !self.stack.is_empty() {

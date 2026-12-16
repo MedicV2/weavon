@@ -494,6 +494,7 @@ fn recorded_spans_give_lines_and_columns_after_multibyte_text() {
     assert_eq!((range.end.line, range.end.col), (3, 7));
 }
 
+#[cfg(feature = "format-html")]
 #[test]
 fn w002_help_is_format_aware_for_html_and_w003_flags_generic_link_text() {
     let html = "<p><img src=\"pic.png\"></p>\n";

@@ -2,8 +2,13 @@ use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex};
 
-use weavon_ast::{MetaValue, Pandoc, Text};
-use weavon_core::{Context, Host, ReaderOptions, SourceMap, Sources, default_extensions};
+use weavon_ast::{MetaValue, Text};
+use weavon_core::{Context, Host};
+#[cfg(feature = "format-markdown")]
+use {
+    weavon_ast::Pandoc,
+    weavon_core::{ReaderOptions, SourceMap, Sources, default_extensions},
+};
 
 use super::fetch::{fetch_url, parse_arxiv, parse_open_library, xml_text};
 use super::*;
@@ -83,6 +88,7 @@ fn mock(sandboxed: bool) -> (Context, Arc<Mutex<State>>) {
 }
 
 /// Reads Markdown and records its source for spans.
+#[cfg(feature = "format-markdown")]
 fn markdown(text: &str, context: &mut Context) -> Pandoc {
     let reader = crate::formats::text_reader("markdown").unwrap();
     let mut options = ReaderOptions::default();
@@ -118,6 +124,7 @@ fn lockfile_with(entries: &[LockEntry]) -> CitationLockfile {
     }
 }
 
+#[cfg(feature = "format-markdown")]
 fn options(mode: ResolveCitationsMode) -> CitationLockOptions {
     CitationLockOptions {
         mode,
@@ -204,6 +211,7 @@ fn the_lockfile_round_trips_with_sorted_keys() {
     );
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn off_mode_does_no_file_or_network_access() {
     let (mut context, state) = mock(false);
@@ -218,7 +226,7 @@ fn off_mode_does_no_file_or_network_access() {
     assert_eq!((state.reads, state.writes, state.fetched.len()), (0, 0, 0));
 }
 
-#[cfg(feature = "citeproc")]
+#[cfg(all(feature = "citeproc", feature = "format-markdown"))]
 #[test]
 fn lockfile_mode_adds_references_that_citeproc_formats() {
     let (mut context, state) = mock(false);
@@ -275,6 +283,7 @@ fn lockfile_mode_adds_references_that_citeproc_formats() {
     assert!(text.contains("\"refs\""), "the bibliography: {text}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn lockfile_mode_fails_for_a_missing_key_with_its_span() {
     let (mut context, state) = mock(false);
@@ -366,9 +375,11 @@ fn add_replies(state: &Arc<Mutex<State>>) {
     }
 }
 
+#[cfg(feature = "format-markdown")]
 const UPDATE_SOURCE: &str =
     "[@doi:10.1000/XYZ; @arxiv:2101.00001; @pmid:12345; @isbn:978-0-13-468599-1; @plain]\n";
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn update_mode_fetches_missing_keys_and_writes_a_stable_lockfile() {
     let (mut context, state) = mock(false);
@@ -469,6 +480,7 @@ fn update_mode_fetches_missing_keys_and_writes_a_stable_lockfile() {
     assert_eq!(again.meta, doc.meta);
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn update_mode_reports_a_failed_fetch() {
     let (mut context, state) = mock(false);
@@ -484,6 +496,7 @@ fn update_mode_reports_a_failed_fetch() {
     assert_eq!(state.lock().unwrap().writes, 0);
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn sandboxed_and_offline_hosts_make_no_update_request() {
     let (mut context, state) = mock(true);
@@ -520,6 +533,7 @@ fn sandboxed_and_offline_hosts_make_no_update_request() {
     assert!(context.host().read_file("refs.lock.json").is_err());
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn existing_references_are_kept() {
     let (mut context, state) = mock(false);
@@ -700,6 +714,7 @@ fn arxiv_authors_need_a_tag_boundary() {
     );
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn limits_bound_the_lockfile_and_the_replies() {
     let (mut context, state) = mock(false);
@@ -732,6 +747,7 @@ fn limits_bound_the_lockfile_and_the_replies() {
     assert_eq!(context.diagnostics()[0].code, "E_CITATION_FETCH");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn a_lockfile_that_is_not_utf8_gives_the_diagnostic() {
     let (mut context, state) = mock(false);
@@ -807,14 +823,17 @@ fn the_lockfile_write_replaces_a_file_and_refuses_a_link() {
 /// A network host that implements only [`Host::fetch`], as a real host
 /// does: it records the URL and the `Accept` header of each request, and
 /// gives a redirect, a reply or a status from its table.
+#[cfg(feature = "format-markdown")]
 #[derive(Default)]
 struct FetchState {
     replies: BTreeMap<String, (u16, String)>,
     requests: Vec<(String, String, u32)>,
 }
 
+#[cfg(feature = "format-markdown")]
 struct FetchHost(Arc<Mutex<FetchState>>);
 
+#[cfg(feature = "format-markdown")]
 impl Host for FetchHost {
     fn supports_single_hop_fetch(&self) -> bool {
         true
@@ -858,11 +877,13 @@ impl Host for FetchHost {
 /// A host with the files of a [`MockHost`] and the network of a
 /// [`weavon_core::PolicyHost`] over a [`FetchHost`]: the policy permits the
 /// four services and refuses each other host.
+#[cfg(feature = "format-markdown")]
 struct CitationHost {
     files: MockHost,
     network: weavon_core::PolicyHost<FetchHost>,
 }
 
+#[cfg(feature = "format-markdown")]
 impl Host for CitationHost {
     fn read_file(&mut self, path: &str) -> io::Result<Vec<u8>> {
         self.files.read_file(path)
@@ -884,6 +905,7 @@ impl Host for CitationHost {
     }
 }
 
+#[cfg(feature = "format-markdown")]
 fn fetch_mock() -> (Context, Arc<Mutex<FetchState>>) {
     let state = Arc::new(Mutex::new(FetchState::default()));
     let mut policy = weavon_core::CapabilityPolicy::deny_all();
@@ -906,6 +928,7 @@ fn fetch_mock() -> (Context, Arc<Mutex<FetchState>>) {
     (Context::new(Box::new(host)), state)
 }
 
+#[cfg(feature = "format-markdown")]
 fn add_fetch_replies(state: &Arc<Mutex<FetchState>>) {
     let mut state = state.lock().unwrap();
     for (url, status, body) in [
@@ -951,6 +974,7 @@ fn add_fetch_replies(state: &Arc<Mutex<FetchState>>) {
     }
 }
 
+#[cfg(feature = "format-markdown")]
 fn resolve_with_fetch(source: &str) -> (Result<CitationResolveStats>, Context, Pandoc) {
     let (mut context, state) = fetch_mock();
     add_fetch_replies(&state);
@@ -963,6 +987,7 @@ fn resolve_with_fetch(source: &str) -> (Result<CitationResolveStats>, Context, P
     (result, context, doc)
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn update_mode_resolves_each_scheme_through_host_fetch() {
     let (mut context, state) = fetch_mock();
@@ -1034,6 +1059,7 @@ fn update_mode_resolves_each_scheme_through_host_fetch() {
     );
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn a_redirect_outside_the_policy_stops_the_update() {
     let (result, context, _) = resolve_with_fetch("[@doi:10.1000/escape]");
@@ -1043,6 +1069,7 @@ fn a_redirect_outside_the_policy_stops_the_update() {
     assert_eq!(context.diagnostics()[0].code, "E_CITATION_FETCH");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn an_error_status_and_an_offline_host_give_clean_errors() {
     let (result, context, _) = resolve_with_fetch("[@doi:10.1000/gone]");
@@ -1061,12 +1088,14 @@ fn an_error_status_and_an_offline_host_give_clean_errors() {
     }
 }
 
+#[cfg(feature = "format-markdown")]
 fn many_authors(count: usize) -> Vec<(String, String)> {
     (1..=count)
         .map(|n| (format!("Author{n}"), format!("Given{n}")))
         .collect()
 }
 
+#[cfg(feature = "format-markdown")]
 fn reference_authors(doc: &Pandoc) -> Vec<String> {
     let Some(MetaValue::MetaList(references)) = doc.meta.get("references") else {
         panic!("{:?}", doc.meta);
@@ -1088,6 +1117,7 @@ fn reference_authors(doc: &Pandoc) -> Vec<String> {
         .collect()
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn every_author_of_a_large_collaboration_is_kept() {
     let authors = many_authors(150);
@@ -1148,6 +1178,7 @@ fn an_open_library_record_with_too_many_authors_is_refused() {
     assert!(state.lock().unwrap().fetched.is_empty());
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn a_lockfile_over_the_read_limit_is_not_written() {
     let (mut context, state) = mock(false);

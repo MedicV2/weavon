@@ -1,7 +1,9 @@
 // Ported from `doclayout` 0.6 (BSD-3-Clause), Copyright John MacFarlane.
 // See third_party/licences/doclayout.txt.
 
-use super::{Line, expired, line_starts_blank, text_starts_blank};
+use weavon_layout_core::Stop;
+
+use super::{Line, line_starts_blank, stopped, text_starts_blank};
 use crate::style::StyleReq;
 use crate::width::str_length;
 use crate::{Doc, Node};
@@ -122,7 +124,7 @@ enum Open<'a> {
 pub(super) fn flatten<'a>(
     mut before: Vec<Flat<'a>>,
     doc: &'a Doc,
-    deadline: Option<std::time::Instant>,
+    stop: &mut Option<Stop>,
 ) -> Option<Vec<Flat<'a>>> {
     enum Work<'a> {
         Doc(&'a Doc),
@@ -132,9 +134,8 @@ pub(super) fn flatten<'a>(
     before.reserve(crate::item_count(doc));
     let mut levels: Vec<Vec<Flat<'_>>> = vec![before];
     let mut work = vec![Work::Doc(doc)];
-    let mut steps = 0usize;
     while let Some(step) = work.pop() {
-        if expired(deadline, &mut steps) {
+        if stopped(stop) {
             for level in levels {
                 dispose(level);
             }

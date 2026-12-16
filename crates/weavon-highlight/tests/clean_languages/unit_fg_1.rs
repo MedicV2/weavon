@@ -484,14 +484,14 @@ al	TODO
 
 co	/* block */
 
-ot	`timescale 1ns / 1ps
+pp	`timescale 1ns / 1ps
 
-ot	`define WIDTH 8
+pp	`define WIDTH 8
 
-ot	`include 
+pp	`include 
 fl	"defs.vh"
 
-kw	module
+cf	module
 --	 counter #
 op	(
 dt	parameter
@@ -573,7 +573,7 @@ bn	'hF
 op	;
 
 --	    
-kw	always
+cf	always
 --	 
 op	@(
 kw	posedge
@@ -584,10 +584,10 @@ kw	negedge
 --	 rst_n
 op	)
 --	 
-kw	begin
+cf	begin
 
 --	        
-kw	if
+cf	if
 --	 
 op	(!
 --	rst_n
@@ -599,9 +599,9 @@ dv	0
 op	;
 
 --	        
-kw	else
+cf	else
 --	 
-kw	if
+cf	if
 --	 
 op	(
 --	count 
@@ -618,7 +618,7 @@ bn	1'b0
 op	}};
 
 --	        
-kw	else
+cf	else
 --	 count 
 op	<=
 --	 count 
@@ -628,7 +628,7 @@ dv	1
 op	;
 
 --	        
-kw	case
+cf	case
 --	 
 op	(
 --	count
@@ -639,15 +639,15 @@ op	:
 --	 
 op	;
 --	 
-kw	default
+cf	default
 op	:
 --	 
 op	;
 --	 
-kw	endcase
+cf	endcase
 
 --	        
-dt	$display
+bu	$display
 op	(
 st	"count=%d
 ch	\\n
@@ -657,7 +657,7 @@ op	,
 op	);
 
 --	        
-kw	for
+cf	for
 --	 
 op	(
 --	i 
@@ -683,7 +683,7 @@ bn	#10
 op	;
 
 --	    
-kw	end
+cf	end
 
 --	    
 kw	assign
@@ -707,16 +707,16 @@ dv	4
 op	];
 
 --	    
-kw	initial
+cf	initial
 --	 
-kw	begin
+cf	begin
 --	 
-dt	$finish
+bu	$finish
 op	;
 --	 
-kw	end
+cf	end
 
-kw	endmodule
+cf	endmodule
 
 "#,
     ),
@@ -760,227 +760,318 @@ endclass
 al	TODO
 co	: SystemVerilog
 
-ot	`timescale
+pp	`timescale
 --	 
 dv	1
---	ns/
+--	ns
+op	/
 dv	1
 --	ps
 
-ot	`define
+pp	`define
 --	 WIDTH 
 dv	8
 
-ot	`include
+pp	`include
 --	 
 st	"defs.svh"
 
-kw	package
---	 demo_pkg;
+cf	package
+--	 demo_pkg
+op	;
 
 --	  
-kw	typedef
+dt	typedef
 --	 
-kw	enum
+dt	enum
 --	 
-kw	logic
---	 [
+dt	logic
+--	 
+op	[
 dv	1
---	:
+op	:
 dv	0
---	] {IDLE, BUSY} state_t;
+op	]
+--	 
+op	{
+--	IDLE
+op	,
+--	 BUSY
+op	}
+--	 state_t
+op	;
 
 --	  
-kw	typedef
+dt	typedef
 --	 
-kw	struct
+dt	struct
 --	 
-kw	packed
---	 { 
-kw	bit
---	 ok; 
-kw	int
---	 count; } packet_t;
+dt	packed
+--	 
+op	{
+--	 
+dt	bit
+--	 ok
+op	;
+--	 
+dt	int
+--	 count
+op	;
+--	 
+op	}
+--	 packet_t
+op	;
 
-kw	endpackage
+cf	endpackage
 
-kw	interface
---	 bus_if(
-kw	input
+cf	interface
 --	 
-kw	logic
---	 clk);
+fu	bus_if
+op	(
+dt	input
+--	 
+dt	logic
+--	 clk
+op	);
 
 --	  
-kw	logic
---	 [
+dt	logic
+--	 
+op	[
 dv	7
---	:
+op	:
 dv	0
---	] 
+op	]
+--	 
 ot	data
---	;
+op	;
 
 --	  
 kw	modport
---	 sink (
-kw	input
---	 clk, 
+--	 
+fu	sink
+--	 
+op	(
+dt	input
+--	 clk
+op	,
+--	 
 ot	data
---	);
+op	);
 
-kw	endinterface
+cf	endinterface
 
-kw	module
---	 sample(
-kw	input
+cf	module
 --	 
-kw	logic
---	 clk, rst, 
-kw	output
+fu	sample
+op	(
+dt	input
 --	 
-kw	logic
---	 [
+dt	logic
+--	 clk
+op	,
+--	 rst
+op	,
+--	 
+dt	output
+--	 
+dt	logic
+--	 
+op	[
 dv	7
---	:
+op	:
 dv	0
---	] q);
+op	]
+--	 q
+op	);
 
 --	  
 kw	timeunit
 --	 
 dv	1
---	ns; 
+--	ns
+op	;
+--	 
 kw	timeprecision
 --	 
 dv	1
---	ps;
+--	ps
+op	;
 
 --	  
-kw	always_ff
---	 @(
+cf	always_ff
+--	 
+op	@(
 kw	posedge
 --	 clk 
 kw	or
 --	 
 kw	negedge
---	 rst) 
-kw	begin
+--	 rst
+op	)
+--	 
+cf	begin
 
 --	    
-kw	if
---	 (!rst) q <= '0;
+cf	if
+--	 
+op	(!
+--	rst
+op	)
+--	 q 
+op	<=
+--	 '0
+op	;
 
 --	    
-kw	else
---	 q <= 
+cf	else
+--	 q 
+op	<=
+--	 
 bn	8'hFF
---	 + 
-bn	4'b10_10
---	 + 
-dv	12
---	'sd3;
-
---	  
-kw	end
-
---	  
-kw	always_comb
 --	 
-kw	begin
+op	+
+--	 
+bn	4'b10_10
+--	 
+op	+
+--	 
+dv	12
+--	'sd3
+op	;
+
+--	  
+cf	end
+
+--	  
+cf	always_comb
+--	 
+cf	begin
 
 --	    
-kw	unique
+cf	unique
 --	 
-kw	case
---	 (q)
+cf	case
+--	 
+op	(
+--	q
+op	)
 
 --	      
 dv	0
---	: 
-kw	$display
---	(
+op	:
+--	 
+bu	$display
+op	(
 st	"q=%0h"
---	, q);
+op	,
+--	 q
+op	);
 
 --	      
-kw	default
---	: 
-kw	$finish
---	;
+cf	default
+op	:
+--	 
+bu	$finish
+op	;
 
 --	    
-kw	endcase
+cf	endcase
 
 --	  
-kw	end
+cf	end
 
 --	  
 kw	assert
 --	 
-kw	property
---	 (@(
+cf	property
+--	 
+op	(@(
 kw	posedge
---	 clk) rst |-> #
+--	 clk
+op	)
+--	 rst 
+op	|->
+--	 #
 bn	#1
---	 q != 'x);
+--	 q 
+op	!=
+--	 'x
+op	);
 
 --	  
-kw	initial
+cf	initial
 --	 
 bn	#10
 --	ns 
-kw	$display
---	(
-kw	$bits
---	(q), 
-kw	$clog2
---	(
-dv	8
---	), 
-dt	$urandom_range
---	(
-dv	1
---	, 
-dv	8
---	));
-
-kw	endmodule
-
-kw	class
---	 Packet #(
-kw	parameter
+bu	$display
+op	(
+bu	$bits
+op	(
+--	q
+op	),
 --	 
-kw	int
---	 N = 
+bu	$clog2
+op	(
 dv	8
---	);
+op	),
+--	 
+bu	$urandom_range
+op	(
+dv	1
+op	,
+--	 
+dv	8
+op	));
+
+cf	endmodule
+
+cf	class
+--	 Packet #
+op	(
+dt	parameter
+--	 
+dt	int
+--	 N 
+op	=
+--	 
+dv	8
+op	);
 
 --	  
 kw	rand
 --	 
-kw	bit
---	 [N-
+dt	bit
+--	 
+op	[
+--	N
+op	-
 dv	1
---	:
+op	:
 dv	0
---	] 
+op	]
+--	 
 ot	data
---	;
+op	;
 
 --	  
 kw	constraint
---	 nonzero { 
+--	 nonzero 
+op	{
+--	 
 ot	data
 --	 
 kw	inside
---	 {[
+--	 
+op	{[
 dv	1
---	:
+op	:
 dv	15
---	]}; }
+op	]};
+--	 
+op	}
 
-kw	endclass
+cf	endclass
 
 co	/* block */
 

@@ -13,7 +13,7 @@ impl Engine {
         if let Some((term, fast_width)) = self.term.take() {
             if let Some(width) = fast_width
                 && !self.exceeded
-                && self.deadline.is_none()
+                && self.stop.is_none()
                 && !self.count_only
             {
                 self.flush_buffer_text(width);
@@ -98,7 +98,7 @@ impl Engine {
     }
 
     /// Fast path for a single-slice text event when live layout has no
-    /// deadline, no count-only mode, and no pending containers.
+    /// stop, no count-only mode, and no pending containers.
     pub(super) fn feed_text_one(&mut self, text: &str, width: isize) {
         self.feed_text_payload(SingleText(text), width);
     }
@@ -112,7 +112,7 @@ impl Engine {
     #[inline(always)]
     fn feed_text_payload<P: TextPayload>(&mut self, payload: P, width: isize) {
         let total_len = payload.len();
-        if self.exceeded || self.deadline.is_some() || self.count_only || !self.pending.is_empty() {
+        if self.exceeded || self.stop.is_some() || self.count_only || !self.pending.is_empty() {
             payload.feed_ev(self, width);
             return;
         }
@@ -244,7 +244,7 @@ impl Engine {
     /// `self.buffer.text` and copying it back out on the very next space.
     pub(super) fn feed_word_space(&mut self, text: &str, width: isize) {
         if !self.exceeded
-            && self.deadline.is_none()
+            && self.stop.is_none()
             && !self.count_only
             && self.pending.is_empty()
             && self.look.is_none()
@@ -321,7 +321,7 @@ impl Engine {
     /// Fast path for a non-space break (`cr`, `newline`, `blankline`).
     pub(super) fn feed_break(&mut self, kind: Break) {
         if self.exceeded
-            || self.deadline.is_some()
+            || self.stop.is_some()
             || self.count_only
             || !self.pending.is_empty()
             || self.look.is_some()
@@ -337,7 +337,7 @@ impl Engine {
 
     /// Fast path for a breakable space.
     pub(super) fn feed_space(&mut self) {
-        if self.exceeded || self.deadline.is_some() || self.count_only || !self.pending.is_empty() {
+        if self.exceeded || self.stop.is_some() || self.count_only || !self.pending.is_empty() {
             self.feed(Ev::Break(Break::Space));
             return;
         }

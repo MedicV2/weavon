@@ -54,9 +54,9 @@ impl TextPayload for MultiText<'_> {
 /// breakable spaces on a live [`Sink`](super::Sink).
 ///
 /// Created by [`Sink::try_fast_line`](super::Sink::try_fast_line) when the
-/// sink has no active prefix, look-ahead buffer, deferred breaks, or
-/// deadline. Writes words directly into
-/// the underlying output buffer with exact line-length wrapping and commits
+/// sink has no look-ahead buffer, deferred breaks, or stop, and its prefix
+/// is at most 64 printable ASCII bytes. Writes words directly into the
+/// underlying output buffer with exact line-length wrapping and commits
 /// updated column and pending-space state back on drop.
 pub struct FastLine<'a> {
     pub(super) engine: &'a mut Engine,

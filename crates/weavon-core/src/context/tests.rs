@@ -1858,6 +1858,31 @@ fn a_cancel_token_stops_the_template_renders() {
 }
 
 #[test]
+fn the_layout_stop_follows_the_cancel_token() {
+    use weavon_layout::{Parts, literal, space};
+    let mut context = Context::pure();
+    assert!(context.layout_stop().is_none());
+    let token = crate::CancelToken::new();
+    context.set_cancel_token(Some(token.clone()));
+    let stop = || context.layout_stop().expect("a token gives a stop");
+    assert!(!stop().step());
+    let template =
+        weavon_templates::Template::compile("t", "<$body$>", 16, &mut |_| Err::<String, ()>(()))
+            .expect("the template compiles");
+    let mut fields = weavon_templates::Context::new();
+    let mut body = context
+        .template_body(&template, &mut fields, Some(40))
+        .expect("the template has one body");
+    body.push(literal("before"));
+    token.cancel();
+    assert!(stop().step());
+    for i in 0..4_000 {
+        body.push(literal(format!("w{i}")) + space());
+    }
+    assert_eq!(context.finish_template_body(body), Err(Error::Cancelled));
+}
+
+#[test]
 fn a_large_body_renders_as_in_one_piece() {
     use weavon_layout::{Doc, Parts, blankline, cr, literal, space};
     let compile = |source: &str| {

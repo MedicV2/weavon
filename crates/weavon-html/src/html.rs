@@ -329,9 +329,9 @@ pub(crate) fn with_forced_live_sink<T>(f: impl FnOnce() -> T) -> T {
     f()
 }
 
-/// Returns the sink of a fragment: it lays the text out at `width` as the
-/// writer writes it, within the output limit and the deadline of the
-/// context. A test build records the text unless `FORCE_LIVE_SINK` is active,
+/// Returns the sink of a fragment. The sink lays the text out at `width` as
+/// the writer writes it, and stops at the output limit, at a cancel, or at
+/// the deadline of the context. A test build records the text unless `FORCE_LIVE_SINK` is active,
 /// so that `finish_output` compares recorded layout against `Doc` while the
 /// caller also checks live `try_fast_line` emission byte-for-byte.
 fn output_sink(width: Option<usize>, context: &Context) -> Sink {
@@ -340,18 +340,17 @@ fn output_sink(width: Option<usize>, context: &Context) -> Sink {
         return Sink::recorder();
     }
     let limit = usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX);
-    Sink::with_deadline(width, limit, context.deadline())
+    Sink::with_stop(width, limit, context.layout_stop())
 }
 
 /// Ends the layout of a fragment from `output_sink`.
 fn finish_output(out: Sink, width: Option<usize>, context: &Context) -> Result<Text> {
     let limit = usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX);
-    let deadline = context.deadline();
     let text = if out.is_recorder() {
         let tape = out.into_tape();
-        let text = tape.render_limited_until(width, limit, deadline);
+        let text = tape.render_limited_with_stop(width, limit, context.layout_stop());
         #[cfg(test)]
-        check_layout(&tape, &text, width, limit, deadline);
+        check_layout(&tape, &text, width, limit, context);
         text
     } else {
         out.finish()
@@ -369,14 +368,14 @@ fn check_layout(
     text: &Option<String>,
     width: Option<usize>,
     limit: usize,
-    deadline: Option<Instant>,
+    context: &Context,
 ) {
-    let mut live = Sink::with_deadline(width, limit, deadline);
+    let mut live = Sink::with_stop(width, limit, context.layout_stop());
     live.append(tape);
     assert_eq!(&live.finish(), text, "the streaming layout differs");
     let doc = weavon_layout::tape_to_doc(tape);
     assert_eq!(
-        &doc.render_limited_until(width, limit, deadline),
+        &doc.render_limited_with_stop(width, limit, context.layout_stop()),
         text,
         "the streaming layout differs from the layout of the document"
     );

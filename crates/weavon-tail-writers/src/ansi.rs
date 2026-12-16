@@ -121,14 +121,15 @@ pub(super) fn write(
         output
     };
     let output_limit = usize::try_from(render.context.limits.max_output_size).unwrap_or(usize::MAX);
-    (output
-        .render_ansi_limited_until(
-            super::columns(options),
-            output_limit,
-            render.context.deadline(),
-        )
-        .ok_or_else(super::output_limit_error))
-    .map_err(Into::into)
+    let output = output.render_ansi_limited_with_stop(
+        super::columns(options),
+        output_limit,
+        render.context.layout_stop(),
+    );
+    render.context.check_deadline()?;
+    output
+        .ok_or_else(super::output_limit_error)
+        .map_err(Into::into)
 }
 
 fn ends_with_line_break(mut blocks: &[Block]) -> bool {

@@ -1,4 +1,4 @@
-use weavon_ast::{Attr, Block, Inline, Pandoc};
+use weavon_ast::{Attr, Block, Pandoc};
 use weavon_core::{Context, PureHost};
 
 use super::*;
@@ -40,6 +40,7 @@ fn code_block(class: &str, text: &str) -> Block {
     )
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn bar_chart_multi_series_legend_and_negative_values() {
     let spec = r#"
@@ -97,6 +98,7 @@ fn line_chart_multi_series_markers_and_json_spec() {
     assert_eq!(svg.matches("<circle ").count(), 10, "{svg}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn scatter_plot_numeric_axes_and_multiple_series() {
     let spec = r#"
@@ -121,6 +123,7 @@ series:
     assert_eq!(svg.matches("<circle ").count(), 7, "{svg}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn area_chart_fills_translucent_polygons_under_lines() {
     let spec = r#"
@@ -140,6 +143,7 @@ series:
     assert_eq!(svg.matches("stroke-width=\"2.2\"").count(), 2, "{svg}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn data_map_and_row_object_shorthands_work() {
     let map_svg = render_inline(
@@ -172,6 +176,7 @@ data:
     assert!(rows_svg.contains(">cost<"));
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn malicious_color_and_xss_labels_are_sanitized() {
     let spec = r##"
@@ -200,6 +205,7 @@ fn nice_step_uses_1_2_5_multiples() {
     assert_eq!(render::nice_step(72.0), 100.0);
 }
 
+#[cfg(feature = "format-office")]
 #[test]
 fn external_csv_source_renders_and_sandbox_blocks_it() {
     let csv = b"Quarter,North,South\nQ1,12,8\nQ2,19,14\nQ3,25,17\n";
@@ -314,8 +320,11 @@ fn external_xlsx_source_supports_sheet_and_range() {
     assert!(svg.contains(">Q2<"));
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn expand_charts_handles_valid_invalid_and_media_bag_outputs() {
+    use weavon_ast::Inline;
+
     let valid = code_block(
         "chart",
         "type: bar\nlabels: [A, B]\nseries:\n  - name: S\n    values: [3, 7]\n",
@@ -372,6 +381,7 @@ fn expand_charts_handles_valid_invalid_and_media_bag_outputs() {
     assert_eq!(codes, ["W_CHART_UNSUPPORTED", "W_CHART_UNSUPPORTED"]);
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn series_and_row_limits_prevent_dos() {
     let opts = ChartOptions {
@@ -563,6 +573,7 @@ fn sparse_json_column_count_is_bounded() {
     assert!(err.contains("column limit"), "{err}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn extreme_floats_tiny_ticks_and_non_finite_scatter_x_are_handled() {
     // Overflowing span [-1e308, 1e308] fails cleanly rather than emitting NaN/Inf.
@@ -609,6 +620,7 @@ fn extreme_floats_tiny_ticks_and_non_finite_scatter_x_are_handled() {
     assert_eq!(scatter_svg.matches("<circle ").count(), 2, "{scatter_svg}");
 }
 
+#[cfg(feature = "format-markdown")]
 #[test]
 fn bar_chart_pair_inputs_render_all_bars_inside_plot() {
     for spec in [
@@ -640,6 +652,7 @@ fn bar_chart_pair_inputs_render_all_bars_inside_plot() {
     }
 }
 
+#[cfg(feature = "format-office")]
 #[test]
 fn csv_tsv_and_json_row_limits_are_consistent_with_and_without_headers() {
     let csv_no_hdr = b"A,10\nB,20\nC,30\nD,40\n";

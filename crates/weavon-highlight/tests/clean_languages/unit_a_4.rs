@@ -362,22 +362,23 @@ trailing pod"#,
 co	# line comment 
 al	TODO
 
-fu	use
---	 
+im	use
+co	 
 kw	strict
 --	;
 
-fu	use
---	 
+im	use
+co	 
 kw	warnings
 --	;
 
-fu	use
---	 
-fu	List::Util
---	 
-fu	qw
---	(sum max);
+im	use
+co	 
+--	List::Util 
+ot	qw(
+--	sum max
+ot	)
+--	;
 
 kw	package
 --	 
@@ -387,7 +388,9 @@ fu	Foo::Bar
 kw	our
 --	 
 dt	$VERSION
---	 = 
+--	 
+op	=
+--	 
 ot	'
 ss	1.0
 ot	'
@@ -400,20 +403,26 @@ dt	$x
 dt	@arr
 --	, 
 dt	%h
---	) = (
+--	) 
+op	=
+--	 (
 dv	1
 --	, (
 dv	1
 --	, 
 dv	2
---	), (a => 
+--	), (a 
+op	=>
+--	 
 dv	1
 --	));
 
 kw	my
 --	 
 dt	$s
---	 = 
+--	 
+op	=
+--	 
 ot	"
 st	interp 
 dt	$x
@@ -431,7 +440,9 @@ ot	"
 kw	my
 --	 
 dt	$t
---	 = 
+--	 
+op	=
+--	 
 ot	'
 ss	single 
 ch	\\'
@@ -442,22 +453,34 @@ ot	'
 kw	my
 --	 
 dt	$n
---	 = 
+--	 
+op	=
+--	 
 bn	0x1F
---	 + 
+--	 
+op	+
+--	 
 bn	0b101
---	 + 
+--	 
+op	+
+--	 
 bn	017
---	 + 
+--	 
+op	+
+--	 
 dv	1_000
---	 + 
+--	 
+op	+
+--	 
 fl	1.5e3
 --	;
 
 cf	if
 --	 (
 dt	$s
---	 =~ 
+--	 
+op	=~
+--	 
 ot	m/
 ch	^
 ot	a
@@ -467,9 +490,13 @@ ch	+)
 ot	c
 ch	$
 ot	/i
---	 && 
+--	 
+op	&&
+--	 
 dt	$t
---	 !~ 
+--	 
+op	!~
+--	 
 ot	/x/
 --	) { 
 fu	print
@@ -482,21 +509,27 @@ ot	"
 --	; }
 
 dt	$s
---	 =~ 
+--	 
+op	=~
+--	 
 ot	s/foo/
 st	bar
 ot	/g
 --	;
 
 dt	$s
---	 =~ 
+--	 
+op	=~
+--	 
 ot	tr/a-z/A-Z/
 --	;
 
 kw	my
 --	 
 dt	@w
---	 = 
+--	 
+op	=
+--	 
 ot	qw(
 --	a b c
 ot	)
@@ -505,7 +538,9 @@ ot	)
 kw	my
 --	 
 dt	$q
---	 = 
+--	 
+op	=
+--	 
 ot	qq{
 st	braced 
 dt	$x
@@ -514,7 +549,9 @@ ot	}
 kw	my
 --	 
 dt	$r
---	 = 
+--	 
+op	=
+--	 
 ot	q(
 ss	paren
 ot	)
@@ -523,7 +560,9 @@ ot	)
 kw	my
 --	 
 dt	$re
---	 = 
+--	 
+op	=
+--	 
 ot	qr/
 bn	\\d
 ch	+
@@ -538,7 +577,9 @@ fu	greet
 kw	my
 --	 (
 dt	$name
---	) = 
+--	) 
+op	=
+--	 
 dt	@_
 --	; 
 cf	return
@@ -626,26 +667,30 @@ fu	print
 ot	<<
 kw	'RAW';
 
---	raw $x
+ss	raw $x
 
 kw	RAW
 
 kw	local
 --	 
 wa	$_
---	 = 
+--	 
+op	=
+--	 
 fu	shift
 --	; 
 dt	$x
 --	->{key}[
 dv	0
---	]->method(
+--	]
+op	->
+--	method(
 wa	@ARGV
 --	);
 
 kw	__END__
 
---	trailing pod
+co	trailing pod
 
 "#,
     ),
@@ -1115,7 +1160,8 @@ op	=
 st	"x"
 op	>
 --	Hello 
-kw	<?
+op	<
+ot	?
 op	=
 --	 
 va	$name
@@ -1125,7 +1171,9 @@ op	</
 --	p
 op	>
 
-kw	<?php
+op	<
+ot	?
+--	php
 
 co	// line comment 
 al	TODO

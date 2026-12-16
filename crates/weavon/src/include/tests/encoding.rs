@@ -1,3 +1,4 @@
+#[cfg(feature = "format-office")]
 use weavon_core::Severity;
 
 use super::*;

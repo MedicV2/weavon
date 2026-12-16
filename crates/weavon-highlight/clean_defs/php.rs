@@ -1,10 +1,12 @@
 //! Clean-room PHP, from the PHP manual and black-box runs of the oracle.
 //! The full name is `PHP/PHP`. Text outside `<?php` is highlighted with the
-//! rules of code: `<` and `>` are operators and PHP words keep their
-//! attributes. A `<?php` at the start of the first line starts PHP source;
-//! `?>` is a keyword there. `Org Mode` includes the context `phpsource`,
-//! which ends before `?>`. The word lists hold the names of the manual
-//! that the oracle highlights with each attribute.
+//! rules of code, so `<` and `>` are operators and PHP words keep their
+//! attributes. An open tag (`<?`, or `<?php` in any letter case) is a
+//! keyword at the start of the first line, or after `?>` with no other text
+//! between them. Elsewhere `<` is `Operator` and `?` is `Other`. `Org Mode`
+//! includes the context `phpsource`, which ends before `?>`. The word lists
+//! hold the names of the manual that the oracle highlights with each
+//! attribute.
 
 use super::{Ctx, Lang, M, Switch::*, opts};
 use crate::syntax::Syntax;
@@ -20,17 +22,18 @@ pub(crate) fn syntax() -> Syntax {
         .list("functions", FUNCTIONS)
         .list("operators", OPERATORS)
         .context("Start", Normal, |c| {
-            c.rule(M::Re(r"^<\?(?:php\b|=)?"), Keyword, Push("Source"))
+            c.rule(M::Re(r"^<\?(?i:php)?"), Keyword, Push("Source"))
                 .fallthrough(Push("Markup"))
         })
         .context("Markup", Normal, |c| {
-            code(
-                c.rule(M::Re(r"<\?(?i:php\b)?"), Keyword, PopPush(1, "Source"))
-                    .rule(M::Str("?>"), Keyword, Stay),
-            )
+            code(c.rule(M::Str("?>"), Keyword, PopPush(1, "Closed")))
         })
         .context("Source", Normal, |c| {
-            code(c.rule(M::Str("?>"), Keyword, PopPush(1, "Markup")))
+            code(c.rule(M::Str("?>"), Keyword, PopPush(1, "Closed")))
+        })
+        .context("Closed", Normal, |c| {
+            c.rule(M::Re(r"<\?(?i:php)?"), Keyword, PopPush(1, "Source"))
+                .fallthrough(PopPush(1, "Markup"))
         })
         .context("phpsource", Normal, |c| {
             code(c.rule_with(M::Str("?>"), Keyword, Pop(1), opts().lookahead()))

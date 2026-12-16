@@ -1,8 +1,13 @@
 //! Clean-room Perl, from the Perl documentation (`perlsyn`, `perlop`,
-//! `perlfunc`, `perlre`) and black-box runs of the oracle. `Raku` pushes
-//! the context `find_pattern` before the delimiter of a pattern. Most
-//! operators are plain text. The word lists hold the names of `perlfunc`
-//! and `perlsyn` that the oracle highlights with each attribute.
+//! `perlfunc`, `perlre`) and black-box runs of the oracle.
+//! `Raku` pushes the context `find_pattern` before the delimiter of a
+//! pattern. A `/` starts a pattern unless it follows a value (a name, a
+//! number, a variable or a closing bracket). `use` or `no` as the first
+//! word of a line is `Import`, and the text after it up to the pragma or
+//! module name is a comment. The body of a `<<'END'` here document is
+//! `SpecialString`, and the text after `__END__` is a comment. The word
+//! lists hold the names of `perlfunc` and `perlsyn` that the oracle
+//! highlights with each attribute.
 
 use super::{Ctx, Lang, M, Switch::*, opts};
 use crate::syntax::Syntax;
@@ -15,6 +20,7 @@ pub(crate) fn syntax() -> Syntax {
         .list("control flow", CONTROL_FLOW)
         .list("operators", OPERATORS)
         .list("functions", FUNCTIONS)
+        .list("imports", &["no", "use"])
         .context("Normal", Normal, code)
         .context("Comment", Comment, |c| {
             c.rule(M::Spaces, Comment, Stay)
@@ -25,6 +31,37 @@ pub(crate) fn syntax() -> Syntax {
             c.rule(M::Re(r"^=cut\b.*"), Comment, Pop(1))
         })
         .context("Data", Normal, |c| c)
+        .context("End", Comment, |c| c)
+        .context("Use", Comment, |c| {
+            c.rule(M::Kw("keywords"), Keyword, Pop(1))
+                .rule(M::Re(r"v[0-9][0-9._]*"), Keyword, Pop(1))
+                .rule(M::Re(r"[\w:.]+"), Normal, Pop(1))
+                .line_end(Pop(1))
+        })
+        .context("Variable Suffix", Normal, |c| {
+            c.rule(M::Str("->"), Normal, Stay)
+                .rule(M::Str("::"), Normal, Stay)
+                .rule(M::Re(r"\w+"), DataType, Stay)
+                .rule(M::Re(r"\+\+|--"), Normal, Stay)
+                .fallthrough(Pop(1))
+                .line_end(Pop(1))
+        })
+        .context("Arrow Suffix", Normal, |c| {
+            c.rule(M::Str("->"), Normal, PopPush(1, "Variable Suffix"))
+                .fallthrough(Pop(1))
+                .line_end(Pop(1))
+        })
+        .context("Value End", Normal, |c| {
+            c.rule(M::Re(r"\s*//?"), Normal, Pop(1))
+                .fallthrough(Pop(1))
+                .line_end(Pop(1))
+        })
+        .context("Code Variable Suffix", Normal, |c| {
+            c.include("Value End")
+                .include("Variable Suffix")
+                .fallthrough(Pop(1))
+                .line_end(Pop(1))
+        })
         // The name after `sub` and `package`, and the word after a
         // package name.
         .context("Name", Normal, |c| {
@@ -178,7 +215,7 @@ fn heredoc_and_transliteration_contexts(lang: Lang) -> Lang {
                 opts().dynamic(),
             ))
         })
-        .context("Heredoc Raw", Normal, |c| {
+        .context("Heredoc Raw", SpecialString, |c| {
             c.dynamic()
                 .rule_with(M::Re(r"^\s*%1$"), Keyword, Pop(1), opts().dynamic())
         })
@@ -220,7 +257,8 @@ fn pattern_text_contexts(lang: Lang) -> Lang {
         // make `$` the end anchor.
         .context("Pattern Text", Other, |c| {
             variables(
-                c.rule(M::Re(r"\\[QEULlu]"), Char, Stay)
+                c.rule(M::Str("@{"), Other, Stay)
+                    .rule(M::Re(r"\\[QEULlu]"), Char, Stay)
                     .rule(
                         M::Re(r"\\(?:[0-9]+|x\{[0-9A-Fa-f]+\}|x[0-9A-Fa-f]{1,2})"),
                         Warning,
@@ -229,6 +267,7 @@ fn pattern_text_contexts(lang: Lang) -> Lang {
                     .rule(M::Re(r"\\[dDwWsSnrfeabBAzZGhHvVRNKX]"), BaseN, Stay)
                     .rule(M::Re(r"\\."), Other, Stay)
                     .rule(M::Re(r"\[\^?"), Char, Push("Character Class")),
+                Place::Pattern,
             )
             .rule(M::Re(r"\{[0-9]+(?:,[0-9]*)?\}"), Char, Stay)
             .rule(M::Re(r"\(\?(?:<[=!]|[:=!>]|<|P<|#)?"), Char, Stay)
@@ -247,7 +286,14 @@ fn code(c: Ctx) -> Ctx {
         .rule(M::Re("^#!.*"), Keyword, Stay)
         .rule(M::Char('#'), Comment, Push("Comment"))
         .rule(M::Re("^=[A-Za-z]"), Comment, Push("Pod"))
-        .rule(M::Re("^__(?:END|DATA)__"), Keyword, Push("Data"))
+        .rule(M::Re("^__END__"), Keyword, Push("End"))
+        .rule(M::Re("^__DATA__"), Keyword, Push("Data"))
+        .rule_with(
+            M::Kw("imports"),
+            Import,
+            Push("Use"),
+            opts().first_non_space(),
+        )
         .rule(M::Re(r"sub\s+"), Keyword, Push("Name"))
         .rule(M::Re(r"package\b"), Keyword, Push("Name"))
         .rule(
@@ -255,7 +301,7 @@ fn code(c: Ctx) -> Ctx {
             Function,
             Push("Package Name"),
         )
-        .rule(M::Re(r"[=!]~"), Normal, Push("Match Operand"))
+        .rule(M::Re(r"[=!]~"), Operator, Push("Match Operand"))
         .rule(M::Re(r"(?:m|qr)/"), Other, Push("Pattern"))
         .rule(
             M::Re(r"(?:m|qr)([^\w\s{(\[<])"),
@@ -279,31 +325,40 @@ fn code(c: Ctx) -> Ctx {
         .rule(M::Re(r"qw([^\w\s{(\[<])"), Other, Push("Words"))
         .rule(M::Re(r"qq([^\w\s{(\[<])"), Other, Push("Quoted"))
         .rule(M::Re(r"q([^\w\s{(\[<])"), Other, Push("Quoted SQ"));
-    variables(bracketed(c))
+    let value_end = Push("Value End");
+    variables(bracketed(c), Place::Code)
         .rule(M::Char('"'), Other, Push("String"))
         .rule(M::Char('\''), Other, Push("String SQ"))
-        .rule(
-            M::Re(r"<<(?=[~\x22'A-Za-z_])"),
-            Other,
-            Push("Heredoc Start"),
-        )
+        .rule(M::Re(r"<<(?=[\x22'A-Za-z_])"), Other, Push("Heredoc Start"))
         .rule(M::Re("<[A-Z]+>"), Keyword, Stay)
         .rule(
             M::Re("0[xX][0-9A-Fa-f_]+|0[bB][01_]+|0[0-7_]+"),
             BaseN,
-            Stay,
+            value_end,
         )
         .rule(
             M::Re(r"[0-9][0-9_]*\.[0-9_]*(?:[eE][-+]?[0-9]+)?|[0-9][0-9_]*[eE][-+]?[0-9]+"),
             Float,
-            Stay,
+            value_end,
         )
-        .rule(M::Re("[0-9][0-9_]*"), DecVal, Stay)
+        .rule(M::Re("[0-9][0-9_]*"), DecVal, value_end)
         .rule(M::Kw("keywords"), Keyword, Stay)
         .rule(M::Kw("control flow"), ControlFlow, Stay)
         .rule(M::Kw("operators"), Other, Stay)
         .rule(M::Kw("functions"), Function, Stay)
-        .rule(M::Re(r"[A-Za-z_]\w*"), Normal, Stay)
+        .rule(M::Str("x="), Normal, Stay)
+        .rule(M::Re(r"[A-Za-z_]\w*"), Normal, value_end)
+        .rule(M::AnyOf(")]}"), Normal, value_end)
+        .rule(M::Char('/'), Other, Push("Pattern"))
+        .rule(M::Re(r"-[rwxoRWXOezsfdlpSbctugkTBAMC](?!\w)"), Other, Stay)
+        .rule(
+            M::Re(r"\*[A-Za-z_]\w*"),
+            DataType,
+            Push("Code Variable Suffix"),
+        )
+        .rule(M::Re(r##"\*[!"#&'+,\-./:;<>?\\^`|~]"##), Warning, Stay)
+        .rule(M::Re(r"\*(?=[\s)\[\]}])"), Other, Stay)
+        .rule(M::AnyOf("!%&*+-<=>^|~"), Operator, Stay)
 }
 
 /// `qw`, `qq` and `q` with a bracket as the delimiter: the patterns and
@@ -364,26 +419,55 @@ fn bracket_contexts(lang: Lang) -> Lang {
         })
 }
 
-/// Variables: special variables are warnings.
+#[derive(Clone, Copy, PartialEq)]
+enum Place {
+    Code,
+    String,
+    Pattern,
+}
+
+/// Special variables are warnings. In a string or a pattern, `$_` takes no
+/// suffix, a punctuation variable takes a suffix only after `->`, and a
+/// pattern has no hash variables.
 #[cold]
-fn variables(c: Ctx) -> Ctx {
-    c.rule(M::Re(r"\$#\{"), Warning, Stay)
-        .rule(M::Re(r"\$#\$*[A-Za-z_]\w*"), DataType, Stay)
-        .rule(M::Re(r"\$\{[A-Za-z_]\w*\}"), DataType, Stay)
+fn variables(c: Ctx, place: Place) -> Ctx {
+    let (named, special, punctuation) = match place {
+        Place::Code => {
+            let suffix = Push("Code Variable Suffix");
+            (suffix, suffix, suffix)
+        }
+        Place::String | Place::Pattern => (Push("Variable Suffix"), Stay, Push("Arrow Suffix")),
+    };
+    let c = c
+        .rule(M::Re(r"\$#\$*[A-Za-z_]\w*"), DataType, named)
+        .rule(M::Str("$#"), Warning, Stay)
+        .rule(M::Re(r"[$@]\{[A-Za-z_]\w*\}"), DataType, named)
+        .rule(M::Re(r"\$_(?!\w)"), Warning, special)
         .rule(
-            M::Re(r"\$(?:_|ENV|ARGV|INC|SIG|0|[0-9]+)(?!\w)|@(?:ARGV|INC)(?!\w)|%(?:ENV|INC|SIG)(?!\w)"),
+            M::Re(r"\$(?:ENV|ARGV|INC|SIG)(?!\w)|\$[0-9]+|@(?:ARGV|INC)(?!\w)"),
             Warning,
-            Stay,
+            named,
         )
-        .rule(M::Re(r#"\$[!@/\\,;.&+<>\[\]^|~?*"`'-]"#), Warning, Stay)
-        .rule(M::Re(r"[$@]\$*(?:::)?[A-Za-z_]\w*|%[A-Za-z_]\w*|@_"), DataType, Stay)
-        .rule(M::Re(r"\$(?=\{)"), DataType, Stay)
+        .rule(M::Re(r"@[-+](?!\w)"), Warning, named)
+        .rule(
+            M::Re(r#"\$[!@/\\,;.&+<>\[\]^|~?*"`'-]"#),
+            Warning,
+            punctuation,
+        );
+    let c = if place == Place::Pattern {
+        c
+    } else {
+        c.rule(M::Re(r"%(?:ENV|INC|SIG)(?!\w)|%[-+]"), Warning, named)
+            .rule(M::Re(r"%\{[A-Za-z_]\w*\}|%\w+"), DataType, named)
+    };
+    c.rule(M::Re(r"[$@]\$*(?:::)?[A-Za-z_]\w*|@_"), DataType, named)
+        .rule(M::Re(r"\$(?=\{)|@(?=\S)"), DataType, Stay)
 }
 
 /// The rules of an interpolating string.
 #[cold]
 fn interpolation(c: Ctx) -> Ctx {
-    variables(c.rule(M::Re(r"\\."), Char, Stay)).rule(M::Str("->"), Normal, Stay)
+    variables(c.rule(M::Re(r"\\."), Char, Stay), Place::String)
 }
 
 const KEYWORDS: &[&str] = &[

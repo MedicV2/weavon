@@ -403,6 +403,21 @@ impl Context {
         Self::check_deadline_at(self.inner.deadline)
     }
 
+    /// Returns a stop that ends a layout when the cancel token is cancelled
+    /// or the deadline passes, or `None` when the context has no cancel
+    /// token and no deadline. The stop keeps the token and the deadline
+    /// that the context has at this call.
+    pub fn layout_stop(&self) -> Option<weavon_layout::Stop> {
+        let token = self.inner.cancel_token.clone();
+        let deadline = self.inner.deadline;
+        (token.is_some() || deadline.is_some()).then(|| {
+            weavon_layout::Stop::new(move || {
+                token.as_ref().is_some_and(CancelToken::is_cancelled)
+                    || Self::check_deadline_at(deadline).is_err()
+            })
+        })
+    }
+
     /// Checks a saved conversion deadline without borrowing the context.
     pub fn check_deadline_at(deadline: Option<Instant>) -> Result<()> {
         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {

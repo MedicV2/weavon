@@ -1443,4 +1443,360 @@ in	#+END_SRC
 
 "#,
     ),
+    (
+        r#"verilog/directives-and-labels"#,
+        r#"verilog"#,
+        false,
+        r#"`define S "str" <x.h> /* c */ y // c
+`ifdef A
+  `include "a.vh"
+`define A \
+  x + 1
+x = 1 \
+y = 2;
+IDLE, BUSY: s <= 1;
+  next_state : x = 8'b10xz?? + 8'B1 + 'o78 + 1_000 + 12_3.4_5 + 1e3 + #1_0;
+begin : ( x
+fork :	b c
+case (x) a : b; endcase
+wire (strong0, weak1) w = a * b;
+u1 (.a(b), .c(d)); a.b.c; obj.f(1); foo (x); $fopen("f"); $1;
+s = "\0777\08\x4111\X41\8\101\a\?\e";
+t = "line \
+next";
+primitive p(o, a); endprimitive"#,
+        r#"pp	`define S 
+fl	"str"
+pp	 
+fl	<x.h>
+pp	 
+co	/* c */
+pp	 y 
+co	// c
+
+pp	`ifdef A
+
+--	  
+pp	`include
+--	 
+st	"a.vh"
+
+pp	`define A \\
+
+--	  x + 1
+
+--	x 
+op	=
+--	 
+dv	1
+--	 \\
+
+--	y 
+op	=
+--	 
+dv	2
+op	;
+
+dv	IDLE, BUSY:
+--	 s 
+op	<=
+--	 
+dv	1
+op	;
+
+--	  
+dv	next_state :
+--	 x 
+op	=
+--	 
+bn	8'b10xz
+op	??
+--	 
+op	+
+--	 
+dv	8
+--	'B1 
+op	+
+--	 
+bn	'o7
+--	8 
+op	+
+--	 
+dv	1
+--	_000 
+op	+
+--	 
+dv	12
+--	_3.
+dv	4
+--	_5 
+op	+
+--	 
+dv	1
+--	e3 
+op	+
+--	 
+bn	#1_0
+op	;
+
+cf	begin :
+dt	 ( x
+
+cf	fork :
+dt	\tb
+--	 c
+
+cf	case
+--	 
+op	(
+--	x
+op	)
+--	 a 
+op	:
+--	 b
+op	;
+--	 
+cf	endcase
+
+dt	wire
+--	 
+op	(
+bn	strong0
+op	,
+--	 
+bn	weak1
+op	)
+--	 w 
+op	=
+--	 a * b
+op	;
+
+fu	u1
+--	 
+op	(
+at	.a
+op	(
+--	b
+op	),
+--	 
+at	.c
+op	(
+--	d
+op	));
+--	 a
+at	.b.c
+op	;
+--	 obj
+at	.f
+op	(
+dv	1
+op	);
+--	 
+fu	foo
+--	 
+op	(
+--	x
+op	);
+--	 
+bu	$fopen
+op	(
+st	"f"
+op	);
+--	 $1
+op	;
+
+--	s 
+op	=
+--	 
+st	"
+ch	\\0777\\0
+st	8
+ch	\\x4111\\X41
+st	\\8\\101
+ch	\\a\\?\\e
+st	"
+op	;
+
+--	t 
+op	=
+--	 
+st	"line \\
+
+--	next";
+
+--	primitive 
+fu	p
+op	(
+--	o
+op	,
+--	 a
+op	);
+--	 endprimitive
+
+"#,
+    ),
+    (
+        r#"systemverilog/directives-and-imports"#,
+        r#"systemverilog"#,
+        false,
+        r#"`foo a(b) 1 // c
+`foo x \
+y + 1;
+`timescale 1ns/1ps
+  `bar 2
+import pkg::*; wire x;
+import "DPI-C" pure function int g(); wire
+import"DPI-C" x
+export a::*; wire y;
+always begin : ( x end
+deassign x; defparam y; randomize(data); #1step 1s int'(y) 3'(x)
+x .b ..c {.a [.a (.a(b), .c(d)) a.b(c) $.ab
+s = "a\
+b" + 1;
+module m #(parameter type T = logic) (interface.mp bus); endmodule : m"#,
+        r#"pp	`foo a(b) 1 
+co	// c
+
+pp	`foo x \\
+
+pp	y + 1;
+
+pp	`timescale
+--	 
+dv	1
+--	ns
+op	/
+dv	1
+--	ps
+
+--	  
+pp	`bar
+--	 
+dv	2
+
+kw	import
+--	 pkg::*; wire x;
+
+kw	import
+--	 "DPI-C" 
+kw	pure
+--	 
+cf	function
+--	 
+dt	int
+--	 
+fu	g
+op	();
+--	 
+dt	wire
+
+--	import
+st	"DPI-C"
+--	 x
+
+kw	export
+--	 a
+op	::
+--	*
+op	;
+--	 
+dt	wire
+--	 y
+op	;
+
+cf	always
+--	 
+cf	begin :
+dt	 (
+--	 x 
+cf	end
+
+er	deassign
+--	 x
+op	;
+--	 
+er	defparam
+--	 y
+op	;
+--	 
+ot	randomize
+op	(
+ot	data
+op	);
+--	 
+bn	#1
+--	step 
+dv	1
+--	s int'
+op	(
+--	y
+op	)
+--	 
+dv	3
+--	'
+op	(
+--	x
+op	)
+
+--	x
+at	 .b
+--	 
+at	..c
+--	 
+op	{
+--	.a 
+at	[.a
+--	 
+at	(.a
+op	(
+--	b
+op	),
+at	 .c
+op	(
+--	d
+op	))
+--	 a.
+fu	b
+op	(
+--	c
+op	)
+--	 $.ab
+
+kw	s
+--	 
+op	=
+--	 
+st	"a\\
+
+st	b"
+--	 
+op	+
+--	 
+dv	1
+op	;
+
+cf	module
+--	 m #
+op	(
+dt	parameter
+--	 
+dt	type
+--	 T 
+op	=
+--	 
+dt	logic
+op	)
+--	 
+op	(
+cf	interface
+--	.mp bus
+op	);
+--	 
+cf	endmodule
+--	 
+op	:
+--	 m
+
+"#,
+    ),
 ];

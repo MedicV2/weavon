@@ -174,6 +174,7 @@ impl BinaryWriter for DocxWriter {
             comment_ids: Vec::new(),
             used_comment_ids: Vec::new(),
             media: Vec::new(),
+            media_index: HashMap::new(),
             fetched: HashMap::new(),
             svg_copies: HashMap::new(),
             inherited_parts: reference.part_names(),
@@ -255,6 +256,8 @@ struct Renderer<'a> {
     comment_ids: Vec<(String, u64)>,
     used_comment_ids: Vec<u64>,
     media: Vec<(String, media::Image)>,
+    /// The index in `media` of the first item with each key.
+    media_index: HashMap<String, usize>,
     /// The images that compat mode fetched before it rendered.
     fetched: HashMap<String, media::Fetched>,
     /// The PNG copy of each SVG image that compat mode converted.

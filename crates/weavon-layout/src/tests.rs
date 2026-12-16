@@ -146,6 +146,78 @@ fn render_stops_at_an_expired_deadline() {
     );
 }
 
+fn stop_on_check(call: usize) -> (Option<Stop>, std::sync::Arc<AtomicUsize>) {
+    let checks = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&checks);
+    let stop = Stop::new(move || seen.fetch_add(1, Ordering::Relaxed) + 1 >= call);
+    (Some(stop), checks)
+}
+
+#[test]
+fn a_stop_ends_each_layout_at_the_check_that_returns_true() {
+    let words = || (0..4_000).map(|i| literal(format!("w{i}")));
+    let doc = hsep(words());
+    let tape = doc_to_tape(&doc).expect("the document has a tape");
+    let plain = doc.render(Some(40));
+    let ansi = doc.render_ansi(Some(40));
+    let parts = words().fold(Doc::default(), |doc, word| doc + word + space());
+    let streamed = parts.render(Some(40));
+    let stream = |stop| {
+        let mut stream = Stream::limited(Some(40), usize::MAX).with_stop(stop);
+        for word in words() {
+            stream.push(word + space());
+        }
+        stream.finish_limited()
+    };
+    let sink = |stop| {
+        let mut sink = Sink::with_stop(Some(40), usize::MAX, stop);
+        sink.append(&tape);
+        sink.finish()
+    };
+    type Layout<'a> = &'a dyn Fn(Option<Stop>) -> Option<String>;
+    let layouts: [(&str, Layout, &str); 5] = [
+        (
+            "doc",
+            &|stop| doc.render_limited_with_stop(Some(40), usize::MAX, stop),
+            &plain,
+        ),
+        (
+            "ansi",
+            &|stop| doc.render_ansi_limited_with_stop(Some(40), usize::MAX, stop),
+            &ansi,
+        ),
+        (
+            "tape",
+            &|stop| tape.render_limited_with_stop(Some(40), usize::MAX, stop),
+            &plain,
+        ),
+        ("sink", &sink, &plain),
+        ("stream", &stream, &streamed),
+    ];
+    for (name, layout, whole) in layouts {
+        let (never, checks) = stop_on_check(usize::MAX);
+        assert_eq!(layout(never).as_deref(), Some(whole), "{name}");
+        assert!(
+            checks.load(Ordering::Relaxed) > 3,
+            "{name} checks the stop again"
+        );
+        for call in [1, 3] {
+            let (stop, checks) = stop_on_check(call);
+            assert_eq!(layout(stop), None, "{name} stops at check {call}");
+            assert_eq!(
+                checks.load(Ordering::Relaxed),
+                call,
+                "{name} ends at check {call}"
+            );
+        }
+        assert_eq!(
+            layout(None).as_deref(),
+            Some(whole),
+            "{name} without a stop"
+        );
+    }
+}
+
 #[test]
 fn render_limit_counts_the_prefix_of_each_line() {
     let doc = nest(8, literal("a\nb"));

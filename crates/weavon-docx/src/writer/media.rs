@@ -90,11 +90,7 @@ impl Renderer<'_> {
         let first = self.id();
         let second = self.id();
         let bookmark = self.bookmark(out, &attr.id);
-        if let Some(index) = self
-            .media
-            .iter()
-            .position(|(k, _)| k == target.url.as_str())
-        {
+        if let Some(&index) = self.media_index.get(target.url.as_str()) {
             let image = &self.media[index].1;
             let (cx, cy) = if self.native {
                 dimensions(image.size, attr, self.options.dpi, self.width)
@@ -307,7 +303,7 @@ impl Renderer<'_> {
         if self.native {
             self.media[index].1.copy = SvgCopy::Written(id);
         }
-        self.media.push((
+        self.push_media(
             target.clone(),
             Image {
                 pandoc: pandoc_size(&png, self.options.dpi),
@@ -318,8 +314,15 @@ impl Renderer<'_> {
                 size: (0.0, 0.0),
                 copy: SvgCopy::NotSvg,
             },
-        ));
+        );
         Ok(id)
+    }
+
+    fn push_media(&mut self, key: String, image: Image) {
+        self.media_index
+            .entry(key.clone())
+            .or_insert(self.media.len());
+        self.media.push((key, image));
     }
 
     /// Returns the part name of a new media file. A name that the reference
@@ -337,7 +340,7 @@ impl Renderer<'_> {
     }
 
     pub(super) fn ensure_image(&mut self, source: &str) -> Result<bool> {
-        if self.media.iter().any(|(k, _)| k == source) {
+        if self.media_index.contains_key(source) {
             return Ok(true);
         }
         let limit = self
@@ -438,7 +441,7 @@ impl Renderer<'_> {
                 None => intrinsic_size(&bytes, pixels),
             },
         };
-        self.media.push((
+        self.push_media(
             source.to_owned(),
             Image {
                 pandoc: pandoc_size(&bytes, self.options.dpi),
@@ -449,7 +452,7 @@ impl Renderer<'_> {
                 size,
                 copy,
             },
-        ));
+        );
         Ok(true)
     }
 }

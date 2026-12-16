@@ -1,5 +1,5 @@
 //! Regression cases of the clean-room languages: inputs written for the
-//! black-box runs, with the tokens of the oracle (<!-- facts:history-start -->Pandoc 3.13<!-- facts:history-end -->). Each case
+//! black-box runs, with the tokens of the oracle (<!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->). Each case
 //! is the name, the classes, the inline flag, the code and the token dump:
 //! one `class<TAB>text` line for each token (`--` for `Normal`, a tab as
 //! `\t`, a backslash as `\\`), and an empty line after each source line.

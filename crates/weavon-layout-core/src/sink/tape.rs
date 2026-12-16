@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use super::engine::Engine;
 use super::to_isize;
+use crate::Stop;
 use crate::width::{chars_length, str_length};
 
 /// One decoded event yielded by [`Tape::for_each_event`].
@@ -336,7 +337,18 @@ impl Tape {
         max_bytes: usize,
         deadline: Option<Instant>,
     ) -> Option<String> {
-        let mut engine = Engine::new(width, max_bytes, deadline, false);
+        self.render_limited_with_stop(width, max_bytes, deadline.map(Stop::at))
+    }
+
+    /// Renders plain text within a byte limit, and stops when `stop` ends
+    /// the layout.
+    pub fn render_limited_with_stop(
+        &self,
+        width: Option<usize>,
+        max_bytes: usize,
+        stop: Option<Stop>,
+    ) -> Option<String> {
+        let mut engine = Engine::new(width, max_bytes, stop, false);
         engine.run(self);
         engine.finish()
     }

@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use weavon_layout_core::Stop;
+
 use super::{
     Color, Doc, Line, Node, NodeText, Shell, Stream, StyleReq, item_count, rebuild, render, steps,
     str_length, style,
@@ -41,20 +43,28 @@ impl Stream {
 
     /// Makes the layout stop at `deadline`, as the byte limit stops it.
     #[must_use]
-    pub fn until(mut self, deadline: Option<std::time::Instant>) -> Stream {
-        self.layout.set_deadline(deadline);
+    pub fn until(self, deadline: Option<std::time::Instant>) -> Stream {
+        self.with_stop(deadline.map(Stop::at))
+    }
+
+    /// Sets the stop of the layout, in place of an earlier stop or deadline.
+    /// When `stop` ends the layout, the result is as when the layout passes
+    /// the byte limit.
+    #[must_use]
+    pub fn with_stop(mut self, stop: Option<Stop>) -> Stream {
+        self.layout.set_stop(stop);
         self
     }
 
     /// Lays out the parts that wait and returns the text. The text is empty
-    /// when the layout passed the byte limit or the deadline.
+    /// when the layout passed the byte limit or a stop ended it.
     pub fn finish(self) -> String {
         self.finish_limited().unwrap_or_default()
     }
 
     /// Lays out the parts that wait and returns the text, or `None` when
-    /// the text is longer than the limit of [`Stream::limited`] or the
-    /// layout passed the deadline of [`Stream::until`].
+    /// the text is longer than the limit of [`Stream::limited`] or a stop
+    /// ended the layout.
     pub fn finish_limited(self) -> Option<String> {
         Some(
             self.layout
@@ -98,7 +108,18 @@ impl Doc {
         max_bytes: usize,
         deadline: Option<std::time::Instant>,
     ) -> Option<String> {
-        render::render_plain_limited(self, width.map(to_isize), max_bytes, deadline)
+        self.render_limited_with_stop(width, max_bytes, deadline.map(Stop::at))
+    }
+
+    /// Renders plain text within a byte limit, and stops when `stop` ends
+    /// the layout.
+    pub fn render_limited_with_stop(
+        &self,
+        width: Option<usize>,
+        max_bytes: usize,
+        stop: Option<Stop>,
+    ) -> Option<String> {
+        render::render_plain_limited(self, width.map(to_isize), max_bytes, stop)
     }
 
     /// Renders text with ANSI styles and links, up to `max_bytes` bytes.
@@ -113,7 +134,18 @@ impl Doc {
         max_bytes: usize,
         deadline: Option<std::time::Instant>,
     ) -> Option<String> {
-        render::render_ansi_limited(self, width.map(to_isize), max_bytes, deadline)
+        self.render_ansi_limited_with_stop(width, max_bytes, deadline.map(Stop::at))
+    }
+
+    /// Renders ANSI text within a byte limit, and stops when `stop` ends the
+    /// layout.
+    pub fn render_ansi_limited_with_stop(
+        &self,
+        width: Option<usize>,
+        max_bytes: usize,
+        stop: Option<Stop>,
+    ) -> Option<String> {
+        render::render_ansi_limited(self, width.map(to_isize), max_bytes, stop)
     }
 
     /// Estimates the bytes needed to keep this document in memory.

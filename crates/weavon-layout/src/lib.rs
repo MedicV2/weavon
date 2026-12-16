@@ -63,6 +63,7 @@ pub use operations::{
 };
 pub use sink::{FastLine, FastLineCheckpoint, Mark, Sink, Tape, doc_to_tape, tape_to_doc};
 pub use style::Color;
+pub use weavon_layout_core::Stop;
 pub use width::{
     char_width, is_emoji_variation, is_skin_tone_modifier, is_zwj, real_length,
     real_length_narrow_context, real_length_narrow_context_no_shortcut,

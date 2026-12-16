@@ -150,6 +150,8 @@ fn wave10_rules_use_the_expected_styles() -> Result<(), String> {
 
 const PHP_REGIONS: &str = "<?php echo 1; ?><?php echo 2; ?>\n<?= 3 ?>\n<? echo 4; ?>";
 
+const PHP_AFTER_MARKUP: &str = "<?php echo 1; ?>\n<p>text</p>\n<?php echo 2; ?>";
+
 #[test]
 fn php_reuses_one_frame_for_successive_regions() -> Result<(), String> {
     let code = format!("{PHP_REGIONS}\n{}", "<?php echo 1; ?>\n".repeat(128));
@@ -174,7 +176,11 @@ fn oracle_wave10_rules() -> Result<(), String> {
     for (language, code) in RULE_CASES
         .iter()
         .map(|&(lang, code, _)| (lang, code))
-        .chain([("cpp", MACROS), ("php", PHP_REGIONS)])
+        .chain([
+            ("cpp", MACROS),
+            ("php", PHP_REGIONS),
+            ("php", PHP_AFTER_MARKUP),
+        ])
     {
         assert_eq!(
             render_code(language, code, 128)?,
@@ -182,19 +188,6 @@ fn oracle_wave10_rules() -> Result<(), String> {
             "{language}"
         );
     }
-
-    // Pandoc splits a second long tag after intervening markup. Check
-    // that the requested tag style is the only difference in this case.
-    let code = "<?php echo 1; ?>\n<p>text</p>\n<?php echo 2; ?>";
-    let expected = oracle_code("php", code);
-    let split_tag = r#"<span class="op">&lt;</span><span class="ot">?</span>php"#;
-    assert!(expected.contains(split_tag));
-    assert_eq!(
-        render_code("php", code, 128)?,
-        expected
-            .trim_end()
-            .replace(split_tag, r#"<span class="kw">&lt;?php</span>"#)
-    );
     Ok(())
 }
 
