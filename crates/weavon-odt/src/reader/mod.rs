@@ -193,6 +193,58 @@ mod tests {
     }
 
     #[test]
+    fn native_hyperlinks_follow_bookmark_anchors() -> Result<()> {
+        let body = r##"
+            <text:p><text:a xlink:href="#budget">Budget</text:a>
+            <text:a xlink:href="#project%20plan">Plan</text:a>
+            <text:a xlink:href="#appendix">Appendix</text:a>
+            <text:a xlink:href="other.odt#budget">Other budget</text:a></text:p>
+            <text:p><text:bookmark text:name="budget"/>Budget figures.</text:p>
+            <text:p><text:bookmark-start text:name="project plan"/>Plan details.<text:bookmark-end text:name="project plan"/></text:p>
+            <text:p><text:reference-mark text:name="appendix"/>Appendix.</text:p>
+        "##;
+        let mut context = Context::pure();
+        for (mode, expected) in [
+            (
+                weavon_core::CompatMode::Native,
+                ["#anchor", "#anchor-1", "#appendix", "other.odt#budget"],
+            ),
+            (
+                weavon_core::CompatMode::Pandoc3_14,
+                [
+                    "#budget",
+                    "#project%20plan",
+                    "#appendix",
+                    "other.odt#budget",
+                ],
+            ),
+        ] {
+            context.set_compat_mode(mode);
+            let doc = flat("", body, &mut context)?;
+            let [
+                Block::Para(links),
+                Block::Para(point),
+                Block::Para(range),
+                ..,
+            ] = doc.blocks.as_slice()
+            else {
+                panic!("expected links and bookmark paragraphs");
+            };
+            let targets: Vec<_> = links
+                .iter()
+                .filter_map(|inline| match inline {
+                    Inline::Link(link) => Some(link.2.url.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(targets, expected);
+            assert!(matches!(&point[0], Inline::Span(span) if span.0.id == "anchor"));
+            assert!(matches!(&range[0], Inline::Span(span) if span.0.id == "anchor-1"));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn explicit_space_counts_follow_pandoc_number_parsing() -> Result<()> {
         let doc = flat(
             "",

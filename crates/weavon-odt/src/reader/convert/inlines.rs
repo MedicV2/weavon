@@ -3,8 +3,8 @@ use weavon_archive::mathml::mathml_to_tex;
 use weavon_archive::media::{base64_decode, image_size_and_mime, is_safe_media_path};
 use weavon_archive::xml::{self, XmlBudget, XmlElement, XmlNode, XmlOptions};
 use weavon_ast::{Attr, Citation, CitationMode, Inline, MathType, Target};
-use weavon_core::shared::{auto_identifier, stringify};
-use weavon_core::{Error, Extensions, MediaItem};
+use weavon_core::shared::{auto_identifier, percent_decode, stringify, text_owned};
+use weavon_core::{CompatMode, Error, Extensions, MediaItem};
 
 use super::Converter;
 use crate::ns::{DRAW, MATH, OFFICE, SVG, TEXT, XLINK, is_el};
@@ -134,14 +134,11 @@ impl<'a, 'b> Converter<'a, 'b> {
         } else if is_el(el, TEXT, "soft-page-break") {
             // Transparent; does not split Str tokens.
         } else if is_el(el, TEXT, "a") {
-            let href = weavon_ast::Text::new(el.attr(XLINK, "href").unwrap_or(""));
+            let href = el.attr(XLINK, "href").unwrap_or("");
+            let url = self.hyperlink_url(href);
             let title = weavon_ast::Text::new(el.attr(OFFICE, "title").unwrap_or(""));
             let inner = normalize_inlines(self.convert_inlines_raw(el, depth + 1)?);
-            out.push(Inline::link(
-                Attr::default(),
-                inner,
-                Target { url: href, title },
-            ));
+            out.push(Inline::link(Attr::default(), inner, Target { url, title }));
         } else if is_el(el, TEXT, "bookmark") || is_el(el, TEXT, "bookmark-start") {
             if let Some(name) = el.attr(TEXT, "name")
                 && let Some(id) = self.bookmark_ids.get(name)
@@ -241,6 +238,22 @@ impl<'a, 'b> Converter<'a, 'b> {
             self.convert_inline_children(el, depth + 1, out)?;
         }
         Ok(())
+    }
+
+    fn hyperlink_url(&self, href: &str) -> weavon_ast::Text {
+        if self.context.compat_mode() == CompatMode::Native
+            && let Some(fragment) = href.strip_prefix('#')
+        {
+            let bookmark = if fragment.contains('%') {
+                self.bookmark_ids.get(&percent_decode(fragment))
+            } else {
+                self.bookmark_ids.get(fragment)
+            };
+            if let Some(id) = bookmark {
+                return text_owned(weavon_data::concat2("#", id));
+            }
+        }
+        weavon_ast::Text::new(href)
     }
 
     fn convert_inlines_raw(&mut self, parent: &XmlElement, depth: usize) -> Result<Vec<Inline>> {
