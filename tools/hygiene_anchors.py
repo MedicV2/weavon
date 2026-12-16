@@ -11,6 +11,7 @@ ALLOWED: dict[str, str] = {
     "crates/weavon-core/tools/abbreviations.py": "writes abbreviation_table.rs and reads other data files",
     "crates/weavon-core/tools/shared_nfc.py": "writes nfc_tables.rs and reads Unicode data files",
     "crates/weavon-core/tools/shared_tables.py": "writes tables.rs and reads other data files",
+    "crates/weavon-index/tools/nfkc_casefold.py": "writes fold_table.rs and reads Unicode data files",
     "crates/weavon-html/tools/attributes.py": "writes html_attributes.rs and attributes.rs and reads them back to compare the whole files",
     "scripts/gen_inventory.py": "writes extensions_data.rs and reads it back to compare the whole file",
     "tools/adr/check_crates.py": "the absence of a deny line in src/lib.rs is the finding that it reports",

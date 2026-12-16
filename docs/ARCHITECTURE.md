@@ -8,7 +8,7 @@ Weavon converts a document in three steps, as Pandoc does.
 
 ## Workspace crates
 
-The <!-- fact:crates -->67<!-- /fact --> workspace members are in [`Cargo.toml`](../Cargo.toml). Each crate link opens its manifest and dependency list. [`adr/0006-crates.md`](adr/0006-crates.md) gives the layer of each crate and the dependencies that each layer permits, and `tools/adr/check_crates.py` checks them. All crates except `weavon-harness` are published on crates.io (<!-- fact:crates_published_of -->66 of 67<!-- /fact -->).
+The <!-- fact:crates -->68<!-- /fact --> workspace members are in [`Cargo.toml`](../Cargo.toml). Each crate link opens its manifest and dependency list. [`adr/0006-crates.md`](adr/0006-crates.md) gives the layer of each crate and the dependencies that each layer permits, and `tools/adr/check_crates.py` checks them. All crates except `weavon-harness` are published on crates.io (<!-- fact:crates_published_of -->67 of 68<!-- /fact -->).
 
 ### Core and library
 
@@ -70,6 +70,7 @@ The <!-- fact:crates -->67<!-- /fact --> workspace members are in [`Cargo.toml`]
 | [`weavon-embed`](../crates/weavon-embed/Cargo.toml) | HTML resource embedding. |
 | [`weavon-font`](../crates/weavon-font/Cargo.toml) | Pure-Rust TrueType and OpenType font parser, subsetter, bidirectional layout, line breaking, and shaping. |
 | [`weavon-highlight`](../crates/weavon-highlight/Cargo.toml) | Syntax highlighting engine with original Rust definitions and permissively licensed KDE definitions. |
+| [`weavon-index`](../crates/weavon-index/Cargo.toml) | Persistent BM25 search index and contract entity table of a document corpus, with incremental updates and CJK word segmentation. |
 | [`weavon-lua`](../crates/weavon-lua/Cargo.toml) | Lua 5.4 and LPeg, Lua filters, and custom readers and writers. |
 | [`weavon-math`](../crates/weavon-math/Cargo.toml) | Math conversion, including TeX math to MathML, convert-time SVG (`--math-svg`), and document inlines. |
 | [`weavon-pdf`](../crates/weavon-pdf/Cargo.toml) | PDF conversion through external engines, and the embedded AST-direct PDF 1.7 engine of ADR 31 (`--pdf-engine=embedded`). |

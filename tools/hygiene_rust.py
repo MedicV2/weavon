@@ -57,8 +57,12 @@ HOST_EXEMPT_CRATES = frozenset(
         "weavon-wasm-filter",
     }
 )
-# weavon-pdf defines `PdfHost`, and its `impl` for `NativeHost` in staging.rs calls `std::fs::File::create_new`.
-HOST_CALL_ALLOW = ("crates/weavon-core/src/context/", "crates/weavon-buildutil/", "crates/weavon-pdf/src/staging.rs")
+HOST_CALL_ALLOW = {
+    "crates/weavon-core/src/context/": "the hosts of weavon-core, which give the system to the rest of the workspace",
+    "crates/weavon-buildutil/": "the compression helper of build scripts, which runs at build time",
+    "crates/weavon-pdf/src/staging.rs": "weavon-pdf defines `PdfHost`, and its `impl` for `NativeHost` calls `std::fs::File::create_new`",
+    "crates/weavon-index/src/store.rs": "`IndexStore` is the file system adapter of an index folder, which locks, writes and renames its files",
+}
 PROCESS_START_ALLOW = {
     ("crates/weavon-pdf/src/staging.rs", "run_process"): "Staging::run_process applies the start guard of the context",
     ("crates/weavon-pdf/src/driver.rs", "run_process"): "calls Staging::run_process",

@@ -70,6 +70,7 @@ This table has one row for each crate, and the check reads it. In each table tha
 | `weavon-font` | 1 |  |
 | `weavon-highlight` | 1 |  |
 | `weavon-highlight-core` | 1 |  |
+| `weavon-index` | 1 |  |
 | `weavon-math` | 1 |  |
 | `weavon-native` | 1 |  |
 | `weavon-scene` | 1 |  |

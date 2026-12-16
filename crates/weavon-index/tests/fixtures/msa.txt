@@ -1,0 +1,16 @@
+Master Services Agreement
+# Master Services Agreement
+
+This Master Services Agreement (the "Agreement") is made and entered into as of January 15, 2024 (the "Effective Date") by and between Meridian Health Inc., a Delaware corporation ("Client"), and Northgate Labs LLC, a California limited liability company ("Provider").
+
+# Article I. Services
+
+Provider shall perform the professional services described in each statement of work (hereinafter the "Services") in accordance with Exhibit A and Section 2.3(a).
+
+# Article II. Fees and Payment
+
+Client shall pay Provider a fixed fee of $1,250,000.00 in four installments, plus an annual support fee of USD 4.5 million, payable within 30 days of each invoice. Late payments bear interest at 1.5% per month. The fee for each change request is 75,000 USD unless Schedule B states otherwise.
+
+# Article III. Term
+
+The term begins on the Effective Date and ends on Dec. 31, 2026, unless terminated earlier under Article V or Sections 8.1 and 8.2. The parties may renew it for one year. A notice dated 2025-06-30 has no effect on Article III.

@@ -112,6 +112,8 @@ They were written afterwards from the merge records of that time (now in the Git
 - **Decision.** `weavon_core::shared` holds generated tables: the entity
   table of `commonmark` 0.3.1, the emoji tables of `emojis` 0.1.5, and
   tables from the Unicode Character Database 15.1.0, 16.0.0 and 18.0.0.
+  `weavon-index` holds the NFKC_Casefold table of 18.0.0 for search, the
+  version of the NFC tables that it applies after the mapping.
 - **Why.** The oracle uses different Unicode versions for different rules
   (15.1 for letter classes, 18.0 for normalization). A Rust crate has one
   Unicode version, so its results differ for new characters.
