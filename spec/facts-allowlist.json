@@ -5077,12 +5077,6 @@
       "reason": "repository tool script constant, timeout, limit, or test fixture"
     },
     {
-      "path": "tools/fetch-csl-locales.sh",
-      "text": "'Style source: Pandoc 3.14, data/default.csl (Chicago author-date).' \\",
-      "class": "record",
-      "reason": "Pandoc 3.14 oracle compatibility note, kept as a record when branch fix/pandoc-3.14-proof merged"
-    },
-    {
       "path": "tools/harness-verdicts/compare.py",
       "text": "with 1 when one unit or more has a different verdict or is in one file only.",
       "class": "not-a-fact",

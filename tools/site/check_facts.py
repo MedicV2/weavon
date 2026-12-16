@@ -1429,11 +1429,12 @@ _STRUCTURED_PANDOC_FILES: tuple[str, ...] = (
     "tools/casegen/casegen.py",
     "tools/corpus/run.py",
     "tools/errors/errors.py",
+    "tools/fetch-csl-locales.sh",
     "tools/measure/test_ecosystem.py",
     "tools/measure/test_site_seo.py",
     "tools/measure/tests/test_suite_lua.py",
 )
-_STRUCTURED_PANDOC_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?i:pandoc)([\s-]+)v?(\d+\.\d+(?:\.\d+)?)\b")
+_STRUCTURED_PANDOC_RE = re.compile(r"(?<![A-Za-z0-9_.-])(?i:pandoc)([\s/-]+)v?(\d+\.\d+(?:\.\d+)?)\b")
 
 # Files whose Weavon release version strings cannot use Markdown `<!-- fact:... -->`
 # spans (manifests, installers, workflows, packaging templates, fenced code blocks,

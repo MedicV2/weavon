@@ -926,7 +926,7 @@ class TestSingleSourceFacts(unittest.TestCase):
             return [mut_text(D.RESULT_FILES["bench"], mut_wasm)]
 
         groups = [
-            ("pandoc_version", bump_pandoc, _re.compile(rf"(?<![A-Za-z0-9_.-])(?i:pandoc)[\s-]+v?{_re.escape(pver)}\b")),
+            ("pandoc_version", bump_pandoc, _re.compile(rf"(?<![A-Za-z0-9_.-])(?i:pandoc)[\s-]+v?{_re.escape(pver)}\b|jgm/pandoc/(?:releases/download/)?v?{_re.escape(pver)}/")),
             ("weavon_version", bump_weavon_version, _re.compile(rf"(?:(?<![A-Za-z0-9_.-])(?i:weavon)[\s-]+v?{_re.escape(ver)}\b|(?<![A-Za-z0-9_.-])v{_re.escape(ver)}\b|\b(?i:version)\s+v?{_re.escape(ver)}\b)")),
             ("release_date", bump_release_date, _re.compile(rf"\b(?:(?i:release|released|published|shipped)\s+(?:(?i:on|in|at|as|date|is|was):?\s+){{0,2}}{_re.escape(rdate)}|{_re.escape(rdate)}\s+(?i:release|released))\b")),
             ("msrv", bump_msrv, _re.compile(rf"(?<![A-Za-z0-9_.-])(?i:rust|msrv)[\s-]+v?{_re.escape(msrv)}\b")),
