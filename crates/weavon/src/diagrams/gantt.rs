@@ -86,11 +86,12 @@ pub(crate) fn render_gantt(
                 continue;
             }
             "dateFormat" => {
-                date_order = parse_date_format(rest);
+                date_order = parse_date_format(rest).map_err(fail)?;
                 continue;
             }
             "axisFormat" => {
                 if !rest.is_empty() {
+                    check_label(rest).map_err(fail)?;
                     axis_format = Some(rest.to_owned());
                 }
                 continue;
@@ -170,14 +171,41 @@ pub(crate) fn render_gantt(
     )
 }
 
-fn parse_date_format(fmt: &str) -> DateOrder {
-    let upper = fmt.trim().to_ascii_uppercase();
-    if upper.starts_with("DD") {
-        DateOrder::Dmy
-    } else if upper.starts_with("MM") {
-        DateOrder::Mdy
-    } else {
-        DateOrder::Ymd
+fn parse_date_format(fmt: &str) -> crate::StrResult<DateOrder> {
+    let unsupported = || {
+        format!(
+            "the dateFormat '{fmt}' is not YYYY, MM and DD in any order with an optional HH:mm or HH:mm:ss"
+        )
+        .into()
+    };
+    let fmt = fmt.trim();
+    let date = match fmt.split_once([' ', 'T']) {
+        Some((date, "HH:mm" | "HH:mm:ss")) => date,
+        Some(_) => return Err(unsupported()),
+        None => fmt,
+    };
+    let sep = date
+        .chars()
+        .find(|c| matches!(c, '-' | '/' | '.'))
+        .ok_or_else(unsupported)?;
+    let mut order = String::with_capacity(3);
+    for field in date.split(sep) {
+        let kind = match field {
+            "YYYY" => 'Y',
+            "MM" | "M" => 'M',
+            "DD" | "D" => 'D',
+            _ => return Err(unsupported()),
+        };
+        if order.contains(kind) {
+            return Err(unsupported());
+        }
+        order.push(kind);
+    }
+    match order.as_str() {
+        "YMD" => Ok(DateOrder::Ymd),
+        "DMY" => Ok(DateOrder::Dmy),
+        "MDY" => Ok(DateOrder::Mdy),
+        _ => Err(unsupported()),
     }
 }
 
@@ -323,9 +351,6 @@ fn parse_duration(tok: &str) -> crate::StrResult<Option<f64>> {
     Ok(Some(days))
 }
 
-/// Parses a date string (`YYYY-MM-DD`, `YYYY/MM/DD`, `DD-MM-YYYY`, `MM-DD-YYYY`,
-/// with optional `HH:mm` suffix) into civil day number (days since 1970-01-01).
-///
 /// An invalid time of day is an error: the oracle rejects it too, and
 /// dropping it would move the task silently.
 fn parse_date(tok: &str, order: DateOrder) -> crate::StrResult<Option<f64>> {
@@ -337,29 +362,32 @@ fn parse_date(tok: &str, order: DateOrder) -> crate::StrResult<Option<f64>> {
         '-'
     } else if date_part.contains('/') {
         '/'
+    } else if date_part.contains('.') {
+        '.'
     } else {
         return Ok(None);
     };
     let mut parts = date_part.split(sep);
-    let (Some(a), Some(b), Some(c)) = (
-        parts.next().and_then(|part| part.parse().ok()),
-        parts.next().and_then(|part| part.parse().ok()),
-        parts.next().and_then(|part| part.parse().ok()),
-    ) else {
+    let (Some(a), Some(b), Some(c), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
         return Ok(None);
     };
-    if parts.next().is_some() {
-        return Ok(None);
-    }
     let (year, month, day) = match order {
         DateOrder::Ymd => (a, b, c),
         DateOrder::Dmy => (c, b, a),
         DateOrder::Mdy => (c, a, b),
     };
-    if !(1..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+    if year.len() != 4 || !year.bytes().all(|b| b.is_ascii_digit()) {
         return Ok(None);
     }
-    let mut days = days_from_civil(year, month as u32, day as u32) as f64;
+    let (Ok(year), Ok(month), Ok(day)) = (year.parse(), month.parse(), day.parse()) else {
+        return Ok(None);
+    };
+    if year == 0 || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return Ok(None);
+    }
+    let mut days = days_from_civil(year, month, day) as f64;
     if let Some(t) = time_part {
         let Some((hh, mm)) = t.split_once(':') else {
             return Err(format!("the time '{t}' is not HH:mm").into());
@@ -406,7 +434,55 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, m as u32, d as u32)
 }
 
-const MONTH_ABBR: &str = "JanFebMarAprMayJunJulAugSepOctNovDec";
+const MONTH_NAMES: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+const WEEKDAY_NAMES: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+const EPOCH_WEEKDAY: i64 = 4;
+
+const MIDNIGHT: &str = "12:00:00 AM";
+
+fn month_name(month: u32) -> &'static str {
+    MONTH_NAMES[(month as usize).clamp(1, 12) - 1]
+}
+
+fn abbreviation(name: &str) -> &str {
+    name.get(..3).unwrap_or(name)
+}
+
+fn midnight_field(specifier: char) -> Option<&'static str> {
+    Some(match specifier {
+        'H' | 'M' | 'S' => "00",
+        'k' => " 0",
+        'I' | 'l' => "12",
+        'L' => "000",
+        'f' => "000000",
+        'p' => "AM",
+        'X' => MIDNIGHT,
+        _ => return None,
+    })
+}
 
 fn format_tick_day(day: f64, is_calendar: bool, axis_format: Option<&str>) -> String {
     let clamped_day = if day.is_finite() {
@@ -418,17 +494,65 @@ fn format_tick_day(day: f64, is_calendar: bool, axis_format: Option<&str>) -> St
     if !is_calendar {
         return format!("Day {clamped_day}");
     }
-    let (year, month, d) = civil_from_days(clamped_day);
-    let m_off = (month.saturating_sub(1) as usize).saturating_mul(3);
-    let mon_name = MONTH_ABBR.get(m_off..m_off + 3).unwrap_or("Jan");
-    if let Some(fmt) = axis_format {
-        return fmt
-            .replace("%Y", &format!("{year:04}"))
-            .replace("%m", &format!("{month:02}"))
-            .replace("%d", &format!("{d:02}"))
-            .replace("%b", mon_name);
+    match axis_format {
+        Some(format) => format_axis_day(format, clamped_day),
+        None => {
+            let (_, month, d) = civil_from_days(clamped_day);
+            format!("{} {d:02}", abbreviation(month_name(month)))
+        }
     }
-    format!("{mon_name} {d:02}")
+}
+
+pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
+    let (year, month, day) = civil_from_days(days);
+    let weekday = (days + EPOCH_WEEKDAY).rem_euclid(7) as usize;
+    let monday_weekday = (weekday + 6) % 7;
+    let day_of_year = days - days_from_civil(year, 1, 1) + 1;
+    let mut out = String::with_capacity(format.len() + 8);
+    let mut chars = format.chars();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        let Some(specifier) = chars.next() else {
+            out.push('%');
+            break;
+        };
+        match specifier {
+            'Y' => out.push_str(&format!("{year:04}")),
+            'y' => out.push_str(&format!("{:02}", year.rem_euclid(100))),
+            'm' => out.push_str(&format!("{month:02}")),
+            'd' => out.push_str(&format!("{day:02}")),
+            'e' => out.push_str(&format!("{day:2}")),
+            'b' => out.push_str(abbreviation(month_name(month))),
+            'B' => out.push_str(month_name(month)),
+            'a' => out.push_str(abbreviation(WEEKDAY_NAMES[weekday])),
+            'A' => out.push_str(WEEKDAY_NAMES[weekday]),
+            'j' => out.push_str(&format!("{day_of_year:03}")),
+            'q' => out.push_str(&format!("{}", (month - 1) / 3 + 1)),
+            'u' => out.push_str(&format!("{}", monday_weekday + 1)),
+            'w' => out.push_str(&format!("{weekday}")),
+            'U' => out.push_str(&format!("{:02}", (day_of_year + 6 - weekday as i64) / 7)),
+            'W' => out.push_str(&format!(
+                "{:02}",
+                (day_of_year + 6 - monday_weekday as i64) / 7
+            )),
+            'x' => out.push_str(&format!("{month}/{day}/{year}")),
+            'c' => out.push_str(&format!("{month}/{day}/{year}, {MIDNIGHT}")),
+            's' => out.push_str(&format!("{}", days * 86_400)),
+            'Q' => out.push_str(&format!("{}", days * 86_400_000)),
+            '%' => out.push('%'),
+            other => match midnight_field(other) {
+                Some(field) => out.push_str(field),
+                None => {
+                    out.push('%');
+                    out.push(other);
+                }
+            },
+        }
+    }
+    out
 }
 
 fn pick_tick_step(span: f64) -> f64 {
