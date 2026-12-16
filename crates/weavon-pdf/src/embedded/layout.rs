@@ -68,7 +68,7 @@ use super::pdf::{
     push_rect, push_u64, text_string,
 };
 use super::presets::PdfFallbackMode;
-use super::source::{BlockFormat, SourceLayout};
+use super::source::{BlockFormat, Edge, SourceLayout};
 use super::tags::{Mark, StructTree, Tagger};
 use super::{DocInfo, MAX_EMBEDDED_MAX_PAGES};
 
@@ -134,8 +134,8 @@ pub(super) use notes::{NotePlacement, note_placement};
 use page_setup::PageCounter;
 pub(super) use page_setup::{PageGeom, PageNames, Settings};
 use paint::{
-    fill, fill_rounded_rect, line_to, stroke_cell_edges, stroke_rect, stroke_rect_width,
-    stroke_rounded_rect,
+    fill, fill_rounded_rect, line_to, stroke_cell_edges, stroke_edges, stroke_rect,
+    stroke_rect_width, stroke_rounded_rect,
 };
 pub(super) use paragraph::push_words;
 use paragraph::push_words_with;
@@ -445,8 +445,12 @@ impl PageBuf {
     }
 }
 
+/// The borders of a Word table cell at the top, the end, the bottom and the
+/// start, or `None` for the default grid.
+type Edges = Option<[Option<Edge>; 4]>;
+
 /// A table cell before wrapping: column, column span, row span, alignment,
-/// header scope, background and text.
+/// header scope, background, borders and text.
 struct CellFlow {
     col: usize,
     col_span: usize,
@@ -455,6 +459,7 @@ struct CellFlow {
     /// `None` for a data cell.
     header: Option<HeaderScope>,
     fill: Option<Rgb>,
+    edges: Edges,
     pieces: Vec<Piece>,
 }
 
@@ -490,10 +495,13 @@ impl RowHeads {
 struct SpannedGap {
     col: usize,
     col_span: usize,
-    /// `true` on the final spanned row so the bottom border is drawn.
-    is_bottom: bool,
+    /// The rows that the cell spans from this row. The last row has 1 and
+    /// draws the bottom border.
+    rows_left: usize,
     /// The background of the cell that spans the rows.
     fill: Option<Rgb>,
+    /// The borders of the cell that spans the rows.
+    edges: Edges,
 }
 
 /// A table cell with its wrapped lines.
@@ -503,6 +511,7 @@ struct CellLayout {
     row_span: usize,
     align: Align,
     fill: Option<Rgb>,
+    edges: Edges,
     lines: Vec<Line>,
     /// The `/TH` or `/TD` structure element of the cell.
     elem: usize,

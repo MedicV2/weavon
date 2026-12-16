@@ -58,6 +58,41 @@ pub(super) fn stroke_cell_edges(
     out.push_str("S\n");
 }
 
+/// Strokes the Word borders `edges` of a box at `[x, y, w, h]`, with square
+/// line ends so that the corners close. `top` and `bottom` say whether to
+/// draw those two borders.
+pub(super) fn stroke_edges(
+    out: &mut String,
+    edges: &[Option<Edge>; 4],
+    [x, y, w, h]: [f64; 4],
+    top: bool,
+    bottom: bool,
+) {
+    let (x2, y2) = (x + w, y + h);
+    let lines = [
+        (top, [x, y2, x2, y2]),
+        (true, [x2, y2, x2, y]),
+        (bottom, [x, y, x2, y]),
+        (true, [x, y, x, y2]),
+    ];
+    let mut drawn = edges
+        .iter()
+        .zip(lines)
+        .filter_map(|(edge, (draw, line))| Some((edge.as_ref().filter(|_| draw)?, line)))
+        .peekable();
+    if drawn.peek().is_none() {
+        return;
+    }
+    out.push_str("q 2 J\n");
+    for (edge, [x1, y1, x2, y2]) in drawn {
+        super::super::pdf::push_pdf_op_sp(out, &edge.color, "RG");
+        super::super::pdf::push_pdf_op_sp(out, &[edge.width], "w");
+        super::super::pdf::push_pdf_op_sp(out, &[x1, y1], "m");
+        super::super::pdf::push_pdf_op(out, &[x2, y2], "l S");
+    }
+    out.push_str("Q\n");
+}
+
 #[inline(never)]
 pub(super) fn rounded_rect_path(out: &mut String, x: f64, y: f64, w: f64, h: f64, radius: f64) {
     let r = radius.min(w * 0.5).min(h * 0.5).max(0.0);

@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use weavon_align::{TreeIx, link};
-use weavon_ast::{Block, Pandoc};
-use weavon_scene::tree::NodeRef;
+use weavon_ast::{Block, Pandoc, Table};
+use weavon_scene::tree::{NodeRef, PandocCell, table_shape};
 use weavon_scene::{
-    Align as SourceAlign, BreakKind, ColorRef, Columns, FieldKind, HeaderSet, Indent, Length,
-    LineSpacing, ParaFormat, Paragraph, Run, RunFormat, RunKind, SceneDoc, SectionKind,
-    SectionStart, SignedLength, Space, StoryId, WordSection,
+    Align as SourceAlign, Attach, Border, BreakKind, ColorRef, Columns, FieldKind, HeaderSet,
+    Indent, Length, LineSpacing, NodeIx, ParaFormat, Paragraph, Run, RunKind, SceneDoc,
+    SectionKind, SectionStart, SignedLength, Space, StoryId, WordSection,
 };
 
 use weavon_core::Context;
@@ -154,11 +154,110 @@ impl BlockFormat {
     }
 }
 
+/// A border line of a Word table cell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Edge {
+    /// The width in points.
+    pub(super) width: f64,
+    pub(super) color: Rgb,
+}
+
+/// The fill and the borders of a Word table cell. The borders are at the
+/// top, the end, the bottom and the start.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(super) struct SourceCell {
+    pub(super) fill: Option<Rgb>,
+    pub(super) edges: [Option<Edge>; 4],
+}
+
+/// A Word table, in the coordinates of its tree table.
+#[derive(Debug)]
+pub(super) struct SourceTable {
+    /// The width of each grid column in points.
+    grid: Vec<f64>,
+    /// The cells of each row, in the order of `Slot::Cell`.
+    cells: Vec<Vec<Option<SourceCell>>>,
+    /// A cell has a border, so the table draws the borders of its cells.
+    pub(super) borders: bool,
+    /// A cell has a fill, so the table draws the fills of its cells.
+    pub(super) fills: bool,
+}
+
+impl SourceTable {
+    /// The table of the scene node `source` for the tree table `tree`, when
+    /// the rows of both have the same number of cells.
+    fn new(scene: &SceneDoc, source: NodeIx, tree: &Table) -> Option<Self> {
+        let Some(Attach::Table { table }) = &scene.node(source).attach else {
+            return None;
+        };
+        let table = scene.table(*table);
+        let shape = scene.table_rows(source);
+        if table_shape(tree) != shape {
+            return None;
+        }
+        let edge = |border: Option<Border>| {
+            border.map(|border| Edge {
+                width: points(border.width).max(0.25),
+                color: rgb(border.color).unwrap_or_default(),
+            })
+        };
+        let cell = |row: usize, col: u32| {
+            let word = scene.cell_source(source, PandocCell::new(row as u32, col))?;
+            let format = &table.cells().get(word as usize)?.format;
+            let b = format.borders;
+            Some(SourceCell {
+                fill: format.shading.and_then(|shading| rgb(shading.fill)),
+                edges: [edge(b.top), edge(b.end), edge(b.bottom), edge(b.start)],
+            })
+        };
+        let (mut cells, mut borders, mut fills) = (Vec::new(), false, false);
+        for (row, &count) in shape.iter().enumerate() {
+            let mut line = Vec::new();
+            for col in 0..count {
+                let cell = cell(row, col);
+                if let Some(cell) = &cell {
+                    borders |= cell.edges.iter().any(Option::is_some);
+                    fills |= cell.fill.is_some();
+                }
+                line.push(cell);
+            }
+            cells.push(line);
+        }
+        Some(Self {
+            grid: table.grid().iter().map(|width| points(*width)).collect(),
+            cells,
+            borders,
+            fills,
+        })
+    }
+
+    pub(super) fn cell(&self, row: usize, col: usize) -> Option<SourceCell> {
+        *self.cells.get(row)?.get(col)?
+    }
+
+    /// The widths of the grid columns, made narrower to fit in `available`,
+    /// when the grid has `columns` columns and gives each one a width.
+    pub(super) fn widths(&self, columns: usize, available: f64) -> Option<Vec<f64>> {
+        if self.grid.len() != columns || self.grid.iter().any(|width| *width <= 0.0) {
+            return None;
+        }
+        let scale = (available / self.grid.iter().sum::<f64>()).min(1.0);
+        Some(self.grid.iter().map(|width| width * scale).collect())
+    }
+}
+
+/// The source of a block, or of the table of a `Block::Table`.
+#[derive(Debug)]
+enum Source {
+    Block(BlockFormat),
+    Table(SourceTable),
+}
+
 #[derive(Debug, Default)]
 pub(super) struct SourceLayout {
     pub(super) page: Option<FirstSectionPage>,
     pub(super) first_para_size: Option<f64>,
-    blocks: HashMap<usize, BlockFormat>,
+    sources: HashMap<usize, Source>,
 }
 
 impl SourceLayout {
@@ -173,7 +272,7 @@ impl SourceLayout {
 
     fn new(scene: &SceneDoc, doc: &Pandoc, max_bytes: u64) -> Self {
         let linked = link(scene, doc, max_bytes);
-        let mut blocks = HashMap::new();
+        let mut sources = HashMap::new();
         let mut section = None;
         let mut first_para_size = None;
         for (index, node) in linked.nodes().iter().enumerate() {
@@ -190,9 +289,14 @@ impl SourceLayout {
             let starts_page = section.is_some_and(|before| before != first)
                 && word_section(scene, first).is_some_and(|s| s.start != SectionStart::Continuous);
             section = Some(first);
-            let para = placed
-                .format
-                .source()
+            let source = placed.format.source();
+            if let (Block::Table(tree), Some(source)) = (block, source) {
+                if let Some(table) = SourceTable::new(scene, source, tree) {
+                    sources.insert(address::<Table>(tree), Source::Table(table));
+                }
+                continue;
+            }
+            let para = source
                 .and_then(|source| scene.node(source).attach.as_ref())
                 .and_then(|attach| scene.attach_paras(attach).next())
                 .map(|para| scene.para(para));
@@ -204,22 +308,32 @@ impl SourceLayout {
             if first_para_size.is_none() && matches!(block, Block::Para(_) | Block::Plain(_)) {
                 first_para_size = Some(format.size);
             }
-            blocks.insert(address(block), format);
+            sources.insert(address(block), Source::Block(format));
         }
         Self {
             page: page(scene),
             first_para_size,
-            blocks,
+            sources,
         }
     }
 
     pub(super) fn block(&self, block: &Block) -> Option<&BlockFormat> {
-        self.blocks.get(&address(block))
+        match self.sources.get(&address(block))? {
+            Source::Block(format) => Some(format),
+            Source::Table(_) => None,
+        }
+    }
+
+    pub(super) fn table(&self, table: &Table) -> Option<&SourceTable> {
+        match self.sources.get(&address(table))? {
+            Source::Table(table) => Some(table),
+            Source::Block(_) => None,
+        }
     }
 }
 
-fn address(block: &Block) -> usize {
-    std::ptr::from_ref(block) as usize
+fn address<T>(value: &T) -> usize {
+    std::ptr::from_ref(value) as usize
 }
 
 fn word_section(scene: &SceneDoc, id: weavon_scene::SectionId) -> Option<&WordSection> {
@@ -311,7 +425,7 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> BlockFormat {
         align: align(p),
         line: line(p.line),
         size,
-        color: color(first_text_format)
+        color: rgb(first_text_format.color)
             .filter(|_| text_formats().all(|f| f.color == first_text_format.color)),
         bold: first_text_format.bold && text_formats().all(|f| f.bold),
         italic: first_text_format.italic && text_formats().all(|f| f.italic),
@@ -364,8 +478,8 @@ fn align(format: &ParaFormat) -> Align {
     }
 }
 
-fn color(format: &RunFormat) -> Option<Rgb> {
-    match format.color {
+fn rgb(color: ColorRef) -> Option<Rgb> {
+    match color {
         ColorRef::Rgb { color } => Some([
             f64::from(color.r) / 255.0,
             f64::from(color.g) / 255.0,

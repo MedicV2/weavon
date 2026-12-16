@@ -104,7 +104,7 @@ impl<'d> Layout<'d, '_> {
                 eff_pad
             };
             let widths = if bands.len() == 1 {
-                column_widths(table, &natural, &minimum, w, 2.0 * pad)
+                self.table_widths(table, &natural, &minimum, w, 2.0 * pad)
             } else {
                 let mut band_nat = natural.get(band.clone()).unwrap_or(&[]).to_vec();
                 let mut band_min = minimum.get(band.clone()).unwrap_or(&[]).to_vec();
@@ -178,6 +178,23 @@ impl<'d> Layout<'d, '_> {
         Ok(())
     }
 
+    /// The column widths of `table`. The grid of its Word source gives them.
+    /// Else the column specs and the content give them.
+    pub(super) fn table_widths(
+        &self,
+        table: &Table,
+        natural: &[f64],
+        minimum: &[f64],
+        w: f64,
+        padding: f64,
+    ) -> Vec<f64> {
+        self.s
+            .source
+            .table(table)
+            .and_then(|source| source.widths(natural.len(), w))
+            .unwrap_or_else(|| column_widths(table, natural, minimum, w, padding))
+    }
+
     fn band_row_layouts(
         &mut self,
         flows: &[(Vec<CellFlow>, Vec<SpannedGap>)],
@@ -242,6 +259,7 @@ impl<'d> Layout<'d, '_> {
                     row_span: cell.row_span,
                     align: cell.align,
                     fill: cell.fill,
+                    edges: cell.edges,
                     lines: cell_lines,
                     elem,
                 });
@@ -258,8 +276,9 @@ impl<'d> Layout<'d, '_> {
                     Some(SpannedGap {
                         col: cs - band.start,
                         col_span: ce - cs,
-                        is_bottom: g.is_bottom,
+                        rows_left: g.rows_left,
                         fill: g.fill,
+                        edges: g.edges,
                     })
                 })
                 .collect();
@@ -287,40 +306,35 @@ impl<'d> Layout<'d, '_> {
         let mut minimum = vec![0.0f64; columns];
         let mut spanned_metrics: Vec<(usize, usize, f64, f64)> = Vec::new();
         let base_style = self.style(size);
+        let settings = self.s;
+        let source = settings.source.table(table);
+        let mut tree_row = 0;
 
         for section in sections {
             let sec_len = section.len();
-            // Active spans from earlier rows in this section:
-            // `(col, col_span, remaining_rows, fill)`.
-            let mut active_spans: Vec<(usize, usize, usize, Option<Rgb>)> = Vec::new();
+            let mut active_spans: Vec<SpannedGap> = Vec::new();
             for (row_idx, &(row, heads)) in section.iter().enumerate() {
+                tree_row += 1;
                 self.ctx.check_deadline()?;
                 let remaining_in_section = sec_len - row_idx;
                 let max_occ = active_spans
                     .iter()
-                    .map(|&(c, cs, _, _)| c + cs)
+                    .map(|span| span.col + span.col_span)
                     .max()
                     .unwrap_or(0);
                 let mut occupied_col = vec![false; max_occ];
-                let mut spanned_gaps = Vec::with_capacity(active_spans.len());
-                for &(c, cs, rem, fill) in &active_spans {
-                    if let Some(slots) = occupied_col.get_mut(c..c + cs) {
+                for span in &active_spans {
+                    if let Some(slots) = occupied_col.get_mut(span.col..span.col + span.col_span) {
                         slots.fill(true);
                     }
-                    spanned_gaps.push(SpannedGap {
-                        col: c,
-                        col_span: cs,
-                        is_bottom: rem == 1,
-                        fill,
-                    });
                 }
 
                 let row_rule = self.resolve_element_box_rule("tr", &row.attr);
                 let row_text = DivTextStyle::of(&row_rule);
                 let mut col = 0usize;
                 let mut cells = Vec::new();
-                let mut new_spans: Vec<(usize, usize, usize, Option<Rgb>)> = Vec::new();
-                for cell in &row.cells {
+                let mut new_spans = Vec::new();
+                for (index, cell) in row.cells.iter().enumerate() {
                     while occupied_col.get(col).copied().unwrap_or(false) {
                         col += 1;
                     }
@@ -386,6 +400,12 @@ impl<'d> Layout<'d, '_> {
                         (None, None) => header.map(|_| TABLE_HEAD),
                         (cell_fill, row_fill) => cell_fill.flatten().or(row_fill.flatten()),
                     };
+                    let word = source.map(|t| (t, t.cell(tree_row - 1, index).unwrap_or_default()));
+                    let fill = match word {
+                        Some((t, cell)) if t.fills => cell.fill,
+                        _ => fill,
+                    };
+                    let edges = word.filter(|(t, _)| t.borders).map(|(_, cell)| cell.edges);
                     let pieces = if measure {
                         self.measure_flow(&cell.content, &cell_style, depth)?
                     } else {
@@ -405,7 +425,13 @@ impl<'d> Layout<'d, '_> {
                         spanned_metrics.push((col, col_span, cell_nat, cell_min));
                     }
                     if row_span > 1 {
-                        new_spans.push((col, col_span, row_span - 1, fill));
+                        new_spans.push(SpannedGap {
+                            col,
+                            col_span,
+                            rows_left: row_span - 1,
+                            fill,
+                            edges,
+                        });
                     }
                     cells.push(CellFlow {
                         col,
@@ -414,6 +440,7 @@ impl<'d> Layout<'d, '_> {
                         align,
                         header,
                         fill,
+                        edges,
                         pieces,
                     });
                     col += col_span;
@@ -423,10 +450,10 @@ impl<'d> Layout<'d, '_> {
                     natural.resize(columns, 0.0);
                     minimum.resize(columns, 0.0);
                 }
-                flows.push((cells, spanned_gaps));
-                active_spans.retain_mut(|span_entry| {
-                    span_entry.2 = span_entry.2.saturating_sub(1);
-                    span_entry.2 > 0
+                flows.push((cells, active_spans.clone()));
+                active_spans.retain_mut(|span| {
+                    span.rows_left = span.rows_left.saturating_sub(1);
+                    span.rows_left > 0
                 });
                 active_spans.extend(new_spans);
             }
@@ -605,26 +632,18 @@ impl<'d> Layout<'d, '_> {
                 );
             }
             self.tags.end();
-            if cell.row_span <= 1 {
-                stroke_rect(
-                    &mut grid,
-                    GRID,
-                    self.shift_x(cell_x),
-                    top - height,
-                    cell_w,
-                    height,
-                );
-            } else {
-                stroke_cell_edges(
-                    &mut grid,
-                    GRID,
-                    self.shift_x(cell_x),
-                    top - height,
-                    cell_w,
-                    height,
-                    true,
-                    false,
-                );
+            let rect = [self.shift_x(cell_x), top - height, cell_w, height];
+            let whole = cell.row_span <= 1;
+            match &cell.edges {
+                Some(edges) => stroke_edges(&mut grid, edges, rect, true, whole),
+                None if whole => {
+                    let [x, y, w, h] = rect;
+                    stroke_rect(&mut grid, GRID, x, y, w, h);
+                }
+                None => {
+                    let [x, y, w, h] = rect;
+                    stroke_cell_edges(&mut grid, GRID, x, y, w, h, true, false);
+                }
             }
         }
         for gap in &row.spanned_gaps {
@@ -638,16 +657,14 @@ impl<'d> Layout<'d, '_> {
                 let x = self.shift_x(cell_x);
                 fill(&mut fills, color, x, top - height, cell_w, height);
             }
-            stroke_cell_edges(
-                &mut grid,
-                GRID,
-                self.shift_x(cell_x),
-                top - height,
-                cell_w,
-                height,
-                false,
-                gap.is_bottom,
-            );
+            let rect = [self.shift_x(cell_x), top - height, cell_w, height];
+            match &gap.edges {
+                Some(edges) => stroke_edges(&mut grid, edges, rect, false, gap.rows_left == 1),
+                None => {
+                    let [x, y, w, h] = rect;
+                    stroke_cell_edges(&mut grid, GRID, x, y, w, h, false, gap.rows_left == 1);
+                }
+            }
         }
         if !fills.is_empty() {
             let z = self.frame_z + self.frames.len() + 1;

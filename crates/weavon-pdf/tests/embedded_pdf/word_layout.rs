@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use weavon_scene::tree::TreePath;
+use weavon_scene::tree::{PandocCell, TreePath};
 use weavon_scene::{
-    Align, Attach, Color, ColorRef, DocSettings, Family, FieldKind, Indent, Length, NonEmpty,
-    Orientation, PageMargins, PageSetup, PageSize, ParaFormat, ParaPiece, Paragraph,
-    PositiveLength, Run, RunFormat, RunKind, SceneBuilder, SceneDoc, Section, SectionKind,
-    SignedLength, Space, WordSection,
+    self as scene, Align, Attach, Border, Color, ColorRef, DocSettings, Family, FieldKind, Indent,
+    Length, NonEmpty, Orientation, PageMargins, PageSetup, PageSize, ParaFormat, ParaPiece,
+    Paragraph, PositiveLength, Run, RunFormat, RunKind, SceneBuilder, SceneDoc, Section,
+    SectionKind, Shading, SignedLength, Space, WordSection,
 };
 
 use super::*;
@@ -122,4 +122,124 @@ fn page_numbers_follow_the_footer_of_the_source() {
     };
     assert!(numbered(true), "a PAGE field keeps the page numbers");
     assert!(!numbered(false), "no PAGE field, no page numbers");
+}
+
+fn border(eighths: u32, color: Color) -> Border {
+    let mut border = Border::default();
+    border.width = Length::eighth_points(eighths);
+    border.color = ColorRef::Rgb { color };
+    border
+}
+
+fn shading(color: Color) -> Shading {
+    let mut shading = Shading::default();
+    shading.fill = ColorRef::Rgb { color };
+    shading
+}
+
+/// A Word table with a head row and a body row, and grid columns of 90 pt
+/// and 270 pt. With `lines`, each cell has red outer borders of 2 pt and
+/// blue inner borders of 1 pt, the first cell is yellow and the last cell
+/// is green.
+fn word_table_scene(reader_doc: &Pandoc, lines: bool) -> SceneDoc {
+    let mut b = SceneBuilder::new(Family::Docx, DocSettings::default(), 1 << 24);
+    let body = b.body();
+    let red = border(16, Color::rgb(255, 0, 0));
+    let blue = border(8, Color::rgb(0, 0, 255));
+    let mut cells = Vec::new();
+    for (row, col) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        let mut cell = scene::Cell::new(row, col);
+        if lines {
+            let outer = |outer| Some(if outer { red } else { blue });
+            let borders = &mut cell.format.borders;
+            borders.top = outer(row == 0);
+            borders.bottom = outer(row == 1);
+            borders.start = outer(col == 0);
+            borders.end = outer(col == 1);
+            cell.format.shading = match (row, col) {
+                (0, 0) => Some(shading(Color::rgb(255, 255, 0))),
+                (1, 1) => Some(shading(Color::rgb(0, 255, 0))),
+                _ => None,
+            };
+        }
+        cells.push(cell);
+    }
+    let mut head = scene::Row::default();
+    head.header = true;
+    let grid = vec![Length::twips(1800), Length::twips(5400)];
+    let rows = vec![head, scene::Row::default()];
+    let table = scene::Table::new(grid, rows, cells, scene::TableFormat::default()).unwrap();
+    let (table, _) = b.table(body, table).unwrap();
+    b.attach(TreePath::top(0), Attach::Table { table }).unwrap();
+    for word in 0..4 {
+        let cell = PandocCell::new(word / 2, word % 2);
+        b.attach_cell(TreePath::top(0), cell, word).unwrap();
+    }
+    b.finish(reader_doc).scene
+}
+
+/// The `[x, y, width, height]` of each rectangle that the fill colour `rg`
+/// paints.
+fn filled_rects(body: &str, rg: &str) -> Vec<[f64; 4]> {
+    let op = format!("{rg} rg ");
+    body.match_indices(&op)
+        .map(|(at, _)| {
+            let tokens: Vec<&str> = body[at + op.len()..].split_whitespace().take(6).collect();
+            assert_eq!(tokens[4..], ["re", "f"], "a filled rectangle");
+            let number = |index: usize| tokens[index].parse::<f64>().unwrap();
+            [number(0), number(1), number(2), number(3)]
+        })
+        .collect()
+}
+
+#[test]
+fn a_word_table_keeps_its_borders_fills_and_grid_widths() {
+    let reader_doc = doc(
+        &[],
+        vec![table_of(
+            vec![vec![para("A1")], vec![para("B1")]],
+            vec![vec![vec![para("A2")], vec![para("B2")]]],
+        )],
+    );
+    let pdf = render_word(&reader_doc, Some(word_table_scene(&reader_doc, true)));
+    check_structure(&pdf);
+    let body = text(&pdf);
+    let yellow = filled_rects(&body, "1 1 0");
+    let green = filled_rects(&body, "0 1 0");
+    assert_eq!(
+        (yellow.len(), green.len()),
+        (1, 1),
+        "one fill for each filled cell"
+    );
+    let ([x, _, first, _], [green_x, _, second, _]) = (yellow[0], green[0]);
+    assert_eq!((first, second), (90.0, 270.0), "the widths of the grid");
+    assert_eq!(
+        green_x,
+        x + 90.0,
+        "the second column starts after the first"
+    );
+    assert!(
+        body.contains("q 2 J\n1 0 0 RG 2 w "),
+        "a red outer border of 2 pt"
+    );
+    assert!(
+        body.contains("0 0 1 RG 1 w "),
+        "a blue inner border of 1 pt"
+    );
+    assert!(!body.contains("0.8 0.82 0.85 RG"), "no default grid lines");
+    assert!(!body.contains("0.92 0.94 0.97 rg"), "no default head fill");
+
+    let plain = render_word(&reader_doc, Some(word_table_scene(&reader_doc, false)));
+    let body = text(&plain);
+    assert!(
+        body.contains("0.8 0.82 0.85 RG"),
+        "a table with no lines keeps the grid"
+    );
+    let head = filled_rects(&body, "0.92 0.94 0.97");
+    let widths: Vec<f64> = head.iter().map(|rect| rect[2]).collect();
+    assert_eq!(
+        widths,
+        [90.0, 270.0],
+        "the default head fill, in the widths of the grid"
+    );
 }

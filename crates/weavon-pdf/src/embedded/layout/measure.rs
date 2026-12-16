@@ -352,7 +352,7 @@ impl<'d> Layout<'d, '_> {
             built = self.build_table_flows(table, &sections, eff_size, eff_pad, depth, true)?;
         }
         let table_lh = eff_size * 1.35;
-        let widths = column_widths(table, &built.natural, &built.minimum, w, 2.0 * eff_pad);
+        let widths = self.table_widths(table, &built.natural, &built.minimum, w, 2.0 * eff_pad);
         if let Some(extra_pad) = first_row_extra_pad {
             let total = built
                 .flows
