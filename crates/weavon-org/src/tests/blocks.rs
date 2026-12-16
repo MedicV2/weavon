@@ -22,7 +22,7 @@ fn paragraphs_stop_at_grid_borders() -> Result<()> {
 }
 
 #[test]
-fn grid_cells_keep_text_after_a_leading_no_break_space() -> Result<()> {
+fn grid_cells_keep_a_leading_no_break_space_and_text() -> Result<()> {
     let doc = read("+---+\n|\u{a0}a |\n+---+\n", &mut Context::pure())?;
     let [Block::Table(table)] = doc.blocks.as_slice() else {
         panic!("Expected a table: {doc:?}");
@@ -30,7 +30,7 @@ fn grid_cells_keep_text_after_a_leading_no_break_space() -> Result<()> {
     let [Block::Plain(text)] = table.bodies[0].body[0].cells[0].content.as_slice() else {
         panic!("Expected one plain cell: {table:?}");
     };
-    assert_eq!(stringify(text), "a");
+    assert_eq!(stringify(text), "\u{a0}a");
     Ok(())
 }
 
