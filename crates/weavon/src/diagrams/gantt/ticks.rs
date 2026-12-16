@@ -1,6 +1,6 @@
 use std::num::NonZeroU32;
 
-use super::{EPOCH_WEEKDAY, MAX_CIVIL_DAYS, civil_from_days, days_from_civil};
+use super::{MAX_CIVIL_DAYS, civil_from_days, days_from_civil, weekday_of};
 
 const MAX_TICKS: usize = 32;
 
@@ -59,7 +59,7 @@ pub(super) fn tick_days(
         }
         Some(TickInterval::Days(count)) => days(first, count.get()),
         Some(TickInterval::Weeks(count)) => {
-            let offset = (week_start as i64 - (first + EPOCH_WEEKDAY).rem_euclid(7)).rem_euclid(7);
+            let offset = (week_start as i64 - weekday_of(first) as i64).rem_euclid(7);
             days(first + offset, 7 * count.get())
         }
         Some(TickInterval::Months(count)) => {

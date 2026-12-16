@@ -10,7 +10,9 @@ use super::source::strip_comment;
 use super::svg::{Anchor, FONT_SIZE, Svg, text_width};
 use super::theme::Theme;
 
+mod excludes;
 mod ticks;
+use excludes::Excludes;
 use ticks::{TickInterval, parse_tick_interval, tick_days};
 
 const ROW_H: f64 = 28.0;
@@ -77,6 +79,7 @@ pub(crate) fn render_gantt(
     let mut task_ends: Vec<(String, f64)> = Vec::new();
     let mut last_end: Option<f64> = None;
     let mut has_calendar_dates = false;
+    let mut excludes = Excludes::default();
 
     for &(line_number, raw_line) in body {
         let line = strip_comment(raw_line).trim();
@@ -127,15 +130,19 @@ pub(crate) fn render_gantt(
                 continue;
             }
             "weekday" => {
-                week_start = WEEKDAY_NAMES
-                    .iter()
-                    .position(|day| day.eq_ignore_ascii_case(rest))
+                week_start = weekday_number(rest)
                     .ok_or_else(|| fail(format!("unknown weekday '{rest}'").into()))?;
                 continue;
             }
-            "excludes" | "todayMarker" | "weekend" | "accTitle" | "accDescr" | "click" => {
+            "excludes" => {
+                excludes.add(rest, date_order).map_err(fail)?;
                 continue;
             }
+            "weekend" => {
+                excludes.set_weekend(rest).map_err(fail)?;
+                continue;
+            }
+            "todayMarker" | "accTitle" | "accDescr" | "click" => continue,
             _ => {}
         }
 
@@ -164,6 +171,7 @@ pub(crate) fn render_gantt(
             meta,
             current_section,
             date_order,
+            &excludes,
             &task_ends,
             last_end,
             &mut has_calendar_dates,
@@ -246,6 +254,7 @@ fn parse_task(
     meta: &str,
     section: Option<usize>,
     date_order: DateOrder,
+    excludes: &Excludes,
     task_ends: &[(String, f64)],
     last_end: Option<f64>,
     has_calendar_dates: &mut bool,
@@ -311,9 +320,9 @@ fn parse_task(
         }
         e.max(start_day + 0.5)
     } else if let Some(d) = duration {
-        start_day + d.max(0.25)
+        excludes.task_end(start_day, d.max(0.25))
     } else {
-        start_day + 1.0
+        excludes.task_end(start_day, 1.0)
     };
     if !start_day.is_finite()
         || !end_day.is_finite()
@@ -489,6 +498,16 @@ const WEEKDAY_NAMES: [&str; 7] = [
 
 const EPOCH_WEEKDAY: i64 = 4;
 
+fn weekday_number(name: &str) -> Option<usize> {
+    WEEKDAY_NAMES
+        .iter()
+        .position(|day| day.eq_ignore_ascii_case(name))
+}
+
+fn weekday_of(days: i64) -> usize {
+    ((days.rem_euclid(7) + EPOCH_WEEKDAY) % 7) as usize
+}
+
 const MIDNIGHT: &str = "12:00:00 AM";
 
 fn month_name(month: u32) -> &'static str {
@@ -533,7 +552,7 @@ fn format_tick_day(day: f64, is_calendar: bool, axis_format: Option<&str>) -> St
 
 pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
     let (year, month, day) = civil_from_days(days);
-    let weekday = (days + EPOCH_WEEKDAY).rem_euclid(7) as usize;
+    let weekday = weekday_of(days);
     let monday_weekday = (weekday + 6) % 7;
     let day_of_year = days - days_from_civil(year, 1, 1) + 1;
     let mut out = String::with_capacity(format.len() + 8);
