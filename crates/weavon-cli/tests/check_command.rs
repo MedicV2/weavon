@@ -319,42 +319,157 @@ fn pdf_checks_a_pdf_file_or_the_pdf_of_a_document() {
     assert!(text(&html.stderr).contains("--checks pdf needs a PDF input or --to pdf."));
 }
 
+fn injection_json(work: &Work, file: &str) -> (Vec<Value>, Option<i32>) {
+    let out = work.run(&["check", "--checks", "injection", "--format", "json", file]);
+    let diagnostics = serde_json::from_slice(&out.stdout).expect("a JSON array");
+    (diagnostics, out.status.code())
+}
+
+fn missing_stages(diagnostics: &[Value]) -> Vec<&str> {
+    diagnostics
+        .iter()
+        .map(|d| {
+            assert_eq!(d["code"], "W_SHIELD_INCOMPLETE", "{d}");
+            assert_eq!(d["severity"], "error", "{d}");
+            let message = d["message"].as_str().expect("a message");
+            message
+                .strip_prefix("The scan runs without its ")
+                .and_then(|rest| rest.split_once(' '))
+                .map_or(message, |(stage, _)| stage)
+        })
+        .collect()
+}
+
 #[test]
-fn injection_fails_closed_without_the_scanner() {
-    let work = Work::new("injection");
-    let out = work.run(&[
+fn injection_names_each_stage_that_the_document_needs() {
+    let work = Work::new("injection-stages");
+    work.write("tags.txt", "Hi \u{E0072}\u{E0075}\u{E006E} there.\n");
+    work.write("page.html", "<html><body><p>Hi</p></body></html>\n");
+    work.write(
+        "paper.tex",
+        "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n",
+    );
+    work.write("fake.pdf", "%PDF-1.7\n%%EOF\n");
+    work.write("fake.docx", "PK\u{3}\u{4}not a package");
+    work.write("blob.bin", "\0\u{1}\u{2}\0");
+    let cases: [(&str, &[&str]); 7] = [
+        ("both.md", &["unicode", "markup-basic", "intent"]),
+        ("tags.txt", &["unicode", "markup-basic", "intent"]),
+        ("page.html", &["unicode", "markup-html-css", "intent"]),
+        ("paper.tex", &["unicode", "markup-latex-rtf", "intent"]),
+        ("fake.pdf", &["pdf-structure"]),
+        ("fake.docx", &["office"]),
+        (
+            "blob.bin",
+            &["The input is binary data in a format that the scan cannot read."],
+        ),
+    ];
+    for (file, stages) in cases {
+        let (diagnostics, code) = injection_json(&work, file);
+        assert_eq!(missing_stages(&diagnostics), stages, "{file}");
+        assert_eq!(code, Some(1), "{file}");
+    }
+}
+
+#[test]
+fn injection_errors_follow_fail_on_and_each_format() {
+    let work = Work::new("injection-output");
+    let (diagnostics, _) = injection_json(&work, "both.md");
+    for diagnostic in &diagnostics {
+        assert_eq!(diagnostic["location"]["file"], "both.md");
+        assert_eq!(diagnostic["location"]["start_line"], 1);
+        assert_eq!(diagnostic["location"]["end_line"], 6);
+    }
+    let code = |fail_on: &str| {
+        work.code(&[
+            "check",
+            "--checks",
+            "injection",
+            "--fail-on",
+            fail_on,
+            "both.md",
+        ])
+    };
+    assert_eq!(code("error"), 1);
+    assert_eq!(code("dropped,degraded"), 0);
+    assert_eq!(code("never"), 0);
+
+    let human = text(
+        &work
+            .run(&["check", "--checks", "injection", "both.md"])
+            .stdout,
+    );
+    assert!(
+        human.contains("error[W_SHIELD_INCOMPLETE]: The scan runs without its unicode stage"),
+        "{human}"
+    );
+    assert!(human.contains("--> both.md:1:1"), "{human}");
+
+    let sarif = work.run(&[
         "check",
         "--checks",
         "injection",
         "--format",
-        "json",
+        "sarif",
         "both.md",
     ]);
-    assert_eq!(out.status.code(), Some(1));
-    let diagnostics: Value = serde_json::from_slice(&out.stdout).expect("a JSON array");
-    assert_eq!(
-        diagnostics.as_array().map(Vec::len),
-        Some(1),
-        "{diagnostics}"
-    );
-    assert_eq!(diagnostics[0]["code"], "W_SHIELD_INCOMPLETE");
-    assert_eq!(diagnostics[0]["severity"], "error");
+    let log: Value = serde_json::from_slice(&sarif.stdout).expect("a SARIF log");
+    let results = log["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 3);
+    for result in results {
+        assert_eq!(result["ruleId"], "W_SHIELD_INCOMPLETE");
+        assert_eq!(result["level"], "error");
+        let location = &result["locations"][0]["physicalLocation"];
+        assert_eq!(location["artifactLocation"]["uri"], "both.md");
+    }
 
-    let never = work.run(&[
-        "check",
-        "--checks",
-        "injection",
-        "--fail-on",
-        "never",
-        "both.md",
-    ]);
-    assert_eq!(never.status.code(), Some(0));
-    assert!(text(&never.stdout).contains("W_SHIELD_INCOMPLETE"));
+    let stdin = work.run_with_input(
+        &["check", "--checks", "injection", "--format", "json"],
+        "Hello there.\n",
+    );
+    assert_eq!(stdin.status.code(), Some(1));
+    let diagnostics: Vec<Value> = serde_json::from_slice(&stdin.stdout).expect("a JSON array");
+    assert_eq!(
+        missing_stages(&diagnostics),
+        ["unicode", "markup-basic", "intent"]
+    );
+    assert_eq!(diagnostics[0]["location"]["file"], "<stdin>");
 
     let missing = work.run(&["check", "--checks", "injection", "missing.md"]);
     assert_eq!(missing.status.code(), Some(1));
     assert!(missing.stdout.is_empty());
     assert!(text(&missing.stderr).contains("cannot read missing.md"));
+}
+
+#[test]
+fn lint_and_injection_point_at_one_file() {
+    let work = Work::new("lint-injection");
+    let out = work.run(&[
+        "check",
+        "--checks",
+        "lint,injection",
+        "--format",
+        "json",
+        "both.md",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    let diagnostics: Vec<Value> = serde_json::from_slice(&out.stdout).expect("a JSON array");
+    let codes: Vec<&str> = diagnostics
+        .iter()
+        .filter_map(|d| d["code"].as_str())
+        .collect();
+    assert!(codes.contains(&"W001"), "{codes:?}");
+    assert_eq!(
+        codes
+            .iter()
+            .filter(|&&code| code == "W_SHIELD_INCOMPLETE")
+            .count(),
+        3,
+        "{codes:?}"
+    );
+    for diagnostic in &diagnostics {
+        assert_eq!(diagnostic["location"]["file"], "both.md", "{diagnostic}");
+    }
 }
 
 #[test]

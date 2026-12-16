@@ -2,20 +2,20 @@ use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::ops::RangeInclusive;
 
-use super::ShieldSeverity;
 use super::rules::{self, Rule};
+use super::{ShieldSeverity, Sink, Site};
 
 const MAX_HITS: usize = 32;
 
 const CHUNK_BYTES: usize = 1 << 20;
 
-pub(crate) struct Hit {
-    pub(crate) rule: Rule,
-    pub(crate) severity: ShieldSeverity,
-    pub(crate) start: usize,
-    pub(crate) end: usize,
-    pub(crate) snippet: String,
-    pub(crate) message: String,
+struct Hit {
+    rule: Rule,
+    severity: ShieldSeverity,
+    start: usize,
+    end: usize,
+    snippet: String,
+    message: String,
 }
 
 pub(crate) fn is_invisible(c: char) -> bool {
@@ -79,12 +79,30 @@ pub(crate) fn escape_text(text: &str) -> Cow<'_, str> {
     Cow::Owned(out)
 }
 
-pub(crate) struct Scan {
-    pub(crate) hits: Vec<Hit>,
-    pub(crate) truncated: bool,
+pub(crate) fn report(sink: &mut Sink<'_>, site: &Site, text: &str, spans: bool) {
+    let scan = scan(text);
+    for hit in scan.hits {
+        let place = if spans {
+            site.sub(hit.start, hit.end)
+        } else {
+            site.clone()
+        };
+        sink.push(hit.rule, hit.severity, &place, &hit.snippet, hit.message);
+    }
+    if scan.truncated {
+        sink.incomplete(
+            site,
+            "The text has more hidden Unicode runs than the scan reports, so the scan did not check the rest of the text.".to_owned(),
+        );
+    }
 }
 
-pub(crate) fn scan(text: &str) -> Scan {
+struct Scan {
+    hits: Vec<Hit>,
+    truncated: bool,
+}
+
+fn scan(text: &str) -> Scan {
     let mut hits = Vec::new();
     if text.is_ascii() {
         return Scan {

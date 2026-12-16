@@ -6,4 +6,4 @@
 ### Added
 
 - `weavon check --checks LIST` selects the checks from `lint`, `audit`, `fonts`, `pdf`, and `injection`. Without the option, `check` runs `fonts` on a document and `pdf` on a PDF file, as before. `pdf` on a document checks the PDF that the conversion makes. With `audit` and a different check, the output is the diagnostics, then the loss report, so `--format json` gives two JSON lines.
-- `weavon check --checks injection` gives the error `W_SHIELD_INCOMPLETE`, because this release has no injection scanner. The hidden alias `weavon scan FILE` runs `weavon check --checks injection FILE`.
+- The hidden alias `weavon scan FILE` runs `weavon check --checks injection FILE`.

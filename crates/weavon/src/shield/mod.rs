@@ -296,7 +296,7 @@ impl ShieldFinding {
     /// Returns `true` for a finding about a part that the scan could not
     /// read.
     pub fn is_incomplete(&self) -> bool {
-        self.code == rules::INCOMPLETE.code()
+        self.code == rules::INCOMPLETE_CODE
     }
 
     /// Returns the warning diagnostic of `docs/adr/0011-errors.md`. Its

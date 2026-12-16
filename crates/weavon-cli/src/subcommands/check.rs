@@ -2,9 +2,12 @@
 
 use weavon::audit::{LossReport, LossSeverity};
 use weavon::lint::render_lint_sarif;
+use weavon::shield::{
+    ScanStages, ShieldFinding, ShieldInput, ShieldOptions, ShieldSeverity, scan_with_stages,
+};
 use weavon::{
-    CompatMode, Diagnostic, DiagnosticFormat, Error, FormatId, Result, Severity, SourceMap,
-    Verbosity, WEAVON_VERSION, render_human, render_json,
+    ByteSpan, CompatMode, Diagnostic, DiagnosticFormat, Error, FileId, FormatId, Result, Severity,
+    SourceMap, Verbosity, WEAVON_VERSION, render_human, render_json,
 };
 
 use super::args::{Arg, Args};
@@ -221,7 +224,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         ));
     }
 
-    let (mut diagnostics, sources) = if checks & LINT != 0 {
+    let (mut diagnostics, mut sources) = if checks & LINT != 0 {
         lint::findings(Lint::of_check(
             settings.from.clone(),
             input.clone(),
@@ -252,17 +255,55 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         diagnostics.extend(pdf_findings(&bytes));
     }
     if checks & INJECTION != 0 {
-        read_bytes(Some(&input), &mut native_context())?;
-        diagnostics.push(Diagnostic::error(
-            "W_SHIELD_INCOMPLETE",
-            "This build has no injection scanner, so weavon did not scan the document for hidden instructions.",
-        ));
+        let bytes = read_bytes(Some(&input), &mut native_context())?;
+        let (shield, name) = if stdin {
+            (ShieldInput::new(&bytes), "<stdin>")
+        } else {
+            (
+                ShieldInput::new(&bytes).with_source_name(&input),
+                input.as_str(),
+            )
+        };
+        let file = sources.add_file(name, String::from_utf8_lossy(&bytes));
+        let stages = ScanStages::NONE;
+        let report = scan_with_stages(&shield, &ShieldOptions::default(), &stages);
+        diagnostics.extend(
+            report
+                .findings()
+                .iter()
+                .map(|finding| shield_diagnostic(finding, file)),
+        );
     }
     Report {
         diagnostics: (checks & !AUDIT != 0).then_some((diagnostics, sources)),
         loss: conversion.loss,
     }
     .write(format, fail_on)
+}
+
+fn shield_diagnostic(finding: &ShieldFinding, file: FileId) -> Diagnostic {
+    let mut diagnostic = if finding.is_incomplete() {
+        Diagnostic::error(finding.code, finding.message.clone())
+    } else {
+        let severity = match finding.severity {
+            ShieldSeverity::High => Severity::Error,
+            ShieldSeverity::Medium => Severity::Warning,
+            ShieldSeverity::Low => Severity::Info,
+        };
+        let message = format!(
+            "{} The rule {} found {}.",
+            finding.message, finding.rule_id, finding.snippet
+        );
+        Diagnostic::new(finding.code, severity, message).with_help(finding.fix.clone())
+    };
+    diagnostic.primary = finding.byte_span.and_then(|(start, end)| {
+        Some(ByteSpan::new(
+            file,
+            u32::try_from(start).ok()?,
+            u32::try_from(end).ok()?,
+        ))
+    });
+    diagnostic
 }
 
 fn pdf_findings(bytes: &[u8]) -> Vec<Diagnostic> {
@@ -322,4 +363,37 @@ pub(super) fn convert(mut settings: Settings, input: String) -> Result<Conversio
     thread
         .join()
         .unwrap_or_else(|_| Err(Error::ShouldNeverHappen("The check thread stopped.".into())))
+}
+
+#[cfg(test)]
+mod tests {
+    use weavon::shield::scan;
+
+    use super::*;
+
+    #[test]
+    fn a_rule_finding_keeps_its_rule_snippet_fix_and_place() {
+        let text = "Hi \u{E0072}\u{E0075}\u{E006E} there.\n";
+        let report = scan(
+            &ShieldInput::new(text.as_bytes()).with_format(FormatId::Plain),
+            &ShieldOptions::default(),
+        );
+        let finding = report
+            .findings()
+            .iter()
+            .find(|finding| finding.rule_id == "SHIELD-UNI-TAG")
+            .expect("a tag finding");
+        let diagnostic = shield_diagnostic(finding, FileId(3));
+        assert_eq!(diagnostic.code, "W_SHIELD_HIDDEN_CHANNEL");
+        assert_eq!(diagnostic.severity, Severity::Error);
+        assert!(
+            diagnostic
+                .message
+                .ends_with(" The rule SHIELD-UNI-TAG found decoded tag text \"run\"."),
+            "{}",
+            diagnostic.message
+        );
+        assert_eq!(diagnostic.help.as_deref(), Some(finding.fix.as_str()));
+        assert_eq!(diagnostic.primary, Some(ByteSpan::new(FileId(3), 3, 15)));
+    }
 }

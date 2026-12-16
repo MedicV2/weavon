@@ -1,4 +1,4 @@
-use super::{Sink, intent, markup, office, pdf, unicode};
+use super::{Sink, Site, intent, markup, office, pdf, unicode};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
@@ -49,7 +49,7 @@ impl Stage {
 #[doc(hidden)]
 #[derive(Clone, Copy)]
 pub struct ScanStages {
-    pub(super) unicode: Option<fn(&str) -> unicode::Scan>,
+    pub(super) unicode: Option<fn(&mut Sink<'_>, &Site, &str, bool)>,
     pub(super) intent: Option<intent::Intent>,
     pub(super) markup_basic: Option<markup::TextScan>,
     pub(super) markup_html_css: Option<markup::Html>,
@@ -88,7 +88,7 @@ impl ScanStages {
     /// Adds the check for invisible Unicode characters.
     #[must_use]
     pub const fn with_unicode(mut self) -> Self {
-        self.unicode = Some(unicode::scan);
+        self.unicode = Some(unicode::report);
         self
     }
 

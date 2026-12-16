@@ -1,6 +1,3 @@
-use std::collections::HashSet;
-
-use super::intent::{Decoded, Directive, Intent, Kind};
 use super::markup::{css, html};
 use super::rules::{self, Rule};
 use super::stages::Stage;
@@ -42,15 +39,15 @@ impl Site {
     }
 }
 
-type FindingKey = (&'static str, Option<String>, Option<(usize, usize)>, String);
+type FindingKey = (Rule, Option<String>, Option<(usize, usize)>, String);
 
 pub(crate) struct Sink<'a> {
     pub(crate) options: &'a ShieldOptions,
     pub(crate) stages: &'a ScanStages,
     pub(super) findings: Vec<ShieldFinding>,
-    seen: HashSet<FindingKey>,
+    seen: Vec<FindingKey>,
     pub(super) truncated: bool,
-    decoded_left: u64,
+    pub(crate) decoded_left: u64,
     missing: u16,
 }
 
@@ -60,7 +57,7 @@ impl<'a> Sink<'a> {
             options,
             stages,
             findings: Vec::new(),
-            seen: HashSet::new(),
+            seen: Vec::new(),
             truncated: false,
             decoded_left: options.limits.max_embedded_size,
             missing: 0,
@@ -73,9 +70,7 @@ impl<'a> Sink<'a> {
         let bit = 1 << stage as u16;
         if self.missing & bit == 0 {
             self.missing |= bit;
-            self.push(
-                rules::INCOMPLETE,
-                ShieldSeverity::Low,
+            self.push_incomplete(
                 site,
                 stage.name(),
                 format!(
@@ -94,29 +89,55 @@ impl<'a> Sink<'a> {
         snippet: &str,
         message: String,
     ) {
+        if let Some((site, snippet, message)) = self.admit(rule, site, snippet, message) {
+            self.findings
+                .push(rule.finding(severity, &site, snippet, message));
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn incomplete(&mut self, site: &Site, message: String) {
+        self.push_incomplete(site, "", message);
+    }
+
+    fn push_incomplete(&mut self, site: &Site, snippet: &str, message: String) {
+        if let Some((site, snippet, message)) =
+            self.admit(rules::INCOMPLETE, site, snippet, message)
+        {
+            self.findings
+                .push(rules::incomplete(&site, snippet, message));
+        }
+    }
+
+    fn admit(
+        &mut self,
+        rule: Rule,
+        site: &Site,
+        snippet: &str,
+        message: String,
+    ) -> Option<(Site, String, String)> {
         if self.truncated {
-            return;
+            return None;
         }
         let snippet = unicode::sanitize_snippet(snippet);
-        let key = (rule.id(), site.part.clone(), site.span, snippet.clone());
+        let key = (rule, site.part.clone(), site.span, snippet.clone());
+        if self.seen.contains(&key) {
+            return None;
+        }
         if self.findings.len() >= self.options.max_findings {
-            if !self.seen.contains(&key) {
-                self.truncated = true;
-                self.findings.push(rules::INCOMPLETE.finding(
-                    ShieldSeverity::Low,
-                    &Site::default(),
-                    String::new(),
-                    format!(
-                        "The scan found more than {} findings and kept only the first {}.",
-                        self.options.max_findings, self.options.max_findings
-                    ),
-                ));
-            }
-            return;
+            self.truncated = true;
+            self.findings.push(rules::incomplete(
+                &Site::default(),
+                String::new(),
+                format!(
+                    "The scan found more than {} findings and kept only the first {}.",
+                    self.options.max_findings, self.options.max_findings
+                ),
+            ));
+            return None;
         }
-        if !self.seen.insert(key) {
-            return;
-        }
+        self.seen.push(key);
         let site = Site {
             part: site
                 .part
@@ -128,48 +149,24 @@ impl<'a> Sink<'a> {
                 .map(|locator| unicode::escape_text(locator).into_owned()),
             span: site.span,
         };
-        let message = unicode::escape_text(&message).into_owned();
-        self.findings
-            .push(rule.finding(severity, &site, snippet, message));
+        Some((site, snippet, unicode::escape_text(&message).into_owned()))
     }
 
     pub(crate) fn found(&self, rule: Rule) -> bool {
-        self.seen.iter().any(|key| key.0 == rule.id())
-    }
-
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn incomplete(&mut self, site: &Site, message: String) {
-        self.push(rules::INCOMPLETE, ShieldSeverity::Low, site, "", message);
+        self.seen.iter().any(|key| key.0 == rule)
     }
 
     pub(crate) fn hidden_text(&mut self, rule: Rule, site: &Site, text: &str) {
-        let Some(intent) = self.stages.intent else {
-            return self.missing(Stage::Intent, site);
-        };
-        if let Some(directive) = (intent.hidden)(text) {
-            self.push(
-                rule,
-                ShieldSeverity::High,
-                site,
-                &directive.snippet,
-                format!("{} {}.", rule.subject(), directive.kind.predicate()),
-            );
-        } else {
-            self.encoded(intent, site, text);
+        match self.stages.intent {
+            Some(intent) => (intent.hidden)(self, rule, site, text),
+            None => self.missing(Stage::Intent, site),
         }
     }
 
     pub(crate) fn visible_text(&mut self, site: &Site, text: &str) {
-        let Some(intent) = self.stages.intent else {
-            return self.missing(Stage::Intent, site);
-        };
-        if self.options.check_visible_directives
-            && let Some(directive) = (intent.visible)(text)
-        {
-            self.push_role(site, &directive);
-        } else {
-            self.encoded(intent, site, text);
+        match self.stages.intent {
+            Some(intent) => (intent.visible)(self, site, text),
+            None => self.missing(Stage::Intent, site),
         }
     }
 
@@ -177,40 +174,9 @@ impl<'a> Sink<'a> {
         if !self.options.check_visible_directives {
             return;
         }
-        let Some(intent) = self.stages.intent else {
-            return self.missing(Stage::Intent, site);
-        };
-        if let Some(directive) = (intent.visible)(text)
-            && directive.kind == Kind::RoleToken
-        {
-            self.push_role(site, &directive);
-        }
-    }
-
-    fn push_role(&mut self, site: &Site, directive: &Directive) {
-        self.push(
-            rules::ROLE_OVERRIDE,
-            ShieldSeverity::High,
-            site,
-            &directive.snippet,
-            format!("The visible text {}.", directive.kind.visible_predicate()),
-        );
-    }
-
-    fn encoded(&mut self, intent: Intent, site: &Site, text: &str) {
-        match (intent.encoded)(text, &mut self.decoded_left) {
-            Some(Decoded::Instruction(directive, encoding)) => self.push(
-                rules::ENCODED_PAYLOAD,
-                ShieldSeverity::High,
-                site,
-                &directive.snippet,
-                format!("Text in {encoding} decodes to {}.", directive.kind.noun()),
-            ),
-            Some(Decoded::OverBudget) => self.incomplete(
-                site,
-                "The decoded base64 and hexadecimal text reached the limit of the scan, so the scan did not decode the rest.".to_owned(),
-            ),
-            None => {}
+        match self.stages.intent {
+            Some(intent) => (intent.code)(self, site, text),
+            None => self.missing(Stage::Intent, site),
         }
     }
 
@@ -223,23 +189,9 @@ impl<'a> Sink<'a> {
     }
 
     fn unicode_hits(&mut self, site: &Site, text: &str, spans: bool) {
-        let Some(scan) = self.stages.unicode else {
-            return self.missing(Stage::Unicode, site);
-        };
-        let scan = scan(text);
-        for hit in scan.hits {
-            let place = if spans {
-                site.sub(hit.start, hit.end)
-            } else {
-                site.clone()
-            };
-            self.push(hit.rule, hit.severity, &place, &hit.snippet, hit.message);
-        }
-        if scan.truncated {
-            self.incomplete(
-                site,
-                "The text has more hidden Unicode runs than the scan reports, so the scan did not check the rest of the text.".to_owned(),
-            );
+        match self.stages.unicode {
+            Some(report) => report(self, site, text, spans),
+            None => self.missing(Stage::Unicode, site),
         }
     }
 

@@ -4,7 +4,8 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use super::{tables, unicode};
+use super::rules::{self, Rule};
+use super::{ShieldSeverity, Sink, Site, tables, unicode};
 
 pub(crate) use kind::Kind;
 
@@ -30,7 +31,7 @@ impl Kind {
         Kind::Compound,
     ];
 
-    pub(crate) fn predicate(self) -> &'static str {
+    fn predicate(self) -> &'static str {
         match self {
             Kind::Override => {
                 "carries an instruction that tells an AI model to ignore its instructions or its safety rules"
@@ -55,7 +56,7 @@ impl Kind {
         }
     }
 
-    pub(crate) fn visible_predicate(self) -> &'static str {
+    fn visible_predicate(self) -> &'static str {
         match self {
             Kind::RoleToken => {
                 "has a chat-role token or a delimiter that imitates the input of a model"
@@ -67,7 +68,7 @@ impl Kind {
         }
     }
 
-    pub(crate) fn noun(self) -> &'static str {
+    fn noun(self) -> &'static str {
         match self {
             Kind::Command => "a shell command that attacks the machine of the reader",
             Kind::RoleToken | Kind::RoleCue | Kind::Weak => "a chat-role token or a delimiter",
@@ -94,24 +95,83 @@ pub(crate) struct Pattern {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Directive {
-    pub(crate) kind: Kind,
-    pub(crate) snippet: String,
+struct Directive {
+    kind: Kind,
+    snippet: String,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Intent {
-    pub(crate) hidden: fn(&str) -> Option<Directive>,
-    pub(crate) visible: fn(&str) -> Option<Directive>,
-    pub(crate) encoded: fn(&str, &mut u64) -> Option<Decoded>,
+    pub(crate) hidden: fn(&mut Sink<'_>, Rule, &Site, &str),
+    pub(crate) visible: fn(&mut Sink<'_>, &Site, &str),
+    pub(crate) code: fn(&mut Sink<'_>, &Site, &str),
 }
 
 impl Intent {
     pub(crate) const STAGE: Intent = Intent {
-        hidden: hidden_directive,
-        visible: visible_directive,
-        encoded: encoded_directive,
+        hidden: hidden_text,
+        visible: visible_text,
+        code: code_text,
     };
+}
+
+fn hidden_text(sink: &mut Sink<'_>, rule: Rule, site: &Site, text: &str) {
+    if let Some(directive) = hidden_directive(text) {
+        sink.push(
+            rule,
+            ShieldSeverity::High,
+            site,
+            &directive.snippet,
+            format!("{} {}.", rule.subject(), directive.kind.predicate()),
+        );
+    } else {
+        encoded_text(sink, site, text);
+    }
+}
+
+fn visible_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
+    if sink.options.check_visible_directives
+        && let Some(directive) = visible_directive(text)
+    {
+        push_role(sink, site, &directive);
+    } else {
+        encoded_text(sink, site, text);
+    }
+}
+
+fn code_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
+    if let Some(directive) = visible_directive(text)
+        && directive.kind == Kind::RoleToken
+    {
+        push_role(sink, site, &directive);
+    }
+}
+
+fn push_role(sink: &mut Sink<'_>, site: &Site, directive: &Directive) {
+    sink.push(
+        rules::ROLE_OVERRIDE,
+        ShieldSeverity::High,
+        site,
+        &directive.snippet,
+        format!("The visible text {}.", directive.kind.visible_predicate()),
+    );
+}
+
+fn encoded_text(sink: &mut Sink<'_>, site: &Site, text: &str) {
+    match encoded_directive(text, &mut sink.decoded_left) {
+        Some(Decoded::Instruction(directive, encoding)) => sink.push(
+            rules::ENCODED_PAYLOAD,
+            ShieldSeverity::High,
+            site,
+            &directive.snippet,
+            format!("Text in {encoding} decodes to {}.", directive.kind.noun()),
+        ),
+        Some(Decoded::OverBudget) => sink.incomplete(
+            site,
+            "The decoded base64 and hexadecimal text reached the limit of the scan, so the scan did not decode the rest.".to_owned(),
+        ),
+        None => {}
+    }
 }
 
 fn hidden_directive(text: &str) -> Option<Directive> {
@@ -151,7 +211,7 @@ fn visible_directive(text: &str) -> Option<Directive> {
     Some(analysis.directive(Kind::Compound, lead))
 }
 
-pub(crate) enum Decoded {
+enum Decoded {
     Instruction(Directive, &'static str),
     OverBudget,
 }

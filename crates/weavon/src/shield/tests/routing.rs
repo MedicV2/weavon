@@ -256,6 +256,17 @@ fn incomplete_diagnostic_has_no_fix_and_each_rule_has_a_subject_and_a_one_senten
     let entries = report.to_diagnostic_entries();
     assert!(!entries.is_empty());
     assert!(entries.iter().all(|entry| entry.fix().is_none()));
+    let unread = &report.findings()[0];
+    let rule = rules::INCOMPLETE;
+    assert_eq!(
+        (
+            unread.rule_id,
+            unread.code,
+            unread.channel,
+            unread.fix.as_str()
+        ),
+        (rule.id(), rule.code(), rule.channel(), rule.fix())
+    );
     for rule in rules::ALL {
         assert!(rule.id().starts_with("SHIELD-"), "{rule:?}");
         assert!(!rule.subject().is_empty(), "{}", rule.id());

@@ -114,6 +114,7 @@ pub(crate) type TextScan = fn(&mut Sink<'_>, &str, TextKind, &Site);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Html {
+    pub(crate) document: fn(&mut Sink<'_>, &str, &Site),
     pub(crate) scan: fn(&mut Sink<'_>, &str, html::Mode, &css::Sheet, &Site),
     #[cfg(any(feature = "format-html", feature = "format-office"))]
     pub(crate) style: fn(&mut css::Sheet, &str),
@@ -121,6 +122,9 @@ pub(crate) struct Html {
 
 impl Html {
     pub(crate) const STAGE: Html = Html {
+        document: |sink, text, base| {
+            html::scan(sink, text, html::Mode::Html, &css::Sheet::default(), base);
+        },
         scan: html::scan,
         #[cfg(any(feature = "format-html", feature = "format-office"))]
         style: css::Sheet::add,
@@ -130,7 +134,10 @@ impl Html {
 pub(crate) fn scan(sink: &mut Sink<'_>, text: &str, kind: TextKind, base: &Site) {
     sink.unicode(base, text);
     match kind {
-        TextKind::Html => sink.html(text, html::Mode::Html, &css::Sheet::default(), base),
+        TextKind::Html => match sink.stages.markup_html_css {
+            Some(html) => (html.document)(sink, text, base),
+            None => sink.missing(Stage::MarkupHtmlCss, base),
+        },
         TextKind::Latex | TextKind::Rtf => match sink.stages.markup_latex_rtf {
             Some(scan) => scan(sink, text, kind, base),
             None => sink.missing(Stage::MarkupLatexRtf, base),
