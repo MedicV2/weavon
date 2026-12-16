@@ -59,25 +59,55 @@ macro_rules! rules {
 
 include!("../../data/shield/rules.rs");
 
-const INCOMPLETE_INDEX: usize = INCOMPLETE.0 as usize;
-const INCOMPLETE_ID: &str = TEXTS[INCOMPLETE_INDEX].0;
-const INCOMPLETE_FIX: &str = TEXTS[INCOMPLETE_INDEX].1;
-const INCOMPLETE_CHANNEL: Channel = CHANNELS[INCOMPLETE_INDEX];
-pub(crate) const INCOMPLETE_CODE: &str = CODES[INCOMPLETE_INDEX].as_str();
+#[derive(Clone, Copy)]
+pub(crate) struct ConstRule {
+    pub(crate) rule: Rule,
+    id: &'static str,
+    code: &'static str,
+    channel: Channel,
+    fix: &'static str,
+}
+
+impl ConstRule {
+    pub(crate) const fn of(rule: Rule) -> ConstRule {
+        let index = rule.0 as usize;
+        let (id, fix) = TEXTS[index];
+        ConstRule {
+            rule,
+            id,
+            code: CODES[index].as_str(),
+            channel: CHANNELS[index],
+            fix,
+        }
+    }
+
+    pub(crate) fn finding(
+        self,
+        severity: ShieldSeverity,
+        site: &Site,
+        snippet: String,
+        message: String,
+    ) -> ShieldFinding {
+        ShieldFinding {
+            rule_id: self.id,
+            code: self.code,
+            severity,
+            channel: self.channel,
+            part: site.part.clone(),
+            locator: site.locator.clone(),
+            byte_span: site.span,
+            snippet,
+            message,
+            fix: self.fix.to_owned(),
+        }
+    }
+}
+
+pub(crate) const INCOMPLETE_RULE: ConstRule = ConstRule::of(INCOMPLETE);
+pub(crate) const INCOMPLETE_CODE: &str = INCOMPLETE_RULE.code;
 
 pub(crate) fn incomplete(site: &Site, snippet: String, message: String) -> ShieldFinding {
-    ShieldFinding {
-        rule_id: INCOMPLETE_ID,
-        code: INCOMPLETE_CODE,
-        severity: ShieldSeverity::Low,
-        channel: INCOMPLETE_CHANNEL,
-        part: site.part.clone(),
-        locator: site.locator.clone(),
-        byte_span: site.span,
-        snippet,
-        message,
-        fix: INCOMPLETE_FIX.to_owned(),
-    }
+    INCOMPLETE_RULE.finding(ShieldSeverity::Low, site, snippet, message)
 }
 
 impl Rule {

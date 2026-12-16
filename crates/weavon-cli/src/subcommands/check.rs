@@ -265,7 +265,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             )
         };
         let file = sources.add_file(name, String::from_utf8_lossy(&bytes));
-        let stages = ScanStages::NONE;
+        let stages = ScanStages::NONE.with_unicode();
         let report = scan_with_stages(&shield, &ShieldOptions::default(), &stages);
         diagnostics.extend(
             report

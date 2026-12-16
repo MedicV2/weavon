@@ -277,6 +277,29 @@ fn incomplete_diagnostic_has_no_fix_and_each_rule_has_a_subject_and_a_one_senten
 }
 
 #[test]
+fn a_const_rule_gives_the_finding_of_its_rule() {
+    let site = Site::span(3, 9).with_locator(Some("p#1".to_owned()));
+    for rule in rules::ALL {
+        assert_eq!(
+            rules::ConstRule::of(rule).finding(
+                ShieldSeverity::Medium,
+                &site,
+                "s".to_owned(),
+                "m".to_owned()
+            ),
+            rule.finding(
+                ShieldSeverity::Medium,
+                &site,
+                "s".to_owned(),
+                "m".to_owned()
+            ),
+            "{}",
+            rule.id()
+        );
+    }
+}
+
+#[test]
 fn a_dropped_finding_is_not_found() {
     let options = ShieldOptions {
         max_findings: 0,

@@ -1,5 +1,5 @@
 use super::markup::{css, html};
-use super::rules::{self, Rule};
+use super::rules::{self, ConstRule, Rule};
 use super::stages::Stage;
 use super::{ScanStages, ShieldFinding, ShieldOptions, ShieldSeverity, unicode};
 
@@ -95,6 +95,20 @@ impl<'a> Sink<'a> {
         }
     }
 
+    pub(crate) fn push_const(
+        &mut self,
+        rule: ConstRule,
+        severity: ShieldSeverity,
+        site: &Site,
+        snippet: &str,
+        message: String,
+    ) {
+        if let Some((site, snippet, message)) = self.admit(rule.rule, site, snippet, message) {
+            self.findings
+                .push(rule.finding(severity, &site, snippet, message));
+        }
+    }
+
     #[cold]
     #[inline(never)]
     pub(crate) fn incomplete(&mut self, site: &Site, message: String) {
@@ -102,12 +116,13 @@ impl<'a> Sink<'a> {
     }
 
     fn push_incomplete(&mut self, site: &Site, snippet: &str, message: String) {
-        if let Some((site, snippet, message)) =
-            self.admit(rules::INCOMPLETE, site, snippet, message)
-        {
-            self.findings
-                .push(rules::incomplete(&site, snippet, message));
-        }
+        self.push_const(
+            rules::INCOMPLETE_RULE,
+            ShieldSeverity::Low,
+            site,
+            snippet,
+            message,
+        );
     }
 
     fn admit(
