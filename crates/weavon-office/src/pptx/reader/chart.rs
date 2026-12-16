@@ -1,7 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use super::{A, internal_target, rel_attr, rel_kind, table};
 use super::{Attr, Block, Cell, Inline, RelIndex, Result, Row, SlideReader, XmlElement};
+use weavon_ast::Text;
 
 pub(super) const C: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
@@ -39,46 +38,60 @@ impl SlideReader<'_, '_> {
             _ => return Ok(None),
         };
 
-        let mut names = Vec::new();
-        let mut categories = BTreeMap::new();
+        let mut names = vec![cell("")];
+        let mut categories = Vec::new();
         let mut values = Vec::new();
-        let mut indices = BTreeSet::new();
+        let mut indices = Vec::new();
         for series in plot.children_ns(C, "ser") {
             self.context.check_deadline()?;
-            let labels = series.child(C, "cat").map(points).unwrap_or_default();
-            for (index, label) in labels {
-                if categories.entry(index).or_insert_with(|| label.clone()) != &label {
-                    return Ok(None);
-                }
-                indices.insert(index);
+            if let Some(labels) = series.child(C, "cat") {
+                categories.extend(points(labels));
             }
             let Some(data) = series.child(C, "val") else {
                 return Ok(None);
             };
-            let data = points(data);
-            indices.extend(data.keys().copied());
-            names.push(series.child(C, "tx").map(series_name).unwrap_or_default());
+            let mut data = points(data);
+            data.sort_unstable_by_key(|point| point.0);
+            indices.extend(data.iter().map(|point| point.0));
+            let name = series.child(C, "tx").map(series_name).unwrap_or_default();
+            names.push(cell(&name));
             values.push(data);
         }
+        categories.sort_unstable_by_key(|point| point.0);
+        if categories
+            .windows(2)
+            .any(|p| p[0].0 == p[1].0 && p[0].1 != p[1].1)
+        {
+            return Ok(None);
+        }
+        indices.extend(categories.iter().map(|point| point.0));
+        indices.sort_unstable();
+        indices.dedup();
         if values.is_empty() || indices.is_empty() {
             return Ok(None);
         }
-        let width = names.len() + 1;
+        let width = names.len();
         self.used_cells = (indices.len() + 1)
             .checked_mul(width)
             .and_then(|area| self.used_cells.checked_add(area))
             .filter(|total| *total <= self.context.limits.max_table_cells)
             .ok_or_else(|| self.package.error("Chart exceeds the table cell limit"))?;
-        let head = row(std::iter::once("").chain(names.iter().map(|name| name.as_str())));
-        let rows = indices.into_iter().map(|index| {
-            let category = categories.get(&index).map_or("", |text| text.as_str());
-            row(std::iter::once(category).chain(
-                values
-                    .iter()
-                    .map(|series| series.get(&index).map_or("", |text| text.as_str())),
-            ))
-        });
-        let mut block = table(width, std::iter::once(head).chain(rows));
+        let mut rows = vec![Row {
+            cells: names,
+            ..Row::default()
+        }];
+        for index in indices {
+            let mut cells = Vec::with_capacity(width);
+            cells.push(cell(point_text(&categories, index)));
+            for series in &values {
+                cells.push(cell(point_text(series, index)));
+            }
+            rows.push(Row {
+                cells,
+                ..Row::default()
+            });
+        }
+        let mut block = table(width, rows);
         if let Block::Table(table) = &mut block
             && let Some(title) = chart
                 .child(C, "title")
@@ -99,7 +112,7 @@ impl SlideReader<'_, '_> {
     }
 }
 
-fn points(element: &XmlElement) -> BTreeMap<u32, weavon_ast::Text> {
+fn points(element: &XmlElement) -> Vec<(u32, Text)> {
     let source = element
         .child(C, "strRef")
         .and_then(|reference| reference.child(C, "strCache"))
@@ -122,37 +135,41 @@ fn points(element: &XmlElement) -> BTreeMap<u32, weavon_ast::Text> {
         .collect()
 }
 
+fn point_text(points: &[(u32, Text)], index: u32) -> &str {
+    points
+        .binary_search_by_key(&index, |point| point.0)
+        .map_or("", |found| points[found].1.as_str())
+}
+
 fn title_text(rich: &XmlElement) -> String {
-    rich.children_ns(A, "p")
-        .map(|paragraph| {
-            paragraph
-                .elements()
-                .filter_map(|run| run.child(A, "t"))
-                .map(XmlElement::text)
-                .collect::<Vec<_>>()
-                .join("")
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut title = String::new();
+    for (index, paragraph) in rich.children_ns(A, "p").enumerate() {
+        if index != 0 {
+            title.push(' ');
+        }
+        for run in paragraph.elements() {
+            if let Some(text) = run.child(A, "t") {
+                title.push_str(&text.text());
+            }
+        }
+    }
+    title
 }
 
-fn series_name(element: &XmlElement) -> weavon_ast::Text {
-    element
-        .child(C, "v")
-        .map(XmlElement::text)
-        .or_else(|| points(element).remove(&0))
-        .unwrap_or_default()
+fn series_name(element: &XmlElement) -> Text {
+    if let Some(value) = element.child(C, "v") {
+        return value.text();
+    }
+    points(element)
+        .into_iter()
+        .find(|(index, _)| *index == 0)
+        .map_or_else(Text::default, |(_, text)| text)
 }
 
-fn row<'a>(values: impl Iterator<Item = &'a str>) -> Row {
-    Row {
-        cells: values
-            .map(|text| Cell {
-                content: plain(text),
-                ..Cell::default()
-            })
-            .collect(),
-        ..Row::default()
+fn cell(text: &str) -> Cell {
+    Cell {
+        content: plain(text),
+        ..Cell::default()
     }
 }
 
