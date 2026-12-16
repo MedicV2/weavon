@@ -2,8 +2,8 @@ use std::fmt;
 use std::io;
 use std::ops::Range;
 
-use weavon_core::ConversionLimits;
 use weavon_core::byte_source::ByteSource;
+use weavon_core::{Context, ConversionLimits};
 
 use crate::decode::{self, FuncType, Res, ValType};
 use crate::exec::{Instance, PAGE, trap};
@@ -15,8 +15,11 @@ const MODULE: &str = "weavon";
 /// The limits of one plugin run.
 ///
 /// [`PluginLimits::default`] has the interpreter limits of
-/// [`WasmFilterLimits::default`]. `PluginLimits::from(conversion_limits)`
-/// also applies the output limit of a conversion when it is lower.
+/// [`WasmFilterLimits::default`]. [`PluginLimits::restricted`] has lower
+/// limits for a sandboxed run, and [`PluginLimits::for_context`] selects one
+/// of the two for a [`Context`]. `for_context` and
+/// `PluginLimits::from(conversion_limits)` also apply the output limit of a
+/// conversion when it is lower.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PluginLimits {
@@ -63,16 +66,48 @@ impl Default for PluginLimits {
 
 impl From<ConversionLimits> for PluginLimits {
     fn from(conversion: ConversionLimits) -> Self {
-        let defaults = PluginLimits::default();
-        let max_output = usize::try_from(conversion.limits.max_output_size).unwrap_or(usize::MAX);
-        PluginLimits {
-            max_output_bytes: defaults.max_output_bytes.min(max_output),
-            ..defaults
-        }
+        PluginLimits::default().with_max_output_size(conversion.limits.max_output_size)
     }
 }
 
 impl PluginLimits {
+    /// Returns the limits of a sandboxed run, by `docs/adr/0004-seams.md`.
+    /// The module size, fuel, memory, read chunk and output limits are lower
+    /// than the limits of [`PluginLimits::default`]. The other limits are
+    /// the same.
+    pub fn restricted() -> Self {
+        PluginLimits {
+            max_module_bytes: 8 << 20,
+            max_fuel: 25_000_000,
+            max_memory_bytes: 16 << 20,
+            max_read_chunk: 512 << 10,
+            max_output_bytes: 32 << 20,
+            ..PluginLimits::default()
+        }
+    }
+
+    /// Returns [`PluginLimits::restricted`] when the host of `context` is in
+    /// sandbox mode or `context.limits` is restricted
+    /// ([`Limits::is_restricted`](weavon_core::Limits::is_restricted)), and
+    /// [`PluginLimits::default`] otherwise. The output limit of `context`
+    /// also applies when it is lower.
+    pub fn for_context(context: &Context) -> Self {
+        let limits = if context.is_sandboxed() || context.limits.is_restricted() {
+            PluginLimits::restricted()
+        } else {
+            PluginLimits::default()
+        };
+        limits.with_max_output_size(context.limits.max_output_size)
+    }
+
+    fn with_max_output_size(self, max_output_size: u64) -> Self {
+        let max_output = usize::try_from(max_output_size).unwrap_or(usize::MAX);
+        PluginLimits {
+            max_output_bytes: self.max_output_bytes.min(max_output),
+            ..self
+        }
+    }
+
     fn interpreter(&self) -> WasmFilterLimits {
         WasmFilterLimits {
             max_module_bytes: self.max_module_bytes,
@@ -152,6 +187,10 @@ pub enum PluginError {
     Io(io::Error),
     /// `weavon_plugin_run` gave this status, which is not 0.
     PluginReturned(i32),
+    /// The cancel token or the deadline of the [`Context`] stopped the run.
+    /// The error is [`Error::Cancelled`](weavon_core::Error::Cancelled) or
+    /// [`Error::Timeout`](weavon_core::Error::Timeout).
+    Interrupted(weavon_core::Error),
 }
 
 impl fmt::Display for PluginError {
@@ -171,6 +210,7 @@ impl fmt::Display for PluginError {
             PluginError::Trap(message) => write!(f, "plugin trap: {message}"),
             PluginError::Io(error) => write!(f, "the plugin output failed: {error}"),
             PluginError::PluginReturned(code) => write!(f, "the plugin returned status {code}"),
+            PluginError::Interrupted(error) => error.fmt(f),
         }
     }
 }
@@ -190,6 +230,7 @@ impl PluginError {
         match error {
             WasmError::Trap(message) => PluginError::Trap(message),
             WasmError::Limit(message) => PluginError::Limit(message),
+            WasmError::Interrupted(error) => PluginError::Interrupted(error),
             other => PluginError::InvalidModule(other),
         }
     }
@@ -402,6 +443,25 @@ pub fn run_plugin(
     Ok(output)
 }
 
+/// Runs a `weavon-plugin-1` module on `source` as [`run_plugin`] does, and
+/// stops it when the cancel token or the deadline of `context` stops the
+/// conversion.
+///
+/// # Errors
+///
+/// As for [`run_plugin_to_writer_with_context`]. [`PluginError::Io`] does
+/// not occur.
+pub fn run_plugin_with_context(
+    wasm: &[u8],
+    source: &dyn ByteSource,
+    limits: &PluginLimits,
+    context: &Context,
+) -> Result<Vec<u8>, PluginError> {
+    let mut output = Vec::new();
+    run_plugin_to_writer_with_context(wasm, source, &mut output, limits, context)?;
+    Ok(output)
+}
+
 /// Runs a `weavon-plugin-1` module on `source`. Each `write` call of the
 /// plugin goes to `out` at once.
 ///
@@ -421,6 +481,38 @@ pub fn run_plugin_to_writer(
     out: &mut dyn io::Write,
     limits: &PluginLimits,
 ) -> Result<PluginStats, PluginError> {
+    run_with_poller(wasm, source, out, limits, Poller::unbounded())
+}
+
+/// Runs a `weavon-plugin-1` module on `source` as [`run_plugin_to_writer`]
+/// does, and checks the cancel token and the deadline of `context`. The
+/// checks come before the decoding, during the decoding and the
+/// validation, and during the run at the fuel interval of the
+/// [sandbox](crate#sandbox), also inside `read_at` and `write`. The run
+/// uses `limits` and no limit of `context`.
+/// [`PluginLimits::for_context`] gives the limits that follow `context`.
+///
+/// # Errors
+///
+/// As for [`run_plugin_to_writer`], and [`PluginError::Interrupted`] when
+/// the cancel token or the deadline stops the run.
+pub fn run_plugin_to_writer_with_context(
+    wasm: &[u8],
+    source: &dyn ByteSource,
+    out: &mut dyn io::Write,
+    limits: &PluginLimits,
+    context: &Context,
+) -> Result<PluginStats, PluginError> {
+    run_with_poller(wasm, source, out, limits, Poller::new(context))
+}
+
+fn run_with_poller(
+    wasm: &[u8],
+    source: &dyn ByteSource,
+    out: &mut dyn io::Write,
+    limits: &PluginLimits,
+    mut poller: Poller,
+) -> Result<PluginStats, PluginError> {
     let len = source.len();
     let size = i64::try_from(len).map_err(|_| PluginError::InputTooLarge(len))?;
     if wasm.len() > limits.max_module_bytes {
@@ -429,7 +521,7 @@ pub fn run_plugin_to_writer(
             limits.max_module_bytes as u64,
         )));
     }
-    let mut poller = Poller::unbounded();
+    poller.tick(0).map_err(PluginError::from_wasm)?;
     let module = decode::parse(wasm, &mut poller).map_err(PluginError::from_wasm)?;
     let codes = validate::compile(&module, &mut poller).map_err(PluginError::from_wasm)?;
     let run = check_module(&module, limits)?;
@@ -442,7 +534,7 @@ pub fn run_plugin_to_writer(
         bytes_written: 0,
         writer_error: None,
     };
-    let mut instance = Instance::with_plugin(&module, &codes, &limits.interpreter(), io)
+    let mut instance = Instance::with_plugin(&module, &codes, &limits.interpreter(), io, poller)
         .map_err(PluginError::from_wasm)?;
     let result = instance
         .initialize()

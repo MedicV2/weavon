@@ -728,3 +728,202 @@ fn a_start_function_runs_under_the_plugin_limits() {
     let result = run_plugin(&with_start(&[LOOP, VOID, BR, 0, END]), &source, &limits);
     assert!(matches!(result, Err(PluginError::OutOfFuel)), "{result:?}");
 }
+
+fn read_then_loop() -> Vec<u8> {
+    plugin(
+        &asm![
+            i64c(0),
+            i32c(0),
+            i32c(16),
+            [CALL, READ_AT, DROP],
+            [LOOP, VOID, BR, 0, END],
+            i32c(0),
+        ],
+        &[],
+    )
+}
+
+struct Cancelling {
+    token: CancelToken,
+    interrupted: bool,
+    source: Pattern,
+}
+
+impl ByteSource for Cancelling {
+    fn len(&self) -> u64 {
+        self.source.len()
+    }
+
+    fn read_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+        self.token.cancel();
+        if self.interrupted {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
+        self.source.read_at(offset, buf)
+    }
+}
+
+#[test]
+fn a_cancelled_or_expired_context_stops_a_plugin_before_it_reads() {
+    let wasm = read_then_loop();
+    let token = CancelToken::new();
+    token.cancel();
+    let mut cancelled = context();
+    cancelled.set_cancel_token(Some(token));
+    let mut expired = context();
+    expired.set_deadline(Some(Instant::now()));
+    for (context, expected) in [
+        (cancelled, weavon_core::Error::Cancelled),
+        (expired, weavon_core::Error::Timeout),
+    ] {
+        let source = Pattern::new(64);
+        let result = run_plugin_with_context(&wasm, &source, &PluginLimits::default(), &context);
+        assert!(
+            matches!(&result, Err(PluginError::Interrupted(error)) if *error == expected),
+            "{result:?}"
+        );
+        assert_eq!(source.given(), 0);
+    }
+}
+
+#[test]
+fn a_cancel_during_the_run_stops_a_loop_and_a_read_at_that_retries() {
+    let wasm = read_then_loop();
+    for interrupted in [false, true] {
+        let token = CancelToken::new();
+        let mut context = context();
+        context.set_cancel_token(Some(token.clone()));
+        let source = Cancelling {
+            token,
+            interrupted,
+            source: Pattern::new(64),
+        };
+        let mut out = Vec::new();
+        let result = run_plugin_to_writer_with_context(
+            &wasm,
+            &source,
+            &mut out,
+            &PluginLimits::default(),
+            &context,
+        );
+        assert!(
+            matches!(
+                result,
+                Err(PluginError::Interrupted(weavon_core::Error::Cancelled))
+            ),
+            "{interrupted}: {result:?}"
+        );
+        assert_eq!(source.source.given(), if interrupted { 0 } else { 16 });
+    }
+    let result = run_plugin(&wasm, &Pattern::new(64), &PluginLimits::default());
+    assert!(matches!(result, Err(PluginError::OutOfFuel)), "{result:?}");
+}
+
+#[test]
+fn a_deadline_that_passes_during_the_run_stops_the_plugin() {
+    struct WaitPast(Instant);
+    impl ByteSource for WaitPast {
+        fn len(&self) -> u64 {
+            64
+        }
+
+        fn read_at(&self, _: u64, _: &mut [u8]) -> io::Result<usize> {
+            while Instant::now() < self.0 {
+                std::thread::sleep(self.0.saturating_duration_since(Instant::now()));
+            }
+            Ok(0)
+        }
+    }
+    let deadline = Instant::now() + Duration::from_millis(20);
+    let mut context = context();
+    context.set_deadline(Some(deadline));
+    let result = run_plugin_with_context(
+        &read_then_loop(),
+        &WaitPast(deadline),
+        &PluginLimits::default(),
+        &context,
+    );
+    assert!(
+        matches!(
+            result,
+            Err(PluginError::Interrupted(weavon_core::Error::Timeout))
+        ),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn restricted_plugin_limits_stop_what_the_defaults_permit() {
+    let normal = PluginLimits::default();
+    let strict = PluginLimits::restricted();
+    assert!(strict.max_module_bytes < normal.max_module_bytes);
+    assert!(strict.max_fuel < normal.max_fuel);
+    assert!(strict.max_memory_bytes < normal.max_memory_bytes);
+    assert!(strict.max_read_chunk < normal.max_read_chunk);
+    assert!(strict.max_output_bytes < normal.max_output_bytes);
+    let source = Pattern::new(1 << 20);
+
+    let large = vec![0; strict.max_module_bytes + 1];
+    let result = run_plugin(&large, &source, &strict);
+    assert!(
+        matches!(&result, Err(PluginError::Limit(m)) if m.contains("module size")),
+        "{result:?}"
+    );
+    let result = run_plugin(&large, &source, &normal);
+    assert!(
+        matches!(result, Err(PluginError::InvalidModule(_))),
+        "{result:?}"
+    );
+
+    let pages = u32::try_from(strict.max_memory_bytes / 65_536 + 1).unwrap();
+    let mut b = imports();
+    b.memory(pages, None);
+    let read = i32::try_from(strict.max_read_chunk + 1).unwrap();
+    let body = asm![i64c(0), i32c(0), i32c(read), [CALL, READ_AT]];
+    let run = b.func(&[], &[I32], &[], &body);
+    b.export("weavon_plugin_run", 0, run);
+    let wasm = b.build();
+    let result = run_plugin(&wasm, &source, &strict);
+    assert!(
+        matches!(result, Err(PluginError::MemoryLimit)),
+        "{result:?}"
+    );
+    let result = run_plugin(&wasm, &source, &normal);
+    assert!(
+        matches!(result, Err(PluginError::PluginReturned(count)) if count == read),
+        "{result:?}"
+    );
+    let roomy = PluginLimits {
+        max_memory_bytes: normal.max_memory_bytes,
+        ..strict
+    };
+    let result = run_plugin(&wasm, &source, &roomy);
+    assert!(
+        matches!(result, Err(PluginError::PluginReturned(READ_LIMIT))),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn a_sandboxed_or_restricted_context_gets_the_restricted_plugin_limits() {
+    let mut context = context();
+    assert_eq!(PluginLimits::for_context(&context), PluginLimits::default());
+    context.set_conversion_limits(ConversionLimits::restricted());
+    assert_eq!(
+        PluginLimits::for_context(&context),
+        PluginLimits::restricted()
+    );
+    context.limits.max_output_size = 1000;
+    assert_eq!(
+        PluginLimits::for_context(&context),
+        PluginLimits {
+            max_output_bytes: 1000,
+            ..PluginLimits::restricted()
+        }
+    );
+    let sandboxed = Context::new(Box::new(PureHost::sandboxed()));
+    assert_eq!(
+        PluginLimits::for_context(&sandboxed),
+        PluginLimits::restricted()
+    );
+}

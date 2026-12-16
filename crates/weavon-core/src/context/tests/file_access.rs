@@ -172,6 +172,8 @@ fn a_failed_copy_of_a_read_only_file_removes_its_temporary_file() {
 fn pure_host_is_not_in_sandbox_mode_unless_asked() {
     assert!(!PureHost::default().is_sandboxed());
     assert!(!Context::pure().host().is_sandboxed());
+    assert!(!Context::pure().is_sandboxed());
+    assert!(Context::new(Box::new(PureHost::sandboxed())).is_sandboxed());
     assert!(PureHost::sandboxed().is_sandboxed());
     assert!(!PureHost::sandboxed().with_sandboxed(false).is_sandboxed());
     assert!(PureHost::default().with_sandboxed(true).is_sandboxed());

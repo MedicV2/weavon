@@ -42,6 +42,8 @@
 //! [`PluginLimits`] sets the read, memory and output limits and the fuel.
 //! The fuel counts each executed instruction, each byte that `read_at`
 //! copies, and the bytes that `write` copies.
+//! [`run_plugin_to_writer_with_context`] also stops the plugin when the
+//! cancel token or the deadline of a [`Context`] stops the conversion.
 //!
 //! # Sandbox
 //!
@@ -91,6 +93,7 @@ mod wasi;
 
 pub use plugin::{
     PluginError, PluginErrorCode, PluginLimits, PluginStats, run_plugin, run_plugin_to_writer,
+    run_plugin_to_writer_with_context, run_plugin_with_context,
 };
 
 use std::fmt;

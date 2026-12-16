@@ -223,7 +223,7 @@ impl PackFileEntry {
     }
 }
 
-fn is_safe_path(path: &str) -> bool {
+pub(super) fn is_safe_path(path: &str) -> bool {
     !path.chars().any(char::is_control) && path.split('/').all(is_safe_media_segment)
 }
 

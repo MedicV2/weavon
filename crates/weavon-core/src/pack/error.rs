@@ -56,7 +56,8 @@ pub enum PackError {
         /// The limit.
         limit: u64,
     },
-    /// A file is larger than the limit of [`VerifiedPack::read_file`](super::VerifiedPack::read_file).
+    /// A file is larger than the limit of [`VerifiedPack::read_file`](super::VerifiedPack::read_file),
+    /// or `plugin.json` is larger than [`PluginDescriptor::MAX_BYTES`](super::PluginDescriptor::MAX_BYTES).
     #[non_exhaustive]
     FileTooLarge {
         /// The path of the file.
@@ -88,6 +89,10 @@ pub enum PackError {
     InvalidIndex(String),
     /// The manifest does not match the schema of rule 2.
     InvalidManifest(String),
+    /// `plugin.json` does not match the schema of
+    /// [`PluginDescriptor`](super::PluginDescriptor), or the pack of the
+    /// descriptor is not of kind `wasm`.
+    InvalidDescriptor(String),
     /// A pack name is not a lowercase letter or digit followed by lowercase
     /// letters, digits, `_` and `-`.
     InvalidName(String),
@@ -154,7 +159,7 @@ impl PackError {
     /// | Code | Variants |
     /// | --- | --- |
     /// | `E_IO` | [`PackError::Io`] |
-    /// | `E_PACK_FORMAT` | the header, the manifest layout, names, paths and targets |
+    /// | `E_PACK_FORMAT` | the header, the manifest layout, the plugin descriptor, names, paths and targets |
     /// | `E_PACK_LIMIT` | each limit of [`PackLimits`](super::PackLimits) and of a read |
     /// | `E_PACK_SIGNATURE` | [`PackError::BadSignature`] |
     /// | `E_PACK_UNKNOWN_KEY` | [`PackError::UnknownKey`] |
@@ -171,6 +176,7 @@ impl PackError {
             | PackError::UnsupportedVersion(_)
             | PackError::Truncated
             | PackError::InvalidManifest(_)
+            | PackError::InvalidDescriptor(_)
             | PackError::InvalidName(_)
             | PackError::InvalidPath(_)
             | PackError::OverlappingFiles { .. }
@@ -262,6 +268,9 @@ impl fmt::Display for PackError {
             ),
             PackError::InvalidIndex(reason) => write!(f, "The index is not valid. {reason}"),
             PackError::InvalidManifest(reason) => write!(f, "The manifest is not valid. {reason}"),
+            PackError::InvalidDescriptor(reason) => {
+                write!(f, "The plugin descriptor is not valid. {reason}")
+            }
             PackError::InvalidName(name) => write!(f, "The pack name {name:?} is not valid."),
             PackError::InvalidPath(path) => {
                 write!(f, "The file path {path:?} is not a safe relative path.")

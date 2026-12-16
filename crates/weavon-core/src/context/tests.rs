@@ -662,7 +662,9 @@ fn restricted_limits_without_an_xml_limit_get_the_restricted_xml_limit() {
         context.conversion_limits().max_xml_memory,
         ConversionLimits::restricted().max_xml_memory
     );
+    assert!(context.limits.is_restricted());
     context.limits.max_input_size = Limits::default().max_input_size;
+    assert!(!context.limits.is_restricted());
     assert_eq!(
         context.conversion_limits().max_xml_memory,
         ConversionLimits::default().max_xml_memory

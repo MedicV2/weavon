@@ -80,6 +80,12 @@ impl Limits {
         }
     }
 
+    /// Returns `true` when no limit is above the same limit of
+    /// [`Limits::restricted`].
+    pub fn is_restricted(&self) -> bool {
+        self.within(&Limits::restricted())
+    }
+
     fn within(&self, other: &Limits) -> bool {
         let Limits {
             max_nesting_depth,
@@ -140,7 +146,7 @@ impl ConversionLimits {
     /// `limits` is above the same limit of [`Limits::restricted`], and the
     /// default otherwise.
     pub fn new(limits: Limits) -> Self {
-        let preset = if limits.within(&Limits::restricted()) {
+        let preset = if limits.is_restricted() {
             ConversionLimits::restricted()
         } else {
             ConversionLimits::default()

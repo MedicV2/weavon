@@ -1,8 +1,7 @@
-//! Typed reads of the JSON objects of a manifest and of an index.
+//! Typed reads of the JSON objects of a manifest, an index and a plugin descriptor.
 //!
 //! An object with a repeated key is an error, so that different readers of
-//! a signed document cannot take different values from it. A key that
-//! the schema does not name is ignored.
+//! a signed document cannot take different values from it.
 
 use weavon_ast::SortCold as _;
 use weavon_ast::json::{JsonItems, JsonKind, JsonTape, JsonValue};
@@ -44,6 +43,19 @@ impl<'t> Object<'t> {
             .find(|(name, _)| *name == key)
             .map(|(_, value)| *value)
             .ok_or_else(|| self.missing(key))
+    }
+
+    pub(super) fn only(&self, keys: &[&str]) -> Result<(), String> {
+        match self.entries.iter().find(|(key, _)| !keys.contains(key)) {
+            Some((key, _)) => Err(self.unknown(key)),
+            None => Ok(()),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn unknown(&self, key: &str) -> String {
+        format!("{} has the unknown key {key:?}.", self.what)
     }
 
     #[cold]

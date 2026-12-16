@@ -10,6 +10,8 @@
 //! in the order of rule 5, and reads the pack through a [`ByteSource`]
 //! in bounded pieces. [`install_pack`] writes a download through a
 //! [`PackStore`] and gives the same result when it runs again after a stop.
+//! [`PluginDescriptor`] reads `plugin.json`, the file that names the
+//! formats and the modules of a pack of kind `wasm`.
 //!
 //! This module calls no file system. `FsPackStore` is the [`PackStore`] of a
 //! folder on Unix and Windows.
@@ -27,6 +29,7 @@ mod fields;
 mod index;
 mod install;
 mod manifest;
+mod plugin_descriptor;
 mod scan;
 mod sha512;
 mod wvpk;
@@ -37,6 +40,8 @@ mod ed25519_tests;
 mod index_tests;
 #[cfg(test)]
 mod install_tests;
+#[cfg(test)]
+mod plugin_descriptor_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]
@@ -49,6 +54,7 @@ pub use error::PackError;
 pub use index::{IndexPackEntry, PackIndex, RootKeyRing, SigningKeyInfo};
 pub use install::{InstallOutcome, PackStore, StagedPack, install_pack};
 pub use manifest::{PERMITTED_LICENCES, PackFileEntry, PackManifest};
+pub use plugin_descriptor::{PluginDescriptor, PluginFormat};
 pub use sha512::{Sha512Hasher, sha512};
 pub use wvpk::{PackBuilder, VerifiedPack, verify_pack};
 

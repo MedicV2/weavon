@@ -810,6 +810,11 @@ impl Context {
         &mut self.inner.host
     }
 
+    /// Returns [`Host::is_sandboxed`] of the host.
+    pub fn is_sandboxed(&self) -> bool {
+        self.inner.host.is_sandboxed()
+    }
+
     /// Puts `host` in place of the host and returns the old host. A step
     /// that Pandoc runs outside `--sandbox`, such as the citation filter,
     /// uses the host of the program for its time.

@@ -8,7 +8,7 @@ use crate::decode::{ConstExpr, FuncType, Mode, Module, Res, memory_op};
 use crate::plugin::PluginIo;
 use crate::validate::{Code, Op};
 use crate::wasi::{HostFn, Wasi};
-use crate::{WasmError, WasmFilterLimits};
+use crate::{Poller, WasmError, WasmFilterLimits};
 
 mod numeric;
 
@@ -113,9 +113,13 @@ impl<'m> Instance<'m> {
         codes: &'m [Code],
         limits: &WasmFilterLimits,
         io: PluginIo<'m>,
+        poller: Poller,
     ) -> Res<Self> {
         let wasi = Wasi::new(&[], &[], &[], 0);
-        Instance::instantiate(module, codes, limits, wasi, Some(io))
+        let mut instance = Instance::instantiate(module, codes, limits, wasi, Some(io))?;
+        instance.cancel = poller.cancel;
+        instance.deadline = poller.deadline;
+        Ok(instance)
     }
 
     fn instantiate(
