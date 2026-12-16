@@ -310,6 +310,20 @@ fn runs_on_one_line_join_into_one_template() {
 }
 
 #[test]
+fn runs_with_no_gap_join_without_a_space() {
+    let mut builder = DocumentSummaryBuilder::default();
+    for n in 1..=3 {
+        let mut page = Page::new(page_number(n), PageBoxes::new(rect(0.0, 0.0, 612.0, 792.0)));
+        for (text, x) in [("Head", 72.0), ("er", 90.0), ("report", 120.0)] {
+            page.items.push(PageItem::GlyphRun(run(9.0, text, x, 40.0)));
+        }
+        builder.observe(&page);
+    }
+    let summary = builder.finish();
+    assert_eq!(summary.repeated_header_patterns()[0].text, "Header report");
+}
+
+#[test]
 fn running_text_normalizes_digits_and_white_space() {
     let cases = [
         ("Page 9 of 500", "Page # of #"),

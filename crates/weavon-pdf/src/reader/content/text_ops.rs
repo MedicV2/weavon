@@ -33,11 +33,10 @@ impl Interpreter<'_, '_> {
         self.move_line(0.0, -self.state.leading);
     }
 
-    /// Moves the text position by `tx` in text space.
-    pub(super) fn advance(&mut self, tx: f64) {
+    pub(super) fn advance(&mut self, (tx, ty): (f64, f64)) {
         let matrix = &mut self.text_matrix;
-        matrix[4] += tx * matrix[0];
-        matrix[5] += tx * matrix[1];
+        matrix[4] += tx * matrix[0] + ty * matrix[2];
+        matrix[5] += tx * matrix[1] + ty * matrix[3];
     }
 
     /// Returns the current baseline point in page space.
@@ -50,9 +49,9 @@ impl Interpreter<'_, '_> {
     /// Shows a string. The text grows only to the text budget that is
     /// left, so a long CMap destination that repeats in one string cannot
     /// build a large string before the budget check.
-    pub(super) fn show(&mut self, bytes: &[u8]) {
+    pub(super) fn show(&mut self, bytes: &[u8]) -> Result<()> {
         if self.stopped {
-            return;
+            return Ok(());
         }
         // One byte stays for the run itself, as in `push_run`.
         let left = self
@@ -73,9 +72,21 @@ impl Interpreter<'_, '_> {
             self.state.word_spacing,
             self.state.horizontal_scale,
         );
-        let mut advance = 0.0;
+        let mut pen = (0.0, 0.0);
         let mut full_budget = false;
+        let mut full_page = false;
+        let recorder = self.recorder();
+        let mut shown = recorder.and_then(|recorder| (recorder.start_glyphs)(self, &font));
+        let geometry = &mut self.geometry;
+        let steps = &mut self.steps;
+        let document = &*self.document;
+        let mut stop = Ok(());
         font.glyphs(bytes, |glyph| {
+            stop = take_step(steps, document);
+            if stop.is_err() {
+                return false;
+            }
+            let from = text.len();
             for c in glyph.text.chars().filter(|c| !c.is_control() || *c == '\t') {
                 if text.len() + c.len_utf8() > left {
                     full_budget = true;
@@ -83,15 +94,44 @@ impl Interpreter<'_, '_> {
                 }
                 text.push(c);
             }
-            let spacing = if glyph.is_space { word_spacing } else { 0.0 };
-            advance += (glyph.width * size + char_spacing + spacing) * scale;
+            let spacing = char_spacing + if glyph.is_space { word_spacing } else { 0.0 };
+            // Horizontal text moves by tx and vertical text by ty
+            // (ISO 32000-1, 9.4.4).
+            let (horizontal_origin, step) = match glyph.vertical {
+                None => (pen, ((glyph.width * size + spacing) * scale, 0.0)),
+                Some(vertical) => {
+                    let (vx, vy) = vertical.origin;
+                    let origin = (pen.0 - vx * size * scale, pen.1 - vy * size);
+                    (origin, (0.0, vertical.advance * size + spacing))
+                }
+            };
+            if let (Some(shown), Some(geometry)) = (&mut shown, geometry.as_mut()) {
+                let place = Place {
+                    pen,
+                    horizontal_origin,
+                    width: glyph.width * size * scale,
+                    step,
+                };
+                let glyph_id = font.glyph_id(glyph.code);
+                let push = geometry.recorder.push_glyph;
+                if !push(shown, geometry, glyph_id, from..text.len(), place) {
+                    text.truncate(from);
+                    full_page = true;
+                    return false;
+                }
+            }
+            pen = (pen.0 + step.0, pen.1 + step.1);
             true
         });
-        self.advance(advance);
+        stop?;
+        self.advance(pen);
         let (end_x, _) = self.point();
         if full_budget {
             // The text budget is for the whole document.
             self.budget.exhausted = true;
+            self.stop();
+        }
+        if full_page {
             self.stop();
         }
         let from_actual_text = if let Some(actual) = self.take_active_actual_text() {
@@ -113,8 +153,11 @@ impl Interpreter<'_, '_> {
         } else {
             false
         };
+        if let Some(recorder) = recorder {
+            (recorder.record_text)(self, &font, &text, shown, from_actual_text);
+        }
         if text.is_empty() {
-            return;
+            return Ok(());
         }
         let run = TextRun {
             text,
@@ -130,6 +173,7 @@ impl Interpreter<'_, '_> {
             rtl_ordered: false,
         };
         self.push_run(run, from_actual_text);
+        Ok(())
     }
 
     /// Adds a run. A run that continues the last run on the same line,

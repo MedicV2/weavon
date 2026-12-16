@@ -20,6 +20,7 @@ weavon-font = { workspace = true }
 weavon-highlight = { workspace = true }
 weavon-vector = { workspace = true }
 weavon-math = { workspace = true }
+weavon-pages = { workspace = true }
 weavon-scene = { workspace = true }
 weavon-tagsoup = { workspace = true }
 flate2 = { workspace = true }

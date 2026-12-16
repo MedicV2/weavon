@@ -6,6 +6,8 @@
 //! from the standard font metrics. The base font name and the font flags
 //! give the bold, italic and monospace style.
 
+use std::rc::Rc;
+
 use crate::PdfResult as Result;
 
 use super::budget::Steps;
@@ -28,6 +30,12 @@ const MAX_CMAP_OPERANDS: usize = 3 * MAX_CMAP_ENTRIES;
 const MAX_CMAP_DESTINATION: usize = 64;
 /// The largest number of bytes of text that one CMap keeps.
 const MAX_CMAP_TEXT_PER_CMAP: usize = 1 << 20;
+/// The number of CIDs, which is the largest number of entries of a
+/// `/CIDToGIDMap`.
+const CIDS: usize = 1 << 16;
+/// The default `/DW2` of a vertical font. It has the vertical origin `vy`
+/// and then the vertical advance `w1y` (ISO 32000-1, 9.7.4.3).
+const DEFAULT_DW2: [f64; 2] = [880.0, -1000.0];
 
 /// A byte range of a codespace: the code length and the lowest and
 /// highest code.
@@ -45,6 +53,7 @@ pub(crate) struct CMap {
     map: Vec<(u32, String)>,
     /// The bytes of text in `map`, replaced entries included.
     text: usize,
+    vertical: bool,
 }
 
 impl CMap {
@@ -134,6 +143,39 @@ enum Widths {
     Fixed(f64),
 }
 
+#[derive(Debug)]
+struct VerticalMetrics {
+    default: [f64; 2],
+    metrics: Vec<(u32, [f64; 3])>,
+}
+
+impl VerticalMetrics {
+    /// The default vertical origin is at half of the horizontal width
+    /// `width` (ISO 32000-1, 9.7.4.3).
+    fn of(&self, code: u32, width: f64, scale: f64) -> Vertical {
+        let [vy, w1y] = self.default;
+        let [advance, x, y] = self
+            .metrics
+            .binary_search_by_key(&code, |&(k, _)| k)
+            .ok()
+            .and_then(|index| self.metrics.get(index))
+            .map_or([w1y, width / 2.0, vy], |&(_, metrics)| metrics);
+        Vertical {
+            advance: advance * scale,
+            origin: (x * scale, y * scale),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Vertical {
+    /// The vertical advance `w1y`. A negative advance moves down.
+    pub(crate) advance: f64,
+    /// The position `(vx, vy)` of the vertical origin from the horizontal
+    /// origin.
+    pub(crate) origin: (f64, f64),
+}
+
 /// One font of a page.
 #[derive(Debug)]
 pub(crate) struct Font {
@@ -144,22 +186,32 @@ pub(crate) struct Font {
     simple: Vec<Option<String>>,
     /// The code spaces of a composite font.
     codespaces: Vec<Codespace>,
+    cid_to_gid: Option<Vec<u16>>,
     widths: Widths,
+    vertical: Option<VerticalMetrics>,
     /// The size of one width unit in text space: 1/1000, or the
     /// `/FontMatrix` scale of a Type 3 font.
     scale: f64,
     pub(crate) bold: bool,
     pub(crate) italic: bool,
     pub(crate) monospace: bool,
+    pub(crate) name: Rc<str>,
+    pub(crate) ascent: f64,
+    pub(crate) descent: f64,
 }
+
+const EM_ASCENT: f64 = 0.8;
+const EM_DESCENT: f64 = -0.2;
 
 /// One glyph of a string.
 pub(crate) struct Glyph<'f> {
+    pub(crate) code: u32,
     pub(crate) text: &'f str,
     /// The advance width in text space for a font size of 1.
     pub(crate) width: f64,
     /// `true` for the single-byte code 32, which takes word spacing.
     pub(crate) is_space: bool,
+    pub(crate) vertical: Option<Vertical>,
 }
 
 impl Font {
@@ -172,11 +224,16 @@ impl Font {
             identity_unicode: false,
             simple: simple_table(BaseEncoding::WinAnsi, &[]),
             codespaces: Vec::new(),
+            cid_to_gid: None,
             widths: Widths::Standard(StandardFont::REGULAR),
+            vertical: None,
             scale: 0.001,
             bold: false,
             italic: false,
             monospace: false,
+            name: Rc::from("Helvetica"),
+            ascent: EM_ASCENT,
+            descent: EM_DESCENT,
         }
     }
 
@@ -247,20 +304,38 @@ impl Font {
             identity_unicode,
             simple: Vec::new(),
             codespaces: Vec::new(),
+            cid_to_gid: None,
             widths: Widths::Fixed(0.5),
+            vertical: None,
             scale: 0.001,
             bold,
             italic,
             monospace,
+            name: Rc::from(
+                dict.get("BaseFont")
+                    .or_else(|| dict.get("Name"))
+                    .and_then(Object::as_name)
+                    .unwrap_or(""),
+            ),
+            ascent: EM_ASCENT,
+            descent: EM_DESCENT,
         };
         if composite {
-            font.codespaces = match document.lookup(dict, "Encoding")? {
-                Object::Stream(stream) => match document.decode_stream(&stream)? {
-                    Ok(data) => font_cmap(document, &data)?.codespaces,
-                    Err(_) => Vec::new(),
-                },
-                _ => Vec::new(),
+            let (codespaces, vertical) = match document.lookup(dict, "Encoding")? {
+                Object::Stream(stream) => {
+                    let mode = stream.dict.get("WMode").and_then(Object::as_i64) == Some(1);
+                    match document.decode_stream(&stream)? {
+                        Ok(data) => {
+                            let cmap = font_cmap(document, &data)?;
+                            (cmap.codespaces, mode || cmap.vertical)
+                        }
+                        Err(_) => (Vec::new(), mode),
+                    }
+                }
+                Object::Name(name) => (Vec::new(), &*name == "V" || name.ends_with("-V")),
+                _ => (Vec::new(), false),
             };
+            font.codespaces = codespaces;
             if font.codespaces.is_empty()
                 && let Some(cmap) = &font.to_unicode
             {
@@ -277,8 +352,35 @@ impl Font {
                 .get("DW")
                 .and_then(Object::as_f64)
                 .unwrap_or(1000.0);
-            let widths = composite_widths(document, metrics_dict)?;
-            font.widths = Widths::Composite { default, widths };
+            let widths = cid_metrics(document, metrics_dict, "W")?;
+            let widths = widths.into_iter().map(|(cid, [width])| (cid, width));
+            font.widths = Widths::Composite {
+                default,
+                widths: widths.collect(),
+            };
+            if vertical {
+                let default = match document.lookup(metrics_dict, "DW2")? {
+                    Object::Array(items) => numbers(&items).unwrap_or(DEFAULT_DW2),
+                    _ => DEFAULT_DW2,
+                };
+                font.vertical = Some(VerticalMetrics {
+                    default,
+                    metrics: cid_metrics(document, metrics_dict, "W2")?,
+                });
+            }
+            if metrics_dict.get("Subtype").and_then(Object::as_name) == Some("CIDFontType2")
+                && let Object::Stream(map) = document.lookup(metrics_dict, "CIDToGIDMap")?
+                && let Ok(map) = document.decode_stream(&map)?
+            {
+                font.cid_to_gid = Some(
+                    map.as_chunks()
+                        .0
+                        .iter()
+                        .take(CIDS)
+                        .map(|&pair| u16::from_be_bytes(pair))
+                        .collect(),
+                );
+            }
         } else {
             font.simple = simple_encoding(document, dict, subtype, &name)?;
             if subtype == "Type3"
@@ -288,6 +390,13 @@ impl Font {
                 font.scale = scale.abs();
             }
             font.widths = simple_widths(document, dict, &descriptor, &name, bold)?;
+        }
+        let metric = |key| descriptor.get(key).and_then(Object::as_f64);
+        if let (Some(ascent), Some(descent)) = (metric("Ascent"), metric("Descent"))
+            && ascent > descent
+        {
+            font.ascent = ascent * font.scale;
+            font.descent = descent * font.scale;
         }
         Ok(font)
     }
@@ -302,7 +411,12 @@ impl Font {
                 (u32::from(b), 1)
             };
             position += len;
-            let width = self.width(code) * self.scale;
+            let units = self.width(code);
+            let vertical = self
+                .vertical
+                .as_ref()
+                .map(|metrics| metrics.of(code, units, self.scale));
+            let width = units * self.scale;
             let mapped = self.to_unicode.as_ref().and_then(|cmap| cmap.get(code));
             let mut buffer = [0u8; 4];
             let text: &str = match mapped {
@@ -318,12 +432,30 @@ impl Font {
                 None => "\u{FFFD}",
             };
             if !each(Glyph {
+                code,
                 text,
                 width,
                 is_space: len == 1 && code == 32,
+                vertical,
             }) {
                 break;
             }
+        }
+    }
+
+    pub(crate) fn is_vertical(&self) -> bool {
+        self.vertical.is_some()
+    }
+
+    /// A TrueType CID font maps the CID through its `/CIDToGIDMap`
+    /// (ISO 32000-1, Table 117).
+    pub(crate) fn glyph_id(&self, code: u32) -> u32 {
+        match &self.cid_to_gid {
+            Some(map) => usize::try_from(code)
+                .ok()
+                .and_then(|cid| map.get(cid))
+                .map_or(0, |&gid| u32::from(gid)),
+            None => code,
         }
     }
 
@@ -496,13 +628,17 @@ fn simple_widths(
     })
 }
 
-/// Reads a `/W` array: `c [w1 w2 ...]` or `c_first c_last w`.
-///
-/// Each group and each width takes one step, so a range that repeats
-/// the same codes cannot do unlimited work.
-fn composite_widths(document: &mut Document<'_>, dict: &Dict) -> Result<Vec<(u32, f64)>> {
-    let mut out: Vec<(u32, f64)> = Vec::new();
-    let Object::Array(items) = document.lookup(dict, "W")? else {
+/// Reads a `/W` array of `N = 1` width or a `/W2` array of `N = 3`
+/// vertical metrics for each CID. A group is `c [v1 v2 ...]` with `N`
+/// values for each CID from `c`, or `c_first c_last v` with the `N`
+/// values `v` for each CID of the range (ISO 32000-1, 9.7.4.3).
+fn cid_metrics<const N: usize>(
+    document: &mut Document<'_>,
+    dict: &Dict,
+    key: &str,
+) -> Result<Vec<(u32, [f64; N])>> {
+    let mut out: Vec<(u32, [f64; N])> = Vec::new();
+    let Object::Array(items) = document.lookup(dict, key)? else {
         return Ok(out);
     };
     let mut steps = document.font_steps(MAX_WIDTH_ENTRIES);
@@ -518,21 +654,21 @@ fn composite_widths(document: &mut Document<'_>, dict: &Dict) -> Result<Vec<(u32
             .map(|item| document.resolve(item))
             .transpose()?
         {
-            Some(Object::Array(widths)) => {
-                for (offset, width) in widths.iter().enumerate() {
+            Some(Object::Array(values)) => {
+                for (offset, values) in values.as_chunks::<N>().0.iter().enumerate() {
                     if !steps.step()? {
                         break 'groups;
                     }
-                    if let (Some(width), Ok(offset)) = (width.as_f64(), u32::try_from(offset)) {
-                        out.push((start.saturating_add(offset), width));
+                    if let (Some(values), Ok(offset)) = (numbers(values), u32::try_from(offset)) {
+                        out.push((start.saturating_add(offset), values));
                     }
                 }
                 index += 2;
             }
             Some(last) => {
-                let (Some(last), Some(width)) = (
+                let (Some(last), Some(values)) = (
                     last.as_i64().and_then(|v| u32::try_from(v).ok()),
-                    items.get(index + 2).and_then(Object::as_f64),
+                    items.get(index + 2..index + 2 + N).and_then(numbers),
                 ) else {
                     break;
                 };
@@ -541,13 +677,13 @@ fn composite_widths(document: &mut Document<'_>, dict: &Dict) -> Result<Vec<(u32
                     if !steps.step()? {
                         break 'groups;
                     }
-                    out.push((code, width));
+                    out.push((code, values));
                     code = match code.checked_add(1) {
                         Some(next) => next,
                         None => break,
                     };
                 }
-                index += 3;
+                index += 2 + N;
             }
             None => break,
         }
@@ -563,6 +699,17 @@ fn composite_widths(document: &mut Document<'_>, dict: &Dict) -> Result<Vec<(u32
         }
     });
     Ok(out)
+}
+
+fn numbers<const N: usize>(items: &[Object]) -> Option<[f64; N]> {
+    if items.len() != N {
+        return None;
+    }
+    let mut out = [0.0; N];
+    for (value, item) in out.iter_mut().zip(items) {
+        *value = item.as_f64()?;
+    }
+    Some(out)
 }
 
 // CMaps.
@@ -631,8 +778,6 @@ enum Section {
     Range,
 }
 
-/// Parses a CMap stream: the code spaces, `bfchar` and `bfrange`.
-///
 /// Each code space, each `bfchar` pair and each code of a `bfrange` takes
 /// one step, a duplicate code too. So a range such as `<0000> <FFFF>`
 /// that repeats many times cannot do unlimited work. Each destination is
@@ -645,7 +790,12 @@ pub(crate) fn parse_cmap(data: &[u8], steps: &mut Steps<'_>, max_text: usize) ->
     let mut operands: Vec<Operand> = Vec::new();
     let mut array: Option<Vec<Vec<u8>>> = None;
     let mut section: Option<Section> = None;
+    let mut wmode = false;
     while let Ok(Some(token)) = lexer.next() {
+        let after_wmode = std::mem::replace(
+            &mut wmode,
+            matches!(&token, Token::Name(name) if name == "WMode"),
+        );
         if lexer.tokens.is_multiple_of(4096) {
             steps.check_deadline()?;
         }
@@ -657,6 +807,7 @@ pub(crate) fn parse_cmap(data: &[u8], steps: &mut Steps<'_>, max_text: usize) ->
                 None if keep => operands.push(Operand::Str(bytes)),
                 None => {}
             },
+            Token::Int(mode) if after_wmode => cmap.vertical = mode == 1,
             Token::ArrayOpen => array = Some(Vec::new()),
             Token::ArrayClose => {
                 if let Some(items) = array.take()

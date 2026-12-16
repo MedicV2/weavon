@@ -404,7 +404,10 @@ impl DocumentSummary {
     }
 
     /// The templates of the header band on at least 3 pages and on at least
-    /// half of the pages, in byte order. Empty for fewer than 3 pages.
+    /// half of the pages, in byte order. Empty for fewer than 3 pages. The
+    /// runs of one line join from left to right, with a space only where the
+    /// gap between two runs is more than 0.15 times the font size, so a word
+    /// that two runs show stays one word.
     pub fn repeated_header_patterns(&self) -> &[RepeatedBand] {
         &self.headers
     }
@@ -556,6 +559,8 @@ impl Template {
     }
 }
 
+const WORD_GAP: f32 = 0.15;
+
 fn line_templates(mut runs: Vec<&GlyphRun>, max_bytes: usize) -> Vec<String> {
     runs.sort_by(|a, b| {
         a.bbox
@@ -578,9 +583,17 @@ fn line_templates(mut runs: Vec<&GlyphRun>, max_bytes: usize) -> Vec<String> {
         .map(|(_, mut line)| {
             line.sort_by(|a, b| a.bbox.x0().total_cmp(&b.bbox.x0()));
             let mut template = Template::new(max_bytes);
+            let mut before: Option<(f32, f32)> = None;
             for run in line {
+                let (x0, x1) = (run.bbox.x0(), run.bbox.x1());
+                if let Some((right, size)) = before
+                    && x0 - right > WORD_GAP * size.max(run.font_size)
+                {
+                    template.push(" ");
+                }
                 template.push(&run.text);
-                template.push(" ");
+                let right = before.map_or(x1, |(right, _)| right.max(x1));
+                before = Some((right, run.font_size));
             }
             template.finish()
         })

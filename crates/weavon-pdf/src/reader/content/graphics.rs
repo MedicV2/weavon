@@ -147,7 +147,10 @@ impl Interpreter<'_, '_> {
         self.path.clear();
     }
 
-    pub(super) fn image(&mut self) {
+    pub(super) fn image(&mut self, key: &str, size: (u32, u32)) {
+        if let Some(recorder) = self.recorder() {
+            (recorder.record_image)(self, key, size);
+        }
         if !self.is_artifact() {
             self.out.image_count += 1;
             let corners = [
@@ -187,7 +190,24 @@ impl Interpreter<'_, '_> {
             return Ok(());
         };
         match stream.dict.get("Subtype").and_then(Object::as_name) {
-            Some("Image") => self.image(),
+            Some("Image") => {
+                let (key, size) = if self.geometry.is_some() {
+                    let key = match entry {
+                        Object::Ref(number, generation) => format!("{number} {generation} R"),
+                        _ => name.to_owned(),
+                    };
+                    let mut pixels = |key| -> Result<u32> {
+                        let value = self.document.lookup(&stream.dict, key)?.as_i64();
+                        Ok(value
+                            .and_then(|value| u32::try_from(value).ok())
+                            .unwrap_or(0))
+                    };
+                    (key, (pixels("Width")?, pixels("Height")?))
+                } else {
+                    (String::new(), (0, 0))
+                };
+                self.image(&key, size);
+            }
             Some("Form") => {
                 // A form that draws itself, directly or through other
                 // forms, stops here.
@@ -243,6 +263,12 @@ impl Interpreter<'_, '_> {
                 {
                     self.state.ctm = multiply(&matrix, &self.state.ctm);
                 }
+                if let Some(recorder) = self.recorder()
+                    && let Some(bbox) = stream.dict.get("BBox")
+                    && let Some(bbox) = self.document.rectangle(bbox)?
+                {
+                    (recorder.clip_to_form)(self, bbox);
+                }
                 if let Some(id) = id {
                     self.forms.push(id);
                 }
@@ -265,10 +291,21 @@ impl Interpreter<'_, '_> {
     /// Skips an inline image: the key and value pairs, `ID`, the data
     /// and `EI`.
     pub(super) fn inline_image(&mut self, parser: &mut Parser<'_>) {
+        let mut key = None;
+        let mut size = (0, 0);
         loop {
             match parser.lexer.next() {
                 Ok(Some(Token::Keyword(b"ID"))) => break,
-                Ok(Some(_)) => {}
+                Ok(Some(Token::Name(name))) => key = Some(name),
+                Ok(Some(Token::Int(value))) => {
+                    let value = u32::try_from(value).unwrap_or(0);
+                    match key.take().as_deref() {
+                        Some("W" | "Width") => size.0 = value,
+                        Some("H" | "Height") => size.1 = value,
+                        _ => {}
+                    }
+                }
+                Ok(Some(_)) => key = None,
                 Ok(None) | Err(_) => return,
             }
         }
@@ -282,12 +319,12 @@ impl Interpreter<'_, '_> {
                     .is_none_or(|&b| is_white(b) || is_delimiter(b))
             {
                 parser.lexer.pos = position + 2;
-                self.image();
+                self.image("inline", size);
                 return;
             }
             position += 1;
         }
         parser.lexer.pos = data.len();
-        self.image();
+        self.image("inline", size);
     }
 }

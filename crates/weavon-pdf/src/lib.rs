@@ -62,9 +62,9 @@ pub use embedded::{
 };
 pub use plan::{PDF_ENGINES, PdfPlan, resolve_pdf_plan, validate_pdf_engine};
 pub use reader::{
-    PAGE_TRUNCATED_DIAGNOSTIC_CODE, PdfPageFallback, PdfPageInfo, SCANNED_PAGE_DIAGNOSTIC_CODE,
-    STREAM_SKIPPED_DIAGNOSTIC_CODE, STRUCTURE_TREE_DIAGNOSTIC_CODE, read_pdf,
-    read_pdf_with_fallback,
+    PAGE_TRUNCATED_DIAGNOSTIC_CODE, PdfPageFallback, PdfPageInfo, PdfPages,
+    SCANNED_PAGE_DIAGNOSTIC_CODE, STREAM_SKIPPED_DIAGNOSTIC_CODE, STRUCTURE_TREE_DIAGNOSTIC_CODE,
+    extract_pdf_pages, read_pdf, read_pdf_with_fallback,
 };
 pub use staging::PdfHost;
 

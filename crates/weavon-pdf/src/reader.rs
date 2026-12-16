@@ -29,6 +29,7 @@ mod encoding;
 mod filters;
 mod footnotes;
 mod layout;
+mod pages;
 pub(crate) mod parser;
 mod tables;
 mod tags;
@@ -43,6 +44,8 @@ use budget::Budget;
 use content::{PageContent, ResourceCache};
 use document::Document;
 use parser::{Dict, Object};
+
+pub use pages::{PdfPages, extract_pdf_pages};
 
 /// The diagnostic code of a page that has images and no extractable
 /// text: the `ScannedPageNeedsOcr` warning.
@@ -142,35 +145,15 @@ pub fn read_pdf_with_fallback(
             &mcid_dirs,
         )?;
         if content.skipped_streams > 0 {
-            diagnostics.push(Diagnostic::warning(
-                STREAM_SKIPPED_DIAGNOSTIC_CODE,
-                format!(
-                    "page {}: the reader skipped {} content stream(s) that did not decode",
-                    index + 1,
-                    content.skipped_streams
-                ),
-            ));
+            diagnostics.push(skipped_streams_warning(index, content.skipped_streams));
         }
         if budget.exhausted {
             contents.push(content);
-            diagnostics.push(Diagnostic::warning(
-                PAGE_TRUNCATED_DIAGNOSTIC_CODE,
-                format!(
-                    "page {}: the document has more content than the reader work limit; the reader keeps the text before the limit and skips the {} page(s) after it",
-                    index + 1,
-                    pages.len() - index - 1
-                ),
-            ));
+            diagnostics.push(document_truncated_warning(index, pages.len() - index - 1));
             break;
         }
         if content.truncated {
-            diagnostics.push(Diagnostic::warning(
-                PAGE_TRUNCATED_DIAGNOSTIC_CODE,
-                format!(
-                    "page {}: the page has more content than the limit; the reader keeps the text before the limit",
-                    index + 1
-                ),
-            ));
+            diagnostics.push(page_truncated_warning(index));
         }
         contents.push(content);
     }
@@ -287,6 +270,36 @@ pub fn read_pdf_with_fallback(
         context.emit_diagnostic(diagnostic);
     }
     Ok(Pandoc { meta, blocks })
+}
+
+fn skipped_streams_warning(index: usize, count: usize) -> Diagnostic {
+    Diagnostic::warning(
+        STREAM_SKIPPED_DIAGNOSTIC_CODE,
+        format!(
+            "page {}: the reader skipped {count} content stream(s) that did not decode",
+            index + 1
+        ),
+    )
+}
+
+fn document_truncated_warning(index: usize, pages_after: usize) -> Diagnostic {
+    Diagnostic::warning(
+        PAGE_TRUNCATED_DIAGNOSTIC_CODE,
+        format!(
+            "page {}: the document has more content than the reader work limit; the reader keeps the text before the limit and skips the {pages_after} page(s) after it",
+            index + 1
+        ),
+    )
+}
+
+fn page_truncated_warning(index: usize) -> Diagnostic {
+    Diagnostic::warning(
+        PAGE_TRUNCATED_DIAGNOSTIC_CODE,
+        format!(
+            "page {}: the page has more content than the limit; the reader keeps the text before the limit",
+            index + 1
+        ),
+    )
 }
 
 /// Returns `true` when `trimmed` is solely a bare page number string

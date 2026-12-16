@@ -10,6 +10,8 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use weavon_pages::{PageItem, PathOp, Rect, Transform2D};
+
 use crate::PdfResult as Result;
 
 use super::budget::{Budget, MAX_PAGE_TOKENS};
@@ -18,7 +20,9 @@ use super::document::{Document, Page};
 use super::parser::{Dict, Object, Parser, Token, is_delimiter, is_white};
 
 mod bidi;
+mod function;
 mod graphics;
+mod items;
 mod text_ops;
 
 use bidi::normalize_rtl_runs;
@@ -28,7 +32,9 @@ pub(crate) use bidi::{
 };
 #[cfg(test)]
 use bidi::{visual_rtl_to_logical_with_actual, visual_rtl_to_logical_with_base};
+use function::{Function, Functions};
 use graphics::matrix_of;
+use items::{Geometry, Paint, Painting, Place, Recorder, Segment};
 
 /// The largest depth of the graphics state stack.
 const MAX_STATE_DEPTH: usize = 64;
@@ -44,6 +50,7 @@ const MAX_PAGE_RULES: usize = 4096;
 const MAX_PAGE_GRAPHICS: usize = 512;
 /// The largest number of segments or rectangles kept in one open path.
 const MAX_PATH_ITEMS: usize = 1024;
+const STEPS_PER_CHECK: usize = 4096;
 
 /// A 2D affine matrix `[a b c d e f]`.
 type Matrix = [f64; 6];
@@ -69,6 +76,14 @@ fn extend_bbox(bbox: &mut Option<[f64; 4]>, x: f64, y: f64) {
         }
         None => *bbox = Some([x, y, x, y]),
     }
+}
+
+fn take_step(steps: &mut usize, document: &Document<'_>) -> Result<()> {
+    *steps += 1;
+    if steps.is_multiple_of(STEPS_PER_CHECK) {
+        document.check_deadline()?;
+    }
+    Ok(())
 }
 
 /// Returns `first × second`: the transform of `first`, then `second`.
@@ -159,6 +174,8 @@ struct GraphicsState {
     horizontal_scale: f64,
     leading: f64,
     rise: f64,
+    paint: Paint,
+    clip: Option<Rect>,
 }
 
 impl Default for GraphicsState {
@@ -172,6 +189,8 @@ impl Default for GraphicsState {
             horizontal_scale: 1.0,
             leading: 0.0,
             rise: 0.0,
+            paint: Paint::default(),
+            clip: None,
         }
     }
 }
@@ -184,13 +203,11 @@ struct Marked {
     actual_bbox: Option<[f64; 4]>,
 }
 
-/// The fonts and the decoded form XObjects of a document, by object
-/// number. Each loads once, also when many pages use it, so a shared form
-/// uses the decode budget once.
 #[derive(Default)]
 pub(crate) struct ResourceCache {
     fonts: Vec<(u32, Rc<Font>)>,
     forms: Vec<(u32, Rc<Vec<u8>>)>,
+    functions: Functions,
 }
 
 #[derive(Default)]
@@ -202,6 +219,7 @@ struct PathState {
     rects: Vec<[(f64, f64); 4]>,
     bbox: Option<[f64; 4]>,
     has_curve: bool,
+    ops: Vec<PathOp>,
 }
 
 impl PathState {
@@ -212,6 +230,7 @@ impl PathState {
         self.rects.clear();
         self.bbox = None;
         self.has_curve = false;
+        self.ops.clear();
     }
 }
 
@@ -234,8 +253,10 @@ struct Interpreter<'d, 'a> {
     forms: Vec<u32>,
     /// The content tokens of the page, the operands and the forms included.
     tokens: usize,
+    steps: usize,
     /// `true` after a limit stops the page.
     stopped: bool,
+    geometry: Option<Geometry>,
 }
 
 /// Runs the content streams of a page. The work takes from `budget`, so
@@ -262,44 +283,8 @@ pub(crate) fn interpret_with_dir(
     page_index: usize,
     mcid_dirs: &HashMap<(usize, i64), bool>,
 ) -> Result<PageContent> {
-    let mut interpreter = Interpreter {
-        document,
-        cache,
-        budget,
-        out: PageContent::default(),
-        run_actual_ranges: Vec::new(),
-        state: GraphicsState::default(),
-        stack: Vec::new(),
-        overflow: 0,
-        text_matrix: IDENTITY,
-        line_matrix: IDENTITY,
-        path: PathState::default(),
-        marked: Vec::new(),
-        marked_overflow: 0,
-        forms: Vec::new(),
-        tokens: 0,
-        stopped: false,
-    };
-    let contents = interpreter.document.lookup(&page.dict, "Contents")?;
-    let streams = match contents {
-        Object::Array(items) => items,
-        other => Rc::from([other]),
-    };
-    // The streams of a page join into one stream: an operator can start in
-    // one stream and end in the next.
-    let mut data = Vec::new();
-    for item in streams.iter().take(10_000) {
-        if let Object::Stream(stream) = interpreter.document.resolve(item)? {
-            match interpreter.document.decode_stream(&stream)? {
-                Ok(bytes) => {
-                    data.extend_from_slice(&bytes);
-                    data.push(b'\n');
-                }
-                Err(_) => interpreter.out.skipped_streams += 1,
-            }
-        }
-    }
-    interpreter.run(&data, &page.resources, 0)?;
+    let mut interpreter = Interpreter::new(document, cache, budget, None);
+    interpreter.run_page(page)?;
     normalize_rtl_runs(
         &mut interpreter.out.runs,
         &interpreter.run_actual_ranges,
@@ -309,6 +294,80 @@ pub(crate) fn interpret_with_dir(
         mcid_dirs,
     );
     Ok(interpreter.out)
+}
+
+pub(crate) fn interpret_items(
+    document: &mut Document<'_>,
+    cache: &mut ResourceCache,
+    budget: &mut Budget,
+    page: &Page,
+    page_to_display: Transform2D,
+    visible: Rect,
+    max_output: usize,
+) -> Result<(PageContent, Vec<PageItem>)> {
+    let geometry = Geometry::new(page_to_display, max_output);
+    let mut interpreter = Interpreter::new(document, cache, budget, Some(geometry));
+    interpreter.state.clip = Some(visible);
+    interpreter.run_page(page)?;
+    interpreter.document.check_deadline()?;
+    let items = interpreter
+        .geometry
+        .map(|geometry| geometry.items)
+        .unwrap_or_default();
+    Ok((interpreter.out, items))
+}
+
+impl<'d, 'a> Interpreter<'d, 'a> {
+    fn new(
+        document: &'d mut Document<'a>,
+        cache: &'d mut ResourceCache,
+        budget: &'d mut Budget,
+        geometry: Option<Geometry>,
+    ) -> Self {
+        Interpreter {
+            document,
+            cache,
+            budget,
+            out: PageContent::default(),
+            run_actual_ranges: Vec::new(),
+            state: GraphicsState::default(),
+            stack: Vec::new(),
+            overflow: 0,
+            text_matrix: IDENTITY,
+            line_matrix: IDENTITY,
+            path: PathState::default(),
+            marked: Vec::new(),
+            marked_overflow: 0,
+            forms: Vec::new(),
+            tokens: 0,
+            steps: 0,
+            stopped: false,
+            geometry,
+        }
+    }
+
+    fn run_page(&mut self, page: &Page) -> Result<()> {
+        let contents = self.document.lookup(&page.dict, "Contents")?;
+        let streams = match contents {
+            Object::Array(items) => items,
+            other => Rc::from([other]),
+        };
+        // The streams of a page form one stream, and an operator can start in
+        // one stream and end in the next (ISO 32000-1, 7.8.2).
+        let mut data = Vec::new();
+        for item in streams.iter().take(10_000) {
+            if let Object::Stream(stream) = self.document.resolve(item)? {
+                match self.document.decode_stream(&stream)? {
+                    Ok(bytes) => {
+                        data.extend_from_slice(&bytes);
+                        data.push(b'\n');
+                    }
+                    Err(_) => self.out.skipped_streams += 1,
+                }
+            }
+        }
+        self.run(&data, &page.resources, 0)
+    }
 }
 
 impl Interpreter<'_, '_> {
@@ -340,7 +399,6 @@ impl Interpreter<'_, '_> {
         let mut parser = Parser::new(data, 0, max_depth);
         let mut operands: Vec<Object> = Vec::new();
         let mut counted = 0usize;
-        let mut steps = 0usize;
         let mut limited = false;
         loop {
             let used = parser.lexer.tokens - counted;
@@ -350,10 +408,7 @@ impl Interpreter<'_, '_> {
             if self.stopped {
                 break;
             }
-            steps += 1;
-            if steps.is_multiple_of(4096) {
-                self.document.check_deadline()?;
-            }
+            take_step(&mut self.steps, self.document)?;
             parser.lexer.max_tokens = counted.saturating_add(self.tokens_left());
             let token = match parser.lexer.next() {
                 Ok(Some(token)) => token,
@@ -455,13 +510,13 @@ impl Interpreter<'_, '_> {
             b"T*" => self.next_line(),
             b"Tj" => {
                 if let Some(bytes) = operands.first().and_then(Object::as_bytes) {
-                    self.show(bytes);
+                    self.show(bytes)?;
                 }
             }
             b"'" => {
                 self.next_line();
                 if let Some(bytes) = operands.first().and_then(Object::as_bytes) {
-                    self.show(bytes);
+                    self.show(bytes)?;
                 }
             }
             b"\"" => {
@@ -469,10 +524,10 @@ impl Interpreter<'_, '_> {
                 self.state.char_spacing = number(1).unwrap_or(0.0);
                 self.next_line();
                 if let Some(bytes) = operands.get(2).and_then(Object::as_bytes) {
-                    self.show(bytes);
+                    self.show(bytes)?;
                 }
             }
-            b"TJ" => self.show_array(operands),
+            b"TJ" => self.show_array(operands)?,
             b"BMC" => self.begin_marked(operands.first().and_then(Object::as_name), None),
             b"BDC" => {
                 let (mcid, actual_text) = self.marked_properties(operands, resources)?;
@@ -500,6 +555,7 @@ impl Interpreter<'_, '_> {
                     self.path.cur = Some(pt);
                     self.path.start = Some(pt);
                     extend_bbox(&mut self.path.bbox, pt.0, pt.1);
+                    self.record_segment(Segment::Move(pt));
                 }
             }
             b"l" => {
@@ -512,31 +568,38 @@ impl Interpreter<'_, '_> {
                     }
                     self.path.cur = Some(pt);
                     extend_bbox(&mut self.path.bbox, pt.0, pt.1);
+                    self.record_segment(Segment::Line(pt));
                 }
             }
             b"c" => self.path_curve(operands),
-            b"v" | b"y" => self.path_curve_short(operands),
+            b"v" | b"y" => self.path_curve_short(operands, operator == b"v"),
             b"h" => {
                 if let (Some(cur), Some(start)) = (self.path.cur, self.path.start) {
                     if self.path.segments.len() < MAX_PATH_ITEMS {
                         self.path.segments.push((cur.0, cur.1, start.0, start.1));
                     }
                     self.path.cur = Some(start);
+                    self.record_segment(Segment::Close);
                 }
             }
             b"re" => self.path_rect(operands),
-            b"S" => self.paint_path(false, true),
-            b"s" => self.paint_path(true, true),
-            b"f" | b"F" | b"f*" => self.paint_path(false, false),
-            b"B" | b"B*" => self.paint_path(false, true),
-            b"b" | b"b*" => self.paint_path(true, true),
-            b"n" => self.path.clear(),
-            _ => {}
+            b"n" => {
+                self.end_path(None);
+                self.path.clear();
+            }
+            _ => {
+                if let Some(painting) = Painting::of(operator) {
+                    self.end_path(Some(&painting));
+                    self.paint_path(painting.close, painting.stroke);
+                } else if let Some(recorder) = self.recorder() {
+                    (recorder.paint_operator)(self, operator, operands, resources)?;
+                }
+            }
         }
         Ok(())
     }
 
-    fn show_array(&mut self, operands: &[Object]) {
+    fn show_array(&mut self, operands: &[Object]) -> Result<()> {
         for item in operands
             .first()
             .and_then(Object::as_array)
@@ -546,16 +609,21 @@ impl Interpreter<'_, '_> {
                 break;
             }
             match item {
-                Object::Str(bytes) => self.show(bytes),
+                Object::Str(bytes) => self.show(bytes)?,
                 other => {
                     if let Some(adjust) = other.as_f64() {
-                        let tx =
-                            -adjust / 1000.0 * self.state.font_size * self.state.horizontal_scale;
-                        self.advance(tx);
+                        let shift = -adjust / 1000.0 * self.state.font_size;
+                        let vertical = self.state.font.as_deref().is_some_and(Font::is_vertical);
+                        self.advance(if vertical {
+                            (0.0, shift)
+                        } else {
+                            (shift * self.state.horizontal_scale, 0.0)
+                        });
                     }
                 }
             }
         }
+        Ok(())
     }
 
     /// The marked content id and the actual text of the property list of a
@@ -592,6 +660,22 @@ impl Interpreter<'_, '_> {
         })
     }
 
+    fn recorder(&self) -> Option<&'static Recorder> {
+        self.geometry.as_ref().map(|geometry| geometry.recorder)
+    }
+
+    fn record_segment(&mut self, segment: Segment) {
+        if let Some(recorder) = self.recorder() {
+            (recorder.push_segment)(self, segment);
+        }
+    }
+
+    fn end_path(&mut self, painting: Option<&Painting>) {
+        if let Some(recorder) = self.recorder() {
+            (recorder.finish_path)(self, painting);
+        }
+    }
+
     fn path_curve(&mut self, operands: &[Object]) {
         let number = |index: usize| operands.get(index).and_then(Object::as_f64);
         if let (Some(x1), Some(y1), Some(x2), Some(y2), Some(x3), Some(y3)) = (
@@ -610,20 +694,32 @@ impl Interpreter<'_, '_> {
             extend_bbox(&mut self.path.bbox, p3.0, p3.1);
             self.path.cur = Some(p3);
             self.path.has_curve = true;
+            self.record_segment(Segment::Cubic([p1, p2, p3]));
         }
     }
 
-    fn path_curve_short(&mut self, operands: &[Object]) {
+    /// The first control point of `v` is the current point, and the second
+    /// control point of `y` is the end point (ISO 32000-1, Table 59).
+    fn path_curve_short(&mut self, operands: &[Object], first_is_current: bool) {
         let number = |index: usize| operands.get(index).and_then(Object::as_f64);
         if let (Some(x1), Some(y1), Some(x2), Some(y2)) =
             (number(0), number(1), number(2), number(3))
         {
             let p1 = transform(&self.state.ctm, x1, y1);
             let p2 = transform(&self.state.ctm, x2, y2);
+            let current = self.path.cur;
             extend_bbox(&mut self.path.bbox, p1.0, p1.1);
             extend_bbox(&mut self.path.bbox, p2.0, p2.1);
             self.path.cur = Some(p2);
             self.path.has_curve = true;
+            let controls = if first_is_current {
+                current.map(|current| [current, p1, p2])
+            } else {
+                Some([p1, p2, p2])
+            };
+            if let Some(controls) = controls {
+                self.record_segment(Segment::Cubic(controls));
+            }
         }
     }
 
@@ -647,6 +743,12 @@ impl Interpreter<'_, '_> {
             }
             self.path.cur = Some(corners[0]);
             self.path.start = Some(corners[0]);
+            let [p0, p1, p2, p3] = corners;
+            self.record_segment(Segment::Move(p0));
+            for corner in [p1, p2, p3] {
+                self.record_segment(Segment::Line(corner));
+            }
+            self.record_segment(Segment::Close);
         }
     }
 
@@ -773,7 +875,7 @@ fn visual_rtl_to_logical(text: &str) -> String {
 mod tests {
     use super::*;
 
-    fn single_page_content(stream_body: &str) -> PageContent {
+    fn single_page_pdf(stream_body: &str) -> Vec<u8> {
         let mut objects = vec![
             b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>".to_vec(),
@@ -804,12 +906,43 @@ mod tests {
             )
             .bytes(),
         );
+        pdf
+    }
+
+    fn single_page_content(stream_body: &str) -> PageContent {
+        let pdf = single_page_pdf(stream_body);
         let ctx = weavon_core::Context::pure();
         let mut budget = Budget::new(&ctx);
         let mut doc = Document::open(&pdf, &ctx).expect("open pdf");
         let pages = doc.pages().expect("pages");
         let mut cache = ResourceCache::default();
         interpret(&mut doc, &mut cache, &mut budget, &pages[0]).expect("interpret")
+    }
+
+    #[test]
+    fn cancelling_stops_a_long_string_before_it_keeps_its_text() {
+        let pdf = single_page_pdf("");
+        let token = weavon_core::CancelToken::new();
+        let mut context = weavon_core::Context::pure();
+        context.set_cancel_token(Some(token.clone()));
+        let mut document = Document::open(&pdf, &context).expect("open pdf");
+        let pages = document.pages().expect("pages");
+        let mut cache = ResourceCache::default();
+        let mut budget = Budget::new(&context);
+        let text_left = budget.text_left(0);
+        let geometry = Geometry::new(Transform2D::IDENTITY, usize::MAX);
+        let mut interpreter =
+            Interpreter::new(&mut document, &mut cache, &mut budget, Some(geometry));
+        let content = format!("BT /F1 10 Tf ({}) Tj ET", "x".repeat(100_000));
+        token.cancel();
+        let read = interpreter.run(content.as_bytes(), &pages[0].resources, 0);
+        let cancelled = matches!(
+            read.map_err(|error| *error.0),
+            Err(weavon_core::Error::Cancelled)
+        );
+        assert!(cancelled, "the string ran to its end");
+        assert!(interpreter.out.runs.is_empty());
+        assert_eq!(budget.text_left(0), text_left, "the string kept its text");
     }
 
     #[test]

@@ -146,7 +146,9 @@ pub struct Glyph {
     /// shows several characters, and a glyph with no text has an empty
     /// range.
     pub text_range: Range<u32>,
-    /// The origin on the baseline, in display space.
+    /// The origin in display space. Horizontal text has its origin on the
+    /// baseline. Vertical text has its origin at the top of the glyph, by
+    /// default at the middle of the glyph width.
     pub origin: Point,
     /// The advance to the origin of the next glyph, in points.
     pub advance: f32,

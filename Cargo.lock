@@ -1231,6 +1231,7 @@ dependencies = [
  "weavon-font",
  "weavon-highlight",
  "weavon-math",
+ "weavon-pages",
  "weavon-scene",
  "weavon-tagsoup",
  "weavon-vector",

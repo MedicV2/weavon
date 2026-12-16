@@ -76,6 +76,8 @@ pub(crate) struct Page {
     /// The media box: lower-left x, lower-left y, upper-right x and
     /// upper-right y.
     pub(crate) media_box: [f64; 4],
+    pub(crate) crop_box: Option<[f64; 4]>,
+    pub(crate) rotate: i64,
 }
 
 /// An open PDF file.
@@ -557,6 +559,8 @@ impl<'a> Document<'a> {
         struct Inherited {
             resources: Option<Object>,
             media_box: Option<Object>,
+            crop_box: Option<Object>,
+            rotate: Option<Object>,
         }
         let catalog = self.catalog()?;
         let Some(root) = catalog.get("Pages").cloned() else {
@@ -591,11 +595,24 @@ impl<'a> Document<'a> {
                 continue;
             };
             let mut inherited = inherited;
-            if let Some(resources) = dict.get("Resources") {
-                Rc::make_mut(&mut inherited).resources = Some(resources.clone());
+            // A null value is the same as no entry, so the node keeps the
+            // value of its parent (ISO 32000-1, 7.3.9).
+            let mut own = |key| {
+                let value = dict.get(key)?;
+                let null = self.resolve(value).is_ok_and(|value| value.is_null());
+                (!null).then(|| value.clone())
+            };
+            if let Some(resources) = own("Resources") {
+                Rc::make_mut(&mut inherited).resources = Some(resources);
             }
-            if let Some(media_box) = dict.get("MediaBox") {
-                Rc::make_mut(&mut inherited).media_box = Some(media_box.clone());
+            if let Some(media_box) = own("MediaBox") {
+                Rc::make_mut(&mut inherited).media_box = Some(media_box);
+            }
+            if let Some(crop_box) = own("CropBox") {
+                Rc::make_mut(&mut inherited).crop_box = Some(crop_box);
+            }
+            if let Some(rotate) = own("Rotate") {
+                Rc::make_mut(&mut inherited).rotate = Some(rotate);
             }
             let kind = dict.get("Type").and_then(Object::as_name);
             let kids = dict.get("Kids").cloned();
@@ -654,11 +671,23 @@ impl<'a> Document<'a> {
                 None => None,
             }
             .unwrap_or([0.0, 0.0, 612.0, 792.0]);
+            // `read_pdf` does not use these entries, so a broken one counts
+            // as absent and does not stop the document.
+            let crop_box = match &inherited.crop_box {
+                Some(crop_box) => self.rectangle(crop_box).ok().flatten(),
+                None => None,
+            };
+            let rotate = match &inherited.rotate {
+                Some(rotate) => self.resolve(rotate).ok().and_then(|rotate| rotate.as_i64()),
+                None => None,
+            };
             pages.push(Page {
                 id,
                 dict,
                 resources,
                 media_box,
+                crop_box,
+                rotate: rotate.unwrap_or(0),
             });
         }
         if !saw_valid_root {
@@ -667,7 +696,7 @@ impl<'a> Document<'a> {
         Ok(pages)
     }
 
-    fn rectangle(&mut self, object: &Object) -> Result<Option<[f64; 4]>> {
+    pub(crate) fn rectangle(&mut self, object: &Object) -> Result<Option<[f64; 4]>> {
         let object = self.resolve(object)?;
         let Some(items) = object.as_array() else {
             return Ok(None);

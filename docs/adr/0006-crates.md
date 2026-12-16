@@ -131,6 +131,7 @@ This table has one row for each crate, and the check reads it. In each table tha
 | `weavon-docx` | `weavon-markdown` | Temporary. A dev dependency only. It goes away when the style hierarchy test and the CriticMarkup round trip move to the tests of `weavon`. |
 | `weavon-docx` | `weavon-markdown-writer` | Temporary. A dev dependency only. It goes away with the entry above. |
 | `weavon-pdf` | `weavon-ast` | Temporary. The present PDF writer reads the tree. The entry goes away when the writer reads positioned pages from `weavon-typeset`. |
+| `weavon-pdf` | `weavon-scene` | Temporary. The embedded PDF writer reads the page setup and the paragraph formats of a Word source from its `SceneDoc`. The entry goes away with the entry above. |
 
 ### Disallowed methods
 

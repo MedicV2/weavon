@@ -907,6 +907,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "weavon-pages"
+version = "0.3.1"
+
+[[package]]
 name = "weavon-pdf"
 version = "0.3.1"
 dependencies = [
@@ -921,6 +925,7 @@ dependencies = [
  "weavon-font",
  "weavon-highlight",
  "weavon-math",
+ "weavon-pages",
  "weavon-scene",
  "weavon-tagsoup",
  "weavon-vector",
