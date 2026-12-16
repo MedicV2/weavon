@@ -661,8 +661,14 @@ impl Parser<'_> {
             "mac" => state.code_page = CodePage::Mac,
             "pc" => state.code_page = CodePage::Pc,
             "pca" => state.code_page = CodePage::Pca,
-            "ansicpg" if value != 1252 => {
-                self.context.report(LogMessage::UnsupportedCodePage(value))
+            "ansicpg" => {
+                if !self.context.compat_mode().is_compat()
+                    && let Some(page) = CodePage::windows(value)
+                {
+                    state.code_page = page;
+                } else if value != 1252 {
+                    self.context.report(LogMessage::UnsupportedCodePage(value));
+                }
             }
             "uc" if number.is_some() => {
                 state.fallback = usize::try_from(value).unwrap_or_default();
