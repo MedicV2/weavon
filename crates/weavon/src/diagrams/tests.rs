@@ -4,6 +4,7 @@ use weavon_core::{Context, PureHost};
 use super::svg::{FONT_SIZE, LINE_HEIGHT, text_width};
 use super::*;
 
+mod dot_cases;
 mod gantt_cases;
 
 fn render(kind: &str, source: &str) -> String {
@@ -1218,15 +1219,6 @@ fn mermaid_edge_labels_and_subgraph_titles() {
     for text in [">x; y<", ">a &amp; b<", ">Array[]<", ">Quote&quot;<"] {
         assert!(svg.contains(text), "{text}: {svg}");
     }
-}
-
-#[test]
-fn dot_plus_joins_only_strings() {
-    let svg = render("dot", "digraph { a + b \"c\" ; \"d\" + \"e\" }");
-    for text in [">b<", ">c<", ">de<"] {
-        assert!(svg.contains(text), "{text}: {svg}");
-    }
-    assert!(!svg.contains(">bc<"), "{svg}");
 }
 
 #[test]
