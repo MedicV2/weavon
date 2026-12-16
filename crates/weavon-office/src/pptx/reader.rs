@@ -433,14 +433,19 @@ impl SlideReader<'_, '_> {
             self.media.push((part, name.to_string()));
             name.into_string()
         };
-        let title = shape
+        let properties = shape
             .child(P, "nvPicPr")
-            .and_then(|props| props.child(P, "cNvPr"))
+            .and_then(|props| props.child(P, "cNvPr"));
+        let title = properties
             .and_then(|props| props.attr_unqualified("name"))
             .unwrap_or_default();
+        let alt = properties
+            .and_then(|props| props.attr_unqualified("descr"))
+            .filter(|text| !text.is_empty())
+            .map_or_else(Vec::new, |text| vec![Inline::Str(text.into())]);
         Ok(Some(Inline::image(
             Attr::default(),
-            Vec::new(),
+            alt,
             Target::new(url, title),
         )))
     }

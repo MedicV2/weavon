@@ -1924,3 +1924,40 @@ fn pptx_writes_the_tex_of_refused_math_in_its_own_run() {
         "{texts:?}"
     );
 }
+
+#[test]
+fn pptx_reader_keeps_picture_alt_text() {
+    let source = "chart.svg";
+    let alt = Inline::Str("Sales & returns".into());
+    let doc = Pandoc {
+        blocks: vec![
+            header(1, "Report"),
+            Block::Para(vec![Inline::image(
+                Attr::default(),
+                vec![alt.clone()],
+                Target::new(source, ""),
+            )]),
+        ],
+        ..Pandoc::default()
+    };
+    let mut context = native();
+    context.media.insert(
+        source,
+        weavon_core::MediaItem {
+            mime_type: "image/svg+xml".into(),
+            contents: br#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"><rect width="12" height="8" /></svg>"#.to_vec(),
+        },
+    );
+    let bytes = write(&doc, &WriterOptions::default(), &mut context).unwrap();
+    for mut ctx in [Context::pure(), native()] {
+        let slides = read("pptx", &bytes, &mut ctx).unwrap();
+        assert!(
+            slides.blocks.iter().any(|block| {
+                matches!(block, Block::Para(inlines) if inlines.iter().any(|inline|
+                matches!(inline, Inline::Image(image) if image.1.as_slice() == std::slice::from_ref(&alt))))
+            }),
+            "{:?}",
+            slides.blocks
+        );
+    }
+}
