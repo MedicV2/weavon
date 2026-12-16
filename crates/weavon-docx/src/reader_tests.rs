@@ -117,6 +117,24 @@ const BORDER: &str =
     r#"<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>"#;
 
 #[test]
+fn checkbox_accepts_boolean_and_numeric_states() {
+    for (state, symbol) in [("1", "☒"), ("true", "☒"), ("0", "☐"), ("false", "☐")] {
+        let body = format!(
+            r#"<w:p><w:sdt xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
+               mc:Ignorable="w14">
+               <w:sdtPr><w14:checkbox><w14:checked w14:val="{state}"/></w14:checkbox></w:sdtPr>
+               <w:sdtContent><w:r><w:t>{symbol}</w:t></w:r></w:sdtContent>
+               </w:sdt></w:p>"#
+        );
+        assert_eq!(
+            read(&body, &Parts::default()),
+            vec![para(symbol)],
+            "{state}"
+        );
+    }
+}
+
+#[test]
 fn goback_bookmark_preserves_character_style_run_boundary() {
     let body = r#"<w:p>
   <w:r><w:rPr><w:rStyle w:val="Italic"/></w:rPr><w:t xml:space="preserve">One </w:t></w:r>
