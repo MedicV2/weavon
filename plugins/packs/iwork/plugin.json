@@ -1,0 +1,9 @@
+{
+  "abi": "weavon-plugin-1",
+  "output": "pandoc-json",
+  "formats": [
+    {"name": "pages", "extensions": ["pages"], "module": "iwork.wasm"},
+    {"name": "key", "extensions": ["key"], "module": "iwork.wasm"},
+    {"name": "numbers", "extensions": ["numbers"], "module": "iwork.wasm"}
+  ]
+}

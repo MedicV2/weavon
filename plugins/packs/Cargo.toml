@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["weavon-plugin-sdk", "mail"]
+members = ["weavon-plugin-sdk", "mail", "iwork"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,6 +18,7 @@ weavon-archive = { path = "../../crates/weavon-archive" }
 weavon-ast = { path = "../../crates/weavon-ast" }
 weavon-core = { path = "../../crates/weavon-core" }
 weavon-wasm-filter = { path = "../../crates/weavon-wasm-filter" }
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

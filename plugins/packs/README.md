@@ -6,6 +6,7 @@ This folder is a Cargo workspace for the plugin modules of ADR 0013 ([`docs/adr/
 | --- | --- |
 | `weavon-plugin-sdk/` | Safe wrappers of the plugin interface, and a runner for host tests |
 | `mail/` | The mail plugin, its `plugin.json` descriptor, and its tests |
+| `iwork/` | The iWork plugin, its `plugin.json` descriptor, and its tests |
 | `deny.toml` | The licence policy of the plugin dependencies |
 
 ## Build and test
@@ -14,10 +15,11 @@ Install the target once with `rustup target add wasm32-unknown-unknown`. Then ru
 
 ```sh
 cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-mail
+cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-iwork
 cargo test --manifest-path plugins/packs/Cargo.toml
 ```
 
-The module is `plugins/packs/target/wasm32-unknown-unknown/release/mail.wasm`, the file that `plugin.json` names. The tests in `mail/tests/wasm.rs` build the release module and run it in `weavon_wasm_filter` with `PluginLimits::restricted()`. The other tests run the plugin on the host through `weavon_plugin_sdk::run_on_bytes`.
+The modules are `plugins/packs/target/wasm32-unknown-unknown/release/mail.wasm` and `plugins/packs/target/wasm32-unknown-unknown/release/iwork.wasm`, the files that the `plugin.json` descriptors name. The tests in `mail/tests/wasm.rs` and `iwork/tests/wasm.rs` build the release module and run it in `weavon_wasm_filter` with `PluginLimits::restricted()`. The other tests run the plugin on the host through `weavon_plugin_sdk::run_on_bytes`.
 
 ## Write a plugin
 
@@ -78,3 +80,56 @@ The host gives each run a fuel budget. `PluginLimits::restricted()` gives a smal
 - A compressed RTF body (`PidTagRtfCompressed`) is not read. The plugin reads the plain text body or the HTML body.
 - An attached message is a row of the attachment table. Its contents are not shown.
 - 8-bit strings in a code page other than UTF-8 are read as Windows-1252.
+
+## The iwork plugin
+
+The plugin reads one Apple iWork package. The package is a ZIP archive with its parts at the top, or in one document folder such as `Report.pages/`. Other files next to the folder, such as `README.txt` or `__MACOSX/`, do not change the output. An archive with two document folders ends with the failure `Malformed`. The parts tell the plugin which program made the package.
+
+| Package | Recognised by | Output |
+| --- | --- | --- |
+| Keynote `.key` | `Index/Slide*.iwa` or `Index/MasterSlide*.iwa` | Each slide under a level 1 heading, with its text, its tables, and a `notes` division |
+| Numbers `.numbers` | A sheet in `Index/Document.iwa` | Each sheet under a level 1 heading, with its tables |
+| Pages `.pages` | Each other package with `.iwa` files | The body text with its headings and tables |
+| iWork '09 | `index.xml` or `index.apxl` | The paragraphs |
+
+An `.iwa` file is a sequence of Snappy chunks that hold Protocol Buffers messages. The plugin has its own Snappy decoder and its own Protocol Buffers reader. A paragraph is a heading when its style, or a parent style, has the name `Title`, `Heading`, or `Heading N`. A table cell gives its text, number, date, duration, or Boolean value.
+
+The XML of an iWork '09 package is UTF-8, or UTF-16 with a byte order mark.
+
+A package with a preview image and no text that the plugin can read gives a notice. The metadata `iwork-preview` names the image.
+
+### Caps
+
+An input that passes a cap ends with the failure `Limit`. The constants are in `iwork/src/lib.rs`. The plugin reads the central directory of the archive and each part that it needs at their offsets, so its memory does not depend on the size of the package.
+
+| Cap | Constant |
+| --- | --- |
+| Size of the package | `MAX_INPUT_BYTES` |
+| Entries of the package | `MAX_ENTRIES` |
+| Central directory of the package | `MAX_DIRECTORY_BYTES` |
+| One entry, before and after decompression | `MAX_ENTRY_BYTES` |
+| All entries after decompression | `MAX_INFLATED_BYTES` |
+| Compression ratio of one entry | `MAX_RATIO` |
+| Snappy chunks of one `.iwa` file | `MAX_CHUNKS` |
+| One Snappy chunk after decompression | `MAX_CHUNK_BYTES` |
+| One `.iwa` file after decompression | `MAX_IWA_BYTES` |
+| All `.iwa` files after decompression | `MAX_TOTAL_IWA_BYTES` |
+| Objects of the package | `MAX_OBJECTS` |
+| The XML of an iWork '09 package | `MAX_XML_BYTES` |
+| Cells of one table | `MAX_TABLE_CELLS` |
+| Words and spaces of one table cell, table name, slide title, or sheet name | `MAX_INLINES` |
+
+A paragraph with more than `MAX_INLINES` words and spaces does not end with `Limit`. The plugin continues its text in a new paragraph.
+
+### Fuel
+
+The fuel of a run grows in proportion to the object count of the package and the word count of the document. The `.iwa` files keep each style, text, shape, and table as an object. With `PluginLimits::restricted()`, approximately 8,000 objects or 15,000 words use all of the fuel. The default limits permit approximately two times those counts.
+
+### Not read
+
+- Bold, italic, links, lists, footnotes, headers, and footers are not read. Each paragraph is plain text.
+- A table has no header row.
+- Heading detection knows only the English style names.
+- A table cell in a record format other than version 5 is empty.
+- An `Index.zip` file inside a document bundle and an `index.xml.gz` file are not read.
+- An iWork '09 package gives only its paragraphs. A Keynote '09 package also gives the text of its master slides.
