@@ -6,7 +6,7 @@ use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use weavon_core::CancelToken;
 use weavon_core::byte_source::ByteSource;
-use weavon_cos::CosLimits;
+use weavon_cos::{CosDoc, CosLimits, Page};
 
 pub(crate) const CATALOG: &str = "<</Type /Catalog /Pages 2 0 R>>";
 pub(crate) const PAGES: &str = "<</Type /Pages /Kids [] /Count 0>>";
@@ -456,4 +456,51 @@ impl Write for Refusing {
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
     }
+}
+
+pub(crate) fn three_pages() -> Vec<u8> {
+    let mut pdf = Pdf::new();
+    pdf.object(1, "<</Type /Catalog /Pages 2 0 R>>")
+        .object(
+            2,
+            "<</Type /Pages /Kids [3 0 R 11 0 R] /Count 3 /MediaBox [0 0 612 792] \
+             /Resources 9 0 R /Rotate 90>>",
+        )
+        .object(3, "<</Type /Page /Parent 2 0 R /Contents 6 0 R>>")
+        .object(
+            11,
+            "<</Type /Pages /Parent 2 0 R /Kids [4 0 R 5 0 R] /Count 2 /Rotate 180>>",
+        )
+        .object(
+            4,
+            "<</Type /Page /Parent 11 0 R /Contents 7 0 R /Rotate null>>",
+        )
+        .object(
+            5,
+            "<</Type /Page /Parent 11 0 R /Contents 8 0 R /MediaBox [0 0 100 100] \
+             /Resources <</Font <</F1 10 0 R>>>>>>",
+        )
+        .stream(6, "", b"(page one) Tj")
+        .stream(7, "/Filter /FlateDecode", &zlib(b"(page two) Tj"))
+        .stream(8, "", b"(page three) Tj")
+        .object(9, "<</ProcSet [/PDF /Text]>>")
+        .object(10, "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica>>")
+        .object(12, "<</Title (Three pages)>>");
+    pdf.xref_table("/Root 1 0 R /Info 12 0 R");
+    pdf.bytes
+}
+
+pub(crate) fn contents(doc: &CosDoc<'_>, page: &Page) -> Vec<u8> {
+    let r = page.dict.get_ref(b"Contents").unwrap();
+    let stream = doc.get_object(r).unwrap();
+    doc.decode_stream(stream.as_stream().unwrap()).unwrap()
+}
+
+pub(crate) fn all_contents(doc: &CosDoc<'_>) -> Vec<Vec<u8>> {
+    let pages = doc.pages().unwrap();
+    pages.iter().map(|page| contents(doc, page)).collect()
+}
+
+pub(crate) fn contains(bytes: &[u8], needle: &[u8]) -> bool {
+    bytes.windows(needle.len()).any(|window| window == needle)
 }

@@ -1,9 +1,39 @@
+use std::convert::Infallible;
+
 use crate::lexer::is_regular;
 use crate::object::{Dict, Name, Object, PdfString, StringForm};
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
 pub(crate) const MAX_NUMBER_LEN: usize = 400;
+
+pub(crate) trait Cap {
+    type Exceeded;
+
+    fn check(&self, len: usize) -> Result<(), Self::Exceeded>;
+}
+
+struct NoCap;
+
+impl Cap for NoCap {
+    type Exceeded = Infallible;
+
+    fn check(&self, _len: usize) -> Result<(), Infallible> {
+        Ok(())
+    }
+}
+
+pub(crate) struct MaxLen(pub(crate) usize);
+
+pub(crate) struct TooLong;
+
+impl Cap for MaxLen {
+    type Exceeded = TooLong;
+
+    fn check(&self, len: usize) -> Result<(), TooLong> {
+        if len > self.0 { Err(TooLong) } else { Ok(()) }
+    }
+}
 
 /// Appends the PDF syntax of `object` to `out`.
 ///
@@ -15,6 +45,18 @@ pub(crate) const MAX_NUMBER_LEN: usize = 400;
 /// bytes. A real number has a decimal point and no exponent. A real number
 /// that is not finite has no PDF form, so it is written as `0.0`.
 pub fn write_object(object: &Object, out: &mut Vec<u8>) {
+    let Ok(()) = write_capped(object, out, &NoCap);
+}
+
+pub(crate) fn write_dict(dict: &Dict, out: &mut Vec<u8>) {
+    let Ok(()) = write_dict_capped(dict, out, &NoCap);
+}
+
+pub(crate) fn write_capped<C: Cap>(
+    object: &Object,
+    out: &mut Vec<u8>,
+    cap: &C,
+) -> Result<(), C::Exceeded> {
     match object {
         Object::Null => out.extend_from_slice(b"null"),
         Object::Bool(true) => out.extend_from_slice(b"true"),
@@ -29,16 +71,21 @@ pub fn write_object(object: &Object, out: &mut Vec<u8>) {
                 if index > 0 {
                     out.push(b' ');
                 }
-                write_object(item, out);
+                write_capped(item, out, cap)?;
             }
             out.push(b']');
         }
-        Object::Dict(dict) => write_dict(dict, out),
+        Object::Dict(dict) => write_dict_capped(dict, out, cap)?,
         Object::Ref(r) => out.extend_from_slice(r.to_string().as_bytes()),
     }
+    cap.check(out.len())
 }
 
-pub(crate) fn write_dict(dict: &Dict, out: &mut Vec<u8>) {
+pub(crate) fn write_dict_capped<C: Cap>(
+    dict: &Dict,
+    out: &mut Vec<u8>,
+    cap: &C,
+) -> Result<(), C::Exceeded> {
     out.extend_from_slice(b"<<");
     for (index, (key, value)) in dict.iter().enumerate() {
         if index > 0 {
@@ -46,9 +93,11 @@ pub(crate) fn write_dict(dict: &Dict, out: &mut Vec<u8>) {
         }
         write_name(key, out);
         out.push(b' ');
-        write_object(value, out);
+        cap.check(out.len())?;
+        write_capped(value, out, cap)?;
     }
     out.extend_from_slice(b">>");
+    cap.check(out.len())
 }
 
 fn write_real(value: f64, out: &mut Vec<u8>) {

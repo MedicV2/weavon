@@ -1,11 +1,15 @@
 use std::fmt::Debug;
+use std::io::{self, Write};
 
 use flate2::Compression;
 use weavon_core::CancelToken;
 use weavon_core::byte_source::SliceSource;
-use weavon_cos::{CosDoc, CosError, CosLimits, ObjRef};
+use weavon_cos::{
+    CosDoc, CosError, CosLimits, IncrementalWriter, InfoKey, ObjRef, PageRange, Rotation, Turn,
+    extract_pages, merge_documents, repair_document, rotate_pages, set_info,
+};
 
-use crate::common::{Pdf, Tripwire, no_repair, position, zlib_at};
+use crate::common::{Pdf, Tripwire, no_repair, position, three_pages, zlib_at};
 
 const MIB: u64 = 1 << 20;
 const AFTER_CANCEL: u64 = 128 << 10;
@@ -94,4 +98,71 @@ fn a_cancel_stops_the_repair_inside_an_object() {
     let start = position(&pdf.bytes, b"stream\n") + 7;
     let run = run(pdf.bytes, start, 2, CosLimits::default());
     assert_stopped(&run, CosDoc::open(&run.source, run.limits.clone()));
+}
+
+struct CancelAtEnd {
+    token: CancelToken,
+    end: usize,
+    written: usize,
+}
+
+impl Write for CancelAtEnd {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.written += buf.len();
+        if self.written >= self.end {
+            self.token.cancel();
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+type WriteFile = fn(&CosDoc<'_>, &CosLimits, &mut dyn Write) -> Result<(), CosError>;
+
+#[test]
+fn a_cancel_in_the_last_write_of_a_file_is_an_error() {
+    let writes: [(&str, WriteFile); 6] = [
+        ("extract", |doc, _, out| {
+            extract_pages(doc, &PageRange::all(), out)
+        }),
+        ("merge", |doc, limits, out| {
+            merge_documents(&[doc, doc], limits, out)
+        }),
+        ("repair", |doc, _, out| repair_document(doc, out)),
+        ("rotate", |doc, _, out| {
+            rotate_pages(doc, &PageRange::all(), Turn::By(Rotation::Deg90), out)
+        }),
+        ("set info", |doc, _, out| {
+            set_info(doc, &[(InfoKey::Title, Some("title"))], out)
+        }),
+        ("update", |doc, _, out| {
+            IncrementalWriter::new(doc)?.write_to(out)
+        }),
+    ];
+    let bytes = three_pages();
+    for (name, write) in writes {
+        let token = CancelToken::new();
+        let limits = CosLimits {
+            cancel: Some(token.clone()),
+            ..CosLimits::default()
+        };
+        let source = SliceSource(bytes.as_slice());
+        let doc = CosDoc::open(&source, limits.clone()).unwrap();
+        let mut full = Vec::new();
+        write(&doc, &limits, &mut full).unwrap();
+        let mut sink = CancelAtEnd {
+            token,
+            end: full.len(),
+            written: 0,
+        };
+        let result = write(&doc, &limits, &mut sink);
+        assert!(
+            matches!(result, Err(CosError::Cancelled)),
+            "{name}: {result:?}"
+        );
+        assert_eq!(sink.written, full.len(), "{name}");
+    }
 }

@@ -19,7 +19,8 @@ pub struct CosLimits {
     pub max_string_len: usize,
     /// The most bytes in one name.
     pub max_name_len: usize,
-    /// The most object numbers in the cross-reference index.
+    /// The most object numbers in the cross-reference index, with the free
+    /// object 0. A new file of these limits opens under the same limits.
     pub max_objects: u32,
     /// The most cross-reference sections on the `/Prev` chain.
     pub max_revisions: usize,
@@ -30,6 +31,10 @@ pub struct CosLimits {
     /// The largest file that a repair scan reads. A repair scan reads a
     /// file with damaged cross-reference data. Set 0 to turn it off.
     pub max_repair_len: u64,
+    /// The most bytes that a new file of [`extract_pages`](crate::extract_pages),
+    /// [`merge_documents`](crate::merge_documents) or
+    /// [`repair_document`](crate::repair_document) can have.
+    pub max_output_len: u64,
     /// A token that stops each read with [`CosError::Cancelled`].
     pub cancel: Option<CancelToken>,
     /// A time after which each read stops with [`CosError::Timeout`].
@@ -48,6 +53,7 @@ impl Default for CosLimits {
             max_ref_depth: 64,
             max_decoded_len: 256 << 20,
             max_repair_len: 1 << 30,
+            max_output_len: 1 << 32,
             cancel: None,
             deadline: None,
         }
@@ -83,6 +89,8 @@ pub enum Limit {
     RefDepth,
     /// [`CosLimits::max_decoded_len`].
     DecodedLen,
+    /// [`CosLimits::max_output_len`].
+    OutputLen,
 }
 
 impl fmt::Display for Limit {
@@ -96,6 +104,7 @@ impl fmt::Display for Limit {
             Limit::Revisions => "max_revisions",
             Limit::RefDepth => "max_ref_depth",
             Limit::DecodedLen => "max_decoded_len",
+            Limit::OutputLen => "max_output_len",
         })
     }
 }

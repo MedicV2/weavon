@@ -10,7 +10,8 @@
 //! window of the source, and a stream stays in the source until
 //! [`CosDoc::decode_stream`] decodes it, so a file of hundreds of megabytes
 //! never needs memory of its size. [`CosLimits`] limits each read of
-//! untrusted bytes, and a cancel token or a deadline can stop it.
+//! untrusted bytes, and a cancel token or a deadline can stop a read or a
+//! write.
 //!
 //! [`IncrementalWriter`] copies each byte of the source unchanged and adds
 //! the changed objects after it, as ADR 0008 asks of the `EditOverlay`
@@ -45,26 +46,39 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+mod assemble;
 mod cursor;
+mod dests;
 mod doc;
+mod edit;
 mod error;
 mod filters;
+mod form;
 mod incremental;
+mod layers;
 mod lexer;
 mod limits;
 mod object;
 mod objstm;
+mod outline;
+mod page_range;
+mod pages;
 mod parser;
 mod repair;
+mod rewrite;
 mod serialize;
 mod stream;
 mod xref;
 
+pub use assemble::{extract_pages, merge_documents, repair_document};
 pub use doc::CosDoc;
+pub use edit::{InfoKey, Rect, Rotation, Turn, crop_pages, rotate_pages, set_info};
 pub use error::CosError;
 pub use incremental::IncrementalWriter;
 pub use limits::{CosLimits, Limit};
 pub use object::{Dict, Indirect, Name, ObjRef, Object, PdfString, StreamRef, StringForm};
+pub use page_range::{PageRange, PageRangeError};
+pub use pages::Page;
 pub use parser::parse_object;
 pub use serialize::write_object;
 pub use xref::{Revision, Version, XrefEntry, XrefKind};

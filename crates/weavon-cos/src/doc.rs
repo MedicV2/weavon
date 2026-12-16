@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use weavon_core::byte_source::ByteSource;
 
 use crate::cursor::Cursor;
-use crate::error::{CosError, Result};
+use crate::error::{CosError, Result, skip_damage};
 use crate::limits::{CosLimits, Limit};
 use crate::object::{Dict, Indirect, ObjRef, Object, PdfString, StreamRef};
 use crate::objstm::{ObjStm, ObjStmCache};
@@ -68,8 +68,8 @@ impl<'s> CosDoc<'s> {
         };
         let doc = Self::with_chain(source, limits, version, chain);
         doc.refuse_encrypted()?;
-        match doc.check_catalog() {
-            Ok(()) => Ok(doc),
+        match doc.catalog() {
+            Ok(_) => Ok(doc),
             Err(CosError::Malformed { .. }) if repairable => {
                 Self::repaired(source, doc.limits, version)
             }
@@ -113,7 +113,7 @@ impl<'s> CosDoc<'s> {
         let size = doc.index.keys().max().map_or(0, |&num| i64::from(num) + 1);
         doc.revisions[0].trailer = repair::trailer(scan.trailer, findings, size)?;
         doc.refuse_encrypted()?;
-        doc.check_catalog()?;
+        doc.catalog()?;
         Ok(doc)
     }
 
@@ -124,10 +124,9 @@ impl<'s> CosDoc<'s> {
         }
     }
 
-    fn check_catalog(&self) -> Result<()> {
-        let catalog = self.root().map(|root| self.get_object(root)).transpose()?;
-        match catalog {
-            Some(Indirect::Object(Object::Dict(_))) => Ok(()),
+    pub(crate) fn catalog(&self) -> Result<Dict> {
+        match self.root().map(|root| self.get_object(root)).transpose()? {
+            Some(Indirect::Object(Object::Dict(catalog))) => Ok(catalog),
             _ => Err(CosError::malformed(
                 0,
                 "the trailer names no catalog dictionary",
@@ -354,4 +353,14 @@ impl<'s> CosDoc<'s> {
             .put(num, Arc::clone(&objstm));
         Ok(objstm)
     }
+}
+
+pub(crate) fn resolve_readable(doc: &CosDoc<'_>, value: Option<&Object>) -> Result<Option<Object>> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    Ok(match skip_damage(doc.resolve(value))? {
+        Some(Indirect::Object(object)) => Some(object),
+        _ => None,
+    })
 }

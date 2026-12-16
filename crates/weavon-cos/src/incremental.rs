@@ -77,6 +77,7 @@ pub struct IncrementalWriter<'d, 's> {
     prev: u64,
     next_num: u64,
     changes: BTreeMap<u32, Change>,
+    info: Option<ObjRef>,
 }
 
 impl<'d, 's> IncrementalWriter<'d, 's> {
@@ -109,6 +110,7 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
             prev,
             next_num: highest.max(u64::from(doc.size())).max(1),
             changes: BTreeMap::new(),
+            info: None,
         })
     }
 
@@ -164,6 +166,12 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
         );
     }
 
+    /// Names object `r` as the document information dictionary in the
+    /// trailer of the update.
+    pub fn set_info_ref(&mut self, r: ObjRef) {
+        self.info = Some(r);
+    }
+
     fn new_ref(&self) -> ObjRef {
         ObjRef::new(u32::try_from(self.next_num).unwrap_or(u32::MAX), 0)
     }
@@ -180,8 +188,10 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
     ///
     /// [`CosError::Overflow`] before any output when the update needs an
     /// object number above 4294967294, or when an offset of an update with
-    /// a cross-reference table has more than 10 digits. It also returns the
-    /// errors of the source and of `out`.
+    /// a cross-reference table has more than 10 digits.
+    /// [`CosError::Cancelled`] or [`CosError::Timeout`] when the limits of
+    /// the document stop the write, also in the last write to `out`. It also
+    /// returns the errors of the source and of `out`.
     pub fn write_to(&self, out: &mut dyn Write) -> Result<()> {
         let src = self.doc.source();
         let base_len = src.len();
@@ -192,6 +202,7 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
         }
         let mut rows = BTreeMap::new();
         for (&num, change) in &self.changes {
+            self.doc.limits().check()?;
             let offset = base_len + update.len() as u64;
             rows.insert(num, write_change(num, change, offset, &mut update));
         }
@@ -209,7 +220,7 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
         }
         update.extend_from_slice(format!("startxref\n{xref_offset}\n%%EOF\n").as_bytes());
         out.write_all(&update)?;
-        Ok(())
+        self.doc.limits().check()
     }
 
     fn size(&self) -> Result<u32> {
@@ -287,6 +298,9 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
             if let Some(value) = self.doc.trailer().get(key.as_bytes()) {
                 trailer.insert(key, value.clone());
             }
+        }
+        if let Some(info) = self.info {
+            trailer.insert("Info", Object::Ref(info));
         }
         trailer.insert("ID", Object::Array(id.map(Object::String).to_vec()));
         trailer

@@ -3,6 +3,7 @@ use std::io;
 
 use crate::limits::Limit;
 use crate::object::{Name, ObjRef};
+use crate::page_range::PageRangeError;
 
 /// An error of a read or a write of PDF objects.
 #[derive(Debug)]
@@ -37,6 +38,15 @@ pub enum CosError {
     /// such as an object number above 4294967294 or an offset of more than
     /// 10 digits in a cross-reference table.
     Overflow(&'static str),
+    /// A page list does not fit the pages of the document.
+    Pages(PageRangeError),
+    /// A page cannot take a change.
+    Page {
+        /// The 1-based number of the page.
+        number: usize,
+        /// Why the page cannot take the change.
+        reason: &'static str,
+    },
 }
 
 impl CosError {
@@ -76,6 +86,12 @@ impl fmt::Display for CosError {
             CosError::Cancelled => f.write_str("the read was cancelled"),
             CosError::Timeout => f.write_str("the read passed its deadline"),
             CosError::Overflow(reason) => write!(f, "the update cannot be written ({reason})"),
+            CosError::Pages(error) => {
+                write!(f, "the page list does not fit the document ({error})")
+            }
+            CosError::Page { number, reason } => {
+                write!(f, "page {number} cannot take the change ({reason})")
+            }
         }
     }
 }
@@ -84,8 +100,15 @@ impl std::error::Error for CosError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             CosError::Io(error) => Some(error),
+            CosError::Pages(error) => Some(error),
             _ => None,
         }
+    }
+}
+
+impl From<PageRangeError> for CosError {
+    fn from(error: PageRangeError) -> Self {
+        CosError::Pages(error)
     }
 }
 
