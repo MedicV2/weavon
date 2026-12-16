@@ -811,9 +811,7 @@ impl SceneBuilder {
         }
         for (i, node) in nodes.iter().enumerate() {
             if let NodeRef::Block(Block::Table(table)) = node.node {
-                let rows: Vec<u32> = tree::table_rows(table)
-                    .map(|row| row.cells.len() as u32)
-                    .collect();
+                let rows = tree::table_shape(table);
                 if self.charge(size_of_val(rows.as_slice())).is_err() {
                     self.warn("scene-budget", "the table shapes are above the budget");
                     return self.built(faults);

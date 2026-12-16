@@ -363,7 +363,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             }],
             foot: weavon_ast::TableFoot::default(),
         });
-        out.push(BodyItem::Table(table, None));
+        out.push(BodyItem::Table(table, None, Vec::new()));
         Ok(true)
     }
 

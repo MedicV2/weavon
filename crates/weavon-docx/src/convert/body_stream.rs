@@ -104,7 +104,7 @@ impl BodySink for BodyStream<'_, '_, '_> {
             }
         }
         if let Some(scene) = self.scene.as_mut() {
-            let added = raw_items.len().saturating_sub(start);
+            let added = raw_items.get(start..).unwrap_or_default();
             scene.body_child(ns, child, added, self.doc_rels, self.rels_part);
         }
         res

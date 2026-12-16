@@ -1167,6 +1167,68 @@ fn notes_keep_pdf_a_and_pdf_ua_structure() {
     assert!(body.contains("/IDTree"));
 }
 
+/// ISO 14289-1 clause 7.9 (LIM-465). Each `/Note` has an `/ID`, and the
+/// `/IDTree` of ISO 32000-1 14.7.2 maps each ID to its note in byte order.
+#[test]
+fn pdf_ua_notes_have_unique_ids_in_a_sorted_id_tree() {
+    let mut inlines = words("Calls");
+    for n in 1..=11 {
+        inlines.push(note(&format!("note {n}")));
+    }
+    let options = EmbeddedPdfOptions {
+        standards: Some(vec![PdfStandard::Ua1]),
+        ..EmbeddedPdfOptions::default()
+    };
+    let (pdf, _) = native_with(
+        &doc(
+            &[("lang", MetaValue::MetaString("en".into()))],
+            vec![Block::Para(inlines)],
+        ),
+        &options,
+    );
+    check_structure(&pdf);
+    let report = weavon_pdf::check_pdf_compliance(&pdf, weavon_pdf::ComplianceStandard::PdfUa1);
+    assert!(report.passed, "{}", report.format_human());
+    let objects = parse_pdf_objects(&String::from_utf8_lossy(&inflate_streams(&pdf)));
+    let mut notes: Vec<(String, u32)> = objects
+        .iter()
+        .filter(|(_, (body, _))| body.contains("/S /Note "))
+        .map(|(id, (body, _))| {
+            let key = body
+                .split("/ID (")
+                .nth(1)
+                .and_then(|rest| rest.split(')').next());
+            (
+                key.unwrap_or_else(|| panic!("note {id} has no /ID: {body}"))
+                    .to_owned(),
+                *id,
+            )
+        })
+        .collect();
+    assert_eq!(notes.len(), 11);
+    notes.sort();
+    notes.dedup_by(|a, b| a.0 == b.0);
+    assert_eq!(notes.len(), 11, "each note has its own ID");
+    let root = objects
+        .values()
+        .map(|(body, _)| body)
+        .find(|body| body.contains("/Type /StructTreeRoot"))
+        .unwrap();
+    let names = root
+        .split("/IDTree << /Names [")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .unwrap_or_else(|| panic!("no /IDTree: {root}"));
+    let entries: Vec<(String, u32)> = names
+        .split(" 0 R")
+        .filter_map(|entry| {
+            let (key, id) = entry.trim().strip_prefix('(')?.split_once(") ")?;
+            Some((key.to_owned(), id.parse().ok()?))
+        })
+        .collect();
+    assert_eq!(entries, notes, "the tree lists each note ID in byte order");
+}
+
 #[test]
 fn a_cell_note_in_a_split_row_stays_with_its_line() {
     let mut cell = lines("k", 60);

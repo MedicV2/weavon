@@ -114,17 +114,17 @@ impl<'a, 'b> Converter<'a, 'b> {
             // The index of the table, its list level, and the index of its
             // caption paragraph.
             let table = match (current, next) {
-                (BodyItem::Para(p), Some(BodyItem::Table(_, level)))
+                (BodyItem::Para(p), Some(BodyItem::Table(_, level, _)))
                     if is_caption_style(&p.style_names) =>
                 {
                     Some((idx + 1, *level, Some(idx)))
                 }
-                (BodyItem::Table(_, level), Some(BodyItem::Para(p)))
+                (BodyItem::Table(_, level, _), Some(BodyItem::Para(p)))
                     if is_caption_style(&p.style_names) =>
                 {
                     Some((idx, *level, Some(idx + 1)))
                 }
-                (BodyItem::Table(_, level), _) => Some((idx, *level, None)),
+                (BodyItem::Table(_, level, _), _) => Some((idx, *level, None)),
                 _ => None,
             };
             if let Some(place) = table {
@@ -259,7 +259,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             reset_deeper_lists(list_counters, level);
         }
         let mut table = match &mut merged[table_idx] {
-            BodyItem::Table(table, _) => std::mem::take(table),
+            BodyItem::Table(table, ..) => std::mem::take(table),
             BodyItem::Para(_) => Box::default(),
         };
         let mut caption_extra = Vec::new();

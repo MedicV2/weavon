@@ -24,6 +24,7 @@ use weavon_core::{
     Context, Error, Extension, OfficeFamily, OfficeShadow, ReaderOptions, Result, SourcePackage,
     TrackChanges,
 };
+use weavon_scene::tree::PandocCell;
 
 use self::blocks::{is_caption_style, is_source_code_style};
 use self::body_stream::BodyStream;
@@ -414,8 +415,13 @@ impl ParsedPara {
 #[derive(Debug, Clone)]
 enum BodyItem {
     Para(ParsedPara),
-    Table(Box<Table>, Option<i64>),
+    /// A table, its list level, and the `w:tc` of each cell.
+    Table(Box<Table>, Option<i64>, CellSources),
 }
+
+/// Each cell of a table that comes from a `w:tc`, with the index of the
+/// `w:tc` in the table.
+type CellSources = Vec<(PandocCell, u32)>;
 
 type ListCounters = BTreeMap<i64, HashMap<Text, i64>>;
 
@@ -702,8 +708,8 @@ impl<'a, 'b> Converter<'a, 'b> {
                     }
                 }
                 KnownTag::Tbl => {
-                    let (table, list_level) = self.parse_table(el, ns, part_path, rels)?;
-                    out.push(BodyItem::Table(table, list_level));
+                    let (table, list_level, sources) = self.parse_table(el, ns, part_path, rels)?;
+                    out.push(BodyItem::Table(table, list_level, sources));
                 }
                 KnownTag::Sdt => {
                     if let Some(content) = ns.w_child_tag(el, KnownTag::SdtContent) {

@@ -8,6 +8,7 @@ use weavon_scene::{
     SignedLength, Space, Strike, Underline, UnderlineStyle, VerticalAlign, WordSection,
 };
 
+use super::table::TableProps;
 use crate::ns::DocxNs;
 use crate::xml::{CompactDoc, ElemRef};
 
@@ -219,6 +220,8 @@ struct StyleDef {
     based_on: Option<String>,
     para: ParaProps,
     run: RunProps,
+    /// The table properties of a table style. `None` for other styles.
+    table: Option<TableProps>,
 }
 
 #[derive(Debug, Default)]
@@ -228,6 +231,7 @@ pub(super) struct StyleTable {
     styles: HashMap<String, StyleDef>,
     default_para: Option<String>,
     resolved: HashMap<String, (ParaProps, RunProps)>,
+    default_table: Option<String>,
 }
 
 impl StyleTable {
@@ -257,28 +261,45 @@ impl StyleTable {
                 continue;
             };
             let kind = style.attr_w(ns.w_uri, "type").unwrap_or("paragraph");
-            if !matches!(kind, "paragraph" | "character") {
-                continue;
-            }
-            if kind == "paragraph"
-                && style.attr_w(ns.w_uri, "default").is_some_and(truthy)
-                && table.default_para.is_none()
-            {
-                table.default_para = Some(id.to_owned());
-            }
-            let def = StyleDef {
-                based_on: ns
-                    .w_child(style, "basedOn")
-                    .and_then(|b| b.attr_w(ns.w_uri, "val"))
-                    .map(str::to_owned),
-                para: ns
-                    .w_child(style, "pPr")
-                    .map(|ppr| ParaProps::read(&ns, ppr))
-                    .unwrap_or_default(),
-                run: ns
-                    .w_child(style, "rPr")
-                    .map(|rpr| RunProps::read(&ns, rpr))
-                    .unwrap_or_default(),
+            let based_on = ns
+                .w_child(style, "basedOn")
+                .and_then(|b| b.attr_w(ns.w_uri, "val"))
+                .map(str::to_owned);
+            let default = style.attr_w(ns.w_uri, "default").is_some_and(truthy);
+            let def = match kind {
+                "table" => {
+                    if default && table.default_table.is_none() {
+                        table.default_table = Some(id.to_owned());
+                    }
+                    StyleDef {
+                        based_on,
+                        para: ParaProps::default(),
+                        run: RunProps::default(),
+                        table: Some(
+                            ns.w_child(style, "tblPr")
+                                .map(|pr| TableProps::read(&ns, pr))
+                                .unwrap_or_default(),
+                        ),
+                    }
+                }
+                "paragraph" | "character" => {
+                    if kind == "paragraph" && default && table.default_para.is_none() {
+                        table.default_para = Some(id.to_owned());
+                    }
+                    StyleDef {
+                        based_on,
+                        para: ns
+                            .w_child(style, "pPr")
+                            .map(|ppr| ParaProps::read(&ns, ppr))
+                            .unwrap_or_default(),
+                        run: ns
+                            .w_child(style, "rPr")
+                            .map(|rpr| RunProps::read(&ns, rpr))
+                            .unwrap_or_default(),
+                        table: None,
+                    }
+                }
+                _ => continue,
             };
             table.styles.entry(id.to_owned()).or_insert(def);
         }
@@ -287,7 +308,7 @@ impl StyleTable {
 
     pub(super) fn para_style<'a>(&'a self, pstyle: Option<&'a str>) -> Option<&'a str> {
         pstyle
-            .filter(|id| self.styles.contains_key(*id))
+            .filter(|id| self.styles.get(*id).is_some_and(|def| def.table.is_none()))
             .or(self.default_para.as_deref())
     }
 
@@ -301,7 +322,7 @@ impl StyleTable {
             if chain.len() >= MAX_BASED_ON_CHAIN || chain.contains(&at) {
                 break;
             }
-            let Some(def) = self.styles.get(at) else {
+            let Some(def) = self.styles.get(at).filter(|def| def.table.is_none()) else {
                 break;
             };
             chain.push(at);
@@ -317,6 +338,31 @@ impl StyleTable {
         }
         let out = (para, run);
         self.resolved.insert(id.to_owned(), out.clone());
+        out
+    }
+
+    /// The table properties of the table style `id`, or of the default table
+    /// style, with the styles that it is based on.
+    pub(super) fn table(&self, id: Option<&str>) -> TableProps {
+        let table = |at: &str| {
+            let def = self.styles.get(at)?;
+            Some((def.based_on.as_deref(), def.table.as_ref()?))
+        };
+        let mut chain = Vec::new();
+        let mut next = id
+            .filter(|id| table(id).is_some())
+            .or(self.default_table.as_deref());
+        while let Some((based_on, props)) = next.and_then(table) {
+            if chain.len() >= MAX_BASED_ON_CHAIN {
+                break;
+            }
+            chain.push(props);
+            next = based_on;
+        }
+        let mut out = TableProps::default();
+        for props in chain.iter().rev() {
+            out.over(props);
+        }
         out
     }
 }
@@ -499,7 +545,7 @@ pub(super) fn twips(value: &str) -> Option<i64> {
     (twips.is_finite() && twips.abs() <= f64::from(i32::MAX)).then_some(twips as i64)
 }
 
-fn length(twips: i64) -> Length {
+pub(super) fn length(twips: i64) -> Length {
     u32::try_from(twips).map_or(Length::ZERO, Length::twips)
 }
 
@@ -577,7 +623,7 @@ fn align(value: &str) -> Align {
     }
 }
 
-fn color(value: &str) -> Option<ColorRef> {
+pub(super) fn color(value: &str) -> Option<ColorRef> {
     let value = value.trim();
     if value.eq_ignore_ascii_case("auto") {
         return Some(ColorRef::Auto);

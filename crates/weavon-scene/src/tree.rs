@@ -468,6 +468,14 @@ pub fn table_rows(table: &Table) -> impl Iterator<Item = &Row> {
         .chain(table.foot.rows.iter())
 }
 
+/// The number of cells of each row of a table, in the order of
+/// [`Slot::Cell`].
+pub fn table_shape(table: &Table) -> Vec<u32> {
+    table_rows(table)
+        .map(|row| u32::try_from(row.cells.len()).unwrap_or(u32::MAX))
+        .collect()
+}
+
 fn note_bodies<'a>(inlines: &'a [Inline], me: u32, out: &mut Vec<Pending<'a>>) {
     note_bodies_from(inlines, me, 0, out);
 }

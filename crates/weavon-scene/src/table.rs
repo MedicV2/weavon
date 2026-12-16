@@ -1,6 +1,5 @@
 //! Tables and drawings.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use weavon_ast::Text;
@@ -32,7 +31,9 @@ impl Table {
         format: TableFormat,
     ) -> Result<Self, SceneError> {
         let (columns, height) = (grid.len(), rows.len());
-        let mut taken: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); height];
+        // The `(start, end)` columns of the cells on each row, by start.
+        let mut taken: Vec<Vec<(usize, usize)>> = Vec::new();
+        taken.resize_with(height, Vec::new);
         for (index, cell) in cells.iter().enumerate() {
             let fault = SceneError::CellOutside { cell: index as u32 };
             let (row, col) = (cell.row as usize, cell.col as usize);
@@ -45,11 +46,11 @@ impl Table {
                 return Err(fault);
             }
             for spans in &mut taken[row..row_end] {
-                let before = spans.range(..col_end).next_back();
-                if before.is_some_and(|(_, &end)| end > col) {
+                let at = spans.partition_point(|&(start, _)| start < col_end);
+                if at > 0 && spans[at - 1].1 > col {
                     return Err(fault);
                 }
-                spans.insert(col, col_end);
+                spans.insert(at, (col, col_end));
             }
         }
         Ok(Self {

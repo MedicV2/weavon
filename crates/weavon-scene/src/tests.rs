@@ -454,3 +454,59 @@ fn a_custom_style_div_names_its_style() {
     assert_eq!(node.custom_style, Some(style));
     assert!(!node.transparent);
 }
+
+#[test]
+fn a_table_refuses_two_cells_on_one_slot() {
+    let cell = |row, col, rows, cols| {
+        let mut cell = Cell::new(row, col);
+        cell.rows = std::num::NonZeroU32::new(rows).unwrap();
+        cell.cols = std::num::NonZeroU32::new(cols).unwrap();
+        cell
+    };
+    let table = |cells| {
+        let grid = vec![Length::twips(100); 3];
+        Table::new(grid, vec![Row::default(); 3], cells, TableFormat::default()).map(|_| ())
+    };
+    let outside = |cell| Err(SceneError::CellOutside { cell });
+    let tall = cell(0, 0, 2, 2);
+    let beside = [cell(1, 2, 1, 1), cell(0, 2, 1, 1), cell(2, 0, 1, 3)];
+    assert_eq!(
+        table(vec![
+            tall.clone(),
+            beside[0].clone(),
+            beside[1].clone(),
+            beside[2].clone()
+        ]),
+        Ok(())
+    );
+    assert_eq!(
+        table(vec![beside[2].clone(), beside[0].clone(), tall.clone()]),
+        Ok(()),
+        "any order"
+    );
+    assert_eq!(
+        table(vec![tall.clone(), cell(1, 1, 1, 1)]),
+        outside(1),
+        "in the second row of a cell"
+    );
+    assert_eq!(
+        table(vec![cell(0, 1, 1, 1), cell(0, 0, 1, 2)]),
+        outside(1),
+        "the end covers a cell"
+    );
+    assert_eq!(
+        table(vec![cell(0, 0, 1, 1), cell(0, 0, 1, 1)]),
+        outside(1),
+        "the same slot"
+    );
+    assert_eq!(
+        table(vec![cell(2, 2, 2, 1)]),
+        outside(0),
+        "below the last row"
+    );
+    assert_eq!(
+        table(vec![cell(0, 2, 1, 2)]),
+        outside(0),
+        "after the last column"
+    );
+}

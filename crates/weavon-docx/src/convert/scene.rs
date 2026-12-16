@@ -1,10 +1,11 @@
 mod props;
+mod table;
 
-use weavon_scene::tree::{Slot, TreePath};
+use weavon_scene::tree::{PandocCell, Slot, TreePath};
 use weavon_scene::{
     Attach, BreakKind, DocSettings, Family, FieldKind, HeaderSet, Length, NonEmpty, ParaId,
     ParaPiece, Paragraph, Run, RunFormatId, RunKind, SceneBuilder, SceneDoc, Section, SectionKind,
-    StoryId, TrackChanges as SourceChanges,
+    StoryId, TableId, TrackChanges as SourceChanges,
 };
 
 use self::props::{HeaderKind, ParaProps, RunProps, SectionProps, StyleTable, on, twips};
@@ -19,10 +20,20 @@ struct SourcePara {
     runs: u32,
 }
 
+/// The source of a body item of the reader.
+enum SourceItem {
+    Para(SourcePara),
+    /// A table, and the scene cell of each Pandoc cell that has one.
+    Table {
+        table: TableId,
+        cells: Vec<(PandocCell, u32)>,
+    },
+}
+
 pub(super) struct SceneFill {
     b: SceneBuilder,
     styles: StyleTable,
-    items: Vec<Option<SourcePara>>,
+    items: Vec<Option<SourceItem>>,
     keeps_inserted_runs: bool,
     keeps_deleted_runs: bool,
     previous_headers: HeaderSet,
@@ -74,11 +85,12 @@ impl SceneFill {
         fill
     }
 
+    /// Reads the body child `child`, which gave the reader the items `added`.
     pub(super) fn body_child(
         &mut self,
         ns: &DocxNs,
         child: ElemRef<'_>,
-        raw_items_added: usize,
+        added: &[BodyItem],
         rels: &RelsIndex,
         rels_part: &str,
     ) {
@@ -88,16 +100,47 @@ impl SceneFill {
                 self.end_section(ns, child, rels, rels_part);
             } else if ns.is_w(child, "p") {
                 let para = self.body_para(ns, child, rels, rels_part);
-                self.items.push(para);
+                self.items.push(para.map(SourceItem::Para));
+            } else if let [BodyItem::Table(_, _, sources)] = added
+                && ns.is_w(child, "tbl")
+            {
+                let table = self.table(ns, child, sources);
+                self.items.push(table);
             } else if ns.is_w(child, "sdt") || ns.is_w(child, "customXml") {
                 let mut found = Vec::new();
                 self.nested_paras(ns, child, rels, rels_part, &mut found, 0);
-                if found.len() == raw_items_added {
-                    self.items.extend(found);
+                if found.len() == added.len() {
+                    self.items
+                        .extend(found.into_iter().map(|p| p.map(SourceItem::Para)));
                 }
             }
         }
-        self.items.resize(start + raw_items_added, None);
+        self.items.resize_with(start + added.len(), || None);
+    }
+
+    /// Adds the table `tbl` to the body. `sources` has the `w:tc` of each
+    /// Pandoc cell.
+    fn table(
+        &mut self,
+        ns: &DocxNs,
+        tbl: ElemRef<'_>,
+        sources: &[(PandocCell, u32)],
+    ) -> Option<SourceItem> {
+        let style = ns
+            .w_child(tbl, "tblPr")
+            .and_then(|pr| ns.w_child(pr, "tblStyle"))
+            .and_then(|style| style.attr_w(ns.w_uri, "val"));
+        let (table, owners) = table::read(ns, tbl, self.styles.table(style), style)?;
+        let body = self.b.body();
+        let Ok((table, _)) = self.b.table(body, table) else {
+            self.failed = true;
+            return None;
+        };
+        let cells = sources
+            .iter()
+            .filter_map(|&(cell, tc)| Some((cell, owners.get(tc as usize).copied().flatten()?)))
+            .collect();
+        Some(SourceItem::Table { table, cells })
     }
 
     fn nested_paras(
@@ -413,17 +456,23 @@ impl SceneFill {
         doc: &Pandoc,
         origins: &[Option<Range<usize>>],
     ) -> Option<SceneDoc> {
+        let items = std::mem::take(&mut self.items);
         for (index, (block, origin)) in doc.blocks.iter().zip(origins).enumerate() {
             let (Some(range), Ok(index)) = (origin, u32::try_from(index)) else {
                 continue;
             };
-            let paras: Vec<SourcePara> = self
-                .items
-                .get(range.clone())
-                .unwrap_or_default()
+            let items = items.get(range.clone()).unwrap_or_default();
+            for item in items.iter().flatten() {
+                if let (SourceItem::Table { table, cells }, Block::Table(_)) = (item, block) {
+                    self.attach_table(TreePath::top(index), *table, cells);
+                }
+            }
+            let paras: Vec<SourcePara> = items
                 .iter()
-                .flatten()
-                .copied()
+                .filter_map(|item| match item {
+                    Some(SourceItem::Para(para)) => Some(*para),
+                    _ => None,
+                })
                 .collect();
             if paras.is_empty() {
                 continue;
@@ -442,6 +491,20 @@ impl SceneFill {
             return None;
         }
         Some(self.b.finish(doc).scene)
+    }
+
+    fn attach_table(&mut self, path: TreePath, table: TableId, cells: &[(PandocCell, u32)]) {
+        if self
+            .b
+            .attach(path.clone(), Attach::Table { table })
+            .is_err()
+        {
+            self.failed = true;
+            return;
+        }
+        for &(cell, word) in cells {
+            self.failed |= self.b.attach_cell(path.clone(), cell, word).is_err();
+        }
     }
 
     fn attach(&mut self, path: TreePath, paras: &[SourcePara]) {
