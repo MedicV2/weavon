@@ -98,6 +98,53 @@ fn a_chart_joins_a_slide_of_an_existing_deck() {
 }
 
 #[test]
+fn an_embedded_column_chart_keeps_its_data_on_conversion() {
+    use weavon_ast::{Block, Inline};
+    use weavon_core::{CompatMode, Reader, ReaderOptions};
+
+    let outcome = embed_pptx_chart(
+        &two_slide_deck(),
+        page(2),
+        None,
+        &sales_spec(),
+        &EditOptions::new("deck.pptx"),
+    )
+    .unwrap();
+    let Reader::Binary(reader) = crate::reader("pptx").unwrap() else {
+        panic!("expected PPTX reader");
+    };
+    for mode in [CompatMode::Native, CompatMode::Pandoc3_14] {
+        let doc = reader
+            .read(
+                outcome.bytes(),
+                &ReaderOptions::default(),
+                &mut Context::pure().with_compat(mode),
+            )
+            .unwrap();
+        let Some(Block::Div(chart)) = doc.blocks.last() else {
+            panic!("chart data was dropped in {mode:?}");
+        };
+        let (attr, blocks) = chart.as_ref();
+        assert_eq!(attr.classes.len(), 1);
+        assert_eq!(attr.classes[0].as_str(), "chart");
+        assert_eq!(attr.get("type"), Some("bar"));
+        let [Block::Table(table)] = blocks.as_slice() else {
+            panic!("expected chart data table");
+        };
+        let plain = |text: &str| vec![Block::Plain(vec![Inline::Str(text.into())])];
+        assert_eq!(table.caption.long, plain("Sales"));
+        let head = &table.head.rows[0].cells;
+        assert_eq!(head[1].content, plain("North"));
+        assert_eq!(head[2].content, plain("South"));
+        let rows = &table.bodies[0].body;
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1].cells[0].content, plain("Q2"));
+        assert_eq!(rows[1].cells[1].content, plain("20"));
+        assert_eq!(rows[1].cells[2].content, plain("15"));
+    }
+}
+
+#[test]
 fn a_slide_size_past_the_range_of_u64_math_gives_a_clamped_frame() {
     let deck = two_slide_deck();
     let text = entry_text(&deck, "ppt/presentation.xml").replace(

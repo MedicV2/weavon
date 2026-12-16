@@ -15,6 +15,7 @@ use crate::package::{
     A, P, Package, RelIndex, internal_target, rel_attr, rel_index, rel_kind, table,
 };
 
+mod chart;
 mod rich;
 
 use rich::RichText;
@@ -365,6 +366,10 @@ impl SlideReader<'_, '_> {
                         let rich = self.rich(path, rels, &slides);
                         let block = self.read_table(table, &rich)?;
                         target.push(block);
+                    } else if let Some(reference) = data.child(chart::C, "chart") {
+                        if let Some(block) = self.chart(path, rels, reference)? {
+                            target.push(block);
+                        }
                     } else if let Some(ids) = data.child(DGM, "relIds")
                         && let Some(block) = self.diagram(path, rels, ids)?
                     {
