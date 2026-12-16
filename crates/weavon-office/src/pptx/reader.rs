@@ -495,6 +495,15 @@ impl SlideReader<'_, '_> {
         }
         let mut block = table(width, rows);
         if self.native
+            && let Some(properties) = element.child(A, "tblPr")
+            && !matches!(properties.attr_unqualified("firstRow"), Some("1" | "true"))
+            && let Block::Table(table) = &mut block
+            && let Some(body) = table.bodies.first_mut()
+            && let Some(row) = table.head.rows.pop()
+        {
+            body.body.insert(0, row);
+        }
+        if self.native
             && let Block::Table(value) = &mut block
             && let Some(grid) = element.child(A, "tblGrid")
         {
