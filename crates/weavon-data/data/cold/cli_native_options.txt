@@ -37,3 +37,4 @@ pdf-watermark		TEXT	0
 pdf-bates		SPEC	0
 pdf-check		pdfa-2u|pdfua-1|all	1
 filter-api		1.22|1.23	0
+envelope			0

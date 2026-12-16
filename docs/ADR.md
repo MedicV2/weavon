@@ -1676,3 +1676,25 @@ and the [local licence](../third_party/licences/typst-codex.txt).
 - **Consequences.** `tools/fonts/README.md` gives the measured widths of
   each pair. Only Liberation is equal to its Office font on each test
   string in each face.
+
+## ADR 44: The boundary token of `--envelope` comes from `getrandom` (2026-12-15)
+
+- **Context.** A document must not be able to guess the boundary token of
+  `--envelope`. `NativeHost::random_bytes` reads `/dev/urandom` on Unix,
+  but it uses the hash seed of the standard library when the read fails,
+  and it always uses that seed on Windows. `Host::random_bytes` gives no
+  error, so it cannot stop the command when the system has no random bytes.
+- **Decision.** `weavon-cli` fills the token with `getrandom::fill` of
+  `getrandom` 0.4.3, which reads the random number generator of the
+  operating system on each platform. When `getrandom::fill` gives an
+  error, the command stops with exit code 1 and writes no output.
+  `weavon-core` and the `Host` trait do not change.
+- **Why.** `Cargo.lock` already has `getrandom` 0.4.3 through `zip`.
+  `getrandom::fill` is a safe function, so the token needs no `unsafe`
+  code. A fallible method on `Host` would change a public trait, and a
+  dependency of `weavon-core` would also reach the WebAssembly build.
+- **Licence.** MIT OR Apache-2.0, used under MIT. No code is copied.
+  `cargo-about` puts the licence text in `THIRD_PARTY_LICENSES.html` of
+  each release archive.
+- **Consequences.** A platform that `getrandom` does not support cannot
+  build `weavon-cli`.

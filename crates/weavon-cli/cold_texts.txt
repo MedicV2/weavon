@@ -117,6 +117,7 @@ or 'weavon help COMMAND' (or 'weavon COMMAND --help') for command help.
   --clean, --clean-markup              Clean markup for LLM and retrieval output
   --main-content                       Extract only the main article from HTML input
   --base-url=URL                       Resolve relative links and images against URL
+  --envelope                           Wrap text output in an untrusted-document envelope
   --profile=NAME                       Apply a profile from weavon.yaml
   --config=PATH                        Use a specific weavon.yaml project file
   --print-config                       Show resolved settings and where each came from
@@ -401,3 +402,52 @@ Key service level objectives appear in @tbl:slo.
 
 1. Expand automated archival PDF/A-2u checks in continuous integration.
 2. Enable shared `BatchCache` warming for multi-target book pipelines.
+weavon check - check a document for missing glyphs, font issues, and PDF compliance
+
+Usage:
+  weavon check [OPTIONS] [FILE]
+
+Options:
+  -f, --from FORMAT          Input format (inferred from extension if omitted)
+  -t, --to FORMAT            Target format to check against (default: pdf)
+  --format FMT               Output format: human, json, or sarif (default: human)
+  --diagnostics FMT          Alias for --format
+  --fail-on LEVEL            Exit non-zero on: error, warning, or never (default: warning)
+  --sandbox                  Disable system fonts, network, and outside file access
+  --data-dir DIR             User data directory for font packs
+  -V, --variable KEY=VALUE   Set a template variable (for example mainfont=...)
+  -M, --metadata KEY=VALUE   Set a document metadata field
+  -h, --help                 Show this help message
+Usage: weavon trust [FILE]
+       weavon trust --list
+       weavon trust --remove [FILE]
+
+Records that you trust a weavon.yaml file and the scripts that it names.
+Its filters, scripts, paths and other settings that need trust apply while
+the file and each script stay as recorded. Without FILE, Weavon uses the
+weavon.yaml that a conversion in this folder finds.
+
+Options:
+      --list      Show each trusted file.
+      --remove    Remove the trust of the file.
+  -h, --help      Show this text.
+Usage: weavon [convert] [OPTIONS] [FILES...]
+
+Converts files (or standard input) between document formats.
+
+Common options:
+  -f, --from FORMAT     Input format (default: inferred from file extension or content)
+  -t, --to FORMAT       Output format (default: inferred from -o extension, or html)
+  -o, --output FILE     Write output to FILE (.pdf uses built-in engine, no TeX needed)
+                        Repeat -o to write more formats from one read of the input
+  -s, --standalone      Produce a complete document with the default template
+  -c, --css PATH        Stylesheet for HTML and embedded PDF output (repeatable)
+  -V pdf-css=PATH|CSS   CSS stylesheet path or inline CSS rules for embedded PDF
+      --toc             Include a table of contents
+      --pdf-engine=ENG  PDF engine: embedded (default), typst, xelatex, lualatex, pdflatex
+      --clean           Clean markup for LLM and retrieval output
+      --envelope        Wrap text output in an untrusted-document envelope
+      --profile=NAME    Apply a profile from weavon.yaml
+      --compat=MODE     Select native or pandoc compatibility mode
+
+Run 'weavon --help-all' for the complete list of native and Pandoc options.

@@ -13,25 +13,6 @@ use crate::settings::{Settings, VarValue};
 
 const KNOWN: &str = "from to format diagnostics fail-on sandbox data-dir variable metadata help";
 
-pub(super) const USAGE: &str = "\
-weavon check - check a document for missing glyphs, font issues, and PDF compliance
-
-Usage:
-  weavon check [OPTIONS] [FILE]
-
-Options:
-  -f, --from FORMAT          Input format (inferred from extension if omitted)
-  -t, --to FORMAT            Target format to check against (default: pdf)
-  --format FMT               Output format: human, json, or sarif (default: human)
-  --diagnostics FMT          Alias for --format
-  --fail-on LEVEL            Exit non-zero on: error, warning, or never (default: warning)
-  --sandbox                  Disable system fonts, network, and outside file access
-  --data-dir DIR             User data directory for font packs
-  -V, --variable KEY=VALUE   Set a template variable (for example mainfont=...)
-  -M, --metadata KEY=VALUE   Set a document metadata field
-  -h, --help                 Show this help message
-";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FailOn {
     Error,

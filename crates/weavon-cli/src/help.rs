@@ -2,9 +2,10 @@
 
 use weavon::{Error, Result};
 
+use crate::cold_text::{LOCAL_CONVERT_HELP, local};
 #[cfg(feature = "server")]
 use crate::native_server_help;
-use crate::{CONVERT_HELP, info, licenses, native, subcommands, write_stdout, write_stdout_text};
+use crate::{info, licenses, native, subcommands, write_stdout, write_stdout_text};
 
 pub(crate) fn run(arguments: &[String]) -> Result<i32> {
     let Some(topic) = arguments.first().map(String::as_str) else {
@@ -30,7 +31,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
         return Ok(0);
     }
     if topic == "convert" {
-        write_stdout_text(CONVERT_HELP)?;
+        write_stdout(local(LOCAL_CONVERT_HELP).as_bytes())?;
         return Ok(0);
     }
     #[cfg(feature = "server")]

@@ -11,6 +11,7 @@ Options:
       --overlap N         Number of tokens that each chunk repeats.
       --clean             Remove markup from the document.
       --main-content      Extract the main article of an HTML page.
+      --envelope          Wrap the output in an untrusted-document envelope.
       --allow-network     Permit HTTP and HTTPS input.
       --timeout SECS      Time limit in seconds (default: 30).
       --ocr CMD           Run CMD for scanned PDF pages (reads PDF from stdin with

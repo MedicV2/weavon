@@ -172,8 +172,8 @@ impl Subcommand {
             Subcommand::Redact => ct::get(ct::USAGE_REDACT),
             Subcommand::GitSetup => ct::get(ct::USAGE_GIT_SETUP),
             Subcommand::Audit => ct::get(ct::USAGE_AUDIT),
-            Subcommand::Check => check::USAGE,
-            Subcommand::Trust => trust::USAGE,
+            Subcommand::Check => ct::local(ct::LOCAL_USAGE_CHECK),
+            Subcommand::Trust => ct::local(ct::LOCAL_USAGE_TRUST),
         }
     }
 }

@@ -54,6 +54,9 @@ pub(crate) const LOCAL_INIT_BOOK: usize = 12;
 pub(crate) const LOCAL_INIT_SLIDES: usize = 13;
 pub(crate) const LOCAL_INIT_INVOICE: usize = 14;
 pub(crate) const LOCAL_INIT_REPORT: usize = 15;
+pub(crate) const LOCAL_USAGE_CHECK: usize = 16;
+pub(crate) const LOCAL_USAGE_TRUST: usize = 17;
+pub(crate) const LOCAL_CONVERT_HELP: usize = 18;
 
 static LOCAL_BLOB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cli_cold.bwt"));
 

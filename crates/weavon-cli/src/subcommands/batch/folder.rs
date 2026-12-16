@@ -228,6 +228,11 @@ fn refuse_single_output_options(settings: &Settings) -> Result<()> {
             "weavon: more than one -o needs output files, not --output-dir.",
         ));
     }
+    if settings.native.envelope {
+        return Err(crate::opt_err(
+            "weavon: --envelope needs -o or standard output, not --output-dir.",
+        ));
+    }
     Ok(())
 }
 

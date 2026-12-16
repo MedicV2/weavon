@@ -16,6 +16,7 @@ mod cold_text;
 pub mod convert;
 mod data_files;
 pub mod defaults;
+mod envelope;
 mod filter;
 mod help;
 pub mod info;
@@ -103,28 +104,6 @@ pub(crate) fn unknown_reader_err(name: &str) -> Error {
 pub(crate) fn data_file_err(name: &str) -> Error {
     Error::CouldNotFindDataFile(name.into())
 }
-
-const CONVERT_HELP: &str = "\
-Usage: weavon [convert] [OPTIONS] [FILES...]
-
-Converts files (or standard input) between document formats.
-
-Common options:
-  -f, --from FORMAT     Input format (default: inferred from file extension or content)
-  -t, --to FORMAT       Output format (default: inferred from -o extension, or html)
-  -o, --output FILE     Write output to FILE (.pdf uses built-in engine, no TeX needed)
-                        Repeat -o to write more formats from one read of the input
-  -s, --standalone      Produce a complete document with the default template
-  -c, --css PATH        Stylesheet for HTML and embedded PDF output (repeatable)
-  -V pdf-css=PATH|CSS   CSS stylesheet path or inline CSS rules for embedded PDF
-      --toc             Include a table of contents
-      --pdf-engine=ENG  PDF engine: embedded (default), typst, xelatex, lualatex, pdflatex
-      --clean           Clean markup for LLM and retrieval output
-      --profile=NAME    Apply a profile from weavon.yaml
-      --compat=MODE     Select native or pandoc compatibility mode
-
-Run 'weavon --help-all' for the complete list of native and Pandoc options.
-";
 
 /// Fast path for `weavon --version` / `weavon -v` (and `pandoc --version` /
 /// `pandoc -v`) invoked directly from `main` before panic-hook setup or
@@ -254,9 +233,6 @@ fn on_conversion_thread(work: impl FnOnce() -> i32 + Send + 'static) -> i32 {
     }
 }
 
-/// Returns `true` for simple single-flag info invocations (`--version`, `-v`,
-/// `--help`, `-h`) that can run directly on the main thread without spawning
-/// the 1 GiB conversion stack worker thread.
 fn is_main_thread_info_request(program: &str, rest: &[String]) -> bool {
     if matches!(
         program,
@@ -340,7 +316,6 @@ fn native_server_help(program: &str) -> String {
 fn run_server(program: &str, mode: CompatMode, arguments: &[String]) -> i32 {
     use weavon_server::ServerCliAction;
 
-    // Compat mode keeps the Pandoc 3.14 options, help text and address.
     let parsed = if mode.is_native() {
         weavon_server::parse_native_server_args(arguments)
     } else {
@@ -740,7 +715,7 @@ fn run_checked(
                 if arguments.is_empty() && std::io::stdin().is_terminal()
                     || matches!(arguments, [flag] if matches!(flag.as_str(), "-h" | "--help"))
                 {
-                    write_stdout(CONVERT_HELP.as_bytes())?;
+                    write_stdout(cold_text::local(cold_text::LOCAL_CONVERT_HELP).as_bytes())?;
                     return Ok(0);
                 }
                 return run_native_with_origin(program, arguments, compat_explicit, false);

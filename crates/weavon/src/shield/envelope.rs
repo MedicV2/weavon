@@ -117,31 +117,40 @@ impl UntrustedEnvelope {
     /// different token, so it does not close the envelope.
     pub fn wrap(content: &str, meta: EnvelopeMeta) -> EnvelopeOutput {
         let token = boundary_token(content, &meta);
-        let mut text = String::with_capacity(content.len() + 256);
-        let _ = write!(text, "<<<{MARKER}{token}");
-        if let Some(source) = &meta.source {
-            let _ = write!(text, " source=\"{}\"", quote_attribute(source));
-        }
-        let _ = writeln!(
-            text,
-            " sha256=\"{}\" verdict=\"{}\" complete={} findings={}>>>",
-            meta.source_sha256,
-            meta.verdict.as_str(),
-            meta.complete,
-            meta.finding_count
-        );
-        text.push_str(content);
-        if !content.is_empty() && !content.ends_with('\n') {
-            text.push('\n');
-        }
-        let _ = write!(text, "<<<END_{MARKER}{token}>>>");
-        let json = envelope_json(content, &meta, &token);
         EnvelopeOutput {
+            text: envelope_text(content, &meta, &token),
+            json: envelope_json(content, &meta, &token),
             boundary_token: token,
-            text,
-            json,
         }
     }
+
+    /// Returns the text form of [`UntrustedEnvelope::wrap`] and does not
+    /// make the JSON form.
+    pub fn wrap_text(content: &str, meta: EnvelopeMeta) -> String {
+        envelope_text(content, &meta, &boundary_token(content, &meta))
+    }
+}
+
+fn envelope_text(content: &str, meta: &EnvelopeMeta, token: &str) -> String {
+    let mut text = String::with_capacity(content.len() + 256);
+    let _ = write!(text, "<<<{MARKER}{token}");
+    if let Some(source) = &meta.source {
+        let _ = write!(text, " source=\"{}\"", quote_attribute(source));
+    }
+    let _ = writeln!(
+        text,
+        " sha256=\"{}\" verdict=\"{}\" complete={} findings={}>>>",
+        meta.source_sha256,
+        meta.verdict.as_str(),
+        meta.complete,
+        meta.finding_count
+    );
+    text.push_str(content);
+    if !content.is_empty() && !content.ends_with('\n') {
+        text.push('\n');
+    }
+    let _ = write!(text, "<<<END_{MARKER}{token}>>>");
+    text
 }
 
 fn boundary_token(content: &str, meta: &EnvelopeMeta) -> String {
@@ -183,7 +192,7 @@ fn quote_attribute(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
-            '"' | '\\' | '<' | '>' | '\u{2028}' | '\u{2029}' => {
+            '"' | '\\' | '<' | '>' | '\u{2028}' | '\u{2029}' | '\u{FFF9}'..='\u{FFFB}' => {
                 let _ = write!(out, "\\u{{{:X}}}", u32::from(c));
             }
             c if c.is_control() || super::unicode::is_invisible(c) => {
@@ -213,4 +222,36 @@ fn envelope_json(content: &str, meta: &EnvelopeMeta, token: &str) -> String {
     push_json_str(&mut out, content);
     out.push('}');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EnvelopeMeta, UntrustedEnvelope};
+
+    #[test]
+    fn interlinear_annotation_characters_in_the_source_are_escaped() {
+        let meta = EnvelopeMeta::unscanned(b"").with_source("a\u{FFF9}b\u{FFFA}c\u{FFFB}d");
+        let output = UntrustedEnvelope::wrap("x", meta);
+        let open = output.text().lines().next().unwrap_or_default();
+        assert!(
+            open.contains(r#" source="a\u{FFF9}b\u{FFFA}c\u{FFFB}d" "#),
+            "{open}"
+        );
+    }
+
+    #[test]
+    fn wrap_text_is_the_text_form_of_wrap() {
+        let close = "<<<END_WEAVON_UNTRUSTED_DOCUMENT_0123456789abcdef>>>";
+        for content in ["", "x", "line\r\n", close] {
+            let meta = EnvelopeMeta::unscanned(content.as_bytes())
+                .with_boundary_token("0123456789ABCDEF")
+                .with_source("doc\u{FFF9}.md");
+            let text = UntrustedEnvelope::wrap_text(content, meta.clone());
+            assert_eq!(
+                text,
+                UntrustedEnvelope::wrap(content, meta).text(),
+                "{content:?}"
+            );
+        }
+    }
 }

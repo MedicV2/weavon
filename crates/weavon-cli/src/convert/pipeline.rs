@@ -207,6 +207,7 @@ pub(super) fn convert_with_cache(
         doc: capture,
         loss,
         mut shared,
+        input_digest,
     } = captures;
     let mut loss = loss;
     let mode = settings.native.mode;
@@ -220,6 +221,11 @@ pub(super) fn convert_with_cache(
         && inputs[0] != "-"
         && inputs[0].to_ascii_lowercase().ends_with(".pdf")
     {
+        if input_digest.is_some() {
+            return Err(crate::opt_err(
+                "weavon: --envelope needs a conversion, not the --pdf-check of a PDF file.",
+            ));
+        }
         return run_standalone_pdf_check(&inputs[0], standard, settings, context);
     }
     let job = Job {
@@ -287,6 +293,7 @@ pub(super) fn convert_with_cache(
                 stdin_bytes,
                 apply_east_asian,
                 json_passthrough: shared.as_ref().is_none_or(|shared| shared.last),
+                input_digest,
             };
             context.report_progress(&ProgressEvent::new(Stage::Read));
             let read_start = context.log().len();
@@ -562,6 +569,12 @@ fn prepare_writer(
         let mut script =
             crate::lua::load_custom(&to_spec.name, settings, data_dir, script_options, context)?;
         let kind = script.writer_kind()?;
+        if settings.native.envelope && matches!(kind, ScriptKind::Binary) {
+            return Err(crate::opt_err_fmt(format_args!(
+                "weavon: --envelope needs text output, and {} output is not text.",
+                to_spec.name
+            )));
+        }
         script_template = script.template(context)?;
         let (mut names, known) = script.extensions(to_spec)?;
         if citeproc_enabled {

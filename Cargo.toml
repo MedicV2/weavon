@@ -187,6 +187,7 @@ cc = "=1.11.1"
 compact_str = { version = "=0.10.0", default-features = false, features = ["std"] }
 unicode-bidi = { version = "=0.3.18", default-features = false, features = ["hardcoded-data"] }
 unicode-linebreak = "=0.1.5"
+getrandom = { version = "0.4.3", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -56,6 +56,31 @@ pub(super) fn check(settings: &Settings, inputs: &[String]) -> Result<()> {
             "weavon: --log {log} is an output. Give the log another file name."
         )));
     }
+    if settings.native.envelope {
+        let single = outputs
+            .is_empty()
+            .then_some(settings.output_file.as_deref());
+        for output in outputs
+            .iter()
+            .map(|output| Some(output.as_str()))
+            .chain(single)
+        {
+            let extension = output
+                .filter(|path| *path != "-")
+                .and_then(format_from_extension);
+            let to = settings.to.as_deref().or(extension).unwrap_or("html");
+            let spec = input::format_spec_with_mode(to, settings.native.mode)?;
+            let format = match extension {
+                Some(pdf) if pdf == FormatId::Pdf.as_str() => pdf,
+                _ => spec.name.as_str(),
+            };
+            if is_binary_format(format) {
+                return Err(crate::opt_err_fmt(format_args!(
+                    "weavon: --envelope needs text output, and {format} output is not text."
+                )));
+            }
+        }
+    }
     Ok(())
 }
 
@@ -65,6 +90,7 @@ pub(super) fn convert_targets(
     data_dir: &str,
     context: &mut Context,
     process_exits: bool,
+    mut input_digest: Option<&mut Option<Sha256Digest>>,
 ) -> Result<Converted> {
     let outputs = &settings.native.outputs;
     let mut shared = SharedRead::new(context);
@@ -84,6 +110,7 @@ pub(super) fn convert_targets(
         context.media = weavon::MediaBag::default();
         let captures = Captures {
             shared: Some(&mut shared),
+            input_digest: input_digest.as_deref_mut(),
             ..Captures::default()
         };
         let target = pipeline::convert_with_cache(

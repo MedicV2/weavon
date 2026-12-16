@@ -312,6 +312,43 @@ pub(super) fn write_media(
     context.host().write_media_file(dir, path, &bytes)
 }
 
+pub(super) fn envelope(
+    converted: Converted,
+    digest: Option<Sha256Digest>,
+    inputs: &[String],
+) -> Result<Converted> {
+    let digest = digest
+        .ok_or_else(|| crate::opt_err("weavon: --envelope needs the conversion of an input."))?;
+    let source = match inputs {
+        [input] if input != "-" => Some(input.as_str()),
+        _ => None,
+    };
+    let wrap = |converted| {
+        let text = match converted {
+            Converted::Bytes(bytes) => String::from_utf8(bytes).ok(),
+            _ => None,
+        };
+        let text = text.ok_or_else(|| {
+            crate::opt_err(
+                "weavon: --envelope needs text output, and this output is not UTF-8 text.",
+            )
+        })?;
+        Ok(Converted::Bytes(
+            crate::envelope::wrap(&text, digest, source)?.into_bytes(),
+        ))
+    };
+    match converted {
+        Converted::Targets { outputs, media } => Ok(Converted::Targets {
+            outputs: outputs
+                .into_iter()
+                .map(|(path, output)| Ok((path, wrap(output)?)))
+                .collect::<Result<_>>()?,
+            media,
+        }),
+        converted => wrap(converted),
+    }
+}
+
 pub(super) fn commit(
     outputs: Vec<(String, Converted)>,
     media: Vec<StagedMedia>,

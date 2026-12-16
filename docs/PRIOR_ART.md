@@ -130,6 +130,7 @@ The versions below come from [`Cargo.lock`](../Cargo.lock).
 | `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | Tests | `weavon-font` (independent outline reader for the CFF subset tests; ADR 38) |
 | `exacl`, `uuid` | 0.13.0, see `Cargo.lock` | MIT; Apache-2.0 OR MIT | Run time on macOS | `weavon-core` reads the ACL of each entry of the path of a trusted program (ADR 39) |
 | `cpu-time`, `winapi` | 1.0.0, 0.3.9 | MIT OR Apache-2.0 | Run time on Windows | `weavon-core` reads the processor time of the process with `GetProcessTimes` (ADR 18) |
+| `getrandom` | 0.4.3 | MIT OR Apache-2.0 | Run time | `weavon-cli` fills the boundary token of `--envelope` from the random number generator of the operating system (ADR 44) |
 | `rustix`, `linux-raw-sys` | 1.1.6, 0.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Run time on Linux, and `rustix` on Unix | `weavon-core` reads the extended attribute `system.posix_acl_access` of each entry of the path of a trusted program (ADR 39). `weavon-cli` reads the size of the terminal with `termios::tcgetwinsize` (ADR 42). |
 
 ## Candidates to study

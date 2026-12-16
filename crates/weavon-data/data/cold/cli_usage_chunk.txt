@@ -12,5 +12,6 @@ Options:
       --main-content    Keep only the main article of HTML input.
       --clean           Remove raw HTML, attributes and wrappers.
       --base-url URL    Resolve relative links and images against URL.
+      --envelope        Wrap the output in an untrusted-document envelope.
   -o, --output FILE     Write to FILE instead of standard output.
   -h, --help            Show this text.

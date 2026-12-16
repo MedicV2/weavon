@@ -105,6 +105,9 @@ pub struct NativeSettings {
     pub main_content: bool,
     /// `--base-url=URL`.
     pub base_url: Option<String>,
+    /// `--envelope` puts the text output between the boundary lines of an
+    /// untrusted document.
+    pub envelope: bool,
     /// `--profile=NAME`.
     pub profile: Option<String>,
     /// `--print-config`.
@@ -412,6 +415,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
         "clean" | "clean-markup" => native.clean = true,
         "main-content" => native.main_content = true,
         "base-url" => native.base_url = Some(value),
+        "envelope" => native.envelope = true,
         "profile" => native.profile = Some(value),
         "print-config" => native.print_config = true,
         "no-config" => native.no_config = true,

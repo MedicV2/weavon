@@ -614,6 +614,43 @@ Weavon refuses an output with such a name before it reads the input. It refuses 
 
 When the conversion and the rule are ready, Weavon writes each output and the dependency file to a temporary file. Then it writes the media files of `--extract-media` and gives each temporary file its name. The dependency file gets its name last. When the run fails, Weavon does not write the dependency file. Compat mode refuses `--depfile` as an unknown option.
 
+## Untrusted-document envelope with `--envelope`
+
+An AI model that reads a converted document can take text in the document as an instruction. Give `--envelope` to `weavon`, `weavon extract`, or `weavon chunk` to put the text output between two boundary lines. Your prompt can then tell the model that the text between the lines is data, not instructions.
+
+```sh
+weavon report.md -t markdown --envelope
+weavon extract page.html --main-content --envelope
+weavon chunk notes.md --envelope -o chunks.jsonl
+```
+
+The output of the first command has this form:
+
+```text
+<<<WEAVON_UNTRUSTED_DOCUMENT_5116d110ed1db435 source="report.md" sha256="75669758c70da60d3d0bd7ee3b23cc866fbdcbee217f49b3512cbe46bc0efb65" verdict="incomplete" complete=false findings=0>>>
+# Title
+
+Some *text*.
+<<<END_WEAVON_UNTRUSTED_DOCUMENT_5116d110ed1db435>>>
+```
+
+- The boundary token is 16 lowercase hexadecimal digits from the random number generator of the operating system on each platform. When the operating system gives no random bytes, the command stops with exit code 1 and writes no output. Each run gets a new token, so a document cannot contain the close line of its own envelope. When the content contains the token, Weavon uses a different token.
+- `source` is the input as you give it on the command line. With standard input or more than one input, the open line has no `source`. Weavon escapes each quote, `<`, `>`, control character, and invisible character in the name.
+- `sha256` is the SHA-256 digest of the input bytes that Weavon read. With more than one input, it is the digest of the inputs one after the other. With a URL, it is the digest of the response body.
+- `verdict="incomplete"`, `complete=false`, and `findings=0` tell that no scan read the document. The envelope marks the text as untrusted. It does not find or remove hidden instructions.
+- The content between the lines is the normal output of the command, byte for byte. A line end follows the content when the content does not end with one, and a line end follows the close line. The open line and the close line always end with LF (`\n`), also when the content has CRLF line ends.
+
+The envelope is the same for each output format. With `weavon extract --format json`, `weavon extract --format chunks`, and `weavon chunk`, the JSON or JSON Lines output is between the lines. Remove the first line and the last line to get the normal output.
+
+With more than one `-o`, each output gets its own envelope and token. Weavon refuses `--envelope` with exit code 6 (`E_OPTION`), before it reads the input, in these cases:
+
+- the output formats `pdf`, `docx`, `odt`, `epub`, `pptx`, `xlsx`, and `chunkedhtml`, which are not text
+- an output file with the `.pdf` extension, also with `-t html`
+- `--output-dir`
+- `--pdf-check` of a PDF file with no `-o` and no `-t`, because the check report is not a conversion of the input
+
+A custom Lua writer with `ByteStringWriter` gives binary output, so `--envelope` with such a writer gives exit code 6 too. Weavon refuses the writer when it loads the script, before the conversion starts and before it writes an output file, a media file, or a log file. With `--depfile`, each output gets its envelope and the dependency file does not. Compat mode does not know `--envelope`, so `--compat=pandoc --envelope` gives the unknown option error of Pandoc.
+
 ## Native workflow subcommands
 
 ### `weavon merge`

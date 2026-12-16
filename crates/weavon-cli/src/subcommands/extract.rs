@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use weavon::ast::json::{JsonWriter, value_to_json};
 use weavon::ast::{Block, Inline, Pandoc, Row, Text, walk};
 use weavon::rag::{ChunkOptions, chunk_document, chunks_to_jsonl, clean_ast_for_llm};
+use weavon::revision::Sha256Digest;
 use weavon::shared::{stringify, stringify_blocks};
 use weavon::{
     CompatMode, ConfiguredNativeHost, Context, Error, FetchRequest, FetchResponse, FormatId,
@@ -20,8 +21,7 @@ use crate::convert::is_http_url;
 use super::args::{Arg, Args};
 use super::document::{LoadOptions, load_bytes, note, note_diagnostics, read_bytes, write_output};
 
-const OPTIONS: &str =
-    "from output to format max-tokens overlap clean main-content ocr allow-network timeout";
+const OPTIONS: &str = "from output to format max-tokens overlap clean main-content ocr allow-network timeout envelope";
 
 #[inline(never)]
 pub(super) fn run(arguments: &[String]) -> Result<i32> {
@@ -29,7 +29,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut load = LoadOptions::default();
     let mut chunks = ChunkOptions::default();
     let (mut input, mut output, mut ocr) = (None, None, None);
-    let (mut allow_network, mut timeout) = (false, 30);
+    let (mut allow_network, mut envelope, mut timeout) = (false, false, 30);
     let mut format = "markdown".to_owned();
     while let Some(arg) = args.next_arg() {
         match arg {
@@ -43,11 +43,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 "--overlap" => chunks.overlap_tokens = args.number(&name, value)?,
                 "--timeout" => timeout = args.number(&name, value)?,
                 "--ocr" => ocr = Some(command_words(&args.value(&name, value)?)?),
-                "--clean" | "--main-content" | "--allow-network" => {
+                "--clean" | "--main-content" | "--allow-network" | "--envelope" => {
                     args.flag(&name, value)?;
                     match name.as_str() {
                         "--clean" => load.clean = true,
                         "--main-content" => load.main_content = true,
+                        "--envelope" => envelope = true,
                         _ => allow_network = true,
                     }
                 }
@@ -83,8 +84,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     context.set_compat_mode(CompatMode::Native);
     context.limits.max_nesting_depth = crate::CLI_MAX_NESTING_DEPTH;
     context.set_deadline(Some(deadline));
-    let (doc, source_format) = read_document(&input, &mut load, ocr, deadline, &mut context)?;
-    let result = match (FormatId::from_name(format.as_str()), format.as_str()) {
+    let ReadDocument {
+        doc,
+        format: source_format,
+        input_digest,
+    } = read_document(&input, &mut load, ocr, deadline, envelope, &mut context)?;
+    let mut result = match (FormatId::from_name(format.as_str()), format.as_str()) {
         (_, "chunks") => chunks_to_jsonl(&chunk_document(&doc, &chunks, &mut context)?),
         (Some(FormatId::Json), _) => {
             let markdown = markdown(&doc, "markdown", load.clean, &mut context)?;
@@ -99,8 +104,18 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     if format != FormatId::Json {
         note_diagnostics(&context);
     }
+    if let Some(digest) = input_digest {
+        let source = (input != "-").then_some(input.as_str());
+        result = crate::envelope::wrap(&result, digest, source)?;
+    }
     write_output(output.as_deref(), result.as_bytes())?;
     Ok(0)
+}
+
+struct ReadDocument {
+    doc: Pandoc,
+    format: String,
+    input_digest: Option<Sha256Digest>,
 }
 
 fn read_document(
@@ -108,8 +123,9 @@ fn read_document(
     load: &mut LoadOptions,
     ocr: Option<Vec<Text>>,
     deadline: Instant,
+    envelope: bool,
     context: &mut Context,
-) -> Result<(Pandoc, String)> {
+) -> Result<ReadDocument> {
     let remote = is_http_url(input);
     let (bytes, name) = if remote {
         let page = fetch_page(input, context)?;
@@ -121,6 +137,7 @@ fn read_document(
             CompatMode::Native,
         );
         if page.is_html && spec.name == FormatId::Html && load.main_content {
+            let input_digest = envelope.then(|| Sha256Digest::of(&page.bytes));
             let mut options = ReaderOptions::default();
             options.native_features = true;
             options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
@@ -133,7 +150,11 @@ fn read_document(
             if load.clean {
                 clean_ast_for_llm(&mut doc, None);
             }
-            return Ok((doc, "html".to_owned()));
+            return Ok(ReadDocument {
+                doc,
+                format: "html".to_owned(),
+                input_digest,
+            });
         }
         let ClippedPage {
             bytes, final_url, ..
@@ -152,6 +173,7 @@ fn read_document(
             },
         )
     };
+    let input_digest = envelope.then(|| Sha256Digest::of(&bytes));
     if let Some(argv) = ocr {
         let format = match load.from.as_deref() {
             Some(format) => format,
@@ -173,10 +195,18 @@ fn read_document(
         if load.clean {
             clean_ast_for_llm(&mut doc, None);
         }
-        return Ok((doc, "pdf".to_owned()));
+        return Ok(ReadDocument {
+            doc,
+            format: "pdf".to_owned(),
+            input_digest,
+        });
     }
     let loaded = load_bytes(&bytes, &name, load, context)?;
-    Ok((loaded.doc, loaded.format))
+    Ok(ReadDocument {
+        doc: loaded.doc,
+        format: loaded.format,
+        input_digest,
+    })
 }
 
 struct RemoteHost {

@@ -12,6 +12,7 @@ pub(super) struct ReadRequest<'r> {
     pub(super) stdin_bytes: Option<Vec<u8>>,
     pub(super) apply_east_asian: bool,
     pub(super) json_passthrough: bool,
+    pub(super) input_digest: Option<&'r mut Option<Sha256Digest>>,
 }
 
 /// The result of the reader phase.
@@ -81,6 +82,7 @@ pub(super) fn read_document(
         stdin_bytes,
         apply_east_asian,
         json_passthrough,
+        input_digest,
     } = request;
     let WriterSetup {
         writer,
@@ -91,6 +93,9 @@ pub(super) fn read_document(
     let mut office_events = Vec::new();
     let mut cached = CachedSteps::default();
     let doc = if let Some(page) = clipped_page {
+        if let Some(slot) = input_digest {
+            *slot = Some(Sha256Digest::of(&page.bytes));
+        }
         read_sandbox_named_files(settings, context)?;
         load_translations(
             reader_language(settings).as_deref(),
@@ -117,6 +122,7 @@ pub(super) fn read_document(
             && reader.is_builtin()
             && !needs_source_layout
             && !inputs.iter().any(|p| is_http_url(p))
+            && input_digest.is_none()
     }) {
         read_cached_document(
             pc,
@@ -136,6 +142,13 @@ pub(super) fn read_document(
         )?
     } else {
         let raw = read_inputs(inputs, stdin_bytes, context)?;
+        if let Some(slot) = input_digest {
+            let mut hasher = weavon::shared::Sha256Hasher::new();
+            for item in &raw {
+                hasher.update(&item.bytes);
+            }
+            *slot = Some(Sha256Digest::from_bytes(hasher.finish()));
+        }
         if needs_source_layout
             && mode.is_native()
             && let [input] = raw.as_slice()

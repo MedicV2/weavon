@@ -3,22 +3,6 @@ use weavon::{Host, Result};
 use super::args::{Arg, Args};
 use crate::native::trust::{PathStyle, RecordState, Store, config_identity, trust_file};
 
-pub(super) const USAGE: &str = "\
-Usage: weavon trust [FILE]
-       weavon trust --list
-       weavon trust --remove [FILE]
-
-Records that you trust a weavon.yaml file and the scripts that it names.
-Its filters, scripts, paths and other settings that need trust apply while
-the file and each script stay as recorded. Without FILE, Weavon uses the
-weavon.yaml that a conversion in this folder finds.
-
-Options:
-      --list      Show each trusted file.
-      --remove    Remove the trust of the file.
-  -h, --help      Show this text.
-";
-
 const KNOWN: &str = "help list remove";
 
 pub(super) fn run(arguments: &[String]) -> Result<i32> {

@@ -9,6 +9,7 @@ crate	either	1.19.0	MIT OR Apache-2.0
 crate	errno	0.3.15	MIT OR Apache-2.0	aarch64-apple-darwin,x86_64-apple-darwin
 crate	exacl	0.13.0	MIT	aarch64-apple-darwin,x86_64-apple-darwin
 crate	flate2	1.1.11	MIT OR Apache-2.0	
+crate	getrandom	0.4.3	MIT OR Apache-2.0	
 crate	itoa	1.0.19	MIT OR Apache-2.0	
 crate	libc	0.2.191	MIT OR Apache-2.0	
 crate	linux-raw-sys	0.12.1	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-musl

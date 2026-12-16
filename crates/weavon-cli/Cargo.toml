@@ -82,6 +82,7 @@ next = ["weavon/next"]
 [dependencies]
 weavon-alloc = { workspace = true }
 flate2 = { workspace = true }
+getrandom = { workspace = true }
 weavon-embed = { workspace = true }
 weavon = { workspace = true, features = ["reader-pdf"] }
 weavon-archive = { workspace = true }

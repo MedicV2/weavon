@@ -2,11 +2,14 @@
 
 use weavon::Result;
 use weavon::rag::{ChunkOptions, chunk_document, chunks_to_jsonl};
+use weavon::revision::Sha256Digest;
 
 use super::args::{Arg, Args};
-use super::document::{LoadOptions, load, native_context, write_output};
+use super::document::{
+    LoadOptions, is_stdin, load_bytes, native_context, note_diagnostics, read_bytes, write_output,
+};
 
-const KNOWN: &str = "from max-tokens overlap main-content clean base-url output help";
+const KNOWN: &str = "from max-tokens overlap main-content clean base-url output envelope help";
 
 #[inline(never)]
 pub(super) fn run(arguments: &[String]) -> Result<i32> {
@@ -16,6 +19,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut input = None;
     let mut output = None;
     let mut overlap_given = false;
+    let mut envelope = false;
     while let Some(arg) = args.next_arg() {
         match arg {
             Arg::Option(name, value) => match name.as_str() {
@@ -34,6 +38,10 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                     load_options.clean = true;
                 }
                 "--base-url" => load_options.base_url = Some(args.value(&name, value)?),
+                "--envelope" => {
+                    args.flag(&name, value)?;
+                    envelope = true;
+                }
                 "-o" | "--output" => output = Some(args.value(&name, value)?),
                 _ => return Err(args.unknown(&name)),
             },
@@ -55,8 +63,22 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         )));
     }
     let mut context = native_context();
-    let loaded = load(input.as_deref(), &load_options, &mut context)?;
+    let input = input.filter(|path| !is_stdin(Some(path)));
+    let bytes = read_bytes(input.as_deref(), &mut context)?;
+    let input_digest = envelope.then(|| Sha256Digest::of(&bytes));
+    let loaded = load_bytes(
+        &bytes,
+        input.as_deref().unwrap_or_default(),
+        &load_options,
+        &mut context,
+    )?;
+    drop(bytes);
+    note_diagnostics(&context);
     let chunks = chunk_document(&loaded.doc, &chunk_options, &mut context)?;
-    write_output(output.as_deref(), chunks_to_jsonl(&chunks).as_bytes())?;
+    let mut jsonl = chunks_to_jsonl(&chunks);
+    if let Some(digest) = input_digest {
+        jsonl = crate::envelope::wrap(&jsonl, digest, input.as_deref())?;
+    }
+    write_output(output.as_deref(), jsonl.as_bytes())?;
     Ok(0)
 }
