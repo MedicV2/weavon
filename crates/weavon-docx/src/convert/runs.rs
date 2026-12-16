@@ -490,6 +490,11 @@ impl<'a, 'b> Converter<'a, 'b> {
             KnownTag::Tab => {
                 push_run_atom(&mut self.run_atoms, out, props, RunAtom::Tab);
             }
+            KnownTag::Other
+                if child.local() == "ptab" && self.context.compat_mode().is_native() =>
+            {
+                push_run_atom(&mut self.run_atoms, out, props, RunAtom::Tab);
+            }
             KnownTag::Br | KnownTag::Cr => {
                 push_run_atom(&mut self.run_atoms, out, props, RunAtom::LineBreak);
             }
