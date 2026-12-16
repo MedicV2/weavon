@@ -10,6 +10,9 @@ use super::source::strip_comment;
 use super::svg::{Anchor, FONT_SIZE, Svg, text_width};
 use super::theme::Theme;
 
+mod ticks;
+use ticks::{TickInterval, parse_tick_interval, tick_days};
+
 const ROW_H: f64 = 28.0;
 const SECTION_H: f64 = 26.0;
 const HEADER_H: f64 = 30.0;
@@ -49,6 +52,13 @@ enum DateOrder {
     Mdy,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Axis<'a> {
+    format: Option<&'a str>,
+    interval: Option<TickInterval>,
+    week_start: usize,
+}
+
 /// Parses a Mermaid `gantt` chart and renders it to SVG.
 pub(crate) fn render_gantt(
     body: &[(usize, &str)],
@@ -59,6 +69,8 @@ pub(crate) fn render_gantt(
     let mut title: Option<String> = None;
     let mut date_order = DateOrder::Ymd;
     let mut axis_format: Option<String> = None;
+    let mut tick_interval: Option<TickInterval> = None;
+    let mut week_start: usize = 0;
     let mut sections: Vec<String> = Vec::new();
     let mut current_section: Option<usize> = None;
     let mut tasks: Vec<Task> = Vec::new();
@@ -110,8 +122,20 @@ pub(crate) fn render_gantt(
                 current_section = Some(sections.len() - 1);
                 continue;
             }
-            "excludes" | "todayMarker" | "tickInterval" | "weekday" | "weekend" | "accTitle"
-            | "accDescr" | "click" => continue,
+            "tickInterval" => {
+                tick_interval = Some(parse_tick_interval(rest).map_err(fail)?);
+                continue;
+            }
+            "weekday" => {
+                week_start = WEEKDAY_NAMES
+                    .iter()
+                    .position(|day| day.eq_ignore_ascii_case(rest))
+                    .ok_or_else(|| fail(format!("unknown weekday '{rest}'").into()))?;
+                continue;
+            }
+            "excludes" | "todayMarker" | "weekend" | "accTitle" | "accDescr" | "click" => {
+                continue;
+            }
             _ => {}
         }
 
@@ -165,7 +189,11 @@ pub(crate) fn render_gantt(
         &sections,
         &tasks,
         has_calendar_dates,
-        axis_format.as_deref(),
+        Axis {
+            format: axis_format.as_deref(),
+            interval: tick_interval,
+            week_start,
+        },
         ids,
         theme,
     )
@@ -555,28 +583,12 @@ pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
     out
 }
 
-fn pick_tick_step(span: f64) -> f64 {
-    const STEPS: &[f64] = &[
-        1.0, 2.0, 3.0, 5.0, 7.0, 14.0, 30.0, 60.0, 90.0, 180.0, 365.0,
-    ];
-    if !span.is_finite() || span <= 0.0 {
-        return 1.0;
-    }
-    let target = (span / 6.0).max(1.0);
-    for &s in STEPS {
-        if s >= target {
-            return s;
-        }
-    }
-    ((target / 365.0).ceil() * 365.0).max(365.0)
-}
-
 fn draw_gantt(
     title: Option<&str>,
     sections: &[String],
     tasks: &[Task],
     is_calendar: bool,
-    axis_format: Option<&str>,
+    axis: Axis<'_>,
     ids: &str,
     theme: &Theme,
 ) -> crate::StrResult<String> {
@@ -731,7 +743,7 @@ fn draw_gantt(
         }
     }
 
-    draw_ticks(&mut svg, &timeline, is_calendar, axis_format);
+    draw_ticks(&mut svg, &timeline, is_calendar, axis);
 
     // Left sidebar divider & outer border.
     svg.line_styled(
@@ -780,7 +792,7 @@ impl Timeline {
     }
 }
 
-fn draw_ticks(svg: &mut Svg, timeline: &Timeline, is_calendar: bool, axis_format: Option<&str>) {
+fn draw_ticks(svg: &mut Svg, timeline: &Timeline, is_calendar: bool, axis: Axis<'_>) {
     let theme = svg.theme();
     let &Timeline {
         min_day,
@@ -793,15 +805,13 @@ fn draw_ticks(svg: &mut Svg, timeline: &Timeline, is_calendar: bool, axis_format
         grid_bottom,
         ..
     } = timeline;
-    let step = pick_tick_step(span);
-    let first_tick = (min_day / step).ceil() * step;
-    let mut tick = first_tick;
-    let mut tick_count = 0usize;
     let mut prev_label_right = label_col_w;
-    while tick <= max_day + 1e-6 && tick_count < 32 {
+    let ticks = tick_days(min_day, max_day, span, axis.interval, axis.week_start);
+    for (tick_count, day) in ticks.into_iter().enumerate() {
+        let tick = day as f64;
         let x = timeline.day_to_x(tick);
         svg.line_styled((x, grid_top), (x, grid_bottom), theme.grid, false);
-        let text = format_tick_day(tick, is_calendar, axis_format);
+        let text = format_tick_day(tick, is_calendar, axis.format);
         let label_w = text_width(&text) * (AXIS_FONT / FONT_SIZE);
         let (label_x, anchor, left, right) = if x - label_w / 2.0 < label_col_w + 4.0 {
             let start = label_col_w + 4.0;
@@ -825,8 +835,6 @@ fn draw_ticks(svg: &mut Svg, timeline: &Timeline, is_calendar: bool, axis_format
             );
             prev_label_right = right;
         }
-        tick += step;
-        tick_count += 1;
     }
 }
 
