@@ -11,6 +11,18 @@ pub(super) enum NumFmtKind {
     DateTime {
         seconds: bool,
     },
+    Elapsed {
+        unit: ElapsedUnit,
+        width: usize,
+        fields: u8,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ElapsedUnit {
+    Hours,
+    Minutes,
+    Seconds,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -20,7 +32,32 @@ pub(super) struct Font {
     pub(super) num_fmt: NumFmtKind,
 }
 
+fn elapsed_format(code: &str) -> Option<NumFmtKind> {
+    let section = code.split(';').next()?.trim().to_ascii_lowercase();
+    let (unit, suffix) = section.strip_prefix('[')?.split_once(']')?;
+    let fields = match suffix {
+        "" => 0,
+        ":mm" | ":ss" => 1,
+        ":mm:ss" => 2,
+        _ => return None,
+    };
+    let kind = match unit {
+        "h" | "hh" if suffix != ":ss" => ElapsedUnit::Hours,
+        "m" | "mm" if suffix.is_empty() || suffix == ":ss" => ElapsedUnit::Minutes,
+        "s" | "ss" if suffix.is_empty() => ElapsedUnit::Seconds,
+        _ => return None,
+    };
+    Some(NumFmtKind::Elapsed {
+        unit: kind,
+        width: unit.len(),
+        fields,
+    })
+}
+
 fn classify_format_code(code: &str) -> NumFmtKind {
+    if let Some(duration) = elapsed_format(code) {
+        return duration;
+    }
     // Strip quoted text, escaped characters, and bracketed conditions/locales.
     let mut cleaned = String::new();
     let mut chars = code.chars().peekable();
@@ -71,7 +108,12 @@ fn classify_num_fmt_id(id: usize, custom: &[(usize, String)]) -> NumFmtKind {
     match id {
         14..=17 => NumFmtKind::Date,
         18 | 20 => NumFmtKind::Time { seconds: false },
-        19 | 21 | 45..=47 => NumFmtKind::Time { seconds: true },
+        19 | 21 | 45 | 47 => NumFmtKind::Time { seconds: true },
+        46 => NumFmtKind::Elapsed {
+            unit: ElapsedUnit::Hours,
+            width: 1,
+            fields: 2,
+        },
         22 => NumFmtKind::DateTime { seconds: false },
         _ => NumFmtKind::General,
     }
@@ -138,12 +180,21 @@ pub(super) fn format_excel_date_time(
     serial: f64,
     kind: NumFmtKind,
     date1904: bool,
+    native: bool,
 ) -> Option<String> {
     if matches!(kind, NumFmtKind::General)
         || !serial.is_finite()
         || !(0.0..=2_958_465.0).contains(&serial)
     {
         return None;
+    }
+    if let NumFmtKind::Elapsed {
+        unit,
+        width,
+        fields,
+    } = kind
+    {
+        return native.then(|| format_elapsed(serial, unit, width, fields));
     }
     let whole_days = serial.floor() as i64;
     let mut total_secs = ((serial - serial.floor()) * 86_400.0).round() as i64;
@@ -176,8 +227,28 @@ pub(super) fn format_excel_date_time(
             out.push_str(&weavon_data::iso_hms(hms_secs, seconds));
             out
         }
-        NumFmtKind::General => return None,
+        NumFmtKind::General | NumFmtKind::Elapsed { .. } => return None,
     })
+}
+
+fn format_elapsed(serial: f64, unit: ElapsedUnit, width: usize, fields: u8) -> String {
+    let seconds = (serial * 86_400.0).round() as u64;
+    let (total, remainder) = match unit {
+        ElapsedUnit::Hours => (seconds / 3600, seconds / 60 % 60),
+        ElapsedUnit::Minutes => (seconds / 60, seconds % 60),
+        ElapsedUnit::Seconds => (seconds, 0),
+    };
+    let mut out = String::new();
+    weavon_data::push_u64_padded(&mut out, total, width);
+    if fields != 0 {
+        out.push(':');
+        weavon_data::push_u64_padded(&mut out, remainder, 2);
+    }
+    if fields == 2 {
+        out.push(':');
+        weavon_data::push_u64_padded(&mut out, seconds % 60, 2);
+    }
+    out
 }
 
 pub(super) fn format_excel_general(number: f64) -> String {
