@@ -372,7 +372,8 @@ fn audit_reads_standard_input_and_needs_a_target() {
     let missing = work.run(&["audit", "doc.md"]);
     assert_eq!(missing.status.code(), Some(6));
     assert!(text(&missing.stderr).contains("--to FORMAT"));
-    let bad = work.run(&["audit", "doc.md", "--to", "plain", "--fail-on", "warning"]);
+    let bad = work.run(&["audit", "doc.md", "--to", "plain", "--fail-on", "warn"]);
+    assert_eq!(bad.status.code(), Some(6));
     assert!(text(&bad.stderr).contains("unknown --fail-on value"));
 }
 

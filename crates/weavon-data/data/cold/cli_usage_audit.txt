@@ -12,11 +12,12 @@ Options:
   -f, --from FORMAT          The input format.
       --format FORM          human, json or sarif (SARIF 2.1.0). The
                              default is human.
-      --fail-on LEVEL        dropped, degraded, any or never. The default
+      --fail-on LIST         A comma list of error, warning, dropped,
+                             degraded and any, or never alone. The default
                              is dropped.
       --track-changes MODE   accept, reject or all, for DOCX input. The
                              default is accept.
       --sandbox              Read no file other than the input.
   -h, --help                 Show this text.
 
-The exit code is 1 when an event has the --fail-on level or higher.
+The exit code is 1 when an event matches an item of --fail-on.

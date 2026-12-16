@@ -38,21 +38,33 @@ fn weavon_check_reports_missing_glyph_with_char_script_and_font_in_sandbox_and_e
 
     // 1. `--sandbox`: no system font read, reports W_PDF_GLYPH_MISSING with char, script, font.
     let sb = Command::new(WEAVON)
-        .args(["check", "--sandbox", "--data-dir"])
+        .args(["check", "--fail-on", "warning", "--sandbox", "--data-dir"])
         .arg(dir.0.join("data"))
         .arg(&doc)
         .output()
         .unwrap();
     let sb_out = String::from_utf8_lossy(&sb.stdout);
-    assert!(!sb.status.success(), "expected exit 1 on warning: {sb_out}");
+    assert_eq!(
+        sb.status.code(),
+        Some(1),
+        "expected exit 1 on warning: {sb_out}"
+    );
     assert!(sb_out.contains("W_PDF_GLYPH_MISSING"), "{sb_out}");
     assert!(sb_out.contains("Arabic"), "{sb_out}");
     assert!(sb_out.contains("U+0627"), "{sb_out}");
     assert!(sb_out.contains("missing font:"), "{sb_out}");
+    let default = Command::new(WEAVON)
+        .args(["check", "--sandbox", "--data-dir"])
+        .arg(dir.0.join("data"))
+        .arg(&doc)
+        .output()
+        .unwrap();
+    assert_eq!(default.status.code(), Some(0), "{sb_out}");
+    assert_eq!(default.stdout, sb.stdout);
 
     // 2. `WEAVON_NO_SYSTEM_FONTS=1`: reports the exact same warning.
     let env_run = Command::new(WEAVON)
-        .args(["check", "--data-dir"])
+        .args(["check", "--fail-on", "warning", "--data-dir"])
         .arg(dir.0.join("data"))
         .arg(&doc)
         .env("WEAVON_NO_SYSTEM_FONTS", "1")
@@ -72,7 +84,7 @@ fn weavon_check_reports_missing_glyph_with_char_script_and_font_in_sandbox_and_e
     let ascii = dir.0.join("ascii.md");
     fs::write(&ascii, "# Hello\n\nPlain Latin text.\n").unwrap();
     let ok_run = Command::new(WEAVON)
-        .args(["check", "--sandbox", "--data-dir"])
+        .args(["check", "--fail-on", "warning", "--sandbox", "--data-dir"])
         .arg(dir.0.join("data"))
         .arg(&ascii)
         .output()

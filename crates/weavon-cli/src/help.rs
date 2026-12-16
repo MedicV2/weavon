@@ -39,7 +39,9 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
         write_stdout_text(&native_server_help("weavon"))?;
         return Ok(0);
     }
-    if let Some(command) = subcommands::Subcommand::from_name(topic) {
+    if let Some(command) = subcommands::Subcommand::from_name(topic)
+        .or_else(|| subcommands::Subcommand::from_alias(topic).map(|(command, _)| command))
+    {
         write_stdout(command.usage().as_bytes())?;
         return Ok(0);
     }

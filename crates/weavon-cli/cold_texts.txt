@@ -402,7 +402,7 @@ Key service level objectives appear in @tbl:slo.
 
 1. Expand automated archival PDF/A-2u checks in continuous integration.
 2. Enable shared `BatchCache` warming for multi-target book pipelines.
-weavon check - check a document for missing glyphs, font issues, and PDF compliance
+weavon check - check a document for lint rules, conversion loss, fonts, and PDF compliance
 
 Usage:
   weavon check [OPTIONS] [FILE]
@@ -410,9 +410,13 @@ Usage:
 Options:
   -f, --from FORMAT          Input format (inferred from extension if omitted)
   -t, --to FORMAT            Target format to check against (default: pdf)
+  --checks LIST              Comma list of lint, audit, fonts, pdf, and injection
+                             (default: fonts, or pdf for a PDF file)
   --format FMT               Output format: human, json, or sarif (default: human)
   --diagnostics FMT          Alias for --format
-  --fail-on LEVEL            Exit non-zero on: error, warning, or never (default: warning)
+  --fail-on LIST             Comma list of error, warning, dropped, degraded,
+                             and any, or never alone. A matching finding
+                             gives exit code 1 (default: error)
   --sandbox                  Disable system fonts, network, and outside file access
   --data-dir DIR             User data directory for font packs
   -V, --variable KEY=VALUE   Set a template variable (for example mainfont=...)

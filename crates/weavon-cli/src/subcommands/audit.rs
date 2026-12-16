@@ -1,13 +1,9 @@
 //! `weavon audit`: the conversion loss and fidelity report of a document.
 
-use weavon::audit::{FailOn, LossReport};
-use weavon::{
-    CompatMode, DiagnosticFormat, Error, FormatId, Result, TrackChanges, Verbosity, WEAVON_VERSION,
-};
+use weavon::{DiagnosticFormat, Error, Result, TrackChanges};
 
 use super::args::{Arg, Args};
-use super::document::write_output;
-use crate::convert::RunHooks;
+use super::check::{FailOn, Report, convert};
 use crate::settings::Settings;
 
 const KNOWN: &str = "to from format fail-on track-changes sandbox help";
@@ -21,7 +17,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut args = Args::new("audit", KNOWN, arguments);
     let mut settings = Settings::default();
     let mut format = DiagnosticFormat::Human;
-    let mut fail_on = FailOn::default();
+    let mut fail_on = FailOn::DROPPED;
     let mut input = None;
     while let Some(arg) = args.next_arg() {
         match arg {
@@ -36,14 +32,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         ))
                     })?;
                 }
-                "--fail-on" => {
-                    let value = args.value(&name, value)?;
-                    fail_on = FailOn::parse(&value).ok_or_else(|| {
-                        option_error(format!(
-                            "weavon audit: unknown --fail-on value '{value}'. The values are dropped, degraded, any and never."
-                        ))
-                    })?;
-                }
+                "--fail-on" => fail_on = FailOn::parse("audit", &args.value(&name, value)?)?,
                 "--track-changes" => {
                     let value = args.value(&name, value)?;
                     settings.track_changes = match value.as_str() {
@@ -71,47 +60,17 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             }
         }
     }
-    let Some(to) = settings.to.clone() else {
+    if settings.to.is_none() {
         return Err(option_error(
             "weavon audit: the option --to FORMAT is necessary.\nTry weavon audit --help for more information."
                 .to_owned(),
         ));
-    };
-    settings.native.mode = CompatMode::Native;
-    settings.native.loss_report = Some(format);
-    // The output stays in memory. An output name stops the check that
-    // refuses binary output to a terminal.
-    settings.output_file = Some("-".to_owned());
-    // The report holds the warnings, so the run does not print them.
-    settings.verbosity = Verbosity::Error;
-    if to == FormatId::Pdf {
-        settings.pdf_engine = Some(weavon_pdf::EMBEDDED_ENGINE.to_owned());
     }
+    settings.native.loss_report = Some(format);
     let input = input.unwrap_or_else(|| "-".to_owned());
-    let report = audit(settings, input)?;
-    let text = report.render(format, false, WEAVON_VERSION);
-    write_output(None, text.as_bytes())?;
-    Ok(i32::from(fail_on.fails(&report)))
-}
-
-/// Runs the conversion on a thread with the stack of a conversion and
-/// returns its loss report.
-fn audit(settings: Settings, input: String) -> Result<LossReport> {
-    let thread = std::thread::Builder::new()
-        .stack_size(crate::CONVERSION_STACK_BYTES)
-        .spawn(move || -> Result<LossReport> {
-            let mut output = None;
-            let mut report = None;
-            let hooks = RunHooks {
-                output: Some(&mut output),
-                loss_report: Some(&mut report),
-                ..RunHooks::default()
-            };
-            crate::convert::run_with(settings, vec![input], hooks)?;
-            Ok(report.unwrap_or_default())
-        })
-        .map_err(|error| Error::ShouldNeverHappen(format!("The audit thread: {error}").into()))?;
-    thread
-        .join()
-        .unwrap_or_else(|_| Err(Error::ShouldNeverHappen("The audit thread stopped.".into())))
+    Report {
+        diagnostics: None,
+        loss: convert(settings, input)?.loss,
+    }
+    .write(format, fail_on)
 }

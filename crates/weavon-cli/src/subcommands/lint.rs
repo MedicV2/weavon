@@ -7,17 +7,16 @@ use weavon::ast::SortCold as _;
 use weavon::ast::{Meta, MetaValue};
 use weavon::lint::{
     LintOptions, RuleLevel, collect_document_ids, is_known_rule, lint_document,
-    parse_error_line_col, render_lint_sarif,
+    parse_error_line_col,
 };
 use weavon::{
     ByteSpan, CompatMode, Context, Diagnostic, DiagnosticFormat, FileId, Host as _, Result,
-    Severity, SourceMap, WEAVON_VERSION, render_human, render_json,
+    Severity, SourceMap,
 };
 
 use super::args::{Arg, Args};
-use super::document::{
-    LoadOptions, Loaded, is_stdin, load_bytes, native_context, read_bytes, write_output,
-};
+use super::check::{FailOn, Report};
+use super::document::{LoadOptions, Loaded, is_stdin, load_bytes, native_context, read_bytes};
 use crate::native::config::Loaded as Project;
 
 const KNOWN: &str =
@@ -31,44 +30,40 @@ const MAX_SIBLING_CHAPTER_BYTES: usize = 32 << 20;
 
 const MAX_BIBLIOGRAPHY_BYTES: u64 = 32 << 20;
 
-/// The lowest severity that gives exit code 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FailOn {
-    Error,
-    Warning,
-    Never,
-}
-
-impl FailOn {
-    fn fails(self, diagnostic: &Diagnostic) -> bool {
-        match self {
-            FailOn::Error => diagnostic.severity == Severity::Error,
-            FailOn::Warning => matches!(diagnostic.severity, Severity::Error | Severity::Warning),
-            FailOn::Never => false,
-        }
-    }
-}
-
-struct Options {
+pub(super) struct Lint {
     from: Option<String>,
-    format: DiagnosticFormat,
     disabled: BTreeSet<String>,
     check_files: bool,
-    fail_on: FailOn,
     config_path: Option<String>,
     no_config: bool,
     bibliographies: Vec<String>,
     inputs: Vec<String>,
 }
 
-impl Options {
-    fn parse(arguments: &[String]) -> Result<Options> {
+impl Lint {
+    pub(super) fn of_check(from: Option<String>, input: String, sandbox: bool) -> Lint {
+        Lint {
+            from,
+            disabled: if sandbox {
+                BTreeSet::from(["W009".to_owned()])
+            } else {
+                BTreeSet::new()
+            },
+            check_files: !sandbox,
+            config_path: None,
+            no_config: sandbox,
+            bibliographies: Vec::new(),
+            inputs: vec![input],
+        }
+    }
+
+    fn parse(arguments: &[String]) -> Result<(DiagnosticFormat, FailOn, Lint)> {
         let mut args = Args::new("lint", KNOWN, arguments);
         let mut from = None;
         let mut format = DiagnosticFormat::Human;
         let mut disabled = BTreeSet::new();
         let mut check_files = true;
-        let mut fail_on = FailOn::Warning;
+        let mut fail_on = FailOn::WARNING;
         let mut config_path = None;
         let mut no_config = false;
         let mut bibliographies = Vec::new();
@@ -111,19 +106,7 @@ impl Options {
                         args.flag(&name, value)?;
                         check_files = false;
                     }
-                    "--fail-on" => {
-                        let value = args.value(&name, value)?;
-                        fail_on = match value.as_str() {
-                            "error" => FailOn::Error,
-                            "warning" => FailOn::Warning,
-                            "never" => FailOn::Never,
-                            _ => {
-                                return Err(crate::opt_err_fmt(format_args!(
-                                    "weavon lint: unknown --fail-on value '{value}'. The values are error, warning and never."
-                                )));
-                            }
-                        };
-                    }
+                    "--fail-on" => fail_on = FailOn::parse("lint", &args.value(&name, value)?)?,
                     _ => return Err(args.unknown(&name)),
                 },
                 Arg::Positional(path) => inputs.push(path),
@@ -132,33 +115,29 @@ impl Options {
         if inputs.is_empty() {
             inputs.push("-".to_owned());
         }
-        Ok(Options {
+        let lint = Lint {
             from,
-            format,
             disabled,
             check_files,
-            fail_on,
             config_path,
             no_config,
             bibliographies,
             inputs,
-        })
+        };
+        Ok((format, fail_on, lint))
     }
 }
 
-#[inline(never)]
-pub(super) fn run(arguments: &[String]) -> Result<i32> {
-    let Options {
+pub(super) fn findings(lint: Lint) -> Result<(Vec<Diagnostic>, SourceMap)> {
+    let Lint {
         from,
-        format,
         mut disabled,
         check_files,
-        fail_on,
         config_path,
         no_config,
         bibliographies,
         inputs,
-    } = Options::parse(arguments)?;
+    } = lint;
     let project = if no_config {
         None
     } else {
@@ -310,19 +289,17 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             .cmp(&loc_b)
             .then_with(|| a.code.as_str().cmp(b.code.as_str()))
     });
-    let text = match format {
-        DiagnosticFormat::Human => render_human(
-            &findings,
-            &sources,
-            crate::terminal::stdout_surface().styled(),
-        ),
-        DiagnosticFormat::Json => render_json(&findings, &sources),
-        DiagnosticFormat::Sarif => render_lint_sarif(&findings, &sources, WEAVON_VERSION),
-    };
-    write_output(None, text.as_bytes())?;
-    Ok(i32::from(
-        findings.iter().any(|finding| fail_on.fails(finding)),
-    ))
+    Ok((findings, sources))
+}
+
+#[inline(never)]
+pub(super) fn run(arguments: &[String]) -> Result<i32> {
+    let (format, fail_on, lint) = Lint::parse(arguments)?;
+    Report {
+        diagnostics: Some(findings(lint)?),
+        loss: None,
+    }
+    .write(format, fail_on)
 }
 
 #[derive(Clone)]

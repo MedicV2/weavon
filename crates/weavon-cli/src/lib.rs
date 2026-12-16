@@ -723,6 +723,12 @@ fn run_checked(
             if let Some(command) = subcommands::Subcommand::from_name(name) {
                 return subcommands::run(command, arguments);
             }
+            if let Some((command, option)) = subcommands::Subcommand::from_alias(name) {
+                let arguments: Vec<String> = std::iter::once(option.to_owned())
+                    .chain(arguments.iter().cloned())
+                    .collect();
+                return subcommands::run(command, &arguments);
+            }
         }
         return run_native_with_origin(program, rest, compat_explicit, true);
     }

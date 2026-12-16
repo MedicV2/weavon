@@ -406,7 +406,7 @@ fn help_names_envelope_and_the_moved_help_texts_stay() {
         assert!(work.stdout(args).contains("--envelope"), "{args:?}");
     }
     let check = work.stdout(&["check", "--help"]);
-    assert!(check.starts_with("weavon check - check a document for missing glyphs"));
+    assert!(check.starts_with("weavon check - check a document for lint rules"));
     assert!(check.ends_with("  -h, --help                 Show this help message\n"));
     let trust = work.stdout(&["trust", "--help"]);
     assert!(trust.starts_with("Usage: weavon trust [FILE]\n"));

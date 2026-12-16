@@ -17,5 +17,5 @@ Redact PII, secrets and metadata deterministically
 Configure Git textconv diffs for Office and PDF files
 Generate documents in parallel from a template and dataset
 Report what a conversion drops, degrades or flattens
-Check missing glyphs, fonts, and PDF compliance
+Check lint rules, conversion loss, fonts and PDF compliance
 Trust a weavon.yaml file and its scripts

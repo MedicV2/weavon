@@ -21,10 +21,12 @@ Options:
                              first weavon.yaml from the folder of the
                              first input up to the folder with .git.
       --no-config            Read no weavon.yaml.
-      --fail-on LEVEL        error, warning or never. The default is warning.
+      --fail-on LIST         A comma list of error, warning, dropped,
+                             degraded and any, or never alone. The default
+                             is warning.
   -h, --help                 Show this text.
 
 In weavon.yaml, lint.rules sets a rule to off, warning or error, for
 example W007: off. --disable turns a rule off over it.
 
-The exit code is 1 when a finding has the --fail-on level or higher.
+The exit code is 1 when a finding matches an item of --fail-on.
