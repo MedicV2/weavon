@@ -76,6 +76,10 @@ impl StringPool {
             (MC_NS, MC_NS_ID),
             (WPS_NS, WPS_NS_ID),
             (W14_NS, W14_NS_ID),
+            (
+                "http://schemas.microsoft.com/office/drawing/2016/SVG/main",
+                SVG_NS_ID,
+            ),
         ];
         for (s, expected_id) in fixed {
             let (id, _) = pool.intern(s);

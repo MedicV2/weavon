@@ -106,6 +106,7 @@ pub(crate) const V_NS_ID: SymId = 13;
 pub(crate) const MC_NS_ID: SymId = 14;
 pub(crate) const WPS_NS_ID: SymId = 15;
 pub(crate) const W14_NS_ID: SymId = 16;
+pub(crate) const SVG_NS_ID: SymId = 17;
 
 pub(crate) fn decode_owned_utf8(bytes: Vec<u8>) -> Result<(String, usize), XmlError> {
     let bom_len = if bytes.starts_with(b"\xEF\xBB\xBF") {
