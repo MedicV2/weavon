@@ -17,8 +17,8 @@ use super::runs::RunAtom;
 use super::{BodyItem, Converter, ParaExtra, PartSource, map_read_error, optional_part};
 use crate::ns::DocxNs;
 use crate::xml::{
-    CompactDoc, ElemId, ElemRef, FULL_PARSE_COST_PER_BYTE, KnownTag, MAX_INDEX, decode_owned_utf8,
-    first_invalid_xml_char, parse_char_ref, prolog_has_doctype, swar_eq_mask,
+    CompactDoc, ElemId, ElemRef, FULL_PARSE_COST_PER_BYTE, KnownTag, MAX_INDEX, SVG_NS_ID,
+    decode_owned_utf8, first_invalid_xml_char, parse_char_ref, prolog_has_doctype, swar_eq_mask,
 };
 
 mod rels;
@@ -669,19 +669,23 @@ impl<'a, 'b> Converter<'a, 'b> {
                 .and_then(|d| d.elements().find(|&c| ns.is_a(c, "hlinkClick")))
                 .and_then(|h| ns.r_attr(h, "id"));
 
-            let blip_rid = find_blip_rid(container, ns);
-            if let Some(rid) = blip_rid
-                && let Some(img) = self.load_image(
+            let mut image = None;
+            for rid in find_blip_rids(container, ns).into_iter().flatten() {
+                image = self.load_image(
                     rid,
                     scope,
                     ImageMeta {
-                        width,
-                        height,
+                        width: width.clone(),
+                        height: height.clone(),
                         descr,
                         title,
                     },
-                )?
-            {
+                )?;
+                if image.is_some() {
+                    break;
+                }
+            }
+            if let Some(img) = image {
                 let wrapped = if let Some(lrid) = link_rid
                     && let Some(rel) =
                         scope
@@ -868,19 +872,31 @@ pub(super) fn choose_alternate_content<'a>(el: ElemRef<'a>, ns: &DocxNs) -> Opti
         .or_else(|| el.elements().find(|&c| ns.is_mc(c, "Fallback")))
 }
 
-fn find_blip_rid<'a>(el: ElemRef<'a>, ns: &DocxNs) -> Option<&'a str> {
+fn find_blip_rids<'a>(el: ElemRef<'a>, ns: &DocxNs) -> [Option<&'a str>; 2] {
     let mut stack = vec![el];
     while let Some(cur) = stack.pop() {
-        if ns.is_a(cur, "blip")
-            && let Some(rid) = ns.r_attr(cur, "embed").or_else(|| ns.r_attr(cur, "link"))
-        {
-            return Some(rid);
+        if ns.is_a(cur, "blip") {
+            let svg = cur
+                .elements()
+                .filter(|&c| ns.is_a(c, "extLst"))
+                .flat_map(ElemRef::elements)
+                .filter(|&c| ns.is_a(c, "ext"))
+                .flat_map(ElemRef::elements)
+                .find_map(|c| {
+                    (c.ns_id() == SVG_NS_ID && c.local_is("svgBlip"))
+                        .then(|| ns.r_attr(c, "embed"))
+                        .flatten()
+                });
+            let fallback = ns.r_attr(cur, "embed").or_else(|| ns.r_attr(cur, "link"));
+            if svg.is_some() || fallback.is_some() {
+                return [svg, fallback];
+            }
         }
         let start = stack.len();
         stack.extend(cur.elements().filter(|&c| !ns.is_wps(c, "txbx")));
         stack[start..].reverse();
     }
-    None
+    [None, None]
 }
 
 fn find_txbx_content<'a>(el: ElemRef<'a>, ns: &DocxNs) -> Option<ElemRef<'a>> {
@@ -914,6 +930,27 @@ fn emu_to_inches(emu: f64) -> Text {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drawing_prefers_the_svg_relationship() {
+        let limits = XmlBudget::default();
+        for (fallback, raster) in [("", None), (r#"r:embed="fallback""#, Some("fallback"))] {
+            let input = format!(
+                r#"<a:blip {fallback}
+                    xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+                    xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                    <a:extLst><a:ext uri="{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}">
+                        <vector:svgBlip xmlns:vector="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="svg"/>
+                    </a:ext></a:extLst>
+                </a:blip>"#,
+            );
+            let doc = CompactDoc::parse_bytes(input.into_bytes(), &limits).expect("drawing XML");
+            assert_eq!(
+                find_blip_rids(doc.root(), &DocxNs::from_doc(&doc)),
+                [Some("svg"), raster]
+            );
+        }
+    }
 
     #[test]
     fn replaced_relationship_overwrites_internal_target_in_fast_and_fallback_paths() {
