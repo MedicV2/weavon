@@ -2,27 +2,24 @@
 //!
 //! Supports start/end pseudo-states (`[*]`), state labels (`state "Desc" as s1`),
 //! multi-line state descriptions (`s1 : detail`), transitions with event labels
-//! (`A --> B : event`), self-transitions, `direction TB|BT|LR|RL`, and nested
-//! composite states (`state Composite { ... }`).
+//! (`A --> B : event`), self-transitions, `direction TB|BT|LR|RL`, nested
+//! composite states (`state Composite { ... }`), `<<choice>>`, `<<fork>>` and
+//! `<<join>>` pseudo-states, notes beside a state, and concurrent regions (`--`).
+
+mod layout;
+use layout::{ScopeLayout, compute_scope_layout, draw_scope};
 
 use std::collections::HashMap;
+use std::ops::Range;
 
 use super::graph::{
-    BoxLayout, Direction, EdgeLabel, Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label,
-    compute_layout, draw_edge_label, place_edge_labels, rect_boundary, self_loop_points,
+    Direction, Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label, draw_edge_label, place_edge_labels,
 };
 use super::source::strip_comment;
-use super::svg::{Anchor, FONT_SIZE, LINE_HEIGHT, Marker, Stroke, Svg, text_width};
+use super::svg::Svg;
 use super::theme::Theme;
 
 const MAX_DESCS_PER_STATE: usize = 16;
-const COMP_HEADER_H: f64 = 28.0;
-const COMP_PAD: f64 = 18.0;
-const DESC_FONT: f64 = 12.0;
-const DESC_ROW_H: f64 = 18.0;
-const START_R: f64 = 8.0;
-const END_OUTER_R: f64 = 10.0;
-const END_INNER_R: f64 = 6.0;
 
 #[derive(Debug, Clone)]
 enum NodeKind {
@@ -36,6 +33,8 @@ enum NodeKind {
         label: String,
         scope: usize,
     },
+    Choice,
+    ForkJoin,
 }
 
 #[derive(Debug, Clone)]
@@ -46,6 +45,24 @@ struct StateEdge {
 }
 
 #[derive(Debug, Clone)]
+struct StateNote {
+    target: usize,
+    side: NoteSide,
+    text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NoteSide {
+    Left,
+    Right,
+}
+
+enum NoteBlock {
+    Beside { scope: usize, note: StateNote },
+    Skipped,
+}
+
+#[derive(Debug, Clone)]
 struct StateScope {
     direction: Direction,
     nodes: Vec<NodeKind>,
@@ -53,6 +70,8 @@ struct StateScope {
     edges: Vec<StateEdge>,
     start_node: Option<usize>,
     end_node: Option<usize>,
+    notes: Vec<StateNote>,
+    region_starts: Vec<usize>,
 }
 
 impl StateScope {
@@ -64,7 +83,20 @@ impl StateScope {
             edges: Vec::new(),
             start_node: None,
             end_node: None,
+            notes: Vec::new(),
+            region_starts: Vec::new(),
         }
+    }
+
+    fn regions(&self) -> Vec<Range<usize>> {
+        let mut start = 0;
+        let ends = self.region_starts.iter().copied().chain([self.nodes.len()]);
+        ends.filter_map(|end| {
+            let region = start..end;
+            start = end;
+            (!region.is_empty()).then_some(region)
+        })
+        .collect()
     }
 }
 
@@ -72,7 +104,8 @@ struct StateDiagram {
     title: Option<String>,
     scopes: Vec<StateScope>,
     total_nodes: usize,
-    total_edges: usize,
+    edge_limit_used: usize,
+    total_dividers: usize,
     limits: Limits,
 }
 
@@ -82,7 +115,8 @@ impl StateDiagram {
             title: None,
             scopes: vec![StateScope::new(Direction::TopBottom)],
             total_nodes: 0,
-            total_edges: 0,
+            edge_limit_used: 0,
+            total_dividers: 0,
             limits,
         }
     }
@@ -125,7 +159,8 @@ impl StateDiagram {
                     match node {
                         NodeKind::Simple { label: cur, .. }
                         | NodeKind::Composite { label: cur, .. } => *cur = clean,
-                        NodeKind::Start | NodeKind::End => {}
+                        NodeKind::Start | NodeKind::End | NodeKind::Choice | NodeKind::ForkJoin => {
+                        }
                     }
                 }
             }
@@ -142,6 +177,34 @@ impl StateDiagram {
                 descriptions: Vec::new(),
             },
         )?;
+        if let Some(scope) = self.scopes.get_mut(scope_idx) {
+            scope.ids.insert(key.to_owned(), idx);
+        }
+        Ok(idx)
+    }
+
+    /// A composite state keeps its kind, so its child states stay drawn.
+    fn ensure_pseudo(
+        &mut self,
+        scope_idx: usize,
+        id: &str,
+        kind: NodeKind,
+    ) -> crate::StrResult<usize> {
+        let key = id.trim();
+        if key.is_empty() {
+            return Err("a state has no name".into());
+        }
+        if let Some(scope) = self.scopes.get_mut(scope_idx)
+            && let Some(&idx) = scope.ids.get(key)
+        {
+            if let Some(node) = scope.nodes.get_mut(idx)
+                && !matches!(node, NodeKind::Composite { .. })
+            {
+                *node = kind;
+            }
+            return Ok(idx);
+        }
+        let idx = self.alloc_node(scope_idx, kind)?;
         if let Some(scope) = self.scopes.get_mut(scope_idx) {
             scope.ids.insert(key.to_owned(), idx);
         }
@@ -254,19 +317,104 @@ impl StateDiagram {
         Ok(new_scope_idx)
     }
 
-    fn push_edge(&mut self, scope_idx: usize, edge: StateEdge) -> crate::StrResult<()> {
-        if self.total_edges >= self.limits.max_edges {
+    fn charge_edge_limit(&mut self) -> crate::StrResult<()> {
+        if self.edge_limit_used >= self.limits.max_edges {
             return Err(format!(
-                "the diagram has more than {} transitions (the edge limit)",
+                "the diagram has more than {} transitions and notes (the edge limit)",
                 self.limits.max_edges
             )
             .into());
         }
-        self.total_edges += 1;
+        self.edge_limit_used += 1;
+        Ok(())
+    }
+
+    fn push_edge(&mut self, scope_idx: usize, edge: StateEdge) -> crate::StrResult<()> {
+        self.charge_edge_limit()?;
         if let Some(scope) = self.scopes.get_mut(scope_idx) {
             scope.edges.push(edge);
         }
         Ok(())
+    }
+
+    fn push_note(&mut self, scope_idx: usize, note: StateNote) -> crate::StrResult<()> {
+        check_label(&note.text)?;
+        self.charge_edge_limit()?;
+        if let Some(scope) = self.scopes.get_mut(scope_idx) {
+            scope.notes.push(note);
+        }
+        Ok(())
+    }
+
+    fn divide(&mut self, scope_idx: usize) -> crate::StrResult<()> {
+        let Some(scope) = self.scopes.get_mut(scope_idx) else {
+            return Ok(());
+        };
+        let at = scope.nodes.len();
+        if at == scope.region_starts.last().copied().unwrap_or(0) {
+            return Ok(());
+        }
+        if self.total_dividers >= MAX_GROUPS {
+            return Err(format!(
+                "the diagram has more than {MAX_GROUPS} concurrent region dividers (the group limit)"
+            )
+            .into());
+        }
+        self.total_dividers += 1;
+        scope.region_starts.push(at);
+        // Each region has its own `[*]` start and end states.
+        scope.start_node = None;
+        scope.end_node = None;
+        Ok(())
+    }
+
+    /// Reads `"Description" as s1` or `s1 <<choice>>` after `state`.
+    fn declare_state(&mut self, scope_idx: usize, rest: &str) -> crate::StrResult<()> {
+        let (head, stereotype) = match rest.split_once("<<") {
+            Some((head, tail)) => (
+                head.trim(),
+                tail.split_once(">>").map(|(name, _)| name.trim()),
+            ),
+            None => (rest.trim(), None),
+        };
+        let (id, label) = parse_state_header(head);
+        let kind = match stereotype {
+            Some("choice") => NodeKind::Choice,
+            Some("fork" | "join") => NodeKind::ForkJoin,
+            Some("end") => NodeKind::End,
+            _ => {
+                self.ensure_state(scope_idx, id, label)?;
+                return Ok(());
+            }
+        };
+        self.ensure_pseudo(scope_idx, id, kind)?;
+        Ok(())
+    }
+
+    /// Reads the text after `note`, and returns the block that a note
+    /// without `:` text opens.
+    fn read_note(&mut self, scope_idx: usize, rest: &str) -> crate::StrResult<Option<NoteBlock>> {
+        let (place, text) = match rest.split_once(':') {
+            Some((place, text)) => (place.trim(), Some(text.trim())),
+            None => (rest, None),
+        };
+        let Some((side, name)) = parse_note_place(place) else {
+            return Ok(text.is_none().then_some(NoteBlock::Skipped));
+        };
+        let target = self.ensure_state(scope_idx, name, None)?;
+        let note = StateNote {
+            target,
+            side,
+            text: text.unwrap_or("").to_owned(),
+        };
+        if text.is_some() {
+            self.push_note(scope_idx, note)?;
+            return Ok(None);
+        }
+        Ok(Some(NoteBlock::Beside {
+            scope: scope_idx,
+            note,
+        }))
     }
 }
 
@@ -293,7 +441,7 @@ pub(crate) fn render_state(
                     }
                 }
                 NodeKind::Composite { label, .. } => check_label(label)?,
-                NodeKind::Start | NodeKind::End => {}
+                NodeKind::Start | NodeKind::End | NodeKind::Choice | NodeKind::ForkJoin => {}
             }
         }
         for edge in &scope.edges {
@@ -334,7 +482,7 @@ pub(crate) fn render_state(
 fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<StateDiagram> {
     let mut diagram = StateDiagram::new(limits);
     let mut stack: Vec<usize> = vec![0];
-    let mut in_note = false;
+    let mut note_block: Option<NoteBlock> = None;
 
     for &(line_number, raw_line) in body {
         let line = strip_comment(raw_line).trim();
@@ -343,9 +491,16 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
         }
         let fail = |msg: crate::StrErr| msg.at_line(line_number);
 
-        if in_note {
+        if let Some(block) = note_block.as_mut() {
             if is_end_note(line) {
-                in_note = false;
+                if let Some(NoteBlock::Beside { scope, note }) = note_block.take() {
+                    diagram.push_note(scope, note).map_err(fail)?;
+                }
+            } else if let NoteBlock::Beside { note, .. } = block {
+                if !note.text.is_empty() {
+                    note.text.push(' ');
+                }
+                note.text.push_str(line);
             }
             continue;
         }
@@ -357,12 +512,14 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
             stack.pop();
             continue;
         }
+        let current_scope = *stack.last().unwrap_or(&0);
         if line == "--" {
-            // Concurrent region divider inside a composite state.
+            // A divider goes across a composite box, and the root has no box.
+            if stack.len() > 1 {
+                diagram.divide(current_scope).map_err(fail)?;
+            }
             continue;
         }
-
-        let current_scope = *stack.last().unwrap_or(&0);
         let first_word = line.split_whitespace().next().unwrap_or_default();
 
         match first_word {
@@ -388,9 +545,8 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
             }
             "accTitle" | "accDescr" | "classDef" | "class" | "style" => continue,
             word if word.eq_ignore_ascii_case("note") => {
-                if !line.contains(':') {
-                    in_note = true;
-                }
+                let rest = line.get(word.len()..).unwrap_or("").trim();
+                note_block = diagram.read_note(current_scope, rest).map_err(fail)?;
                 continue;
             }
             "state" => {
@@ -408,12 +564,7 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
                     stack.push(child_scope);
                     continue;
                 }
-                // `state "Description" as s1` or `state s1 <<choice>>`
-                let head = rest.split("<<").next().unwrap_or(rest).trim();
-                let (id, label) = parse_state_header(head);
-                diagram
-                    .ensure_state(current_scope, id, label)
-                    .map_err(fail)?;
+                diagram.declare_state(current_scope, rest).map_err(fail)?;
                 continue;
             }
             _ => {}
@@ -449,21 +600,31 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
                 let idx = diagram
                     .ensure_state(current_scope, id, None)
                     .map_err(fail)?;
-                if !desc.is_empty()
-                    && let Some(NodeKind::Simple { descriptions, .. }) = diagram
+                if !desc.is_empty() {
+                    match diagram
                         .scopes
                         .get_mut(current_scope)
                         .and_then(|s| s.nodes.get_mut(idx))
-                {
-                    if descriptions.len() >= MAX_DESCS_PER_STATE {
-                        return Err(fail(
-                            format!(
-                                "state '{id}' has more than {MAX_DESCS_PER_STATE} descriptions"
-                            )
-                            .into(),
-                        ));
+                    {
+                        Some(NodeKind::Simple { descriptions, .. }) => {
+                            if descriptions.len() >= MAX_DESCS_PER_STATE {
+                                return Err(fail(
+                                    format!(
+                                        "state '{id}' has more than {MAX_DESCS_PER_STATE} descriptions"
+                                    )
+                                    .into(),
+                                ));
+                            }
+                            descriptions.push(desc.to_owned());
+                        }
+                        // A composite has no description row, so its text
+                        // joins the header label.
+                        Some(NodeKind::Composite { label, .. }) => {
+                            label.push_str(": ");
+                            label.push_str(desc);
+                        }
+                        _ => {}
                     }
-                    descriptions.push(desc.to_owned());
                 }
                 continue;
             }
@@ -483,7 +644,7 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
         ));
     }
 
-    if in_note {
+    if note_block.is_some() {
         return Err("a note block has no closing 'end note'".into());
     }
     if stack.len() > 1 {
@@ -495,247 +656,15 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
     Ok(diagram)
 }
 
-struct ScopeLayout {
-    sizes: Vec<(f64, f64)>,
-    layout: BoxLayout,
-    width: f64,
-    height: f64,
-}
-
-fn compute_scope_layout(
-    diagram: &StateDiagram,
-    scope_idx: usize,
-    children: &[Option<ScopeLayout>],
-) -> crate::StrResult<ScopeLayout> {
-    let Some(scope) = diagram.scopes.get(scope_idx) else {
-        return Err("missing state scope".into());
-    };
-    let sizes: Vec<(f64, f64)> = scope
-        .nodes
-        .iter()
-        .map(|node| measure_node(node, children))
-        .collect();
-    let edge_pairs: Vec<(usize, usize)> = scope.edges.iter().map(|e| (e.from, e.to)).collect();
-    let has_labels = scope.edges.iter().any(|e| e.label.is_some());
-    let layout = compute_layout(
-        scope.direction,
-        &sizes,
-        &edge_pairs,
-        &[],
-        has_labels,
-        diagram.limits,
-    )?;
-    let (min_x, min_y, max_x, max_y) = layout.bounds;
-    let width = (max_x - min_x).max(0.0);
-    let height = (max_y - min_y).max(0.0);
-    Ok(ScopeLayout {
-        sizes,
-        layout,
-        width,
-        height,
-    })
-}
-
-fn measure_node(node: &NodeKind, children: &[Option<ScopeLayout>]) -> (f64, f64) {
-    match node {
-        NodeKind::Start => (START_R * 2.0 + 4.0, START_R * 2.0 + 4.0),
-        NodeKind::End => (END_OUTER_R * 2.0 + 4.0, END_OUTER_R * 2.0 + 4.0),
-        NodeKind::Simple {
-            label,
-            descriptions,
-        } => {
-            let desc_scale = DESC_FONT / FONT_SIZE;
-            let mut w = text_width(label) + 28.0;
-            for d in descriptions {
-                w = w.max(text_width(d) * desc_scale + 24.0);
-            }
-            let width = w.max(84.0);
-            let height = if descriptions.is_empty() {
-                LINE_HEIGHT + 18.0
-            } else {
-                LINE_HEIGHT + 14.0 + descriptions.len() as f64 * DESC_ROW_H + 8.0
-            };
-            (width, height)
-        }
-        NodeKind::Composite { label, scope } => {
-            let title_w = text_width(label) + 32.0;
-            if let Some(child) = children.get(*scope).and_then(Option::as_ref)
-                && child.width > 0.0
-            {
-                let width = (child.width + COMP_PAD * 2.0).max(title_w).max(140.0);
-                let height = COMP_HEADER_H + child.height + COMP_PAD * 2.0;
-                (width, height)
-            } else {
-                (title_w.max(120.0), COMP_HEADER_H + 40.0)
-            }
-        }
+fn parse_note_place(place: &str) -> Option<(NoteSide, &str)> {
+    let lower = place.to_ascii_lowercase();
+    if lower.starts_with("right of ") {
+        Some((NoteSide::Right, place.get(9..)?.trim()))
+    } else if lower.starts_with("left of ") {
+        Some((NoteSide::Left, place.get(8..)?.trim()))
+    } else {
+        None
     }
-}
-
-fn draw_scope(
-    diagram: &StateDiagram,
-    scope_idx: usize,
-    layouts: &[Option<ScopeLayout>],
-    offset: (f64, f64),
-    svg: &mut Svg,
-    edge_labels: &mut Vec<EdgeLabel>,
-    node_boxes: &mut Vec<(f64, f64, f64, f64)>,
-) {
-    let theme = svg.theme();
-    let (Some(sl), Some(scope)) = (
-        layouts.get(scope_idx).and_then(Option::as_ref),
-        diagram.scopes.get(scope_idx),
-    ) else {
-        return;
-    };
-    let shift = |(x, y): (f64, f64)| (x + offset.0, y + offset.1);
-
-    // Draw nodes (composite boxes drawn first, then their children inside).
-    for ((node, &center), &(w, h)) in scope
-        .nodes
-        .iter()
-        .zip(&sl.layout.node_center)
-        .zip(&sl.sizes)
-    {
-        let (cx, cy) = shift(center);
-        let left = cx - w / 2.0;
-        let top = cy - h / 2.0;
-        // A composite is a container, so only its children are obstacles.
-        if !matches!(node, NodeKind::Composite { .. }) {
-            node_boxes.push((left, top, left + w, top + h));
-        }
-        match node {
-            NodeKind::Start => {
-                svg.circle(cx, cy, START_R, theme.ink, theme.ink);
-            }
-            NodeKind::End => {
-                svg.circle(cx, cy, END_OUTER_R, theme.background, theme.ink);
-                svg.circle(cx, cy, END_INNER_R, theme.ink, theme.ink);
-            }
-            NodeKind::Simple {
-                label,
-                descriptions,
-            } => {
-                svg.rect(left, top, w, h, 10.0, theme.node_fill, false);
-                if descriptions.is_empty() {
-                    svg.text(cx, cy, std::slice::from_ref(label), Anchor::Middle, true);
-                } else {
-                    let header_h = LINE_HEIGHT + 12.0;
-                    svg.text(
-                        cx,
-                        top + header_h / 2.0,
-                        std::slice::from_ref(label),
-                        Anchor::Middle,
-                        true,
-                    );
-                    svg.line((left, top + header_h), (left + w, top + header_h), false);
-                    for (i, desc) in descriptions.iter().enumerate() {
-                        let y = top + header_h + 4.0 + (i as f64 + 0.5) * DESC_ROW_H;
-                        svg.text_styled(
-                            left + 12.0,
-                            y,
-                            desc,
-                            Anchor::Start,
-                            DESC_FONT,
-                            theme.ink,
-                            false,
-                            false,
-                        );
-                    }
-                }
-            }
-            NodeKind::Composite {
-                label,
-                scope: child,
-            } => {
-                svg.rect(left, top, w, h, 10.0, theme.surface_alt, false);
-                svg.rect(left, top, w, COMP_HEADER_H, 10.0, theme.node_fill, false);
-                svg.line(
-                    (left, top + COMP_HEADER_H),
-                    (left + w, top + COMP_HEADER_H),
-                    false,
-                );
-                svg.text(
-                    cx,
-                    top + COMP_HEADER_H / 2.0,
-                    std::slice::from_ref(label),
-                    Anchor::Middle,
-                    true,
-                );
-                if let Some(child_sl) = layouts.get(*child).and_then(Option::as_ref) {
-                    let (cmin_x, cmin_y, _, _) = child_sl.layout.bounds;
-                    let inner_x = left + (w - child_sl.width) / 2.0 - cmin_x;
-                    let inner_y = top + COMP_HEADER_H + COMP_PAD - cmin_y;
-                    draw_scope(
-                        diagram,
-                        *child,
-                        layouts,
-                        (inner_x, inner_y),
-                        svg,
-                        edge_labels,
-                        node_boxes,
-                    );
-                }
-            }
-        }
-    }
-
-    // Draw transitions in this scope.
-    for (edge, edge_mid) in scope.edges.iter().zip(&sl.layout.edge_middle) {
-        let (Some(&fc), Some(&tc), Some(&fs), Some(&ts), Some(fn_node), Some(tn_node)) = (
-            sl.layout.node_center.get(edge.from),
-            sl.layout.node_center.get(edge.to),
-            sl.sizes.get(edge.from),
-            sl.sizes.get(edge.to),
-            scope.nodes.get(edge.from),
-            scope.nodes.get(edge.to),
-        ) else {
-            continue;
-        };
-        let from_center = shift(fc);
-        let to_center = shift(tc);
-        let mut points = if edge.from == edge.to {
-            self_loop_points(from_center, fs)
-        } else {
-            let middle: Vec<(f64, f64)> = edge_mid.iter().map(|&p| shift(p)).collect();
-            let first_toward = middle.first().copied().unwrap_or(to_center);
-            let last_from = middle.last().copied().unwrap_or(from_center);
-            let start = state_boundary(fn_node, fs, from_center, first_toward);
-            let end = state_boundary(tn_node, ts, to_center, last_from);
-            let mut pts = vec![start];
-            pts.extend(middle);
-            pts.push(end);
-            pts
-        };
-        points.dedup_by(|a, b| (a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.05);
-        svg.polyline(&points, Stroke::Solid, None, Some(Marker::Arrow));
-        if let Some(label) = &edge.label {
-            edge_labels.push((points, label.clone()));
-        }
-    }
-}
-
-fn state_boundary(
-    node: &NodeKind,
-    size: (f64, f64),
-    center: (f64, f64),
-    toward: (f64, f64),
-) -> (f64, f64) {
-    let radius = match node {
-        NodeKind::Start => Some(START_R),
-        NodeKind::End => Some(END_OUTER_R),
-        _ => None,
-    };
-    if let Some(r) = radius {
-        let dx = toward.0 - center.0;
-        let dy = toward.1 - center.1;
-        let dist = (dx * dx + dy * dy).sqrt();
-        if dist < 1e-9 {
-            return center;
-        }
-        return (center.0 + dx * r / dist, center.1 + dy * r / dist);
-    }
-    rect_boundary(size, center, toward)
 }
 
 fn is_end_note(line: &str) -> bool {
