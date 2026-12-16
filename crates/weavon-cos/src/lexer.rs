@@ -93,7 +93,7 @@ pub(crate) fn next_token(cur: &mut Cursor<'_>) -> Result<Option<Token>> {
         }
         b'[' => Token::ArrayOpen,
         b']' => Token::ArrayClose,
-        b'+' | b'-' | b'.' | b'0'..=b'9' => number(cur, byte, start)?,
+        _ if is_number_start(byte) => number(cur, byte, start)?,
         _ if is_regular(byte) => Token::Keyword(keyword(cur, byte, start)?),
         _ => {
             return Err(CosError::malformed(
@@ -103,6 +103,21 @@ pub(crate) fn next_token(cur: &mut Cursor<'_>) -> Result<Option<Token>> {
         }
     };
     Ok(Some(token))
+}
+
+pub(crate) fn is_number_start(byte: u8) -> bool {
+    matches!(byte, b'+' | b'-' | b'.' | b'0'..=b'9')
+}
+
+pub(crate) fn operator(cur: &mut Cursor<'_>) -> Result<Vec<u8>> {
+    let start = cur.pos();
+    match cur.next()? {
+        Some(first) if is_regular(first) => regular_run(cur, first, MAX_KEYWORD_LEN, start),
+        _ => Err(CosError::malformed(
+            start,
+            "a content stream has no operator here",
+        )),
+    }
 }
 
 fn regular_run(cur: &mut Cursor<'_>, first: u8, max: usize, start: u64) -> Result<Vec<u8>> {

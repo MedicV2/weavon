@@ -5,8 +5,8 @@ use flate2::Compression;
 use weavon_core::CancelToken;
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{
-    CosDoc, CosError, CosLimits, IncrementalWriter, InfoKey, ObjRef, PageRange, Rotation, Turn,
-    extract_pages, merge_documents, repair_document, rotate_pages, set_info,
+    CosDoc, CosError, CosLimits, IncrementalWriter, InfoKey, ObjRef, Object, PageRange, Rotation,
+    Turn, extract_pages, merge_documents, repair_document, rotate_pages, set_info,
 };
 
 use crate::common::{Pdf, Tripwire, no_repair, position, three_pages, zlib_at};
@@ -165,4 +165,26 @@ fn a_cancel_in_the_last_write_of_a_file_is_an_error() {
         );
         assert_eq!(sink.written, full.len(), "{name}");
     }
+}
+
+#[test]
+fn a_cancel_during_the_copy_of_the_source_writes_no_byte_of_the_update() {
+    let bytes = three_pages();
+    let token = CancelToken::new();
+    let limits = CosLimits {
+        cancel: Some(token.clone()),
+        ..CosLimits::default()
+    };
+    let source = SliceSource(bytes.as_slice());
+    let doc = CosDoc::open(&source, limits).unwrap();
+    let mut writer = IncrementalWriter::new(&doc).unwrap();
+    writer.add_object(Object::Int(7));
+    let mut sink = CancelAtEnd {
+        token,
+        end: bytes.len(),
+        written: 0,
+    };
+    let result = writer.write_to(&mut sink);
+    assert!(matches!(result, Err(CosError::Cancelled)), "{result:?}");
+    assert_eq!(sink.written, bytes.len());
 }

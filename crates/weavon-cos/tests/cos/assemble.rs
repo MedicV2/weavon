@@ -296,6 +296,29 @@ fn a_link_or_a_go_to_action_to_a_page_that_is_not_selected_is_removed() {
 }
 
 #[test]
+fn a_go_to_action_whose_type_is_a_reference_follows_the_selected_pages() {
+    let link = "/Type /Annot /Subtype /Link /Rect [0 0 1 1]";
+    let mut pdf = Pdf::new();
+    pdf.object(1, "<</Type /Catalog /Pages 2 0 R /Dests 21 0 R>>")
+        .object(2, "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2>>")
+        .object(3, "<</Type /Page /Parent 2 0 R>>")
+        .object(4, "<</Type /Page /Parent 2 0 R /Annots [10 0 R 11 0 R]>>")
+        .object(10, &format!("<<{link} /A <</S 20 0 R /D [3 0 R /Fit]>>>>"))
+        .object(11, &format!("<<{link} /A 12 0 R>>"))
+        .object(12, "<</S 20 0 R /D /here>>")
+        .object(20, "/GoTo")
+        .object(21, "<</here [4 0 R /Fit]>>");
+    pdf.xref_table("/Root 1 0 R");
+    let out = extracted(&pdf.bytes, "2");
+    let targets = link_targets(&out);
+    assert_eq!(targets[0], (None, None));
+    let Some(Object::Dict(action)) = &targets[1].1 else {
+        panic!("{targets:?}");
+    };
+    assert_eq!(action.get(b"D"), Some(&fit(first_page(&out))));
+}
+
+#[test]
 fn a_named_destination_that_names_itself_is_removed() {
     let link = "/Type /Annot /Subtype /Link /Rect [0 0 1 1]";
     let mut pdf = Pdf::new();

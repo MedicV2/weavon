@@ -1,7 +1,7 @@
 use weavon_core::byte_source::SliceSource;
 use weavon_core::shared::sha256;
 use weavon_cos::{
-    CosDoc, CosError, CosLimits, Dict, IncrementalWriter, Indirect, Name, ObjRef, Object,
+    CosDoc, CosError, CosLimits, Dict, IncrementalWriter, Indirect, Limit, Name, ObjRef, Object,
     PdfString, XrefEntry, XrefKind,
 };
 
@@ -354,5 +354,42 @@ fn two_updates_that_free_different_objects_get_different_ids() {
             })
             .collect();
         assert_ne!(ids[0].1, ids[1].1);
+    }
+}
+
+#[test]
+fn an_update_past_the_output_cap_is_refused_before_any_output() {
+    let mut stream_base = Pdf::with_catalog();
+    stream_base.object(3, "(old)");
+    stream_base.xref_stream(11, "/Root 1 0 R", true);
+    for base in [table_base().0, stream_base.bytes] {
+        let source = SliceSource(base.as_slice());
+        let doc = CosDoc::open(&source, no_repair()).unwrap();
+        let mut writer = IncrementalWriter::new(&doc).unwrap();
+        writer.add_object(Object::Int(7));
+        let mut full = Vec::new();
+        writer.write_to(&mut full).unwrap();
+        let exact = full.len() as u64;
+
+        for (cap, fits) in [(exact, true), (exact - 1, false)] {
+            let limits = CosLimits {
+                max_output_len: cap,
+                ..no_repair()
+            };
+            let doc = CosDoc::open(&source, limits).unwrap();
+            let mut writer = IncrementalWriter::new(&doc).unwrap();
+            writer.add_object(Object::Int(7));
+            let mut out = Vec::new();
+            let result = writer.write_to(&mut out);
+            if fits {
+                assert_eq!(out, full);
+            } else {
+                assert!(
+                    matches!(result, Err(CosError::Limit(Limit::OutputLen))),
+                    "{result:?}"
+                );
+                assert!(out.is_empty(), "{} bytes before the error", out.len());
+            }
+        }
     }
 }

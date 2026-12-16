@@ -1,8 +1,10 @@
 //! The stream filters (ISO 32000-1, 7.4) that the crate decodes.
 
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
 
+use flate2::Compression;
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 
 use crate::error::{CosError, Result};
 use crate::lexer::{hex_digit, is_whitespace};
@@ -46,6 +48,12 @@ pub(crate) fn decode(
         Filter::RunLength => run_length(&mut BufReader::new(input), cap, offset)?,
     };
     Ok(out)
+}
+
+pub(crate) fn flate_encode(data: &[u8]) -> Result<Vec<u8>> {
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(data)?;
+    Ok(encoder.finish()?)
 }
 
 pub(crate) struct Checked<'l, R> {

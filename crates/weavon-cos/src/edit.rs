@@ -2,10 +2,12 @@ use std::io::Write;
 
 use crate::doc::CosDoc;
 use crate::error::{CosError, Result};
+use crate::geometry::number;
 use crate::incremental::IncrementalWriter;
-use crate::object::{Dict, Indirect, ObjRef, Object, PdfString};
+use crate::object::{Dict, Indirect, ObjRef, Object};
 use crate::page_range::PageRange;
 use crate::pages::Page;
+use crate::text::text_string;
 use crate::xref::XrefEntry;
 
 /// A clockwise rotation of a page in quarter turns, as the `/Rotate`
@@ -114,15 +116,6 @@ impl Rect {
 
     fn to_object(self) -> Object {
         Object::Array(self.coords().map(number).to_vec())
-    }
-}
-
-fn number(value: f64) -> Object {
-    let int = value as i64;
-    if int as f64 == value {
-        Object::Int(int)
-    } else {
-        Object::Real(value)
     }
 }
 
@@ -310,7 +303,7 @@ fn update_pages(
     writer.write_to(out)
 }
 
-fn rotation_of(doc: &CosDoc<'_>, page: &Page) -> Result<Option<Rotation>> {
+pub(crate) fn rotation_of(doc: &CosDoc<'_>, page: &Page) -> Result<Option<Rotation>> {
     let Some(value) = page.get(b"Rotate") else {
         return Ok(Some(Rotation::Deg0));
     };
@@ -320,7 +313,7 @@ fn rotation_of(doc: &CosDoc<'_>, page: &Page) -> Result<Option<Rotation>> {
     })
 }
 
-fn rect_of(doc: &CosDoc<'_>, value: &Object) -> Result<Option<Rect>> {
+pub(crate) fn rect_of(doc: &CosDoc<'_>, value: &Object) -> Result<Option<Rect>> {
     let Indirect::Object(Object::Array(items)) = doc.resolve(value)? else {
         return Ok(None);
     };
@@ -335,18 +328,4 @@ fn rect_of(doc: &CosDoc<'_>, value: &Object) -> Result<Option<Rect>> {
         [Some(x1), Some(y1), Some(x2), Some(y2)] => Rect::new(*x1, *y1, *x2, *y2),
         _ => None,
     })
-}
-
-fn text_string(text: &str) -> PdfString {
-    if text
-        .bytes()
-        .all(|byte| matches!(byte, b'\t' | b'\n' | b'\r' | b' '..=b'~'))
-    {
-        return PdfString::literal(text.as_bytes());
-    }
-    let mut bytes = vec![0xFE, 0xFF];
-    for unit in text.encode_utf16() {
-        bytes.extend_from_slice(&unit.to_be_bytes());
-    }
-    PdfString::hex(bytes)
 }

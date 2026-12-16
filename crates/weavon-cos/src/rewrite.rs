@@ -2,22 +2,15 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Write;
 
-use weavon_core::byte_source::ByteSource;
-use weavon_core::shared::Sha256Hasher;
-
 use crate::dests::{NamedDests, Target};
 use crate::doc::{CosDoc, resolve_readable};
 use crate::error::{CosError, Result, skip_damage};
 use crate::limits::{CosLimits, Limit};
-use crate::object::{Dict, Indirect, ObjRef, Object, PdfString};
-use crate::serialize::{MaxLen, TooLong, write_capped, write_dict, write_dict_capped};
+use crate::object::{Dict, ObjRef, Object};
+use crate::output::{Body, Layout, StreamBytes, Trailer, write_file};
+use crate::overlay::{Data, Node, Overlay, Stream, node_of};
+use crate::serialize::{MaxLen, TooLong, write_capped, write_dict_capped};
 use crate::xref::Version;
-
-const COPY_CHUNK: usize = 64 * 1024;
-const MAX_TABLE_OFFSET: u64 = 9_999_999_999;
-const BINARY_MARK: &[u8] = b"%\xE2\xE3\xCF\xD3\n";
-const STREAM_END: &[u8] = b"\nendstream\nendobj\n";
-const ID_LEN: usize = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Unreadable {
@@ -31,39 +24,28 @@ pub(crate) enum Destinations {
     Rewrite,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct Source<'a, 's> {
     pub(crate) index: usize,
     pub(crate) doc: &'a CosDoc<'s>,
+    pub(crate) overlay: Option<&'a Overlay<'a, 's>>,
 }
 
-enum Body<'s> {
-    Object(Vec<u8>),
-    Stream {
-        head: Vec<u8>,
-        src: &'s dyn ByteSource,
-        offset: u64,
-        len: u64,
-    },
-}
-
-impl Body<'_> {
-    fn len(&self) -> u64 {
-        match self {
-            Body::Object(bytes) => bytes.len() as u64,
-            Body::Stream { head, len, .. } => {
-                (head.len() as u64 + STREAM_END.len() as u64).saturating_add(*len)
-            }
+impl<'a, 's> Source<'a, 's> {
+    pub(crate) fn plain(index: usize, doc: &'a CosDoc<'s>) -> Self {
+        Source {
+            index,
+            doc,
+            overlay: None,
         }
     }
-}
 
-pub(crate) struct Trailer {
-    pub(crate) root: ObjRef,
-    pub(crate) info: Option<ObjRef>,
-    /// The first string of the `/ID` of the source, which stays when the
-    /// new file is the same document (ISO 32000-1, 14.4).
-    pub(crate) first_id: Option<PdfString>,
+    fn get(self, r: ObjRef) -> Result<Node> {
+        match self.overlay {
+            Some(overlay) => overlay.get(r),
+            None => Ok(node_of(self.doc.get_object(r)?)),
+        }
+    }
 }
 
 pub(crate) struct Copier<'a, 's> {
@@ -118,22 +100,21 @@ impl<'a, 's> Copier<'a, 's> {
     }
 
     fn object_bytes(&self, r: ObjRef, object: &Object) -> Result<Vec<u8>> {
-        let mut out = format!("{} 0 obj\n", r.num).into_bytes();
+        let mut out = Vec::new();
         write_capped(object, &mut out, &self.room(r.num)).map_err(output_len)?;
-        out.extend_from_slice(b"\nendobj\n");
         Ok(out)
     }
 
     fn room(&self, num: u32) -> MaxLen {
-        let replaced = self.bodies.get(&num).map_or(0, Body::len);
+        let replaced = self.bodies.get(&num).map_or(0, |body| body.len(num));
         let used = self.planned_len.saturating_sub(replaced);
         let room = self.limits.max_output_len.saturating_sub(used);
         MaxLen(usize::try_from(room).unwrap_or(usize::MAX))
     }
 
     fn set_body(&mut self, num: u32, body: Body<'s>) -> Result<()> {
-        let added = body.len();
-        let replaced = self.bodies.insert(num, body).map_or(0, |old| old.len());
+        let added = body.len(num);
+        let replaced = self.bodies.insert(num, body).map_or(0, |old| old.len(num));
         self.planned_len = self
             .planned_len
             .saturating_sub(replaced)
@@ -219,7 +200,7 @@ impl<'a, 's> Copier<'a, 's> {
 
     fn remap_dict_in(&mut self, source: Source<'a, 's>, dict: &Dict, depth: usize) -> Result<Dict> {
         self.enter(depth)?;
-        let go_to = dict.has_name(b"S", b"GoTo");
+        let go_to = is_go_to(source.doc, dict)?;
         let mut copy = Vec::with_capacity(dict.len());
         for (key, value) in dict.iter() {
             let value = match (self.destinations, key.as_bytes()) {
@@ -289,7 +270,7 @@ impl<'a, 's> Copier<'a, 's> {
         let Some(Object::Dict(action)) = resolve_readable(source.doc, Some(action))? else {
             return Ok(false);
         };
-        if !action.has_name(b"S", b"GoTo") {
+        if !is_go_to(source.doc, &action)? {
             return Ok(false);
         }
         Ok(match action.get(b"D") {
@@ -298,8 +279,12 @@ impl<'a, 's> Copier<'a, 's> {
         })
     }
 
-    pub(crate) fn copy_info(&mut self, source: Source<'a, 's>) -> Result<Option<ObjRef>> {
-        match source.doc.trailer().get(b"Info") {
+    pub(crate) fn copy_info(
+        &mut self,
+        source: Source<'a, 's>,
+        info: Option<&Object>,
+    ) -> Result<Option<ObjRef>> {
+        match info {
             Some(Object::Ref(r)) => self.enqueue(source, *r).map(Some),
             Some(info @ Object::Dict(_)) => {
                 let r = self.reserve()?;
@@ -315,43 +300,50 @@ impl<'a, 's> Copier<'a, 's> {
         while let Some((source, from, to)) = self.queue.pop_front() {
             self.limits.check()?;
             let found = match self.unreadable {
-                Unreadable::Null => skip_damage(source.doc.get_object(from))?,
-                Unreadable::Error => Some(source.doc.get_object(from)?),
+                Unreadable::Null => skip_damage(source.get(from))?,
+                Unreadable::Error => Some(source.get(from)?),
             };
             let body = match found {
-                None => Body::Object(self.object_bytes(to, &Object::Null)?),
-                Some(Indirect::Object(object))
-                    if self.is_annot_of_dropped_page(source, &object) =>
-                {
-                    Body::Object(self.object_bytes(to, &Object::Null)?)
-                }
-                Some(Indirect::Object(object)) => {
+                Some(Node::Object(object)) if !self.is_annot_of_dropped_page(source, &object) => {
                     let object = self.remap(source, &object)?;
                     Body::Object(self.object_bytes(to, &object)?)
                 }
-                Some(Indirect::Stream(stream)) if is_file_structure(&stream.dict) => {
-                    Body::Object(self.object_bytes(to, &Object::Null)?)
+                Some(Node::Stream(stream)) if !is_file_structure(&stream.dict) => {
+                    self.stream_body(source, to, stream)?
                 }
-                Some(Indirect::Stream(stream)) => {
-                    let len = i64::try_from(stream.data_len)
-                        .map_err(|_| CosError::Overflow("a stream is longer than an integer"))?;
-                    let mut dict = stream.dict;
-                    dict.insert("Length", Object::Int(len));
-                    let dict = self.remap_dict(source, &dict)?;
-                    let mut head = format!("{} 0 obj\n", to.num).into_bytes();
-                    write_dict_capped(&dict, &mut head, &self.room(to.num)).map_err(output_len)?;
-                    head.extend_from_slice(b"\nstream\n");
-                    Body::Stream {
-                        head,
-                        src: source.doc.source(),
-                        offset: stream.data_offset,
-                        len: stream.data_len,
-                    }
-                }
+                _ => Body::Object(self.object_bytes(to, &Object::Null)?),
             };
             self.set_body(to.num, body)?;
         }
         Ok(())
+    }
+
+    fn stream_body(
+        &mut self,
+        source: Source<'a, 's>,
+        to: ObjRef,
+        stream: Stream,
+    ) -> Result<Body<'s>> {
+        let data = match stream.data {
+            Data::Source { offset, len } => StreamBytes::Source {
+                src: source.doc.source(),
+                offset,
+                len,
+            },
+            Data::Owned(data) => StreamBytes::Owned(data),
+        };
+        let len = match &data {
+            StreamBytes::Source { len, .. } => *len,
+            StreamBytes::Owned(data) => data.len() as u64,
+        };
+        let len = i64::try_from(len)
+            .map_err(|_| CosError::Overflow("a stream is longer than an integer"))?;
+        let mut dict = stream.dict;
+        dict.insert("Length", Object::Int(len));
+        let dict = self.remap_dict(source, &dict)?;
+        let mut head = Vec::new();
+        write_dict_capped(&dict, &mut head, &self.room(to.num)).map_err(output_len)?;
+        Ok(Body::Stream { dict: head, data })
     }
 
     fn is_annot_of_dropped_page(&self, source: Source<'a, 's>, object: &Object) -> bool {
@@ -368,118 +360,23 @@ impl<'a, 's> Copier<'a, 's> {
         mut self,
         version: Version,
         trailer: &Trailer,
+        layout: Layout,
         out: &mut dyn Write,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         self.drain()?;
-        let mut header = format!("%PDF-{version}\n").into_bytes();
-        header.extend_from_slice(BINARY_MARK);
-        let mut offsets = Vec::with_capacity(self.bodies.len());
-        let mut end = header.len() as u64;
-        for body in self.bodies.values() {
-            offsets.push(end);
-            end = end.saturating_add(body.len());
-        }
-        if offsets.last().is_some_and(|&last| last > MAX_TABLE_OFFSET) {
-            return Err(CosError::Overflow(
-                "an object offset has more than the 10 digits of a cross-reference table",
-            ));
-        }
-        let size = self.bodies.len() + 1;
-        let mut xref = format!("xref\n0 {size}\n0000000000 65535 f\r\n").into_bytes();
-        for offset in &offsets {
-            xref.extend_from_slice(format!("{offset:010} 00000 n\r\n").as_bytes());
-        }
-        let placeholder = PdfString::hex(vec![0; ID_LEN]);
-        let tail_len = trailer_bytes(trailer, size, &placeholder, end).len() as u64;
-        let total = end
-            .saturating_add(xref.len() as u64)
-            .saturating_add(tail_len);
-        if total > self.limits.max_output_len {
-            return Err(CosError::Limit(Limit::OutputLen));
-        }
-        let mut sink = Sink {
-            out,
-            hasher: Sha256Hasher::new(),
-        };
-        sink.emit(&header)?;
-        let mut chunk = Vec::new();
-        for body in self.bodies.values() {
-            self.limits.check()?;
-            match body {
-                Body::Object(bytes) => sink.emit(bytes)?,
-                Body::Stream {
-                    head,
-                    src,
-                    offset,
-                    len,
-                } => {
-                    sink.emit(head)?;
-                    copy_range(*src, *offset, *len, &mut chunk, self.limits, &mut sink)?;
-                    sink.emit(STREAM_END)?;
-                }
-            }
-        }
-        sink.emit(&xref)?;
-        let digest: Vec<u8> = sink.hasher.finish().into_iter().take(ID_LEN).collect();
-        let digest = PdfString::hex(digest);
-        sink.out
-            .write_all(&trailer_bytes(trailer, size, &digest, end))?;
-        self.limits.check()
+        write_file(&self.bodies, version, trailer, layout, self.limits, out)?;
+        Ok(self.bodies.len() as u64)
     }
 }
 
-struct Sink<'o> {
-    out: &'o mut dyn Write,
-    hasher: Sha256Hasher,
-}
-
-impl Sink<'_> {
-    fn emit(&mut self, bytes: &[u8]) -> Result<()> {
-        self.hasher.update(bytes);
-        self.out.write_all(bytes)?;
-        Ok(())
-    }
-}
-
-fn copy_range(
-    src: &dyn ByteSource,
-    offset: u64,
-    len: u64,
-    chunk: &mut Vec<u8>,
-    limits: &CosLimits,
-    sink: &mut Sink<'_>,
-) -> Result<()> {
-    let mut done = 0u64;
-    while done < len {
-        limits.check()?;
-        let count = usize::try_from(len - done).map_or(COPY_CHUNK, |rest| rest.min(COPY_CHUNK));
-        chunk.resize(count, 0);
-        src.read_exact_at(offset.saturating_add(done), chunk)?;
-        sink.emit(chunk)?;
-        done += count as u64;
-    }
-    Ok(())
-}
-
-fn trailer_bytes(trailer: &Trailer, size: usize, id: &PdfString, xref_offset: u64) -> Vec<u8> {
-    let first = trailer.first_id.as_ref().unwrap_or(id);
-    let mut dict = Dict::new();
-    dict.insert("Size", Object::Int(size as i64));
-    dict.insert("Root", Object::Ref(trailer.root));
-    if let Some(info) = trailer.info {
-        dict.insert("Info", Object::Ref(info));
-    }
-    dict.insert(
-        "ID",
-        Object::Array(vec![
-            Object::String(first.clone()),
-            Object::String(id.clone()),
-        ]),
-    );
-    let mut out = b"trailer\n".to_vec();
-    write_dict(&dict, &mut out);
-    out.extend_from_slice(format!("\nstartxref\n{xref_offset}\n%%EOF\n").as_bytes());
-    out
+/// The `/S` entry of an action can be a reference to its name (ISO
+/// 32000-1, 7.3.10).
+fn is_go_to(doc: &CosDoc<'_>, action: &Dict) -> Result<bool> {
+    let kind = resolve_readable(doc, action.get(b"S"))?;
+    Ok(kind
+        .as_ref()
+        .and_then(Object::as_name)
+        .is_some_and(|name| name.as_bytes() == b"GoTo"))
 }
 
 fn output_len(_: TooLong) -> CosError {

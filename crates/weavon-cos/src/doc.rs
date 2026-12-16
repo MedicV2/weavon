@@ -276,6 +276,17 @@ impl<'s> CosDoc<'s> {
         )
     }
 
+    /// Tells whether the index holds `r` at `offset`. A reference in an
+    /// object of an earlier revision can name an object that a later
+    /// revision replaced (ISO 32000-1, 7.5.6).
+    pub(crate) fn is_current(&self, r: ObjRef, offset: u64) -> bool {
+        self.index.get(&r.num)
+            == Some(&XrefEntry::InUse {
+                offset,
+                generation: r.generation,
+            })
+    }
+
     fn load(&self, r: ObjRef, stack: &mut Vec<ObjRef>) -> Result<Indirect> {
         self.limits.check()?;
         if stack.contains(&r) {
@@ -300,29 +311,42 @@ impl<'s> CosDoc<'s> {
     }
 
     fn load_at(&self, r: ObjRef, offset: u64, stack: &mut Vec<ObjRef>) -> Result<Indirect> {
-        let mut cur = Cursor::new(self.source, offset, &self.limits);
-        let (found, parsed) = parse_indirect(&mut cur)?;
+        let (found, object) = self.read_at(offset, stack)?;
         if found != r {
             return Err(CosError::malformed(
                 offset,
                 "the object at the offset of an entry has another number",
             ));
         }
+        Ok(object)
+    }
+
+    pub(crate) fn object_at(&self, offset: u64) -> Result<(ObjRef, Indirect)> {
+        self.limits.check()?;
+        self.read_at(offset, &mut Vec::new())
+    }
+
+    fn read_at(&self, offset: u64, stack: &mut Vec<ObjRef>) -> Result<(ObjRef, Indirect)> {
+        let mut cur = Cursor::new(self.source, offset, &self.limits);
+        let (found, parsed) = parse_indirect(&mut cur)?;
         let (dict, data_offset) = match parsed {
-            Parsed::Object(object) => return Ok(Indirect::Object(object)),
+            Parsed::Object(object) => return Ok((found, Indirect::Object(object))),
             Parsed::Stream { dict, data_offset } => (dict, data_offset),
         };
         let declared = match dict.get(b"Length") {
             Some(Object::Int(len)) => Some(*len),
-            Some(Object::Ref(len)) => self.load(*len, stack)?.as_object().and_then(Object::as_int),
+            Some(Object::Ref(len)) if self.is_current(found, offset) => {
+                self.load(*len, stack)?.as_object().and_then(Object::as_int)
+            }
             _ => None,
         };
         let data_len = stream::extent(self.source, data_offset, declared, &self.limits)?;
-        Ok(Indirect::Stream(StreamRef {
+        let stream = StreamRef {
             dict,
             data_offset,
             data_len,
-        }))
+        };
+        Ok((found, Indirect::Stream(stream)))
     }
 
     pub(crate) fn object_stream(&self, num: u32, stack: &mut Vec<ObjRef>) -> Result<Arc<ObjStm>> {

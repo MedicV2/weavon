@@ -8,6 +8,7 @@ use weavon_core::shared::Sha256Hasher;
 use crate::cursor::read_range;
 use crate::doc::CosDoc;
 use crate::error::{CosError, Result};
+use crate::limits::Limit;
 use crate::object::{Dict, Name, ObjRef, Object, PdfString};
 use crate::serialize::{write_dict, write_object};
 use crate::xref::{self, XrefEntry, XrefKind};
@@ -189,6 +190,8 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
     /// [`CosError::Overflow`] before any output when the update needs an
     /// object number above 4294967294, or when an offset of an update with
     /// a cross-reference table has more than 10 digits.
+    /// [`CosError::Limit`] before any output when the source and the update
+    /// pass [`CosLimits::max_output_len`](crate::CosLimits::max_output_len).
     /// [`CosError::Cancelled`] or [`CosError::Timeout`] when the limits of
     /// the document stop the write, also in the last write to `out`. It also
     /// returns the errors of the source and of `out`.
@@ -211,16 +214,36 @@ impl<'d, 's> IncrementalWriter<'d, 's> {
         self.check_offsets(&rows)?;
         let xref_offset = base_len + update.len() as u64;
         let old_id = self.doc.id();
-        let source_digest = copy_source(self.doc, out, old_id.is_none())?;
         let rows: Vec<(u32, Row)> = rows.into_iter().collect();
-        let id = new_id(old_id, source_digest, &update, &rows);
-        match self.style {
-            XrefStyle::Table => self.write_table(&rows, size, id, &mut update),
-            XrefStyle::Stream => self.write_xref_stream(rows, size, id, xref_offset, &mut update),
+        let planned = self.section(&rows, size, new_id(old_id, None, &[], &[]), xref_offset);
+        let total = xref_offset.saturating_add(planned.len() as u64);
+        if total > self.doc.limits().max_output_len {
+            return Err(CosError::Limit(Limit::OutputLen));
         }
-        update.extend_from_slice(format!("startxref\n{xref_offset}\n%%EOF\n").as_bytes());
+        let source_digest = copy_source(self.doc, out, old_id.is_none())?;
+        self.doc.limits().check()?;
+        let id = new_id(old_id, source_digest, &update, &rows);
+        update.extend(self.section(&rows, size, id, xref_offset));
         out.write_all(&update)?;
         self.doc.limits().check()
+    }
+
+    fn section(
+        &self,
+        rows: &[(u32, Row)],
+        size: u32,
+        id: [PdfString; 2],
+        xref_offset: u64,
+    ) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self.style {
+            XrefStyle::Table => self.write_table(rows, size, id, &mut out),
+            XrefStyle::Stream => {
+                self.write_xref_stream(rows.to_vec(), size, id, xref_offset, &mut out)
+            }
+        }
+        out.extend_from_slice(format!("startxref\n{xref_offset}\n%%EOF\n").as_bytes());
+        out
     }
 
     fn size(&self) -> Result<u32> {

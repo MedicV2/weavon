@@ -3,14 +3,15 @@ use std::io::Write;
 
 use crate::doc::{CosDoc, resolve_readable};
 use crate::error::{CosError, Result};
-use crate::form::acro_form;
+use crate::forms::merge::acro_form;
 use crate::layers::optional_content;
 use crate::limits::CosLimits;
 use crate::object::{Dict, Name, ObjRef, Object};
 use crate::outline::Outline;
+use crate::output::{Layout, Trailer};
 use crate::page_range::{PageRange, PageRangeError};
 use crate::pages::{Page, PageTree};
-use crate::rewrite::{Copier, Destinations, Source, Trailer, Unreadable};
+use crate::rewrite::{Copier, Destinations, Source, Unreadable};
 use crate::xref::Version;
 
 /// Writes to `out` a new file with the pages of `pages` in the order of
@@ -93,20 +94,21 @@ pub fn merge_documents(
 /// [`CosLimits::max_objects`] or [`CosLimits::max_output_len`], and the
 /// errors of the source.
 pub fn repair_document(doc: &CosDoc<'_>, out: &mut dyn Write) -> Result<()> {
-    let source = Source { index: 0, doc };
+    let source = Source::plain(0, doc);
     let mut copier = Copier::new(doc.limits(), Unreadable::Null, Destinations::Keep);
     let root = doc
         .root()
         .ok_or_else(|| CosError::malformed(0, "the trailer names no catalog dictionary"))?;
     let root = copier.enqueue(source, root)?;
-    let info = copier.copy_info(source)?;
+    let info = copier.copy_info(source, doc.trailer().get(b"Info"))?;
     let first_id = doc.id().map(|(first, _)| first.clone());
     let trailer = Trailer {
         root,
         info,
         first_id,
     };
-    copier.write(doc.version(), &trailer, out)
+    copier.write(doc.version(), &trailer, Layout::Plain, out)?;
+    Ok(())
 }
 
 struct Part<'a, 's> {
@@ -133,10 +135,7 @@ fn assemble(
     let sources: Vec<Source<'_, '_>> = parts
         .iter()
         .enumerate()
-        .map(|(index, part)| Source {
-            index,
-            doc: part.doc,
-        })
+        .map(|(index, part)| Source::plain(index, part.doc))
         .collect();
     let mut kids: Vec<(Source<'_, '_>, &Page, ObjRef)> = Vec::new();
     for (&source, part) in sources.iter().zip(parts) {
@@ -182,7 +181,7 @@ fn assemble(
     pages_dict.insert("Count", Object::Int(count));
     copier.put(pages_root, &Object::Dict(pages_dict))?;
     let info = match sources.first() {
-        Some(&source) => copier.copy_info(source)?,
+        Some(&source) => copier.copy_info(source, source.doc.trailer().get(b"Info"))?,
         None => None,
     };
     let form = acro_form(&mut copier, &sources)?;
@@ -209,7 +208,8 @@ fn assemble(
         info,
         first_id: None,
     };
-    copier.write(version, &trailer, out)
+    copier.write(version, &trailer, Layout::Plain, out)?;
+    Ok(())
 }
 
 /// The `/P` entry of an annotation is optional, and many files have widgets

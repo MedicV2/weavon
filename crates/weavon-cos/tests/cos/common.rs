@@ -327,6 +327,7 @@ fn png_up(rows: &[Vec<u8>]) -> Vec<u8> {
 pub(crate) struct Counting<S> {
     inner: S,
     read: AtomicU64,
+    widest: AtomicUsize,
 }
 
 impl<S: ByteSource> Counting<S> {
@@ -334,11 +335,16 @@ impl<S: ByteSource> Counting<S> {
         Counting {
             inner,
             read: AtomicU64::new(0),
+            widest: AtomicUsize::new(0),
         }
     }
 
     pub(crate) fn bytes_read(&self) -> u64 {
         self.read.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn widest_read(&self) -> usize {
+        self.widest.load(Ordering::Relaxed)
     }
 }
 
@@ -350,6 +356,7 @@ impl<S: ByteSource> ByteSource for Counting<S> {
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
         let count = self.inner.read_at(offset, buf)?;
         self.read.fetch_add(count as u64, Ordering::Relaxed);
+        self.widest.fetch_max(buf.len(), Ordering::Relaxed);
         Ok(count)
     }
 }

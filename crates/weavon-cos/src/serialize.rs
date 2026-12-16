@@ -63,8 +63,14 @@ pub(crate) fn write_capped<C: Cap>(
         Object::Bool(false) => out.extend_from_slice(b"false"),
         Object::Int(value) => out.extend_from_slice(value.to_string().as_bytes()),
         Object::Real(value) => write_real(*value, out),
-        Object::Name(name) => write_name(name, out),
-        Object::String(string) => write_string(string, out),
+        Object::Name(name) => {
+            cap.check(out.len().saturating_add(name_len(name)))?;
+            write_name(name, out);
+        }
+        Object::String(string) => {
+            cap.check(out.len().saturating_add(string_len(string)))?;
+            write_string(string, out);
+        }
         Object::Array(items) => {
             out.push(b'[');
             for (index, item) in items.iter().enumerate() {
@@ -88,12 +94,12 @@ pub(crate) fn write_dict_capped<C: Cap>(
 ) -> Result<(), C::Exceeded> {
     out.extend_from_slice(b"<<");
     for (index, (key, value)) in dict.iter().enumerate() {
+        cap.check(out.len().saturating_add(name_len(key)).saturating_add(2))?;
         if index > 0 {
             out.push(b' ');
         }
         write_name(key, out);
         out.push(b' ');
-        cap.check(out.len())?;
         write_capped(value, out, cap)?;
     }
     out.extend_from_slice(b">>");
@@ -112,10 +118,37 @@ fn write_real(value: f64, out: &mut Vec<u8>) {
     }
 }
 
+fn is_plain_name_byte(byte: u8) -> bool {
+    byte != b'#' && byte.is_ascii_graphic() && is_regular(byte)
+}
+
+fn name_len(name: &Name) -> usize {
+    let escaped = name
+        .as_bytes()
+        .iter()
+        .map(|&byte| if is_plain_name_byte(byte) { 1 } else { 3 });
+    escaped.fold(1, usize::saturating_add)
+}
+
+fn string_len(string: &PdfString) -> usize {
+    match string.form {
+        StringForm::Hex => string.bytes.len().saturating_mul(2).saturating_add(2),
+        StringForm::Literal => string
+            .bytes
+            .iter()
+            .map(|&byte| match byte {
+                b'(' | b')' | b'\\' | b'\n' | b'\r' | b'\t' | 0x08 | 0x0c => 2,
+                0x00..=0x1f | 0x7f => 4,
+                _ => 1,
+            })
+            .fold(2, usize::saturating_add),
+    }
+}
+
 fn write_name(name: &Name, out: &mut Vec<u8>) {
     out.push(b'/');
     for &byte in name.as_bytes() {
-        if byte != b'#' && byte.is_ascii_graphic() && is_regular(byte) {
+        if is_plain_name_byte(byte) {
             out.push(byte);
         } else {
             out.extend_from_slice(&[
@@ -158,6 +191,54 @@ fn write_string(string: &PdfString, out: &mut Vec<u8>) {
                 }
             }
             out.push(b')');
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_capped_write_stops_before_a_string_or_a_name_that_passes_the_cap() {
+        let long = vec![b'('; 4096];
+        let objects = [
+            Object::String(PdfString::literal(long.clone())),
+            Object::String(PdfString::hex(long.clone())),
+            Object::Name(Name::new(long)),
+        ];
+        for object in objects {
+            let mut out = b"[".to_vec();
+            let cap = MaxLen(100);
+            assert!(write_capped(&object, &mut out, &cap).is_err());
+            assert_eq!(out, b"[");
+        }
+    }
+
+    #[test]
+    fn a_capped_write_stops_before_a_dictionary_key_that_passes_the_cap() {
+        let dict: Dict = [(Name::new(vec![b'k'; 4096]), Object::Null)]
+            .into_iter()
+            .collect();
+        let mut out = b"[".to_vec();
+        assert!(write_capped(&Object::Dict(dict), &mut out, &MaxLen(100)).is_err());
+        assert!(out.len() <= 100, "{} bytes", out.len());
+    }
+
+    #[test]
+    fn the_escaped_length_is_the_length_of_the_written_bytes() {
+        let bytes: Vec<u8> = (0..=255).collect();
+        let objects = [
+            Object::String(PdfString::literal(bytes.clone())),
+            Object::String(PdfString::hex(bytes.clone())),
+            Object::Name(Name::new(bytes)),
+        ];
+        for object in objects {
+            let mut out = Vec::new();
+            write_object(&object, &mut out);
+            let mut exact = Vec::new();
+            assert!(write_capped(&object, &mut exact, &MaxLen(out.len())).is_ok());
+            assert_eq!(exact, out);
         }
     }
 }

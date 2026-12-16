@@ -31,9 +31,9 @@ pub struct CosLimits {
     /// The largest file that a repair scan reads. A repair scan reads a
     /// file with damaged cross-reference data. Set 0 to turn it off.
     pub max_repair_len: u64,
-    /// The most bytes that a new file of [`extract_pages`](crate::extract_pages),
-    /// [`merge_documents`](crate::merge_documents) or
-    /// [`repair_document`](crate::repair_document) can have.
+    /// The most bytes of a file that a write makes, such as a new file of
+    /// [`extract_pages`](crate::extract_pages) or the source and the
+    /// update of [`IncrementalWriter::write_to`](crate::IncrementalWriter::write_to).
     pub max_output_len: u64,
     /// A token that stops each read with [`CosError::Cancelled`].
     pub cancel: Option<CancelToken>,

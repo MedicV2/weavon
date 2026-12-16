@@ -47,6 +47,16 @@ pub enum CosError {
         /// Why the page cannot take the change.
         reason: &'static str,
     },
+    /// A form field cannot take a value.
+    Field {
+        /// The full name of the field.
+        name: String,
+        /// Why the field cannot take the value.
+        reason: &'static str,
+    },
+    /// An argument of the call is not valid, such as a number that is not
+    /// finite or an opacity above 1.
+    Invalid(&'static str),
 }
 
 impl CosError {
@@ -92,6 +102,10 @@ impl fmt::Display for CosError {
             CosError::Page { number, reason } => {
                 write!(f, "page {number} cannot take the change ({reason})")
             }
+            CosError::Field { name, reason } => {
+                write!(f, "the form field {name} cannot take the value ({reason})")
+            }
+            CosError::Invalid(reason) => write!(f, "the argument is not valid ({reason})"),
         }
     }
 }
