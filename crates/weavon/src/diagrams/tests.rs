@@ -562,6 +562,40 @@ fn d2_container_direction_is_not_a_node() {
 }
 
 #[test]
+fn class_note_is_drawn_next_to_its_class() {
+    let svg = render(
+        "mermaid",
+        "classDiagram\n  class A\n  note for A \"a note\"\n",
+    );
+    assert_svg(&svg);
+    assert!(svg.contains(">a note<"), "{svg}");
+    assert!(svg.contains("#fff5ad"), "{svg}");
+    let early = render(
+        "mermaid",
+        "classDiagram\n  note for B \"early\"\n  class B\n",
+    );
+    assert_svg(&early);
+    assert!(early.contains(">early<"), "{early}");
+    let spaced = render("mermaid", "classDiagram\n  class A\n  note for\tA \"hi\"\n");
+    assert_svg(&spaced);
+    assert!(spaced.contains(">hi<"), "{spaced}");
+    let floating = render(
+        "mermaid",
+        "classDiagram\n  class A\n  note \"General note\"\n",
+    );
+    assert_svg(&floating);
+    assert!(floating.contains(">General note<"), "{floating}");
+    assert!(floating.contains(">A<"), "{floating}");
+    let err = render_diagram_svg(
+        "mermaid",
+        "classDiagram\n  class A\n  note A \"x\"\n",
+        &DiagramOptions::default(),
+    )
+    .unwrap_err();
+    assert!(err.contains("note"), "{err}");
+}
+
+#[test]
 fn titles_are_drawn_in_sequence_state_and_er() {
     for source in [
         "sequenceDiagram\n title My Title\n A->>B: hi\n",
@@ -652,6 +686,11 @@ fn size_limits_stop_large_diagrams() {
     )
     .unwrap_err();
     assert!(error.contains("edge limit"), "{error}");
+    for note in ["note for A \"x\"\n", "note \"x\"\n"] {
+        let source = format!("classDiagram\nclass A\n{}", note.repeat(10_000));
+        let error = render_diagram_svg("mermaid", &source, &DiagramOptions::default()).unwrap_err();
+        assert!(error.contains("node limit"), "{error}");
+    }
 }
 
 #[test]
@@ -905,6 +944,10 @@ fn the_cache_accepts_each_drawing_and_refuses_unsafe_files() {
         (
             "mermaid",
             "sequenceDiagram\nactor A\nA->>B: hi\nB--xA: no\nA-)B: open\nNote over A,B: n\nalt x\nA->>A: self\nelse y\nB->>A: z\nend\nrect rgb(0,0,0)\nA->>B: r\nend",
+        ),
+        (
+            "mermaid",
+            "classDiagram\nA <|-- B\nnote for A \"<b>n</b>\"\nnote \"free\"",
         ),
         (
             "dot",
