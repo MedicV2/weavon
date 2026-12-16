@@ -693,7 +693,7 @@ The table below lists every user-visible difference from Pandoc, and
 ## Safety
 
 Weavon treats each input as untrusted. Its readers stop at limits instead of
-stopping the program with a panic. The workspace has <!-- fact:crates -->65<!-- /fact --> crates, and <!-- fact:crates_published -->64<!-- /fact --> of
+stopping the program with a panic. The workspace has <!-- fact:crates -->66<!-- /fact --> crates, and <!-- fact:crates_published -->65<!-- /fact --> of
 them are published on crates.io. Each pure Rust crate sets
 `#![forbid(unsafe_code)]`. <!-- fact:crates_unsafe_boundary -->4<!-- /fact --> crates permit audited `unsafe` code at a
 boundary.

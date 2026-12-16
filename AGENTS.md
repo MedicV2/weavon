@@ -15,7 +15,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before you change code. [`do
 
 | Path | Content |
 | --- | --- |
-| `crates/` | The <!-- fact:crates -->65<!-- /fact --> workspace crates. `weavon-cli` is the program, `weavon` is the library, and `weavon-harness` is the conformance test tool. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) lists each crate. |
+| `crates/` | The <!-- fact:crates -->66<!-- /fact --> workspace crates. `weavon-cli` is the program, `weavon` is the library, and `weavon-harness` is the conformance test tool. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) lists each crate. |
 | `crates/CRATE/tools/` | Generators and checks that belong to one crate |
 | `crates/CRATE/fuzz/` | Fuzz targets of one crate. They are not workspace members. |
 | `conformance/` | Differential test cases (`cases/`), stored oracle results (`expected/`), and input files (`fixtures/`). See [`conformance/README.md`](conformance/README.md). |

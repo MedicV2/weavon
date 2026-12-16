@@ -844,6 +844,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "weavon-cos"
+version = "0.3.1"
+dependencies = [
+ "flate2",
+ "weavon-core",
+]
+
+[[package]]
 name = "weavon-data"
 version = "0.3.1"
 dependencies = [

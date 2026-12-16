@@ -1,0 +1,5 @@
+### Added
+
+- New crate `weavon-cos`. It reads the objects of a PDF file at random offsets of a `ByteSource`, so the memory of a read does not grow with the size of the file. `CosLimits` limits the nesting, the entries, the strings, the names, the objects, the revisions, the references and the decoded stream bytes of a read, and a cancel token or a deadline can stop it.
+- `weavon-cos` reads cross-reference tables, cross-reference streams, hybrid files and object streams along the `/Prev` chain. It decodes `FlateDecode` with the PNG and TIFF predictors, `ASCIIHexDecode`, `ASCII85Decode` and `RunLengthDecode`, and a repair scan reads a file whose cross-reference data is damaged. It refuses an encrypted file with `CosError::Encrypted`.
+- `weavon_cos::IncrementalWriter` copies each byte of a PDF file unchanged and adds the changed objects, a cross-reference section of the same form and a trailer whose `/Prev` names the earlier section. The bytes that an earlier signature covers do not change. The writer does not check the DocMDP permissions of a signature, and it refuses a file that does not end with `startxref`, an offset and `%%EOF`.
