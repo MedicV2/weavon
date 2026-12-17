@@ -113,7 +113,12 @@ fn open_worksheet<'a>(
             strings = xml
                 .root
                 .children_ns(&ns, "si")
-                .map(|element| SharedText::from(shared_text(element, &ns)))
+                .map(|element| {
+                    SharedText::new(
+                        shared_text(element, &ns),
+                        load_styles && context.compat_mode().is_native(),
+                    )
+                })
                 .collect();
         } else if load_styles && rel_kind(rel, "styles") {
             let path = target(&package, &workbook, rel)?;
@@ -535,7 +540,7 @@ fn decode_sheet_value(
         let Some(item) = cell.child(ns, "is") else {
             return Ok(SheetValue::Empty);
         };
-        let text = SharedText::from(shared_text(item, ns));
+        let text = SharedText::new(shared_text(item, ns), false);
         *remaining_text = remaining_text
             .checked_sub(text.bytes)
             .ok_or_else(|| package.error("Cell text exceeds the output limit"))?;
@@ -611,11 +616,19 @@ fn decode_cell(
         .map(XmlElement::text)
         .unwrap_or_default();
     let mut inlines = if native && cell.attr_unqualified("t") == Some("inlineStr") {
-        inline_string(package, cell, ns, remaining_text)?
+        inline_string(package, cell, ns, remaining_text, native)?
     } else if native && cell.attr_unqualified("t") == Some("b") {
         bool_inlines(&value)
     } else {
-        read_value(package, cell, &value, strings, remaining_text, native)?
+        read_value(
+            package,
+            cell,
+            &value,
+            strings,
+            remaining_text,
+            native,
+            native,
+        )?
     };
     if let Some(style) = index(cell, "s").and_then(|id| styles.get(id)) {
         if style.bold {

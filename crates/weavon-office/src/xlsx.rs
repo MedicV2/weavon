@@ -141,7 +141,9 @@ fn read_xlsx_inner(bytes: &[u8], context: &mut Context, tables: Tables) -> Resul
             strings = xml
                 .root
                 .children_ns(ns, "si")
-                .map(|element| SharedText::from(shared_text(element, ns)))
+                .map(|element| {
+                    SharedText::new(shared_text(element, ns), context.compat_mode().is_native())
+                })
                 .collect();
         } else if rel_kind(rel, "styles") {
             let path = target(&package, &workbook, rel)?;
@@ -407,7 +409,7 @@ fn sheet_table(
         let style = index(cell, "s").and_then(|id| styles.get(id)).copied();
         let num_fmt = style.map_or(NumFmtKind::General, |s| s.num_fmt);
         let mut inlines = match cell.attr_unqualified("t") {
-            Some("inlineStr") => inline_string(package, cell, ns, remaining_text)?,
+            Some("inlineStr") => inline_string(package, cell, ns, remaining_text, native)?,
             Some("b") => bool_inlines(&value),
             None | Some("n") => {
                 if let Some(number) = read_double(&value) {
@@ -422,7 +424,7 @@ fn sheet_table(
                     text_inlines(&value)
                 }
             }
-            _ => read_value(package, cell, &value, strings, remaining_text, true)?,
+            _ => read_value(package, cell, &value, strings, remaining_text, true, native)?,
         };
         let has_text = inlines
             .iter()
@@ -543,15 +545,16 @@ fn inline_string(
     cell: &XmlElement,
     ns: &str,
     remaining_text: &mut u64,
+    native: bool,
 ) -> Result<Vec<Inline>> {
     let Some(item) = cell.child(ns, "is") else {
         return Ok(Vec::new());
     };
-    let text = SharedText::from(shared_text(item, ns));
+    let text = SharedText::new(shared_text(item, ns), native);
     *remaining_text = remaining_text
         .checked_sub(text.bytes)
         .ok_or_else(|| package.error("Cell text exceeds the output limit"))?;
-    Ok(text_inlines(&text.text))
+    Ok(cell_text_inlines(&text.text, native))
 }
 
 /// Returns the inlines of a boolean cell (`t="b"`): `TRUE` or `FALSE`, as
@@ -570,7 +573,8 @@ fn read_value(
     value: &str,
     strings: &[SharedText],
     remaining_text: &mut u64,
-    native: bool,
+    native_values: bool,
+    native_breaks: bool,
 ) -> Result<Vec<Inline>> {
     let cell_type = cell.attr_unqualified("t");
     if cell_type == Some("s") {
@@ -578,18 +582,18 @@ fn read_value(
             *remaining_text = remaining_text
                 .checked_sub(shared.bytes)
                 .ok_or_else(|| package.error("Shared strings exceed the output limit"))?;
-            Ok(text_inlines(&shared.text))
+            Ok(cell_text_inlines(&shared.text, native_breaks))
         } else {
             Ok(Vec::new())
         }
-    } else if (!native || cell_type != Some("str"))
+    } else if (!native_values || cell_type != Some("str"))
         && let Some(number) = read_double(value)
     {
         Ok(vec![Inline::Str(weavon_core::shared::text_owned(
             show_double(number),
         ))])
     } else {
-        Ok(text_inlines(value))
+        Ok(cell_text_inlines(value, native_breaks))
     }
 }
 
@@ -691,10 +695,10 @@ struct SharedText {
     bytes: u64,
 }
 
-impl From<String> for SharedText {
-    fn from(text: String) -> Self {
+impl SharedText {
+    fn new(text: String, native: bool) -> Self {
         let mut count = 0;
-        split_text(&text, |_| count += 1);
+        split_text(&text, native, |_| count += 1);
         let bytes = text
             .len()
             .saturating_add(count * std::mem::size_of::<Inline>()) as u64;
@@ -709,20 +713,27 @@ enum TextPart<'a> {
 }
 
 fn text_inlines(text: &str) -> Vec<Inline> {
+    cell_text_inlines(text, false)
+}
+
+fn cell_text_inlines(text: &str, native: bool) -> Vec<Inline> {
     let mut result = Vec::new();
-    split_text(text, |part| {
+    split_text(text, native, |part| {
         result.push(match part {
             TextPart::Word(word) => Inline::Str(weavon_core::shared::text_from(word)),
             TextPart::Space => Inline::Space,
+            TextPart::Break if native => Inline::LineBreak,
             TextPart::Break => Inline::SoftBreak,
         })
     });
     result
 }
 
-fn split_text<'a>(text: &'a str, mut emit: impl FnMut(TextPart<'a>)) {
+fn split_text<'a>(text: &'a str, native: bool, mut emit: impl FnMut(TextPart<'a>)) {
     let mut word_start = 0;
     let mut whitespace = None;
+    let mut previous_cr = false;
+    let pending = |part: &TextPart<'_>| !native || !matches!(part, TextPart::Break);
     for (index, ch) in text.char_indices() {
         let separator = match ch {
             '\r' | '\n' => Some(TextPart::Break),
@@ -735,16 +746,25 @@ fn split_text<'a>(text: &'a str, mut emit: impl FnMut(TextPart<'a>)) {
                     text, word_start, index,
                 )));
             }
+            // Emit each authored line break, counting CRLF as one.
+            if !pending(&separator) && (ch != '\n' || !previous_cr) {
+                emit(TextPart::Break);
+            }
             if whitespace.is_none() || matches!(separator, TextPart::Break) {
                 whitespace = Some(separator);
             }
         } else if let Some(separator) = whitespace.take() {
-            emit(separator);
+            if pending(&separator) {
+                emit(separator);
+            }
             word_start = index;
         }
+        previous_cr = ch == '\r';
     }
     if let Some(separator) = whitespace {
-        emit(separator);
+        if pending(&separator) {
+            emit(separator);
+        }
     } else if word_start < text.len() {
         emit(TextPart::Word(weavon_core::shared::str_from(
             text, word_start,
@@ -795,6 +815,50 @@ mod tests {
             zip.write_deflated(name, body.as_bytes()).unwrap();
         }
         zip.finish().unwrap()
+    }
+
+    #[test]
+    fn native_xlsx_keeps_line_breaks_within_cells() {
+        use weavon_core::CompatMode;
+        let sheet = format!(
+            r#"<worksheet xmlns="{S}"><sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="inlineStr"><is><t>Morning&#10;Afternoon</t></is></c><c r="C1" t="s"><v>1</v></c></row>
+</sheetData></worksheet>"#
+        );
+        let strings = "<si><t>First&#13;&#10;&#10;Second</t></si><si><t>Plain text</t></si>";
+        let bytes = build_workbook_with_strings(&sheet, strings);
+        let native = read_xlsx_table(&bytes, &mut Context::pure().with_compat(CompatMode::Native))
+            .unwrap()
+            .unwrap();
+        let compat = read_xlsx_table(&bytes, &mut Context::pure())
+            .unwrap()
+            .unwrap();
+        let expected = |line: Inline, blank: bool| {
+            let mut inlines = vec![Inline::Str("First".into()), line.clone()];
+            if blank {
+                inlines.push(line);
+            }
+            inlines.push(Inline::Str("Second".into()));
+            vec![Block::Plain(inlines)]
+        };
+        assert_eq!(
+            native.head.rows[0].cells[0].content,
+            expected(Inline::LineBreak, true)
+        );
+        assert_eq!(
+            compat.head.rows[0].cells[0].content,
+            expected(Inline::SoftBreak, false)
+        );
+        assert_eq!(
+            native.head.rows[0].cells[1].content,
+            [Block::Plain(vec![
+                Inline::Str("Morning".into()),
+                Inline::LineBreak,
+                Inline::Str("Afternoon".into())
+            ])]
+        );
+        assert_eq!(cell_text(&native.head.rows[0].cells[2]), "Plain text");
+        assert_eq!(native.head.rows[0].cells[2], compat.head.rows[0].cells[2]);
     }
 
     #[test]
