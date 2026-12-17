@@ -78,3 +78,40 @@ fn a_code_block_without_empty_lines_is_unchanged() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_code_block_keeps_its_first_and_last_empty_lines_like_pandoc() -> TestResult {
+    let x = red("x");
+    let rule = format!("x¹\n\n{}────────────────────\n\n", " ".repeat(26));
+    let note = |blocks| Block::Para(vec![Inline::Str("x".into()), Inline::Note(blocks)]);
+    assert_eq!(write(vec![para("a"), code("\n")])?, format!("a\n\n\n{END}"));
+    assert_eq!(
+        write(vec![para("a"), code("\n\n")])?,
+        format!("a\n\n\n\n{END}")
+    );
+    assert_eq!(
+        write(vec![para("a"), code("\n"), para("d")])?,
+        format!("a\n\n\nd{END}")
+    );
+    assert_eq!(
+        write(vec![code("\nx"), para("d")])?,
+        format!("\n    {x}\n\nd{END}")
+    );
+    assert_eq!(
+        write(vec![para("a"), code("x\n\n")])?,
+        format!("a\n\n    {x}\n\n{END}")
+    );
+    assert_eq!(
+        write(vec![Block::BlockQuote(vec![code("x\n\n")]), para("d")])?,
+        format!("│     {x}\n│\nd{END}")
+    );
+    assert_eq!(
+        write(vec![note(vec![para("a"), code("\n")])])?,
+        format!("{rule}  1. a\n\n\n{END}")
+    );
+    assert_eq!(
+        write(vec![note(vec![code("\n")])])?,
+        format!("{rule}  1. \n{END}")
+    );
+    Ok(())
+}

@@ -698,10 +698,13 @@ fn pipe_table_unclosed_processing_instructions_grow_linearly() {
     );
 
     // An expired deadline must also stop pipe-table scanning cleanly.
+    // Subtracting a duration from now can panic where the clock started less
+    // than that duration ago.
     let mut options = ReaderOptions::default();
     options.extensions = default_extensions("markdown");
     let mut context = Context::pure();
-    context.set_deadline(Some(Instant::now() - Duration::from_secs(1)));
+    let expired = Instant::now();
+    context.set_deadline(Some(expired));
     let err = crate::read_markdown(&make(2000), "", &options, &mut context);
     assert!(err.is_err(), "expected expired deadline error");
 }
