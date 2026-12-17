@@ -114,6 +114,7 @@ or 'weavon help COMMAND' (or 'weavon COMMAND --help') for command help.
   --loss-report[=human|json|sarif]     Report content dropped or degraded by conversion
   --loss-report-file=PATH              Write the loss report to PATH
   --depfile=FILE                       Write a Make rule of the outputs and the files they read
+  --map=TRACK                          Keep (or with -TRACK drop) a track for the next -o
   --clean, --clean-markup              Clean markup for LLM and retrieval output
   --main-content                       Extract only the main article from HTML input
   --password=PASS                      Open an encrypted PDF input with PASS

@@ -405,6 +405,8 @@ pub struct NativeAction {
     pub name: &'static str,
     /// The argument, if the option has one.
     pub value: Option<String>,
+    /// The number of Pandoc options before this option.
+    pub at: usize,
 }
 
 impl std::fmt::Debug for NativeAction {
@@ -506,6 +508,7 @@ fn parse_long<'a>(
         parsed.native.push(NativeAction {
             name: def.long,
             value,
+            at: parsed.actions.len(),
         });
         return;
     }
@@ -579,6 +582,7 @@ fn parse_short<'a>(
                         parsed.native.push(NativeAction {
                             name: def.long,
                             value: None,
+                            at: parsed.actions.len(),
                         });
                         continue;
                     };
@@ -596,6 +600,7 @@ fn parse_short<'a>(
                     parsed.native.push(NativeAction {
                         name: def.long,
                         value: Some(value),
+                        at: parsed.actions.len(),
                     });
                     return;
                 }

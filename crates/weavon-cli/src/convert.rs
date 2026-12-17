@@ -17,6 +17,7 @@ mod resources;
 mod targets;
 #[cfg(test)]
 mod tests;
+mod tracks;
 
 pub use crate::template::{TemplateCandidate, clean_template, template_candidates};
 pub(crate) use ast_cache::{finalize_recorded_deps, record_host_reads};
@@ -35,6 +36,8 @@ pub use resources::{
     SandboxHost, check_highlight_style, data_file, data_path, print_highlight_style,
     resource_candidates,
 };
+pub(crate) use tracks::outputs;
+pub use tracks::{OutputFile, Step};
 use weavon::ast::SortCold as _;
 pub use weavon::formats::format_from_extension;
 pub(crate) use weavon::formats::is_http_url;
@@ -721,7 +724,7 @@ fn check_written_file(
         .native
         .outputs
         .iter()
-        .map(|output| ("an output", output))
+        .map(|output| ("an output", &output.path))
         .chain(
             settings
                 .output_file
@@ -920,6 +923,7 @@ fn can_passthrough_json(
         || loss.is_some()
         || post_process.is_some()
         || !settings.filters.is_empty()
+        || !settings.native.map.is_empty()
         || !settings.metadata.is_empty()
         || !settings.metadata_files.is_empty()
         || !settings.bibliography.is_empty()

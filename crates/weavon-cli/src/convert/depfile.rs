@@ -238,13 +238,12 @@ impl<'a> Rule<'a> {
 }
 
 fn targets(settings: &Settings) -> Vec<&str> {
-    let outputs = if settings.native.outputs.is_empty() {
-        settings.output_file.as_slice()
-    } else {
-        &settings.native.outputs
-    };
+    let outputs = &settings.native.outputs;
+    let single = settings.output_file.iter().filter(|_| outputs.is_empty());
     outputs
         .iter()
+        .map(|output| &output.path)
+        .chain(single)
         .map(String::as_str)
         .filter(|output| *output != "-")
         .collect()
@@ -649,7 +648,13 @@ mod tests {
             output_file: output_file.map(str::to_owned),
             ..Settings::default()
         };
-        settings.native.outputs = outputs.iter().map(|output| (*output).to_owned()).collect();
+        settings.native.outputs = outputs
+            .iter()
+            .map(|output| OutputFile {
+                path: (*output).to_owned(),
+                map: Vec::new(),
+            })
+            .collect();
         settings.native.depfile = Some(Depfile::new("out.d".into()));
         settings
     }

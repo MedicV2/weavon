@@ -336,6 +336,7 @@ pub(super) fn convert_with_cache(
         &reader_options,
         context,
     )?;
+    tracks::select(&mut doc, &settings.native.map)?;
     let has_lua_filter = settings
         .filters
         .iter()

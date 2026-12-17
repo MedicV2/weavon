@@ -252,6 +252,34 @@ fn each_output_of_a_fan_out_is_a_target() {
 }
 
 #[test]
+fn the_rule_of_a_report_names_its_csv_and_svg_files_with_spaces() {
+    let work = Work::new("report");
+    work.write("my data/sales q3.csv", "Region,Sales\nNorth,10\n");
+    work.write(
+        "my data/bar chart.svg",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>\n",
+    );
+    work.write(
+        "q3 report.md",
+        "# Q3\n\n::: {.include file=\"my data/sales q3.csv\"}\n:::\n\n![Sales](<my data/bar chart.svg>)\n",
+    );
+    fs::create_dir_all(work.0.join("Out dir")).unwrap();
+    let outputs =
+        ["pdf", "docx", "html", "epub"].map(|format| format!("Out dir/q3 report.{format}"));
+    let mut args = vec!["-f", "markdown+x_include", "q3 report.md"];
+    for output in &outputs {
+        args.extend(["-o", output]);
+    }
+    args.extend(["--depfile", "out.d"]);
+    assert_eq!(
+        work.rule(&args),
+        "Out\\ dir/q3\\ report.pdf Out\\ dir/q3\\ report.docx Out\\ dir/q3\\ report.html \
+         Out\\ dir/q3\\ report.epub: my\\ data/bar\\ chart.svg my\\ data/sales\\ q3.csv \
+         q3\\ report.md\n"
+    );
+}
+
+#[test]
 fn a_file_in_the_working_folder_is_relative_and_another_file_is_absolute() {
     let work = Work::with_every_input("paths");
     let outside = Work::new("outside");

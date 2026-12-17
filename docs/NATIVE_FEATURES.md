@@ -394,6 +394,16 @@ weavon --print-config --profile pdf
 
 The `compat` key is rejected in `weavon.yaml` because Weavon chooses native or compatibility mode before reading configuration files. Use `--compat` or `WEAVON_COMPAT` instead.
 
+### A book from Markdown, CSV, and image files
+
+Give the chapters on the command line or in `chapters`, and give the outputs with `--target`. Weavon reads each chapter one time with the reader of its extension. Each target then writes from its own copy of the book.
+
+```sh
+weavon build --target pdf,docx,html,epub report.md sales.csv chart.svg
+```
+
+A chapter with the extension `.svg`, `.png`, `.jpg`, `.jpeg`, or `.gif` becomes one paragraph with the image, as `![chart](chart.svg)` does in a Markdown chapter. The text of the image is the file name without its extension. When `from` sets the reader of the chapters, that reader also reads an image chapter.
+
 ### Filters in a book with `targets`
 
 A book with `targets` runs `filters` and `lua-filters` once for each target, on its own copy of the assembled chapters. The filters run after the citations and the diagrams, and before the writer. `FORMAT` in a Lua filter, and the first argument of a JSON filter, is the format of the target, for example `html` or `epub`. A `pdf` target gives `latex`, as `weavon doc.md -o doc.pdf` does.
@@ -561,6 +571,27 @@ Weavon refuses these lists of outputs before it reads the input:
 - a defaults file that sets `output-file` after the last `-o`
 
 On macOS and Windows, Weavon treats two names that differ only in case as one file. In native mode, Weavon also refuses a `--log` file that is an output file. Compat mode keeps the rule of <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->. The last `-o` is the output.
+
+## The parts of the input for each output with `--map`
+
+Give `--map TRACK` before an `-o` to keep only that track of the input in that output. Give `--map=-TRACK` to remove the track. These are the tracks:
+
+- `body`: the content outside the speaker notes.
+- `notes`: the speaker notes, which are the `notes` divs. The PowerPoint reader makes them.
+- `comments`: the `comment-start` and `comment-end` spans. The Word reader makes them with `--track-changes=all`.
+- `images`: the images, and each figure with an image.
+- `lang:TAG`: the content in the language TAG. The `lang` attribute of a div or a span, or the `lang` metadata, gives the language. `lang:en` also takes `en-GB`. Text with no language is not in a language track.
+
+```sh
+weavon deck.pptx --map body -o public.html --map notes -o speaker.md
+weavon report.docx --track-changes=all --map=-comments -o clean.pdf
+```
+
+Each `--map` applies to the next `-o`. With one output, each `--map` applies to that output, also after the `-o`. The steps apply in order. For each part of the input, the last step that names a track of that part decides. When the first step removes a track, the other parts stay. For example, `--map body --map=-images` keeps the body without its images. A paragraph, a div, or another container stays when a part of its content stays. When no part of a list item stays, Weavon removes the item. A table keeps each row and each cell, and a cell with no part that stays is empty. The metadata stays in each output.
+
+Weavon applies the map after the read, the `x_include` files, and the diagrams, and before the filters. Outputs with different maps share one read of the input.
+
+Weavon refuses an unknown track, and a `--map` after the last of more than one `-o`, before it reads the input. When a `--map` keeps a track that the input does not have, Weavon stops with `--map TRACK found nothing in the input.` and writes no output. Compat mode refuses `--map` as an unknown option.
 
 ## A Make rule of the files that a run read with `--depfile`
 

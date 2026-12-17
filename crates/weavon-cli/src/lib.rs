@@ -861,20 +861,13 @@ fn native_settings_with_origin(
     }
     let mut env = NativeEnvironment::default();
     let (mut settings, mut command) = apply_actions(&parsed, base, &mut env)?;
-    let mut outputs: Vec<String> = parsed
-        .actions
-        .iter()
-        .filter(|action| action.opt == opts::Opt::Output)
-        .filter_map(|action| action.value.clone())
-        .collect();
-    if outputs.len() < 2 {
-        outputs.clear();
-    }
+    let (outputs, map) = convert::outputs(&parsed)?;
     if settings.to.is_none()
         && let Some(config_to) = config_to
     {
         let formats: Vec<&str> = outputs
             .iter()
+            .map(|output| &output.path)
             .chain(&settings.output_file)
             .filter(|path| *path != "-")
             .filter_map(|path| convert::format_from_extension(path))
@@ -900,13 +893,14 @@ fn native_settings_with_origin(
     }
     if outputs
         .last()
-        .is_some_and(|last| settings.output_file.as_ref() != Some(last))
+        .is_some_and(|last| settings.output_file.as_ref() != Some(&last.path))
     {
         return Err(opt_err(
             "weavon: a defaults file sets output-file after the last -o. Give each output with -o.",
         ));
     }
     settings.native.outputs = outputs;
+    settings.native.map = map;
     let config_path = config.as_ref().and(config_path.as_ref());
     for path in env.defaults_read.iter().chain(config_path) {
         settings.native.record_read(path);

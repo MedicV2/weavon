@@ -3,6 +3,7 @@ diagnostics		human|json|sarif	0
 loss-report		human|json|sarif	1
 loss-report-file		PATH	0
 depfile		FILE	0
+map		TRACK	0
 clean			0
 main-content			0
 password		PASS	0

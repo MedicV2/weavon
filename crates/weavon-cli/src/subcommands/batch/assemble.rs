@@ -131,7 +131,9 @@ pub(super) fn assemble_book(
                 .finish()
         });
 
-        let mut ch_doc = if let (Some(pc), Some(key)) = (persistent_cache, chapter_key.as_deref())
+        let mut ch_doc = if let Some(image) = image_chapter(config, chapter_path) {
+            image
+        } else if let (Some(pc), Some(key)) = (persistent_cache, chapter_key.as_deref())
             && let Some(cached) = pc.get_ast(key)
         {
             all_include_deps.extend(cached.deps);
@@ -251,6 +253,27 @@ pub(super) fn assemble_book(
 
     note_diagnostics(&context);
     Ok((assembled, extensions, context.media, chapter_anchors))
+}
+
+const IMAGE_CHAPTER_EXTENSIONS: [&str; 5] = ["svg", "png", "jpg", "jpeg", "gif"];
+
+fn image_chapter(config: &ResolvedConfig, chapter_path: &str) -> Option<Pandoc> {
+    if config.from.is_some() {
+        return None;
+    }
+    let name = Path::new(chapter_path).file_name()?.to_str()?;
+    let (stem, extension) = name.rsplit_once('.')?;
+    let image = IMAGE_CHAPTER_EXTENSIONS
+        .iter()
+        .any(|known| extension.eq_ignore_ascii_case(known));
+    image.then(|| Pandoc {
+        blocks: vec![Block::Para(vec![Inline::image(
+            weavon::ast::Attr::default(),
+            vec![Inline::Str(stem.into())],
+            weavon::ast::Target::new(name, ""),
+        )])],
+        ..Pandoc::default()
+    })
 }
 
 /// The reader format of the chapters. The native book extensions are on

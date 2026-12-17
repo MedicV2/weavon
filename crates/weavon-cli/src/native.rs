@@ -98,7 +98,9 @@ pub struct NativeSettings {
     /// read.
     pub depfile: Option<crate::convert::Depfile>,
     /// Each `-o` of a command line with more than one, in order.
-    pub outputs: Vec<String>,
+    pub outputs: Vec<crate::convert::OutputFile>,
+    /// The `--map` steps of the output of this run.
+    pub map: Vec<crate::convert::Step>,
     /// `--clean`.
     pub clean: bool,
     /// `--main-content`.
@@ -969,6 +971,7 @@ mod tests {
             let bad = NativeAction {
                 name,
                 value: Some(val.to_owned()),
+                at: 0,
             };
             assert!(apply(&mut native, &bad).is_err(), "{name}={val}");
         }

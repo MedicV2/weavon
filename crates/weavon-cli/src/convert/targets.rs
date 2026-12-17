@@ -10,10 +10,10 @@ pub(super) fn check(settings: &Settings, inputs: &[String]) -> Result<()> {
             "weavon: give {MAX_OUTPUTS} outputs or fewer with -o."
         )));
     }
-    if outputs.iter().any(String::is_empty) {
+    if outputs.iter().any(|output| output.path.is_empty()) {
         return Err(crate::opt_err("weavon: give a file name to each -o."));
     }
-    for (index, output) in outputs.iter().enumerate() {
+    for (index, OutputFile { path: output, .. }) in outputs.iter().enumerate() {
         let problem = if output == "-" {
             "is standard output. Give a file name to each of more than one output."
         } else if Path::new(output).is_dir() {
@@ -24,7 +24,7 @@ pub(super) fn check(settings: &Settings, inputs: &[String]) -> Result<()> {
             "has an extension that names no format. Give a known extension, or give the format with -t."
         } else if outputs[..index]
             .iter()
-            .any(|earlier| same_file(Path::new(earlier), Path::new(output)))
+            .any(|earlier| same_file(Path::new(&earlier.path), Path::new(output)))
         {
             "is given two times."
         } else if inputs
@@ -49,6 +49,7 @@ pub(super) fn check(settings: &Settings, inputs: &[String]) -> Result<()> {
         && settings.native.mode.is_native()
         && outputs
             .iter()
+            .map(|output| &output.path)
             .chain(&settings.output_file)
             .any(|output| output != "-" && same_file(Path::new(log), Path::new(output)))
     {
@@ -62,7 +63,7 @@ pub(super) fn check(settings: &Settings, inputs: &[String]) -> Result<()> {
             .then_some(settings.output_file.as_deref());
         for output in outputs
             .iter()
-            .map(|output| Some(output.as_str()))
+            .map(|output| Some(output.path.as_str()))
             .chain(single)
         {
             let extension = output
@@ -100,13 +101,14 @@ pub(super) fn convert_targets(
     for (index, output) in outputs.iter().enumerate() {
         let mut target = settings.clone();
         target.native.outputs.clear();
-        target.output_file = Some(output.clone());
+        target.native.map = output.map.clone();
+        target.output_file = Some(output.path.clone());
         if target.from.is_none() {
             target.from.clone_from(&shared.from);
         }
         shared.last = index + 1 == outputs.len();
         let exits = process_exits && shared.last;
-        context.state.output_file = Some(output.as_str().into());
+        context.state.output_file = Some(output.path.as_str().into());
         context.media = weavon::MediaBag::default();
         let captures = Captures {
             shared: Some(&mut shared),
@@ -118,7 +120,7 @@ pub(super) fn convert_targets(
         );
         messages.append(&mut shared.take_log(context));
         match target {
-            Ok(target) => converted.push((output.clone(), target)),
+            Ok(target) => converted.push((output.path.clone(), target)),
             Err(error) => {
                 result = Err(error);
                 break;
