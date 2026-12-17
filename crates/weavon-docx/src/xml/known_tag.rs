@@ -78,9 +78,10 @@ pub(crate) enum KnownTag {
     AlternateContent,
     Choice,
     Fallback,
+    Rtl,
 }
 
-const _: () = assert!(KnownTag::Fallback as u32 <= KNOWN_TAG_MASK);
+const _: () = assert!(KnownTag::Rtl as u32 <= KNOWN_TAG_MASK);
 
 impl KnownTag {
     #[inline]
@@ -158,6 +159,7 @@ impl KnownTag {
             70 => Self::AlternateContent,
             71 => Self::Choice,
             72 => Self::Fallback,
+            73 => Self::Rtl,
             _ => Self::Other,
         }
     }
@@ -186,6 +188,7 @@ pub(super) fn classify_local_tag(bytes: &[u8]) -> KnownTag {
         },
         3 => match (bytes[0], bytes[1], bytes[2]) {
             (b'r', b'P', b'r') => KnownTag::RPr,
+            (b'r', b't', b'l') => KnownTag::Rtl,
             (b'p', b'P', b'r') => KnownTag::PPr,
             (b't', b'b', b'l') => KnownTag::Tbl,
             (b't', b'a', b'b') => KnownTag::Tab,

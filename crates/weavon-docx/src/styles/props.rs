@@ -36,6 +36,7 @@ pub(crate) enum RunFlag {
     SmallCaps,
     AllCaps,
     Highlight,
+    Rtl,
 }
 
 impl RunFlag {
@@ -45,12 +46,13 @@ impl RunFlag {
 }
 
 impl RunProps {
-    // Bits 0 to 7 store values. Bits 8 to 15 distinguish false from unset.
-    const PRESENT_SHIFT: u32 = 8;
-    const ALIGN_SHIFT: u32 = 16;
+    // Bits 0 to 8 store values. Bits 9 to 17 distinguish false from unset.
+    const PRESENT_SHIFT: u32 = 9;
+    const PRESENT_MASK: u32 = 0x1ff << Self::PRESENT_SHIFT;
+    const ALIGN_SHIFT: u32 = 18;
     const ALIGN_MASK: u32 = 0b11 << Self::ALIGN_SHIFT;
-    pub(super) const CODE_CHAR_BIT: u32 = 1 << 18;
-    pub(super) const HYPERLINK_BIT: u32 = 1 << 19;
+    pub(super) const CODE_CHAR_BIT: u32 = 1 << 20;
+    pub(super) const HYPERLINK_BIT: u32 = 1 << 21;
     const WRAPPER_FLAGS: u32 = RunFlag::Bold.mask()
         | RunFlag::Italic.mask()
         | RunFlag::Strike.mask()
@@ -58,6 +60,7 @@ impl RunProps {
         | RunFlag::Underline.mask()
         | RunFlag::SmallCaps.mask()
         | RunFlag::Highlight.mask()
+        | RunFlag::Rtl.mask()
         | Self::ALIGN_MASK
         | Self::CODE_CHAR_BIT;
 
@@ -150,6 +153,7 @@ impl RunProps {
             match child.known_tag() {
                 KnownTag::B => p.set(RunFlag::Bold, Some(ns.toggle_val(child))),
                 KnownTag::I => p.set(RunFlag::Italic, Some(ns.toggle_val(child))),
+                KnownTag::Rtl => p.set(RunFlag::Rtl, Some(ns.toggle_val(child))),
                 KnownTag::Strike => p.set(RunFlag::Strike, Some(ns.toggle_val(child))),
                 KnownTag::DStrike => p.set(RunFlag::DoubleStrike, Some(ns.toggle_val(child))),
                 KnownTag::U => {
@@ -221,7 +225,7 @@ impl RunProps {
     /// Overlays `other` (more specific) onto `self` (base).
     #[inline]
     pub(crate) fn overlay(&mut self, other: &RunProps) {
-        let present = other.flags & (0xff << Self::PRESENT_SHIFT);
+        let present = other.flags & Self::PRESENT_MASK;
         let mut mask = present | (present >> Self::PRESENT_SHIFT);
         if other.flags & Self::ALIGN_MASK != 0 {
             mask |= Self::ALIGN_MASK;
