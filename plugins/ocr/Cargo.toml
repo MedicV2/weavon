@@ -1,0 +1,39 @@
+[package]
+name = "weavon-ocr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/weavon/weavon"
+homepage = "https://weavon.org/"
+authors = ["The Weavon contributors"]
+description = "The offline OCR program of the Weavon OCR pack"
+publish = false
+
+# Its own workspace, so the root workspace and its Cargo.lock never build it.
+[workspace]
+
+[dependencies]
+weavon-ast = { path = "../../crates/weavon-ast" }
+weavon-core = { path = "../../crates/weavon-core" }
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+allow_attributes_without_reason = "deny"
+unwrap_used = "warn"
+expect_used = "warn"
+todo = "warn"
+unimplemented = "warn"
+panic = "warn"
+dbg_macro = "warn"
+
+[profile.dev]
+debug = false
+
+[profile.test]
+debug = false
