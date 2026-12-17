@@ -71,12 +71,15 @@ __all__ = [
     "WeavonUtf8Error",
     "ast",
     "backend",
+    "check",
     "chunk",
     "compat",
     "convert",
     "convert_bytes",
     "default_client",
     "diff",
+    "extract",
+    "inspect",
     "lint",
     "parse",
     "render",
@@ -484,6 +487,7 @@ class _CtypesDocument(Document):
             max_tokens=max_tokens,
             overlap_tokens=overlap,
             clean=clean,
+            cancel_token=cancel_token,
         )
 
     def lint(
@@ -725,11 +729,15 @@ def diff(
 
     _check_not_cancelled(cancel_token)
     _emit_progress(progress, "diff")
-    result = default_client().diff(
-        old, new, to_format, old_format=old_format, new_format=new_format, author=author
+    return default_client().diff(
+        old,
+        new,
+        to_format,
+        old_format=old_format,
+        new_format=new_format,
+        author=author,
+        cancel_token=cancel_token,
     )
-    _check_not_cancelled(cancel_token)
-    return result
 
 
 def chunk(
@@ -766,6 +774,79 @@ def chunk(
         overlap_tokens=overlap_tokens if overlap is None else overlap,
         main_content=main_content,
         clean=clean,
+        cancel_token=cancel_token,
+    )
+
+
+def inspect(
+    source: Source,
+    from_format: Optional[str] = None,
+    *,
+    source_name: Optional[str] = None,
+    main_content: bool = False,
+    clean: bool = False,
+    timeout_ms: int = 0,
+    cancel_token: Any = None,
+) -> Dict[str, Any]:
+    """Returns the outline and the address of each top-level block. See ``WeavonClient.inspect``."""
+    return default_client().inspect(
+        source,
+        from_format,
+        source_name=source_name,
+        main_content=main_content,
+        clean=clean,
+        timeout_ms=timeout_ms,
+        cancel_token=cancel_token,
+    )
+
+
+def extract(
+    source: Source,
+    from_format: Optional[str] = None,
+    *,
+    address: Optional[str] = None,
+    tokens: int = 4000,
+    envelope: bool = False,
+    source_name: Optional[str] = None,
+    main_content: bool = False,
+    clean: bool = False,
+    timeout_ms: int = 0,
+    cancel_token: Any = None,
+) -> Dict[str, Any]:
+    """Returns the text of the document or of one block. See ``WeavonClient.extract``."""
+    return default_client().extract(
+        source,
+        from_format,
+        address=address,
+        tokens=tokens,
+        envelope=envelope,
+        source_name=source_name,
+        main_content=main_content,
+        clean=clean,
+        timeout_ms=timeout_ms,
+        cancel_token=cancel_token,
+    )
+
+
+def check(
+    source: Source,
+    from_format: Optional[str] = None,
+    *,
+    source_name: Optional[str] = None,
+    main_content: bool = False,
+    clean: bool = False,
+    timeout_ms: int = 0,
+    cancel_token: Any = None,
+) -> Dict[str, Any]:
+    """Checks a document and gives each finding its address. See ``WeavonClient.check``."""
+    return default_client().check(
+        source,
+        from_format,
+        source_name=source_name,
+        main_content=main_content,
+        clean=clean,
+        timeout_ms=timeout_ms,
+        cancel_token=cancel_token,
     )
 
 

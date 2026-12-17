@@ -59,7 +59,7 @@ Changelog = "https://github.com/weavon/weavon/blob/main/CHANGELOG.md"
 Issues = "https://github.com/weavon/weavon/issues"
 
 [tool.setuptools]
-packages = ["weavon"]
+packages = ["weavon", "weavon.adapters"]
 
 [tool.setuptools.package-data]
 weavon = ["py.typed", "*.dylib", "*.so", "*.dll", "*.pyd", "LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY_NOTICES.md", "third_party/licences/*.txt"]

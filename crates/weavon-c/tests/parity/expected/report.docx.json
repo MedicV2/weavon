@@ -1,0 +1,147 @@
+{
+  "source": "report.docx",
+  "address": "b2",
+  "chunk_options": {
+    "max_tokens": 40,
+    "overlap_tokens": 8
+  },
+  "inspect": {
+    "format": "docx",
+    "blocks": 7,
+    "metadata": [],
+    "outline": [
+      {
+        "level": 1,
+        "id": "budget-plan",
+        "text": "Budget plan",
+        "address": "report.docx#b1"
+      },
+      {
+        "level": 2,
+        "id": "costs",
+        "text": "Costs",
+        "address": "report.docx#b3"
+      },
+      {
+        "level": 2,
+        "id": "approval",
+        "text": "Approval",
+        "address": "report.docx#b6"
+      }
+    ],
+    "revision": {
+      "source": "report.docx",
+      "source_sha256": "06203821dfc8059882fc829a4258fe1316b10b9f4bc2676800c13a66d09738ac",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "parts": [
+      {
+        "kind": "Header",
+        "address": "report.docx#b1"
+      },
+      {
+        "kind": "Para",
+        "address": "report.docx#b2"
+      },
+      {
+        "kind": "Header",
+        "address": "report.docx#b3"
+      },
+      {
+        "kind": "BulletList",
+        "address": "report.docx#b4"
+      },
+      {
+        "kind": "Para",
+        "address": "report.docx#b5"
+      },
+      {
+        "kind": "Header",
+        "address": "report.docx#b6"
+      },
+      {
+        "kind": "Para",
+        "address": "report.docx#b7"
+      }
+    ]
+  },
+  "extract": {
+    "text": "# Budget plan\n\nThe plan has two parts, and each part has a cost.\n\n## Costs\n\n- Staff for the field work\n- Tools for the count\n\nRead [the costs](#_cost) before the meeting.\n\n## Approval\n\nThe board approves the plan each spring.\n",
+    "revision": {
+      "source": "report.docx",
+      "source_sha256": "06203821dfc8059882fc829a4258fe1316b10b9f4bc2676800c13a66d09738ac",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 57,
+    "truncated": false,
+    "address": "report.docx"
+  },
+  "extract_address": {
+    "text": "The plan has two parts, and each part has a cost.\n",
+    "revision": {
+      "source": "report.docx",
+      "source_sha256": "06203821dfc8059882fc829a4258fe1316b10b9f4bc2676800c13a66d09738ac",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 14,
+    "truncated": false,
+    "address": "report.docx#b2"
+  },
+  "check": {
+    "findings": [
+      {
+        "code": "W005",
+        "severity": "warning",
+        "message": "the link target #_cost is not an identifier of the document",
+        "fix": {
+          "text": "link to an existing heading or element identifier (did you mean #costs?)"
+        }
+      }
+    ],
+    "revision": {
+      "source": "report.docx",
+      "source_sha256": "06203821dfc8059882fc829a4258fe1316b10b9f4bc2676800c13a66d09738ac",
+      "analysis_id": "weavon-VERSION/blocks"
+    }
+  },
+  "chunks": [
+    {
+      "index": 0,
+      "heading_path": [
+        "Budget plan"
+      ],
+      "markdown": "# Budget plan\n\nThe plan has two parts, and each part has a cost.",
+      "token_estimate": 18,
+      "char_count": 64,
+      "block_start": 0,
+      "block_end": 2,
+      "metadata": {}
+    },
+    {
+      "index": 1,
+      "heading_path": [
+        "Budget plan",
+        "Costs"
+      ],
+      "markdown": "## Costs\n\n- Staff for the field work\n- Tools for the count\n\nRead [the costs](#_cost) before the meeting.",
+      "token_estimate": 26,
+      "char_count": 104,
+      "block_start": 2,
+      "block_end": 5,
+      "metadata": {}
+    },
+    {
+      "index": 2,
+      "heading_path": [
+        "Budget plan",
+        "Approval"
+      ],
+      "markdown": "## Approval\n\nThe board approves the plan each spring.",
+      "token_estimate": 13,
+      "char_count": 53,
+      "block_start": 5,
+      "block_end": 7,
+      "metadata": {}
+    }
+  ]
+}

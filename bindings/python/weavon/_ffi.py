@@ -109,6 +109,18 @@ class _ConvertOptions(ctypes.Structure):
     ]
 
 
+class _DocumentOptions(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_size_t),
+        ("from_format", ctypes.c_char_p),
+        ("source_name", ctypes.c_char_p),
+        ("main_content", ctypes.c_int32),
+        ("clean", ctypes.c_int32),
+        ("timeout_ms", ctypes.c_uint64),
+        ("cancel_token", ctypes.c_void_p),
+    ]
+
+
 class _CtypesCancelToken:
     """Cooperative cancellation token backed by native ``WeavonCancelToken`` handles."""
 
@@ -273,6 +285,19 @@ def _bind(lib: ctypes.CDLL) -> None:
     if hasattr(lib, "weavon_convert_ex"):
         lib.weavon_convert_ex.argtypes = [buf, size, text, text, ctypes.POINTER(_ConvertOptions)]
         lib.weavon_convert_ex.restype = _Result
+    document = ctypes.POINTER(_DocumentOptions)
+    document_calls = {
+        "weavon_inspect": [buf, size, document],
+        "weavon_extract": [buf, size, text, size, i32, document],
+        "weavon_check": [buf, size, document],
+        "weavon_chunk_ex": [buf, size, size, size, document],
+        "weavon_diff_ex": [buf, size, text, buf, size, text, text, text, ctypes.c_uint64, ctypes.c_void_p],
+    }
+    for symbol, argtypes in document_calls.items():
+        if hasattr(lib, symbol):
+            function = getattr(lib, symbol)
+            function.argtypes = argtypes
+            function.restype = _Result
     if hasattr(lib, "weavon_convert_with_reference_doc"):
         lib.weavon_convert_with_reference_doc.argtypes = [buf, size, text, text, ctypes.POINTER(_ConvertOptions), buf, size]
         lib.weavon_convert_with_reference_doc.restype = _Result
@@ -388,6 +413,45 @@ class WeavonClient:
             raise _error(status, message or f"Weavon returned status {status}.")
         return data
 
+    def _cancel_handle(self, cancel_token: Any) -> Optional[int]:
+        if cancel_token is None:
+            return None
+        if cancel_token.is_cancelled():
+            raise WeavonCancelledError("The conversion was cancelled.", _ERR_CANCELLED)
+        get_handle = getattr(cancel_token, "_c_handle", None)
+        return get_handle(self._lib) if callable(get_handle) else None
+
+    def _require(self, symbol: str, what: str) -> None:
+        if not hasattr(self._lib, symbol):
+            raise WeavonInvalidArgError(
+                f"libweavon_c 0.3.2 or newer is necessary for {what} ({symbol}).",
+                _ERR_INVALID_ARG,
+            )
+
+    def _document_call(
+        self,
+        symbol: str,
+        source: Source,
+        *args: Any,
+        from_format: Optional[str],
+        source_name: Optional[str],
+        main_content: bool,
+        clean: bool,
+        timeout_ms: int,
+        cancel_token: Any,
+    ) -> bytes:
+        data = _source_bytes(source)
+        options = _DocumentOptions(
+            struct_size=ctypes.sizeof(_DocumentOptions),
+            from_format=_c_string(from_format, "from_format"),
+            source_name=_c_string(source_name, "source_name"),
+            main_content=int(bool(main_content)),
+            clean=int(bool(clean)),
+            timeout_ms=_timeout_ms(timeout_ms),
+            cancel_token=self._cancel_handle(cancel_token),
+        )
+        return self._call(symbol, data, len(data), *args, ctypes.byref(options))
+
     def version(self) -> str:
         """Returns the Weavon version, for example ``"0.3.0"``."""
         return self._lib.weavon_version().decode("utf-8")
@@ -445,13 +509,7 @@ class WeavonClient:
         math_c = _c_string(math, "math")
         timeout_val = _timeout_ms(timeout_ms)
         mode_value = int(mode)
-        c_token = None
-        if cancel_token is not None:
-            if cancel_token.is_cancelled():
-                raise WeavonCancelledError("The conversion was cancelled.", _ERR_CANCELLED)
-            get_handle = getattr(cancel_token, "_c_handle", None)
-            if callable(get_handle):
-                c_token = get_handle(self._lib)
+        c_token = self._cancel_handle(cancel_token)
         default_math = math is None or (mode == CompatMode.NATIVE and math == "mathml")
         needs_ex = bool(standalone) or bool(toc) or not default_math or timeout_val > 0 or c_token is not None
         if needs_ex or reference_doc is not None:
@@ -526,6 +584,8 @@ class WeavonClient:
         old_format: Optional[str] = None,
         new_format: Optional[str] = None,
         author: Optional[str] = None,
+        timeout_ms: int = 0,
+        cancel_token: Any = None,
     ) -> Union[str, bytes]:
         """Compares two documents block by block and word by word.
 
@@ -535,13 +595,18 @@ class WeavonClient:
         """
         old_data = _source_bytes(old, "old")
         new_data = _source_bytes(new, "new")
-        to_c = _c_string(to_format, "to_format")
-        data = self._call(
-            "weavon_diff",
+        args = (
             old_data, len(old_data), _c_string(old_format, "old_format"),
             new_data, len(new_data), _c_string(new_format, "new_format"),
-            to_c, _c_string(author, "author"),
+            _c_string(to_format, "to_format"), _c_string(author, "author"),
         )
+        timeout = _timeout_ms(timeout_ms)
+        handle = self._cancel_handle(cancel_token)
+        if timeout == 0 and handle is None:
+            data = self._call("weavon_diff", *args)
+        else:
+            self._require("weavon_diff_ex", "timeout_ms and cancel_token")
+            data = self._call("weavon_diff_ex", *args, timeout, handle)
         if to_format.lower() in _BINARY_DIFF_FORMATS:
             return data
         return _decode_text(data, to_format, 'to_format="pdf" or "docx"')
@@ -555,25 +620,120 @@ class WeavonClient:
         overlap_tokens: int = 64,
         main_content: bool = False,
         clean: bool = False,
+        source_name: Optional[str] = None,
+        timeout_ms: int = 0,
+        cancel_token: Any = None,
     ) -> List[Dict[str, Any]]:
         """Splits a document into chunks for retrieval.
 
         Each chunk is a dict with ``index``, ``heading_path``, ``markdown``,
         ``token_estimate``, ``char_count``, ``block_start``, ``block_end``
-        and ``metadata``.
+        and ``metadata``. ``block_start`` and ``block_end`` count the
+        top-level blocks from 0, so the address of the first block of a
+        chunk is ``b{block_start + 1}``. ``source_name`` has the meaning of
+        ``inspect``.
         """
         max_tokens = _size(max_tokens, "max_tokens")
         overlap_tokens = _size(overlap_tokens, "overlap_tokens")
-        data = _source_bytes(source)
-        text = _decode_result(
-            self._call(
+        if source_name is None and timeout_ms == 0 and cancel_token is None:
+            data = _source_bytes(source)
+            raw = self._call(
                 "weavon_chunk",
                 data, len(data), _c_string(from_format, "from_format"),
                 max_tokens, overlap_tokens, int(bool(main_content)), int(bool(clean)),
-            ),
-            "chunk",
-        )
+            )
+        else:
+            self._require("weavon_chunk_ex", "source_name, timeout_ms and cancel_token")
+            raw = self._document_call(
+                "weavon_chunk_ex", source, max_tokens, overlap_tokens,
+                from_format=from_format, source_name=source_name, main_content=main_content,
+                clean=clean, timeout_ms=timeout_ms, cancel_token=cancel_token,
+            )
+        text = _decode_result(raw, "chunk")
         return [json.loads(line) for line in text.split("\n") if line]
+
+    def inspect(
+        self,
+        source: Source,
+        from_format: Optional[str] = None,
+        *,
+        source_name: Optional[str] = None,
+        main_content: bool = False,
+        clean: bool = False,
+        timeout_ms: int = 0,
+        cancel_token: Any = None,
+    ) -> Dict[str, Any]:
+        """Returns the format, the metadata keys, the outline and the address
+        of each top-level block.
+
+        An address is ``SOURCE#bN``, where ``N`` counts the top-level blocks
+        from 1, for example ``report.md#b2``. ``source_name`` is the SOURCE
+        of the addresses and the revision, and its default is ``-``. With no
+        ``from_format``, its extension and the bytes give the format. PDF,
+        PPTX and XLSX documents have no addresses.
+        """
+        self._require("weavon_inspect", "inspect")
+        raw = self._document_call(
+            "weavon_inspect", source,
+            from_format=from_format, source_name=source_name, main_content=main_content,
+            clean=clean, timeout_ms=timeout_ms, cancel_token=cancel_token,
+        )
+        return json.loads(_decode_result(raw, "inspect"))
+
+    def extract(
+        self,
+        source: Source,
+        from_format: Optional[str] = None,
+        *,
+        address: Optional[str] = None,
+        tokens: int = 4000,
+        envelope: bool = False,
+        source_name: Optional[str] = None,
+        main_content: bool = False,
+        clean: bool = False,
+        timeout_ms: int = 0,
+        cancel_token: Any = None,
+    ) -> Dict[str, Any]:
+        """Returns the text of the document, or of the block at ``address``,
+        with at most ``tokens`` tokens.
+
+        ``address`` is for example ``"b2"`` or ``"report.md#b2"``. The text
+        of a text format is the source text. The text of another format is
+        Markdown for a language model. With ``envelope``, the text is in an
+        untrusted-content envelope that names the source and its SHA-256.
+        The other arguments have the meaning of ``inspect``.
+        """
+        tokens = _size(tokens, "tokens")
+        self._require("weavon_extract", "extract")
+        raw = self._document_call(
+            "weavon_extract", source, _c_string(address, "address"), tokens, int(bool(envelope)),
+            from_format=from_format, source_name=source_name, main_content=main_content,
+            clean=clean, timeout_ms=timeout_ms, cancel_token=cancel_token,
+        )
+        return json.loads(_decode_result(raw, "extract"))
+
+    def check(
+        self,
+        source: Source,
+        from_format: Optional[str] = None,
+        *,
+        source_name: Optional[str] = None,
+        main_content: bool = False,
+        clean: bool = False,
+        timeout_ms: int = 0,
+        cancel_token: Any = None,
+    ) -> Dict[str, Any]:
+        """Checks a document and returns each finding with the address of its
+        block. The checks do not read linked files. The arguments have the
+        meaning of ``inspect``.
+        """
+        self._require("weavon_check", "check")
+        raw = self._document_call(
+            "weavon_check", source,
+            from_format=from_format, source_name=source_name, main_content=main_content,
+            clean=clean, timeout_ms=timeout_ms, cancel_token=cancel_token,
+        )
+        return json.loads(_decode_result(raw, "check"))
 
     def lint(
         self,

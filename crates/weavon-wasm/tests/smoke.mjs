@@ -211,6 +211,22 @@ check("lint writes JSON, SARIF and human output", () => {
   assert.equal(typeof weavon.lint({ input, format: "human" }), "string");
 });
 
+check("inspect, extract and check give the same block addresses", () => {
+  const input = "# Title\n\nSee [the start](#tilte).\n";
+  const options = { input, from: "markdown", source: "notes.md" };
+  const inspected = weavon.inspect(options);
+  assert.deepEqual(inspected.parts.map((part) => part.address), ["notes.md#b1", "notes.md#b2"]);
+  assert.equal(inspected.revision.source, "notes.md");
+  const block = weavon.extract({ ...options, address: "b2" });
+  assert.equal(block.text, "See [the start](#tilte).");
+  assert.equal(block.address, "notes.md#b2");
+  const findings = weavon.check(options).findings;
+  assert.deepEqual(findings.map((finding) => [finding.code, finding.address]), [["W005", "notes.md#b2"]]);
+  const bytes = new TextEncoder().encode(input);
+  assert.deepEqual(weavon.inspect({ input: bytes, source: "notes.md" }), inspected);
+  rejects(() => weavon.extract({ ...options, address: "b9" }), ResultCode.INVALID_ARG, /no block b9/);
+});
+
 check("errors are clean and leave the instance usable", () => {
   rejects(() => weavon.convert({ input: "a", to: "no-such-format" }), ResultCode.CONVERT);
   rejects(() => weavon.convert({ input: "a", to: "html", standlone: true }), ResultCode.INVALID_ARG, /standlone/);
@@ -270,7 +286,9 @@ function fakeInstance(code, message, free) {
     weavon_wasm_result_len: () => payload.length,
     weavon_wasm_result_free: free,
   };
-  for (const name of ["version", "sniff_format", "convert", "diff", "chunk", "lint"]) {
+  for (const name of [
+    "version", "sniff_format", "convert", "diff", "chunk", "lint", "inspect", "extract", "check",
+  ]) {
     exports[`weavon_wasm_${name}`] = () => 8;
   }
   return new WeavonWasm({ exports });

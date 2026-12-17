@@ -1,0 +1,156 @@
+{
+  "source": "page.html",
+  "address": "b2",
+  "chunk_options": {
+    "max_tokens": 40,
+    "overlap_tokens": 8
+  },
+  "inspect": {
+    "format": "html",
+    "blocks": 6,
+    "metadata": [
+      "lang",
+      "title"
+    ],
+    "outline": [
+      {
+        "level": 1,
+        "id": "station-report",
+        "text": "Station report",
+        "address": "page.html#b1"
+      },
+      {
+        "level": 2,
+        "id": "readings",
+        "text": "Readings",
+        "address": "page.html#b3"
+      }
+    ],
+    "revision": {
+      "source": "page.html",
+      "source_sha256": "9eda0cd0f276838123ed47ef1133e46abac29a99213a0c698534908a816c2473",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "parts": [
+      {
+        "kind": "Header",
+        "address": "page.html#b1"
+      },
+      {
+        "kind": "Para",
+        "address": "page.html#b2"
+      },
+      {
+        "kind": "Header",
+        "address": "page.html#b3"
+      },
+      {
+        "kind": "BulletList",
+        "address": "page.html#b4"
+      },
+      {
+        "kind": "Table",
+        "address": "page.html#b5"
+      },
+      {
+        "kind": "Para",
+        "address": "page.html#b6"
+      }
+    ]
+  },
+  "extract": {
+    "text": "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>Station report</title></head>\n<body>\n<h1>Station report</h1>\n<p>The station logs the weather each hour and keeps the log for one year.</p>\n<h2>Readings</h2>\n<ul>\n<li>Temperature in degrees Celsius</li>\n<li>Wind speed in metres per second</li>\n</ul>\n<table>\n<tr><th>Hour</th><th>Wind</th></tr>\n<tr><td>1</td><td>4</td></tr>\n<tr><td>2</td><td>6</td></tr>\n</table>\n<p>Read <a href=\"#notes\">the notes</a> before you use the data.</p>\n</body>\n</html>\n",
+    "revision": {
+      "source": "page.html",
+      "source_sha256": "9eda0cd0f276838123ed47ef1133e46abac29a99213a0c698534908a816c2473",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 215,
+    "truncated": false,
+    "address": "page.html"
+  },
+  "extract_address": {
+    "text": "<p>The station logs the weather each hour and keeps the log for one year.</p>",
+    "revision": {
+      "source": "page.html",
+      "source_sha256": "9eda0cd0f276838123ed47ef1133e46abac29a99213a0c698534908a816c2473",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 22,
+    "truncated": false,
+    "address": "page.html#b2"
+  },
+  "check": {
+    "findings": [
+      {
+        "code": "W005",
+        "severity": "warning",
+        "message": "the link target #notes is not an identifier of the document",
+        "address": "page.html#b6",
+        "location": {
+          "start_line": 17,
+          "start_col": 18,
+          "end_line": 17,
+          "end_col": 24
+        },
+        "fix": {
+          "text": "link to an existing heading or element identifier"
+        }
+      }
+    ],
+    "revision": {
+      "source": "page.html",
+      "source_sha256": "9eda0cd0f276838123ed47ef1133e46abac29a99213a0c698534908a816c2473",
+      "analysis_id": "weavon-VERSION/blocks"
+    }
+  },
+  "chunks": [
+    {
+      "index": 0,
+      "heading_path": [
+        "Station report"
+      ],
+      "markdown": "# Station report\n\nThe station logs the weather each hour and keeps the log for one year.",
+      "token_estimate": 23,
+      "char_count": 88,
+      "block_start": 0,
+      "block_end": 2,
+      "metadata": {
+        "lang": "en",
+        "title": "Station report"
+      }
+    },
+    {
+      "index": 1,
+      "heading_path": [
+        "Station report",
+        "Readings"
+      ],
+      "markdown": "## Readings\n\n- Temperature in degrees Celsius\n- Wind speed in metres per second\n\n| Hour | Wind |\n|------|------|\n| 1    | 4    |\n| 2    | 6    |",
+      "token_estimate": 38,
+      "char_count": 144,
+      "block_start": 2,
+      "block_end": 5,
+      "metadata": {
+        "lang": "en",
+        "title": "Station report"
+      }
+    },
+    {
+      "index": 2,
+      "heading_path": [
+        "Station report",
+        "Readings"
+      ],
+      "markdown": "Read [the notes](#notes) before you use the data.",
+      "token_estimate": 12,
+      "char_count": 49,
+      "block_start": 5,
+      "block_end": 6,
+      "metadata": {
+        "lang": "en",
+        "title": "Station report"
+      }
+    }
+  ]
+}

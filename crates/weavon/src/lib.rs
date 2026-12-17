@@ -108,6 +108,7 @@ pub mod citations_lock;
 pub mod config;
 pub mod crossref;
 pub mod diagrams;
+pub mod document_tools;
 #[cfg(feature = "format-markdown")]
 pub mod fmt;
 pub mod formats;

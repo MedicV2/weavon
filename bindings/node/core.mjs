@@ -56,6 +56,9 @@ const REQUIRED_EXPORTS = [
   "weavon_wasm_diff",
   "weavon_wasm_chunk",
   "weavon_wasm_lint",
+  "weavon_wasm_inspect",
+  "weavon_wasm_extract",
+  "weavon_wasm_check",
 ];
 
 // The request field of each camel-case option. The wrapper sends other keys
@@ -381,6 +384,25 @@ export class WeavonWasm {
   lint(options) {
     const text = textDecoder.decode(this.#call("weavon_wasm_lint", requestBytes(options)));
     return options.format === "human" ? text : JSON.parse(text);
+  }
+
+  /** Returns the format, the outline and the address of each top-level block. */
+  inspect(options) {
+    return this.#json("weavon_wasm_inspect", options);
+  }
+
+  /** Returns the text of the document, or of the block at `address`. */
+  extract(options) {
+    return this.#json("weavon_wasm_extract", options);
+  }
+
+  /** Checks a document and returns each finding with its block address. */
+  check(options) {
+    return this.#json("weavon_wasm_check", options);
+  }
+
+  #json(name, options) {
+    return JSON.parse(textDecoder.decode(this.#call(name, requestBytes(options))));
   }
 
   /**

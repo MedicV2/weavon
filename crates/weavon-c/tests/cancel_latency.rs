@@ -1,6 +1,4 @@
-//! Cancellation of large conversions through the C ABI. With `WEAVON_TIMING`
-//! set, each test also checks that each call returns within `MAX_LATENCY` of
-//! its cancel.
+//! Cancellation of large conversions and document calls through the C ABI.
 
 #![allow(
     clippy::unwrap_used,
@@ -16,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use weavon_c::{
     WEAVON_ERR_CANCELLED, WEAVON_OK, WeavonCancelToken, WeavonResult, weavon_cancel_token_cancel,
-    weavon_cancel_token_free, weavon_cancel_token_new, weavon_convert_ex,
-    weavon_convert_options_default, weavon_result_free,
+    weavon_cancel_token_free, weavon_cancel_token_new, weavon_check, weavon_chunk_ex,
+    weavon_convert_ex, weavon_convert_options_default, weavon_diff_ex,
+    weavon_document_options_default, weavon_extract, weavon_inspect, weavon_result_free,
 };
 
 const MAX_LATENCY: Duration = Duration::from_millis(50);
@@ -72,8 +71,10 @@ fn convert(input: &[u8], from: &str, to: &str) -> Vec<u8> {
     into_outcome(call(input, from, to, ptr::null())).unwrap()
 }
 
+type Call<'a> = &'a dyn Fn(*const WeavonCancelToken) -> WeavonResult;
+
 #[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
-fn cancel_latency(input: &[u8], from: &str, to: &str, mut delay: Duration) -> Duration {
+fn cancel_latency(call: Call<'_>, mut delay: Duration) -> Duration {
     loop {
         let token = weavon_cancel_token_new();
         assert!(!token.is_null());
@@ -85,7 +86,7 @@ fn cancel_latency(input: &[u8], from: &str, to: &str, mut delay: Duration) -> Du
             unsafe { weavon_cancel_token_cancel(address as *mut WeavonCancelToken) };
             cancelled_at
         });
-        let result = call(input, from, to, token);
+        let result = call(token);
         let returned_at = Instant::now();
         let cancelled_at = canceller.join().unwrap();
         // SAFETY: both threads are done with the token.
@@ -103,31 +104,37 @@ fn cancel_latency(input: &[u8], from: &str, to: &str, mut delay: Duration) -> Du
 }
 
 fn assert_cancel_stops(input: &[u8], from: &str, to: &str) {
-    cancel_latency(input, from, to, CANCEL_DELAY);
+    assert_call_stops(&format!("{from} to {to}"), &|token| {
+        call(input, from, to, token)
+    });
+}
+
+fn assert_call_stops(name: &str, call: Call<'_>) {
+    cancel_latency(call, CANCEL_DELAY);
     if std::env::var_os("WEAVON_TIMING").is_some() {
         let _alone = ONE_TIMED_TEST_AT_A_TIME
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         let started = Instant::now();
-        convert(input, from, to);
+        into_outcome(call(ptr::null())).unwrap();
         let full = started.elapsed();
         let mut latencies = Vec::new();
         let mut worst = Duration::ZERO;
         for point in 1..=TIMED_RUNS {
-            let latency = cancel_latency(input, from, to, full * point / (TIMED_RUNS + 1));
+            let latency = cancel_latency(call, full * point / (TIMED_RUNS + 1));
             latencies.push(latency);
             worst = worst.max(latency);
         }
         latencies.sort();
         eprintln!(
-            "cancel-latency {from} to {to}: full {full:.1?}, latency median {:.1?}, min {:.1?}, max {:.1?}, runs {latencies:.1?}",
+            "cancel-latency {name}: full {full:.1?}, latency median {:.1?}, min {:.1?}, max {:.1?}, runs {latencies:.1?}",
             latencies[latencies.len() / 2],
             latencies[0],
             worst,
         );
         assert!(
             worst <= MAX_LATENCY,
-            "{from} to {to} returned {worst:?} after the cancel"
+            "{name} returned {worst:?} after the cancel"
         );
     }
 }
@@ -254,4 +261,102 @@ fn pdf_200_pages_to_markdown_stops_on_cancel() {
 #[test]
 fn markdown_to_pdf_200_pages_stops_on_cancel() {
     assert_cancel_stops(pdf_source(), "markdown", "pdf");
+}
+
+fn document_options(token: *const WeavonCancelToken) -> weavon_c::WeavonDocumentOptions {
+    let mut options = weavon_document_options_default();
+    options.from = c"markdown".as_ptr();
+    options.cancel_token = token;
+    options
+}
+
+#[test]
+#[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
+fn inspect_markdown_5mb_stops_on_cancel() {
+    let input = markdown_5mb();
+    cancel_latency(
+        &|token| {
+            // SAFETY: the pointers come from a live slice and live options.
+            unsafe { weavon_inspect(input.as_ptr(), input.len(), &document_options(token)) }
+        },
+        CANCEL_DELAY,
+    );
+}
+
+#[test]
+#[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
+fn extract_markdown_5mb_stops_on_cancel() {
+    let input = markdown_5mb();
+    cancel_latency(
+        &|token| {
+            // SAFETY: the pointers come from a live slice and live options.
+            unsafe {
+                weavon_extract(
+                    input.as_ptr(),
+                    input.len(),
+                    ptr::null(),
+                    usize::MAX,
+                    0,
+                    &document_options(token),
+                )
+            }
+        },
+        CANCEL_DELAY,
+    );
+}
+
+#[test]
+#[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
+fn check_markdown_5mb_stops_on_cancel() {
+    let input = markdown_5mb();
+    cancel_latency(
+        &|token| {
+            // SAFETY: the pointers come from a live slice and live options.
+            unsafe { weavon_check(input.as_ptr(), input.len(), &document_options(token)) }
+        },
+        CANCEL_DELAY,
+    );
+}
+
+#[test]
+#[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
+fn chunk_markdown_5mb_stops_on_cancel() {
+    let input = markdown_5mb();
+    assert_call_stops("chunk markdown", &|token| {
+        // SAFETY: the pointers come from a live slice and live options.
+        unsafe {
+            weavon_chunk_ex(
+                input.as_ptr(),
+                input.len(),
+                500,
+                50,
+                &document_options(token),
+            )
+        }
+    });
+}
+
+#[test]
+#[allow(unsafe_code, reason = "calls the C ABI of `weavon-c`")]
+fn diff_markdown_1000_paragraphs_stops_on_cancel() {
+    let old = paragraphs(DOCX_PARAGRAPHS);
+    let new = old.replace("sentence 1", "line 1");
+    assert_call_stops("diff markdown", &|token| {
+        // SAFETY: the pointers come from live slices, live C strings and a
+        // live or null token.
+        unsafe {
+            weavon_diff_ex(
+                old.as_ptr(),
+                old.len(),
+                c"markdown".as_ptr(),
+                new.as_ptr(),
+                new.len(),
+                c"markdown".as_ptr(),
+                c"criticmarkup".as_ptr(),
+                ptr::null(),
+                0,
+                token,
+            )
+        }
+    });
 }

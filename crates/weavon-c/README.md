@@ -42,6 +42,24 @@ For standalone templates, table of contents, HTML math methods, timeouts, or
 cooperative cancellation, initialize `WeavonConvertOptions` with
 `weavon_convert_options_default()` and call `weavon_convert_ex()`.
 
+## Document calls
+
+These calls return JSON with the same block addresses as the Rust library
+and the MCP server. An address is `SOURCE#bN`, for example `report.md#b2`,
+where `N` counts the top-level blocks from 1.
+
+| Call | Result |
+| --- | --- |
+| `weavon_inspect` | The format, the outline and the address of each block |
+| `weavon_extract` | The text of the document or of one block, with an optional untrusted-content envelope |
+| `weavon_check` | Each finding of the checks, with its block address |
+| `weavon_chunk_ex` | The chunks of `weavon_chunk` |
+| `weavon_diff_ex` | The comparison of `weavon_diff` |
+
+Initialize `WeavonDocumentOptions` with `weavon_document_options_default()`.
+Set `source` to give the addresses a source name, and set `cancel_token` or
+`timeout_ms` to stop a long call.
+
 ## Build from source
 
 ```sh

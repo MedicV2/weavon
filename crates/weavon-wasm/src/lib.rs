@@ -10,8 +10,9 @@
 //! Node.js and needs no npm package.
 //!
 //! - [`api`] has the operations in safe Rust: `version`, `sniff_format`,
-//!   `convert`, `diff`, `chunk` and `lint`. Each one runs in a sandbox with
-//!   no files, no network and no environment.
+//!   `convert`, `diff`, `chunk`, `lint`, `inspect`, `extract` and `check`.
+//!   Each one runs in a sandbox with no files, no network and no
+//!   environment.
 //! - [`abi`] has the exported functions that read and write linear memory.
 //!   Only this module has `unsafe` code.
 //!

@@ -1,4 +1,5 @@
 use serde::Deserialize;
+use weavon::document_tools::{AddressedDocument, DEFAULT_TOKENS, ExtractError};
 use weavon::formats;
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{ReadDocument, read_bytes};
@@ -10,7 +11,7 @@ use weavon_core::{
     render_human, render_json, render_sarif,
 };
 
-use super::pipeline::{pdf_available, write_pdf};
+use super::pipeline::{input_bytes, pdf_available, write_pdf};
 use super::{
     Failure, MAX_CHUNK_TOKENS, WasmOutput, check_input, finish, format_name, invalid, parse,
     sandboxed_context,
@@ -28,13 +29,14 @@ const SOURCE_NAME: &str = "input";
 /// Reads a document in native mode, as the subcommands of the program do.
 fn read(
     document: &Document<'_>,
+    source: Option<&str>,
     main_content: bool,
     clean: bool,
     context: &mut Context,
 ) -> Result<ReadDocument, Failure> {
     Ok(read_bytes(
         document.input,
-        SOURCE_NAME,
+        source.unwrap_or(SOURCE_NAME),
         document.from,
         main_content,
         clean,
@@ -100,8 +102,8 @@ fn diff_request(request: DiffRequest) -> Result<Vec<u8>, Failure> {
         input: request.new.as_bytes(),
         from,
     };
-    let old = read(&old, false, false, &mut context)?.document;
-    let new = match read(&new, false, false, &mut context) {
+    let old = read(&old, None, false, false, &mut context)?.document;
+    let new = match read(&new, None, false, false, &mut context) {
         Ok(read) => read.document,
         Err(failure) => {
             drop_deep(old);
@@ -148,8 +150,10 @@ fn diff_request(request: DiffRequest) -> Result<Vec<u8>, Failure> {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ChunkRequest {
-    input: String,
+    input: Option<String>,
+    input_base64: Option<String>,
     from: Option<String>,
+    source: Option<String>,
     max_tokens: Option<usize>,
     overlap_tokens: Option<usize>,
     #[serde(default)]
@@ -160,8 +164,9 @@ struct ChunkRequest {
 
 /// Splits a document into chunks for retrieval, as JSON Lines.
 ///
-/// The request fields are: `input`, `from`, `max_tokens` (default 512, at
-/// most [`MAX_CHUNK_TOKENS`]), `overlap_tokens` (default 64, less than
+/// The request fields are: `input` or `input_base64`, `from`, `source` (the
+/// file name of the input), `max_tokens` (default 512, at most
+/// [`MAX_CHUNK_TOKENS`]), `overlap_tokens` (default 64, less than
 /// `max_tokens`), `main_content` and `clean`. The chunks together have at
 /// most [`MAX_OUTPUT_BYTES`](super::MAX_OUTPUT_BYTES) bytes.
 pub fn chunk(request: &[u8]) -> WasmOutput {
@@ -169,7 +174,7 @@ pub fn chunk(request: &[u8]) -> WasmOutput {
 }
 
 fn chunk_request(request: ChunkRequest) -> Result<Vec<u8>, Failure> {
-    check_input("input", request.input.as_bytes())?;
+    let input = input_bytes(request.input, request.input_base64.as_deref())?;
     let defaults = ChunkOptions::default();
     let max_tokens = request
         .max_tokens
@@ -185,11 +190,17 @@ fn chunk_request(request: ChunkRequest) -> Result<Vec<u8>, Failure> {
         ..defaults
     };
     let document = Document {
-        input: request.input.as_bytes(),
+        input: &input,
         from: format_name(request.from.as_deref()),
     };
     let mut context = sandboxed_context(CompatMode::Native, None);
-    let loaded = read(&document, request.main_content, request.clean, &mut context)?;
+    let loaded = read(
+        &document,
+        request.source.as_deref(),
+        request.main_content,
+        request.clean,
+        &mut context,
+    )?;
     let chunks = chunk_document(&loaded.document, &options, &mut context);
     drop_deep(loaded.document);
     Ok(chunks_to_jsonl(&chunks?).into_bytes())
@@ -228,7 +239,7 @@ fn lint_request(request: LintRequest) -> Result<Vec<u8>, Failure> {
         from: format_name(request.from.as_deref()),
     };
     let mut context = sandboxed_context(CompatMode::Native, None);
-    let loaded = read(&document, false, false, &mut context)?;
+    let loaded = read(&document, None, false, false, &mut context)?;
     // The sandbox has no files, so the check of linked files stays off.
     let options = LintOptions::default();
     let findings = lint_document(
@@ -245,4 +256,117 @@ fn lint_request(request: LintRequest) -> Result<Vec<u8>, Failure> {
         DiagnosticFormat::Sarif => render_sarif(&findings, sources, weavon::WEAVON_VERSION),
     };
     Ok(text.into_bytes())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolRequest {
+    input: Option<String>,
+    input_base64: Option<String>,
+    from: Option<String>,
+    source: Option<String>,
+    #[serde(default)]
+    main_content: bool,
+    #[serde(default)]
+    clean: bool,
+}
+
+/// Serde does not apply `deny_unknown_fields` to a flattened struct, so this
+/// struct repeats the fields of [`ToolRequest`].
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExtractRequest {
+    input: Option<String>,
+    input_base64: Option<String>,
+    from: Option<String>,
+    source: Option<String>,
+    #[serde(default)]
+    main_content: bool,
+    #[serde(default)]
+    clean: bool,
+    address: Option<String>,
+    tokens: Option<usize>,
+    #[serde(default)]
+    envelope: bool,
+}
+
+fn parse_tool_input(
+    request: ToolRequest,
+    context: &mut Context,
+) -> Result<AddressedDocument, Failure> {
+    let input = input_bytes(request.input, request.input_base64.as_deref())?;
+    Ok(AddressedDocument::read(
+        &input,
+        request.source.as_deref(),
+        format_name(request.from.as_deref()),
+        request.main_content,
+        request.clean,
+        context,
+    )?)
+}
+
+/// Returns the format, the metadata keys, the outline and the address of
+/// each top-level block, as JSON.
+///
+/// The request has the fields `input` or `input_base64`, `from`, `source`
+/// (the source name of the addresses, default `-`), `main_content` and
+/// `clean`.
+pub fn inspect(request: &[u8]) -> WasmOutput {
+    finish(parse(request).and_then(|request| {
+        let mut context = sandboxed_context(CompatMode::Native, None);
+        Ok(parse_tool_input(request, &mut context)?
+            .inspect()
+            .into_bytes())
+    }))
+}
+
+/// Returns the text of the document, or of one block, as JSON.
+///
+/// The request fields are the fields of [`inspect`], `address` (for example
+/// `b2` or `notes.md#b2`, default the whole document), `tokens` (default
+/// 4000) and `envelope` (put the text in an untrusted-content envelope).
+pub fn extract(request: &[u8]) -> WasmOutput {
+    finish(parse(request).and_then(|request: ExtractRequest| {
+        let mut context = sandboxed_context(CompatMode::Native, None);
+        let document = ToolRequest {
+            input: request.input,
+            input_base64: request.input_base64,
+            from: request.from,
+            source: request.source,
+            main_content: request.main_content,
+            clean: request.clean,
+        };
+        let json = parse_tool_input(document, &mut context)?
+            .extract(
+                request.address.as_deref(),
+                request.tokens.unwrap_or(DEFAULT_TOKENS),
+                request.envelope,
+                &mut context,
+            )
+            .map_err(|error| match error {
+                ExtractError::Address(message) => Failure::InvalidArg(message),
+                ExtractError::Write(error) => Failure::from(error),
+            })?;
+        Ok(json.into_bytes())
+    }))
+}
+
+/// Checks the document and returns each finding with its address, as JSON.
+/// The checks do not read linked files.
+///
+/// The request fields are the fields of [`inspect`].
+pub fn check(request: &[u8]) -> WasmOutput {
+    finish(parse(request).and_then(|request| {
+        let mut context = sandboxed_context(CompatMode::Native, None);
+        let document = parse_tool_input(request, &mut context)?;
+        let diagnostics = lint_document(
+            document.document(),
+            document.text(),
+            &LintOptions::default(),
+            &mut context,
+        );
+        Ok(document
+            .check(&diagnostics, context.source_map())
+            .into_bytes())
+    }))
 }

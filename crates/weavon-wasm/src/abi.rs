@@ -291,6 +291,62 @@ pub unsafe extern "C" fn weavon_wasm_lint(ptr: *const u8, len: usize) -> *mut Wa
     unsafe { call(ptr, len, api::lint) }
 }
 
+/// Returns the format, the outline and the block addresses of a document. See
+/// [`api::inspect`].
+///
+/// # Safety
+///
+/// `ptr` is null with `len` 0, or points to `len` readable bytes that do not
+/// change during the call.
+#[allow(
+    unsafe_code,
+    reason = "exports an unmangled symbol that takes raw pointers into linear memory from the JavaScript host"
+)]
+// SAFETY: the symbol name is unique, and the signature matches the import
+// in `js/weavon.mjs`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn weavon_wasm_inspect(ptr: *const u8, len: usize) -> *mut WasmResult {
+    // SAFETY: the caller keeps the contract of `request_bytes`.
+    unsafe { call(ptr, len, api::inspect) }
+}
+
+/// Returns the text of a document or of one block. See [`api::extract`].
+///
+/// # Safety
+///
+/// `ptr` is null with `len` 0, or points to `len` readable bytes that do not
+/// change during the call.
+#[allow(
+    unsafe_code,
+    reason = "exports an unmangled symbol that takes raw pointers into linear memory from the JavaScript host"
+)]
+// SAFETY: the symbol name is unique, and the signature matches the import
+// in `js/weavon.mjs`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn weavon_wasm_extract(ptr: *const u8, len: usize) -> *mut WasmResult {
+    // SAFETY: the caller keeps the contract of `request_bytes`.
+    unsafe { call(ptr, len, api::extract) }
+}
+
+/// Checks a document and gives each finding its block address. See
+/// [`api::check`].
+///
+/// # Safety
+///
+/// `ptr` is null with `len` 0, or points to `len` readable bytes that do not
+/// change during the call.
+#[allow(
+    unsafe_code,
+    reason = "exports an unmangled symbol that takes raw pointers into linear memory from the JavaScript host"
+)]
+// SAFETY: the symbol name is unique, and the signature matches the import
+// in `js/weavon.mjs`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn weavon_wasm_check(ptr: *const u8, len: usize) -> *mut WasmResult {
+    // SAFETY: the caller keeps the contract of `request_bytes`.
+    unsafe { call(ptr, len, api::check) }
+}
+
 /// Reads the request bytes and runs an operation on them.
 ///
 /// # Safety

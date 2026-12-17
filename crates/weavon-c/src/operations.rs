@@ -3,6 +3,7 @@
 use std::time::Instant;
 
 use weavon::WEAVON_VERSION;
+use weavon::document_tools::{AddressedDocument, ExtractError};
 use weavon::formats;
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{PipelineOptions, PipelineResult, ReadDocument, convert_bytes, read_bytes};
@@ -10,7 +11,7 @@ use weavon::rag::{
     ChunkOptions, chunk_document, chunks_to_jsonl, clean_ast_for_llm, resolve_relative_urls,
 };
 use weavon_ast::Pandoc;
-use weavon_ast::diff::{DiffOptions, diff_documents, render_criticmarkup_diff};
+use weavon_ast::diff::{DiffOptions, diff_documents_with_check, render_criticmarkup_diff};
 use weavon_ast::drop_deep;
 use weavon_core::{
     CancelToken, CompatMode, Context, DiagnosticFormat, Error, Extension, FORMAT_EXTENSIONS,
@@ -82,17 +83,26 @@ pub(super) struct ConvertRequest<'a> {
     pub(super) main_content: bool,
     pub(super) clean: bool,
     pub(super) base_url: Option<&'a str>,
-    pub(super) deadline: Option<Instant>,
-    pub(super) cancel_token: Option<CancelToken>,
+    pub(super) control: Control,
     pub(super) standalone: bool,
     pub(super) math_method: Option<&'a str>,
     pub(super) table_of_contents: bool,
     pub(super) reference_doc: Option<&'a [u8]>,
 }
 
-fn attach_control(context: &mut Context, request: &ConvertRequest<'_>) {
-    context.set_cancel_token(request.cancel_token.clone());
-    context.set_deadline(request.deadline);
+#[derive(Default)]
+pub(super) struct Control {
+    pub(super) deadline: Option<Instant>,
+    pub(super) cancel_token: Option<CancelToken>,
+}
+
+impl Control {
+    fn context(&self, mode: CompatMode) -> Context {
+        let mut context = sandboxed_context(mode);
+        context.set_cancel_token(self.cancel_token.clone());
+        context.set_deadline(self.deadline);
+        context
+    }
 }
 
 pub(super) fn check_control(context: &Context) -> Result<(), Failure> {
@@ -139,8 +149,7 @@ pub(super) fn convert(input: &[u8], request: &ConvertRequest<'_>) -> Result<Vec<
     {
         return convert_pdf(input, request);
     }
-    let mut context = sandboxed_context(request.mode);
-    attach_control(&mut context, request);
+    let mut context = request.control.context(request.mode);
     check_control(&context)?;
     let mut options = PipelineOptions::new(request.mode, request.to);
     options.from = request.from.map(str::to_owned);
@@ -223,14 +232,13 @@ pub(super) fn convert(input: &[u8], request: &ConvertRequest<'_>) -> Result<Vec<
 
 /// Reads the input in native mode and writes PDF with the embedded engine.
 fn convert_pdf(input: &[u8], request: &ConvertRequest<'_>) -> Result<Vec<u8>, Failure> {
-    let mut context = sandboxed_context(CompatMode::Native);
-    attach_control(&mut context, request);
+    let mut context = request.control.context(CompatMode::Native);
     check_control(&context)?;
     let document = Document {
         input,
         from: request.from,
     };
-    let mut document = read(&document, request.main_content, false, &mut context)
+    let mut document = read(&document, None, request.main_content, false, &mut context)
         .map_err(|error| map_convert_error(error, &context))?
         .document;
     let pdf: Result<Vec<u8>, Failure> = (|| {
@@ -275,13 +283,14 @@ const SOURCE_NAME: &str = "input";
 /// Reads a document in native mode, as the subcommands of the program do.
 fn read(
     document: &Document<'_>,
+    source: Option<&str>,
     main_content: bool,
     clean: bool,
     context: &mut Context,
 ) -> Result<ReadDocument, Error> {
     read_bytes(
         document.input,
-        SOURCE_NAME,
+        source.unwrap_or(SOURCE_NAME),
         document.from,
         main_content,
         clean,
@@ -294,6 +303,7 @@ pub(super) fn diff(
     new: Document<'_>,
     to: &str,
     author: Option<&str>,
+    control: &Control,
 ) -> Result<Vec<u8>, Failure> {
     let (writer, extra) = match (FormatId::from_name(to), to) {
         (_, "criticmarkup") => (None, None),
@@ -310,29 +320,45 @@ pub(super) fn diff(
             )));
         }
     };
-    let mut context = sandboxed_context(CompatMode::Native);
-    let old = read(&old, false, false, &mut context)?.document;
-    let new = read(&new, false, false, &mut context)?.document;
+    let mut context = control.context(CompatMode::Native);
+    check_control(&context)?;
+    let old = read(&old, None, false, false, &mut context)
+        .map_err(|error| map_convert_error(error, &context))?
+        .document;
+    let new = match read(&new, None, false, false, &mut context) {
+        Ok(read) => read.document,
+        Err(error) => {
+            drop_deep(old);
+            return Err(map_convert_error(error, &context));
+        }
+    };
     let options = DiffOptions {
         author: author.map(Into::into),
         ..DiffOptions::default()
     };
-    let document = diff_documents(&old, &new, &options).document;
+    let compared = diff_documents_with_check(&old, &new, &options, &mut || {
+        context.check_deadline().is_ok()
+    });
     drop_deep(old);
     drop_deep(new);
+    let document = match compared {
+        Ok(result) => result.document,
+        Err(_) => return Err(stopped(&context)),
+    };
     // The embedded engine draws the `insertion` and `deletion` marks as
     // colored, underlined and struck-through text.
     let output = match writer {
         None => Ok(Output::Text(render_criticmarkup_diff(&document).into())),
         Some(name) if name == FormatId::Pdf => write_pdf(&document, false, &mut context)
             .map(Output::Binary)
-            .map_err(Failure::from),
-        Some(name) => {
-            formats::write_native(&document, name, extra, &mut context).map_err(Failure::from)
-        }
+            .map_err(|error| map_convert_error(error, &context)),
+        Some(name) => formats::write_native(&document, name, extra, &mut context)
+            .map_err(|error| map_convert_error(error, &context)),
     };
     drop_deep(document);
-    Ok(match output? {
+    let output = output?;
+    check_control(&context)?;
+    Ok(match output {
         Output::Binary(bytes) => bytes,
         Output::Text(mut text) => {
             if !text.ends_with('\n') {
@@ -343,22 +369,45 @@ pub(super) fn diff(
     })
 }
 
+fn stopped(context: &Context) -> Failure {
+    match check_control(context) {
+        Err(failure) => failure,
+        Ok(()) => Failure::Cancelled(Error::Cancelled.to_string()),
+    }
+}
+
+pub(super) struct DocumentRequest<'a> {
+    pub(super) document: Document<'a>,
+    pub(super) source: Option<&'a str>,
+    pub(super) main_content: bool,
+    pub(super) clean: bool,
+    pub(super) control: Control,
+}
+
 pub(super) fn chunk(
-    document: Document<'_>,
+    request: &DocumentRequest<'_>,
     options: &ChunkOptions,
-    main_content: bool,
-    clean: bool,
 ) -> Result<Vec<u8>, Failure> {
-    let mut context = sandboxed_context(CompatMode::Native);
-    let loaded = read(&document, main_content, clean, &mut context)?;
+    let mut context = request.control.context(CompatMode::Native);
+    check_control(&context)?;
+    let loaded = read(
+        &request.document,
+        request.source,
+        request.main_content,
+        request.clean,
+        &mut context,
+    )
+    .map_err(|error| map_convert_error(error, &context))?;
     let chunks = chunk_document(&loaded.document, options, &mut context);
     drop_deep(loaded.document);
-    Ok(chunks_to_jsonl(&chunks?).into_bytes())
+    let chunks = chunks.map_err(|error| map_convert_error(error, &context))?;
+    check_control(&context)?;
+    Ok(chunks_to_jsonl(&chunks).into_bytes())
 }
 
 pub(super) fn lint(document: Document<'_>, format: DiagnosticFormat) -> Result<Vec<u8>, Failure> {
     let mut context = sandboxed_context(CompatMode::Native);
-    let loaded = read(&document, false, false, &mut context)?;
+    let loaded = read(&document, None, false, false, &mut context)?;
     // The sandbox has no files, so the check of linked files stays off.
     let options = LintOptions::default();
     let findings = lint_document(
@@ -375,4 +424,54 @@ pub(super) fn lint(document: Document<'_>, format: DiagnosticFormat) -> Result<V
         DiagnosticFormat::Sarif => render_sarif(&findings, sources, WEAVON_VERSION),
     };
     Ok(text.into_bytes())
+}
+
+pub(super) enum Tool<'a> {
+    Inspect,
+    Extract {
+        address: Option<&'a str>,
+        tokens: usize,
+        envelope: bool,
+    },
+    Check,
+}
+
+pub(super) fn run_tool(request: &DocumentRequest<'_>, tool: Tool<'_>) -> Result<Vec<u8>, Failure> {
+    let mut context = request.control.context(CompatMode::Native);
+    check_control(&context)?;
+    let document = AddressedDocument::read(
+        request.document.input,
+        request.source,
+        request.document.from,
+        request.main_content,
+        request.clean,
+        &mut context,
+    )
+    .map_err(|error| map_convert_error(error, &context))?;
+    check_control(&context)?;
+    let json = match tool {
+        Tool::Inspect => document.inspect(),
+        Tool::Extract {
+            address,
+            tokens,
+            envelope,
+        } => document
+            .extract(address, tokens, envelope, &mut context)
+            .map_err(|error| match error {
+                ExtractError::Address(message) => Failure::InvalidArg(message),
+                ExtractError::Write(error) => map_convert_error(error, &context),
+            })?,
+        Tool::Check => {
+            let diagnostics = lint_document(
+                document.document(),
+                document.text(),
+                &LintOptions::default(),
+                &mut context,
+            );
+            document.check(&diagnostics, context.source_map())
+        }
+    };
+    drop(document);
+    check_control(&context)?;
+    Ok(json.into_bytes())
 }

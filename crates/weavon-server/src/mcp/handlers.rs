@@ -3,7 +3,7 @@ use std::path::{Component, Path, Prefix};
 
 use weavon::ast::diff::{DiffOptions, diff_documents_with_check, render_criticmarkup_diff};
 use weavon::ast::walk::query_inlines;
-use weavon::ast::{Block, Inline, Pandoc};
+use weavon::ast::{Inline, Pandoc};
 use weavon::citations_lock::{
     CitationLockOptions, DEFAULT_LOCKFILE, ResolveCitationsMode, resolve_document_citations,
 };
@@ -11,7 +11,6 @@ use weavon::fmt::{FmtOptions, format_markdown};
 use weavon::lint::{LintOptions, lint_document};
 use weavon::pipeline::{PipelineOptions, convert_bytes, read_bytes};
 use weavon::rag::{ChunkOptions, chunk_document, chunks_to_jsonl};
-use weavon::shared::block_kind_name;
 use weavon::{
     CompatMode, Context, HtmlMathMethod, Output, Result as WResult, WrapOption, WriterOptions,
     formats, render_json,
@@ -19,7 +18,6 @@ use weavon::{
 use weavon_archive::media::base64_decode;
 use weavon_core::FormatId;
 
-use super::document::comma_member;
 use super::tools::{Out, ToolError};
 use super::{Args, McpServer, binary_input, too_large};
 use crate::rpc::quote as q;
@@ -222,35 +220,7 @@ impl McpServer {
     }
 
     pub(super) fn inspect(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
-        let parsed = self.parse(a.str("path"), a, cx)?;
-        let doc = &parsed.doc;
-        let keys: Vec<String> = doc.meta.0.keys().map(|key| q(key)).collect();
-        let mut outline = Vec::new();
-        let mut parts = Vec::with_capacity(doc.blocks.len());
-        for (index, block) in doc.blocks.iter().enumerate() {
-            let address = comma_member("address", parsed.address(index).as_deref());
-            if let Block::Header(b) = block {
-                outline.push(format!(
-                    r#"{{"level":{},"id":{},"text":{}{address}}}"#,
-                    b.0,
-                    q(&b.1.id),
-                    q(&plain(&b.2)),
-                ));
-            }
-            parts.push(format!(
-                r#"{{"kind":"{}"{address}}}"#,
-                block_kind_name(block)
-            ));
-        }
-        Ok(Out::Members(format!(
-            r#""format":{},"blocks":{},"metadata":[{}],"outline":[{}],"revision":{},"parts":[{}]"#,
-            q(&parsed.format),
-            doc.blocks.len(),
-            keys.join(","),
-            outline.join(","),
-            parsed.revision_json(),
-            parts.join(",")
-        )))
+        Ok(Out::object(&self.parse(a.str("path"), a, cx)?.inspect()))
     }
 
     pub(super) fn citations(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
@@ -529,17 +499,6 @@ pub(super) fn write_doc(doc: &Pandoc, to: &str, cx: &mut Context) -> WResult<Out
     options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
     options.native_features = true;
     writer.write(doc, &options, cx)
-}
-
-fn plain(inlines: &Vec<Inline>) -> String {
-    let mut out = String::new();
-    query_inlines(inlines, |inline| match inline {
-        Inline::Str(text) => out.push_str(text),
-        Inline::Code(b) => out.push_str(&b.1),
-        Inline::Space | Inline::SoftBreak | Inline::LineBreak => out.push(' '),
-        _ => {}
-    });
-    out
 }
 
 fn cite_keys(doc: &Pandoc) -> Vec<String> {

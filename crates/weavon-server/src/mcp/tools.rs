@@ -1,4 +1,5 @@
 use weavon::ast::json::JsonValue;
+use weavon::document_tools::ExtractError;
 use weavon::{Context, Diagnostic, SourceMap, did_you_mean, render_json};
 use weavon_archive::media::base64_encode;
 
@@ -52,6 +53,15 @@ pub(super) enum Out {
     },
 }
 
+impl Out {
+    pub(super) fn object(object: &str) -> Out {
+        let members = object
+            .strip_prefix('{')
+            .and_then(|object| object.strip_suffix('}'));
+        Out::Members(members.unwrap_or_default().to_owned())
+    }
+}
+
 /// A tool call that failed, with the stable code of ADR 0011.
 #[derive(Debug)]
 pub(super) struct ToolError {
@@ -83,6 +93,15 @@ impl From<weavon::Error> for ToolError {
         ToolError {
             untrusted: true,
             ..Self::new(error.code(), error.message())
+        }
+    }
+}
+
+impl From<ExtractError> for ToolError {
+    fn from(error: ExtractError) -> Self {
+        match error {
+            ExtractError::Address(message) => ToolError::option(message),
+            ExtractError::Write(error) => error.into(),
         }
     }
 }
@@ -688,9 +707,9 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use serde_json::{Value, json};
+    use weavon::document_tools::upper_token_estimate;
 
     use super::*;
-    use crate::mcp::document::upper_token_estimate;
     use crate::mcp::{MIB, McpConfig, PROTOCOL_VERSION, call, session, temp_root, tool_call};
 
     const LISTED: [&str; 6] = ["find", "inspect", "read", "edit", "check", "convert"];

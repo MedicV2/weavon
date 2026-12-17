@@ -197,18 +197,21 @@ const DEV_WASM_PATHS = [
   "../../target/wasm32-unknown-unknown/debug/weavon_wasm.wasm",
 ];
 
+let syncWasmModule = null;
 let syncWasmClient = null;
 let nodeFsSync = null;
+let workerThreads = null;
 if (
-  nativeAddon === null &&
   typeof globalThis.process !== "undefined" &&
   globalThis.process.versions?.node &&
   import.meta.url.startsWith("file:")
 ) {
   try {
     nodeFsSync = await import("node:fs");
+    workerThreads = await import("node:worker_threads");
   } catch {
     nodeFsSync = null;
+    workerThreads = null;
   }
 }
 
@@ -275,7 +278,73 @@ function getSyncWasmClient() {
   const module = new WebAssembly.Module(bytes);
   const instance = new WebAssembly.Instance(module, placeholderImports(module));
   syncWasmClient = new WeavonClient(new WeavonWasm(instance));
+  syncWasmModule = module;
   return syncWasmClient;
+}
+
+function cancelledError(cause) {
+  return new WeavonError("The conversion was cancelled.", ResultCode.CANCELLED, { cause });
+}
+
+function checkNotStopped(cancelToken, signal) {
+  checkNotCancelled(cancelToken);
+  if (signal?.aborted) {
+    throw cancelledError(signal.reason);
+  }
+}
+
+function runStoppable(operation, request, cancelToken, signal) {
+  checkNotStopped(cancelToken, signal);
+  if (workerThreads === null) {
+    throw new WeavonError("a call that can stop needs Node.js worker threads.", ResultCode.INVALID_ARG);
+  }
+  getSyncWasmClient();
+  const worker = new workerThreads.Worker(new URL("./src/worker.mjs", import.meta.url), {
+    workerData: { module: syncWasmModule, operation, request },
+  });
+  return new Promise((resolve, reject) => {
+    let done = false;
+    let stopping = false;
+    let poll;
+    const finish = (settle, value) => {
+      if (done) {
+        return;
+      }
+      done = true;
+      clearInterval(poll);
+      signal?.removeEventListener("abort", stop);
+      settle(value);
+    };
+    const stop = () => {
+      if (stopping) {
+        return;
+      }
+      stopping = true;
+      clearInterval(poll);
+      const error = cancelledError(signal?.aborted ? signal.reason : undefined);
+      worker.terminate().then(
+        () => finish(reject, error),
+        () => finish(reject, error),
+      );
+    };
+    if (cancelToken) {
+      poll = setInterval(() => cancelToken.isCancelled && stop(), 1);
+    }
+    signal?.addEventListener("abort", stop, { once: true });
+    worker.once("message", ({ result, error }) => {
+      if (error) {
+        finish(reject, new WeavonError(error.message, error.code));
+      } else {
+        finish(resolve, result);
+      }
+    });
+    worker.once("error", (error) => finish(reject, new WeavonError(error.message, ResultCode.PANIC, { cause: error })));
+    worker.once("exit", (code) => {
+      if (!stopping) {
+        finish(reject, new WeavonError(`the worker stopped with exit code ${code}.`, ResultCode.PANIC));
+      }
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -695,22 +764,34 @@ function getDefaultAsyncClient() {
  * thread pool off the JS event loop so `CancelToken.cancel()` can cancel in-flight work.
  */
 export async function convertAsync(input, options) {
-  const [data, opts] = splitInputAndOptions(input, options);
+  const [data, { signal, ...opts }] = splitInputAndOptions(input, options);
   if (nativeAddon !== null) {
+    checkNotStopped(opts.cancelToken, signal);
+    const cancelToken = opts.cancelToken ?? (signal ? new CancelToken() : undefined);
+    const cancel = () => cancelToken.cancel();
+    signal?.addEventListener("abort", cancel, { once: true });
     try {
-      return await nativeAddon.convertAsync(normalizeNativeInput(data), normalizeNativeMedia(opts));
+      return await nativeAddon.convertAsync(
+        normalizeNativeInput(data),
+        normalizeNativeMedia(cancelToken === undefined ? opts : { ...opts, cancelToken }),
+      );
     } catch (error) {
       throw wrapNativeError(error);
+    } finally {
+      signal?.removeEventListener("abort", cancel);
     }
   }
-  checkNotCancelled(opts.cancelToken);
-  const client = await getDefaultAsyncClient();
+  checkNotStopped(opts.cancelToken, signal);
+  const stoppable = opts.cancelToken !== undefined || signal !== undefined;
+  const client = stoppable ? null : await getDefaultAsyncClient();
   checkNotCancelled(opts.cancelToken);
   emitProgress(opts.progress, "read");
   const { cancelToken, progress, ...wasmOpts } = opts;
-  void cancelToken;
   void progress;
-  const bytes = client.convertBytes({ ...wasmOpts, input: data });
+  const request = { ...wasmOpts, input: data };
+  const bytes = stoppable
+    ? await runStoppable("convertBytes", request, cancelToken, signal)
+    : client.convertBytes(request);
   emitProgress(opts.progress, "write");
   checkNotCancelled(opts.cancelToken);
   if (BINARY_OUTPUT_FORMATS.has(baseFormat(wasmOpts.to ?? "html"))) {
@@ -725,9 +806,17 @@ export async function convertAsync(input, options) {
 
 /** Compares two documents block-by-block and word-by-word. */
 export function diff(oldInput, newInput, options) {
-  let oldData = oldInput;
-  let newData = newInput;
-  let opts = options ?? {};
+  const [oldData, newData, opts] = diffArguments(oldInput, newInput, options);
+  if (nativeAddon !== null) {
+    return callNative(() =>
+      nativeAddon.diff(normalizeNativeInput(oldData), normalizeNativeInput(newData), opts),
+    );
+  }
+  checkNotCancelled(opts.cancelToken);
+  return getSyncWasmClient().diff(diffRequest(oldData, newData, opts));
+}
+
+function diffArguments(oldInput, newInput, options) {
   if (
     newInput === undefined &&
     oldInput !== null &&
@@ -738,24 +827,29 @@ export function diff(oldInput, newInput, options) {
     "new" in oldInput
   ) {
     const { old, new: next, ...rest } = oldInput;
-    oldData = old;
-    newData = next;
-    opts = rest;
+    return [old, next, rest];
   }
-  if (nativeAddon !== null) {
-    return callNative(() =>
-      nativeAddon.diff(normalizeNativeInput(oldData), normalizeNativeInput(newData), opts),
-    );
-  }
-  checkNotCancelled(opts.cancelToken);
-  const { cancelToken, progress, ...wasmOpts } = opts;
-  void cancelToken;
-  void progress;
-  return getSyncWasmClient().diff({
+  return [oldInput, newInput, options ?? {}];
+}
+
+function diffRequest(oldData, newData, { cancelToken, signal, progress, ...wasmOpts }) {
+  return {
     ...wasmOpts,
     old: typeof oldData === "string" ? oldData : textDecoder.decode(oldData),
     new: typeof newData === "string" ? newData : textDecoder.decode(newData),
-  });
+  };
+}
+
+/**
+ * Compares two documents. With `cancelToken` or `signal`, the WebAssembly
+ * module runs in a worker thread, and a cancel stops the worker.
+ */
+export async function diffAsync(oldInput, newInput, options) {
+  const [oldData, newData, opts] = diffArguments(oldInput, newInput, options);
+  if (opts.cancelToken === undefined && opts.signal === undefined) {
+    return diff(oldData, newData, opts);
+  }
+  return runStoppable("diff", diffRequest(oldData, newData, opts), opts.cancelToken, opts.signal);
 }
 
 /** Splits a document into RAG chunks. */
@@ -765,14 +859,76 @@ export function chunk(input, options) {
     return callNative(() => nativeAddon.chunk(normalizeNativeInput(data), opts));
   }
   checkNotCancelled(opts.cancelToken);
-  const { cancelToken, progress, overlap, ...wasmOpts } = opts;
-  void cancelToken;
-  void progress;
-  return getSyncWasmClient().chunk({
-    ...wasmOpts,
-    input: typeof data === "string" ? data : textDecoder.decode(data),
-    overlapTokens: wasmOpts.overlapTokens ?? overlap,
-  });
+  return getSyncWasmClient().chunk(chunkRequest(data, opts));
+}
+
+function chunkRequest(data, { cancelToken, signal, progress, overlap, ...wasmOpts }) {
+  return { ...wasmOpts, input: data, overlapTokens: wasmOpts.overlapTokens ?? overlap };
+}
+
+/**
+ * Splits a document into RAG chunks. With `cancelToken` or `signal`, the
+ * WebAssembly module runs in a worker thread, and a cancel stops the worker.
+ */
+export async function chunkAsync(input, options) {
+  const [data, opts] = splitInputAndOptions(input, options);
+  if (opts.cancelToken === undefined && opts.signal === undefined) {
+    return chunk(data, opts);
+  }
+  return runStoppable("chunk", chunkRequest(data, opts), opts.cancelToken, opts.signal);
+}
+
+function documentRequest(data, { cancelToken, signal, progress, ...wasmOpts }) {
+  return { ...wasmOpts, input: data };
+}
+
+function documentCall(operation, input, options) {
+  const [data, opts] = splitInputAndOptions(input, options);
+  checkNotStopped(opts.cancelToken, opts.signal);
+  return getSyncWasmClient()[operation](documentRequest(data, opts));
+}
+
+async function documentCallAsync(operation, input, options) {
+  const [data, opts] = splitInputAndOptions(input, options);
+  if (opts.cancelToken === undefined && opts.signal === undefined) {
+    return documentCall(operation, data, opts);
+  }
+  return runStoppable(operation, documentRequest(data, opts), opts.cancelToken, opts.signal);
+}
+
+/**
+ * Returns the format, the metadata keys, the outline and the address of each
+ * top-level block. An address is `SOURCE#bN`, where `N` counts the top-level
+ * blocks from 1. `source` sets SOURCE, and its default is `-`. These calls
+ * run on the WebAssembly module, also when the native addon is loaded.
+ */
+export function inspect(input, options) {
+  return documentCall("inspect", input, options);
+}
+
+/** Returns the text of the document, or of the block at `address`. */
+export function extract(input, options) {
+  return documentCall("extract", input, options);
+}
+
+/** Checks a document and returns each finding with the address of its block. */
+export function check(input, options) {
+  return documentCall("check", input, options);
+}
+
+/** `inspect` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
+export function inspectAsync(input, options) {
+  return documentCallAsync("inspect", input, options);
+}
+
+/** `extract` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
+export function extractAsync(input, options) {
+  return documentCallAsync("extract", input, options);
+}
+
+/** `check` that `cancelToken` or `signal` can stop. With either, it runs in a worker thread. */
+export function checkAsync(input, options) {
+  return documentCallAsync("check", input, options);
 }
 
 /** Lints a document and returns findings (or SARIF/human output). */
@@ -869,6 +1025,9 @@ function createNativeCoreAdapter(addon) {
       const [data, opts] = extractConvert(options);
       return callNative(() => addon.lint(data, opts));
     },
+    inspect: (options) => getSyncWasmClient().inspect(options),
+    extract: (options) => getSyncWasmClient().extract(options),
+    check: (options) => getSyncWasmClient().check(options),
   };
 }
 
@@ -967,6 +1126,24 @@ export class WeavonClient {
     const out = this.#core.lint(clean);
     checkNotCancelled(cancelToken);
     return out;
+  }
+
+  /** Returns the format, the outline and the address of each top-level block. */
+  inspect(options) {
+    const [clean] = this.#prepareWasmOptions(options);
+    return this.#core.inspect(clean);
+  }
+
+  /** Returns the text of the document, or of the block at `address`. */
+  extract(options) {
+    const [clean] = this.#prepareWasmOptions(options);
+    return this.#core.extract(clean);
+  }
+
+  /** Checks a document and returns each finding with the address of its block. */
+  check(options) {
+    const [clean] = this.#prepareWasmOptions(options);
+    return this.#core.check(clean);
   }
 
   /** Reads a document into the Pandoc JSON AST in the process. */

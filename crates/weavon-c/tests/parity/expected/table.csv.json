@@ -1,0 +1,77 @@
+{
+  "source": "table.csv",
+  "address": "b1",
+  "chunk_options": {
+    "max_tokens": 40,
+    "overlap_tokens": 8
+  },
+  "inspect": {
+    "format": "csv",
+    "blocks": 1,
+    "metadata": [],
+    "outline": [],
+    "revision": {
+      "source": "table.csv",
+      "source_sha256": "04b2bfdd4fa71cbad1a88b19943959acd34d4749165eb9d56f0c6b3cfbc697de",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "parts": [
+      {
+        "kind": "Table",
+        "address": "table.csv#b1"
+      }
+    ]
+  },
+  "extract": {
+    "text": "Site,Plants,Note\nA,12,north edge\nB,7,south edge\nC,3,east edge\n",
+    "revision": {
+      "source": "table.csv",
+      "source_sha256": "04b2bfdd4fa71cbad1a88b19943959acd34d4749165eb9d56f0c6b3cfbc697de",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 23,
+    "truncated": false,
+    "address": "table.csv"
+  },
+  "extract_address": {
+    "text": "| Site | Plants | Note       |\n|------|--------|------------|\n| A    | 12     | north edge |\n| B    | 7      | south edge |\n| C    | 3      | east edge  |\n",
+    "revision": {
+      "source": "table.csv",
+      "source_sha256": "04b2bfdd4fa71cbad1a88b19943959acd34d4749165eb9d56f0c6b3cfbc697de",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 61,
+    "truncated": false,
+    "address": "table.csv#b1"
+  },
+  "check": {
+    "findings": [],
+    "revision": {
+      "source": "table.csv",
+      "source_sha256": "04b2bfdd4fa71cbad1a88b19943959acd34d4749165eb9d56f0c6b3cfbc697de",
+      "analysis_id": "weavon-VERSION/blocks"
+    }
+  },
+  "chunks": [
+    {
+      "index": 0,
+      "heading_path": [],
+      "markdown": "| Site | Plants | Note       |\n|------|--------|------------|\n| A    | 12     | north edge |\n| B    | 7      | south edge |",
+      "token_estimate": 32,
+      "char_count": 123,
+      "block_start": 0,
+      "block_end": 1,
+      "metadata": {}
+    },
+    {
+      "index": 1,
+      "heading_path": [],
+      "markdown": "| Site | Plants | Note      |\n|------|--------|-----------|\n| C    | 3      | east edge |",
+      "token_estimate": 23,
+      "char_count": 89,
+      "block_start": 0,
+      "block_end": 1,
+      "metadata": {}
+    }
+  ]
+}

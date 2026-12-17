@@ -28,14 +28,26 @@
       "types": "./src/vite.d.ts",
       "default": "./src/vite.mjs"
     },
+    "./langchain": {
+      "types": "./src/adapters/langchain.d.ts",
+      "default": "./src/adapters/langchain.mjs"
+    },
+    "./llamaindex": {
+      "types": "./src/adapters/llamaindex.d.ts",
+      "default": "./src/adapters/llamaindex.mjs"
+    },
+    "./vercel": {
+      "types": "./src/adapters/vercel.d.ts",
+      "default": "./src/adapters/vercel.mjs"
+    },
     "./package.json": "./package.json"
   },
-  "files": ["index.mjs", "index.d.ts", "ast.mjs", "ast.d.ts", "core.mjs", "core.d.ts", "src/vite.mjs", "src/vite.d.ts", "README.md", "weavon*.node"],
+  "files": ["index.mjs", "index.d.ts", "ast.mjs", "ast.d.ts", "core.mjs", "core.d.ts", "src/vite.mjs", "src/vite.d.ts", "src/worker.mjs", "src/adapters/", "README.md", "weavon*.node"],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "test": "node --test tests/test_node.mjs tests/test_vite.mjs tests/test_native.mjs tests/test_ast_and_loader.mjs"
+    "test": "node --test tests/test_node.mjs tests/test_vite.mjs tests/test_native.mjs tests/test_ast_and_loader.mjs tests/test_documents.mjs tests/test_parity.mjs tests/test_adapters.mjs"
   },
   "keywords": [
     "pandoc",

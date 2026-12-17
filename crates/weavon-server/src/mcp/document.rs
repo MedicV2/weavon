@@ -1,129 +1,22 @@
 use std::io::ErrorKind;
-use std::ops::Range;
 use std::path::Path;
 
-use weavon::ast::Pandoc;
+use weavon::Context;
 use weavon::ast::sort::SortCold as _;
-use weavon::ast::source::NodePath;
+use weavon::document_tools::{self, AddressedDocument, DEFAULT_TOKENS, locate, revision_json};
 use weavon::lint::lint_document;
-use weavon::pipeline::read_bytes;
-use weavon::rag::estimate_tokens;
-use weavon::{Context, Diagnostic, SourceMap};
-use weavon_core::locator::{BlockNo, Locator, Part};
-use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
+use weavon_core::locator::Locator;
 use weavon_core::shared::stringify_blocks;
 use weavon_core::{FormatId, PathKind};
 
-use super::handlers::{input_format, io_error, write_doc};
+use super::handlers::{input_format, io_error};
 use super::tools::{Out, ToolError};
 use super::{Args, McpServer};
 use crate::rpc::quote as q;
 
-const ANALYSIS_ID: &str = concat!("weavon-", env!("CARGO_PKG_VERSION"), "/blocks");
-const DEFAULT_TOKENS: usize = 4000;
 const DEFAULT_MATCHES: usize = 20;
 const MAX_MATCH_TEXT: usize = 300;
-const INPUT_SOURCE: &str = "-";
 pub(super) const ITEMS_PER_DEADLINE_CHECK: usize = 1024;
-
-pub(super) struct Parsed {
-    revision: Revision,
-    pub(super) format: String,
-    pub(super) doc: Pandoc,
-    text: Option<String>,
-    ranges: Vec<Option<Range<usize>>>,
-    sorted_starts: Vec<(usize, usize)>,
-    addressable: bool,
-}
-
-impl Parsed {
-    pub(super) fn address(&self, index: usize) -> Option<String> {
-        let block = BlockNo::new(u32::try_from(index + 1).ok()?)?;
-        let source = self.revision.source_id.as_str();
-        let locator = Locator::new(source, Part::DocBlock { block }).ok()?;
-        self.addressable.then(|| locator.to_string())
-    }
-
-    pub(super) fn block_at(&self, decoded_offset: usize) -> Option<usize> {
-        let after = self
-            .sorted_starts
-            .partition_point(|&(start, _)| start <= decoded_offset);
-        let (_, index) = *self.sorted_starts.get(after.checked_sub(1)?)?;
-        let range = self.ranges.get(index)?.as_ref()?;
-        range.contains(&decoded_offset).then_some(index)
-    }
-
-    pub(super) fn revision_json(&self) -> String {
-        revision_json(&self.revision)
-    }
-
-    fn block_index(&self, part: &Part) -> Result<usize, ToolError> {
-        let count = self.doc.blocks.len();
-        let block = match part {
-            _ if !self.addressable => {
-                return Err(ToolError::option(weavon_data::concat3(
-                    "a ",
-                    &self.format,
-                    " document has no block addresses; read it with no `address`",
-                )));
-            }
-            Part::DocBlock { block } => block.get(),
-            _ => {
-                return Err(ToolError::option(
-                    "`address` names a block, for example `b2`",
-                ));
-            }
-        };
-        match usize::try_from(block - 1) {
-            Ok(index) if index < count => Ok(index),
-            _ if count == 0 => Err(ToolError::option("the document has no blocks")),
-            _ => Err(ToolError::option(format!(
-                "the document has no block b{block}; its blocks are b1 to b{count}"
-            ))),
-        }
-    }
-
-    fn part_text(&self, index: usize, cx: &mut Context) -> Result<String, ToolError> {
-        let range = self.ranges.get(index).cloned().flatten();
-        if let Some(text) = self
-            .text
-            .as_deref()
-            .zip(range)
-            .and_then(|(text, range)| text.get(range))
-        {
-            return Ok(text.to_owned());
-        }
-        let block = Pandoc {
-            blocks: vec![self.doc.blocks[index].clone()],
-            ..Pandoc::default()
-        };
-        markdown(&block, cx)
-    }
-}
-
-fn markdown(doc: &Pandoc, cx: &mut Context) -> Result<String, ToolError> {
-    match write_doc(doc, "llm-markdown", cx)? {
-        weavon::Output::Text(text) => Ok(text.into_string()),
-        weavon::Output::Binary(_) => Ok(String::new()),
-    }
-}
-
-fn revision(source: &str, bytes: &[u8]) -> Revision {
-    Revision::new(
-        source,
-        Sha256Digest::of(bytes),
-        AnalysisId::new(ANALYSIS_ID),
-    )
-}
-
-fn revision_json(revision: &Revision) -> String {
-    format!(
-        r#"{{"source":{},"source_sha256":"{}","analysis_id":{}}}"#,
-        q(&revision.source_id),
-        revision.digest,
-        q(&revision.analysis.segmentation_version)
-    )
-}
 
 /// Omits a member with no value, by rule 7 of ADR 0003.
 pub(super) fn comma_member(key: &str, value: Option<&str>) -> String {
@@ -150,87 +43,13 @@ fn match_json(path: &str, line: Option<usize>, text: &str, address: Option<Strin
     )
 }
 
-fn locate(address: &str) -> Result<Locator, ToolError> {
-    let text = if address.contains('#') {
-        address.to_owned()
-    } else {
-        weavon_data::concat2("-#", address)
-    };
-    text.parse()
-        .map_err(|error: weavon_core::locator::LocatorError| {
-            ToolError::option(format!("the address `{address}` is not valid. {error}"))
-        })
-}
-
-pub(super) fn upper_token_estimate(text: &str) -> usize {
-    let mut words_and_marks = 0;
-    let mut in_word = false;
-    for c in text.chars() {
-        let word = c.is_ascii_alphanumeric();
-        words_and_marks += match c {
-            _ if word => usize::from(!in_word),
-            _ if c.is_whitespace() => 0,
-            _ if c.is_ascii() => 1,
-            _ => c.len_utf8() - 1,
-        };
-        in_word = word;
-    }
-    text.len()
-        .div_ceil(4)
-        .max(words_and_marks)
-        .max(estimate_tokens(text))
-}
-
-#[derive(Debug, PartialEq)]
-struct Capped<'t> {
-    text: &'t str,
-    truncated: bool,
-}
-
-fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
-    if upper_token_estimate(text) <= cap {
-        return Capped {
-            text,
-            truncated: false,
-        };
-    }
-    let start = |end: usize| {
-        let end = (0..=end)
-            .rev()
-            .find(|&end| text.is_char_boundary(end))
-            .unwrap_or_default();
-        text.get(..end).unwrap_or_default()
-    };
-    let (mut fits, mut over) = (
-        0,
-        text.len().min(cap.saturating_mul(4).saturating_add(4)) + 1,
-    );
-    while over - fits > 1 {
-        let middle = fits + (over - fits) / 2;
-        if upper_token_estimate(start(middle)) <= cap {
-            fits = middle;
-        } else {
-            over = middle;
-        }
-    }
-    let start = start(fits);
-    let cut = match start.rfind([' ', '\n']) {
-        Some(end) if !start[..end].trim_end().is_empty() => &start[..end],
-        _ => start,
-    };
-    Capped {
-        text: cut.trim_end(),
-        truncated: true,
-    }
-}
-
 impl McpServer {
     pub(super) fn parse(
         &self,
         path: Option<&str>,
         a: Args<'_>,
         cx: &mut Context,
-    ) -> Result<Parsed, ToolError> {
+    ) -> Result<AddressedDocument, ToolError> {
         let (bytes, name) = self.source_at(path, a, cx)?;
         parse_bytes(name.as_deref(), &bytes, a, cx)
     }
@@ -246,37 +65,8 @@ impl McpServer {
             (path, _) => path,
         };
         let parsed = self.parse(path, a, cx)?;
-        if let Some(named) = named
-            && Path::new(named.path()) != Path::new(&parsed.revision.source_id)
-        {
-            return Err(ToolError::option(weavon_data::concat3(
-                "the address `",
-                address.unwrap_or_default(),
-                "` names another file",
-            )));
-        }
-        let (text, address) = match &locator {
-            Some(locator) => {
-                let index = parsed.block_index(locator.part())?;
-                (parsed.part_text(index, cx)?, parsed.address(index))
-            }
-            None => match &parsed.text {
-                Some(text) => (text.clone(), Some(parsed.revision.source_id.clone())),
-                None => (
-                    markdown(&parsed.doc, cx)?,
-                    Some(parsed.revision.source_id.clone()),
-                ),
-            },
-        };
-        let Capped { text, truncated } =
-            cap_tokens(&text, a.num("tokens").unwrap_or(DEFAULT_TOKENS));
-        Ok(Out::Members(format!(
-            r#""text":{},"revision":{},"tokens":{},"truncated":{truncated}{}"#,
-            q(text),
-            parsed.revision_json(),
-            upper_token_estimate(text),
-            comma_member("address", address.as_deref()),
-        )))
+        let tokens = a.num("tokens").unwrap_or(DEFAULT_TOKENS);
+        Ok(Out::object(&parsed.extract(address, tokens, false, cx)?))
     }
 
     pub(super) fn find(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
@@ -350,7 +140,7 @@ impl McpServer {
                 Err(_) => continue,
             };
             if single {
-                let source = self::revision(&file, &bytes);
+                let source = document_tools::revision(&file, &bytes);
                 revision = weavon_data::concat2(r#","revision":"#, &revision_json(&source));
             }
             let Ok(raw) = std::str::from_utf8(&bytes) else {
@@ -362,7 +152,7 @@ impl McpServer {
                     Err(error) if single => return Err(error),
                     Err(_) => continue,
                 };
-                for (index, block) in parsed.doc.blocks.iter().enumerate() {
+                for (index, block) in parsed.document().blocks.iter().enumerate() {
                     if index % ITEMS_PER_DEADLINE_CHECK == 0 {
                         cx.check_deadline()?;
                     }
@@ -384,7 +174,7 @@ impl McpServer {
             let parsed = parse_bytes(Some(&file), &bytes, a, cx).ok();
             let text = parsed
                 .as_ref()
-                .and_then(|p| p.text.as_deref())
+                .and_then(AddressedDocument::text)
                 .unwrap_or(raw);
             let mut offset = 0;
             for (number, line) in text.split_inclusive('\n').enumerate() {
@@ -416,55 +206,11 @@ impl McpServer {
         let path = a.str("path");
         let parsed = self.parse(path, a, cx)?;
         let options = self.lint_options(path);
-        let diagnostics = lint_document(&parsed.doc, parsed.text.as_deref(), &options, cx);
-        let findings: Vec<String> = diagnostics
-            .iter()
-            .map(|diagnostic| self.finding(&parsed, diagnostic, cx.source_map()))
-            .collect();
-        Ok(Out::Members(format!(
-            r#""findings":[{}],"revision":{}"#,
-            findings.join(","),
-            parsed.revision_json()
-        )))
-    }
-
-    fn finding(&self, parsed: &Parsed, diagnostic: &Diagnostic, sources: &SourceMap) -> String {
-        let address = diagnostic
-            .primary
-            .and_then(|span| parsed.block_at(span.start as usize))
-            .and_then(|index| parsed.address(index));
-        let location = diagnostic
-            .primary
-            .and_then(|span| sources.lookup_range(span))
-            .map(|range| {
-                format!(
-                    r#","location":{{"start_line":{},"start_col":{},"end_line":{},"end_col":{}}}"#,
-                    range.start.line, range.start.col, range.end.line, range.end.col
-                )
-            });
-        let fix = match (&diagnostic.help, &diagnostic.suggestion) {
-            (None, None) => String::new(),
-            (help, suggestion) => {
-                let text = help.clone().unwrap_or_else(|| {
-                    weavon_data::concat3("Use `", suggestion.as_deref().unwrap_or_default(), "`.")
-                });
-                let edit = match (suggestion, &location) {
-                    (Some(suggestion), Some(_)) => {
-                        format!(r#","kind":"edit","replace":{}"#, q(suggestion))
-                    }
-                    _ => String::new(),
-                };
-                format!(r#","fix":{{"text":{}{edit}}}"#, q(&text))
-            }
-        };
-        format!(
-            r#"{{"code":{},"severity":"{}","message":{}{}{}{fix}}}"#,
-            q(&diagnostic.code),
-            diagnostic.severity.as_str(),
-            q(&self.redact_root(&diagnostic.message)),
-            comma_member("address", address.as_deref()),
-            location.unwrap_or_default(),
-        )
+        let mut diagnostics = lint_document(parsed.document(), parsed.text(), &options, cx);
+        for diagnostic in &mut diagnostics {
+            diagnostic.message = self.redact_root(&diagnostic.message);
+        }
+        Ok(Out::object(&parsed.check(&diagnostics, cx.source_map())))
     }
 }
 
@@ -473,51 +219,21 @@ pub(super) fn parse_bytes(
     bytes: &[u8],
     a: Args<'_>,
     cx: &mut Context,
-) -> Result<Parsed, ToolError> {
-    let format = input_format(a, bytes, name)?;
-    let family = weavon::formats::format_spec_with_mode(&format, weavon::CompatMode::Native).name;
-    let addressable = !matches!(
-        FormatId::from_name(&family),
-        Some(FormatId::Pdf | FormatId::Pptx | FormatId::Xlsx)
-    );
-    cx.span_table_mut().clear();
-    cx.set_track_source_spans(true);
-    let read = read_bytes(
+) -> Result<AddressedDocument, ToolError> {
+    Ok(AddressedDocument::read(
         bytes,
-        name.unwrap_or_default(),
-        Some(&format),
+        name,
+        a.str("from"),
         false,
         false,
         cx,
-    )?;
-    let count = read.document.blocks.len();
-    let mut ranges = Vec::with_capacity(count);
-    let mut sorted_starts = Vec::with_capacity(count);
-    for index in 0..count {
-        let path = u32::try_from(index).map(|index| NodePath::from_indices([index]));
-        let range = path
-            .ok()
-            .and_then(|path| Some(cx.span_table().get(&path)?.range()));
-        if let Some(range) = &range {
-            sorted_starts.push((range.start, index));
-        }
-        ranges.push(range);
-    }
-    sorted_starts.sort_unstable();
-    Ok(Parsed {
-        revision: revision(name.unwrap_or(INPUT_SOURCE), bytes),
-        format,
-        doc: read.document,
-        text: read.text,
-        ranges,
-        sorted_starts,
-        addressable,
-    })
+    )?)
 }
 
 #[cfg(test)]
 mod tests {
     use serde_json::{Value, json};
+    use weavon_core::revision::Sha256Digest;
 
     use super::*;
     use crate::mcp::{MIB, McpConfig, structured, temp_root};
@@ -692,7 +408,8 @@ mod tests {
         assert_eq!(revision["source"], "a#1.md");
         let digest = Sha256Digest::of(text.as_bytes()).to_string();
         assert_eq!(revision["source_sha256"], digest.as_str());
-        assert_eq!(revision["analysis_id"], ANALYSIS_ID);
+        let analysis_id = concat!("weavon-", env!("CARGO_PKG_VERSION"), "/blocks");
+        assert_eq!(revision["analysis_id"], analysis_id);
 
         for args in [
             json!({"path": "a#1.md", "address": "b2"}),
@@ -777,50 +494,6 @@ mod tests {
             message(&refused),
             "a pdf document has no block addresses; read it with no `address`"
         );
-    }
-
-    #[test]
-    fn cap_tokens_keeps_a_start_of_the_text_within_the_cap() {
-        let cut = |text| Capped {
-            text,
-            truncated: true,
-        };
-        let texts = [
-            String::new(),
-            "one two three".to_owned(),
-            "word ".repeat(1000),
-            "line\r\n".repeat(300),
-            "é".repeat(999),
-            "東京".repeat(500),
-            "a,".repeat(700),
-            "🙂 x".repeat(300),
-            format!(" {}", "x".repeat(50)),
-        ];
-        for text in &texts {
-            for cap in [0, 1, 3, 10, 100, 5000, usize::MAX] {
-                let Capped {
-                    text: start,
-                    truncated,
-                } = cap_tokens(text, cap);
-                assert!(text.starts_with(start), "{cap}");
-                assert_eq!(truncated, upper_token_estimate(text) > cap, "{cap}");
-                if truncated {
-                    assert!(upper_token_estimate(start) <= cap, "{cap}: {start}");
-                    assert!(!start.ends_with(char::is_whitespace), "{cap}: {start}");
-                } else {
-                    assert_eq!(start, text);
-                }
-            }
-        }
-        assert_eq!(cap_tokens("one two three four", 3), cut("one two"));
-        assert_eq!(cap_tokens("one\r\ntwo\r\nthree four", 3), cut("one\r\ntwo"));
-        assert_eq!(cap_tokens("🙂a", 3), cut("🙂"));
-        assert_eq!(cap_tokens("東aa", 2), cut("東"));
-        let spaced = format!(" {}", "x".repeat(50));
-        assert_eq!(cap_tokens(&spaced, 5), cut(&spaced[..20]));
-        for (text, at_least) in [("東京都", 3), ("🙂🙂", 4), ("привет мир", 3)] {
-            assert!(upper_token_estimate(text) >= at_least, "{text}");
-        }
     }
 
     #[test]
@@ -913,20 +586,6 @@ mod tests {
             .collect();
         assert_eq!(w006.len(), 1, "{linted}");
         std::fs::remove_dir_all(&root).unwrap();
-    }
-
-    #[test]
-    fn a_finding_with_no_location_has_no_edit_fix() {
-        let server = McpServer::new(McpConfig::default()).unwrap();
-        let mut cx = Context::pure();
-        let parsed = parse_bytes(None, b"Text.\n", crate::mcp::Args(None), &mut cx).unwrap();
-        let diagnostic = Diagnostic::warning("W005", "no target").with_suggestion("#title");
-        let finding: Value =
-            serde_json::from_str(&server.finding(&parsed, &diagnostic, cx.source_map())).unwrap();
-        assert_eq!(
-            finding,
-            json!({"code": "W005", "severity": "warning", "message": "no target", "fix": {"text": "Use `#title`."}})
-        );
     }
 
     #[test]

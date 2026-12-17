@@ -289,6 +289,102 @@ WeavonResult weavon_lint(const uint8_t *input, size_t input_len, const char *fro
                          const char *format);
 
 /*
+ * The read settings and the control of weavon_inspect, weavon_extract,
+ * weavon_check and weavon_chunk_ex. Initialize the struct with
+ * weavon_document_options_default(), so that struct_size is set.
+ * struct_size has the rules of WeavonConvertOptions.struct_size. A NULL
+ * options pointer gives the default options.
+ */
+typedef struct WeavonDocumentOptions {
+    /* The size of this struct in bytes. */
+    size_t struct_size;
+    /* The input format, for example "markdown", or NULL to find the format
+     * from source and the input bytes. */
+    const char *from;
+    /* The source name in the addresses and the revision, for example
+     * "report.md", or NULL for "-". */
+    const char *source;
+    /* Not 0: HTML input keeps only the main article. */
+    int32_t main_content;
+    /* Not 0: cleans the document for a language model. */
+    int32_t clean;
+    /* The longest time of the call in milliseconds, or 0 for no limit. The
+     * limits of WeavonConvertOptions.timeout_ms apply. */
+    uint64_t timeout_ms;
+    /* A token from weavon_cancel_token_new, or NULL. */
+    const WeavonCancelToken *cancel_token;
+} WeavonDocumentOptions;
+
+/* Returns the default document options with struct_size set. */
+WeavonDocumentOptions weavon_document_options_default(void);
+
+/*
+ * The document calls read the input in native mode and return JSON. An
+ * address is SOURCE#bN, where N counts the top-level blocks from 1, for
+ * example "report.md#b2". PDF, PPTX and XLSX documents have no addresses.
+ * Each JSON object has the member "revision": {"source", "source_sha256",
+ * "analysis_id"}. A cancel gives WEAVON_ERR_CANCELLED, and a timeout gives
+ * WEAVON_ERR_TIMEOUT. Weavon checks the token and the deadline while it
+ * reads, between steps and before it returns. The source span pass of
+ * weavon_inspect, weavon_extract and weavon_check, and the checks of
+ * weavon_check, run to their end before the call sees a cancel.
+ */
+
+/*
+ * Returns the format, the metadata keys, the outline and the address of
+ * each top-level block, as JSON: {"format", "blocks", "metadata",
+ * "outline": [{"level", "id", "text", "address"}], "revision",
+ * "parts": [{"kind", "address"}]}.
+ */
+WeavonResult weavon_inspect(const uint8_t *input, size_t input_len,
+                            const WeavonDocumentOptions *options);
+
+/*
+ * Returns the text of a document, or of one block, as JSON: {"text",
+ * "revision", "tokens", "truncated", "address"}. The text of a text format
+ * is the source text. The text of another format is Markdown for a
+ * language model.
+ *
+ * address   A block address, for example "b2" or "report.md#b2", or NULL
+ *           for the whole document. An address of another source, an
+ *           address of a block that the document does not have, and an
+ *           address of a PDF, PPTX or XLSX document give
+ *           WEAVON_ERR_INVALID_ARG.
+ * tokens    The largest token estimate of the text. 0 gives an empty
+ *           text. The other interfaces use 4000 when the caller gives no
+ *           value.
+ * envelope  Not 0: puts the text in an untrusted-content envelope that
+ *           names the source and its SHA-256.
+ */
+WeavonResult weavon_extract(const uint8_t *input, size_t input_len, const char *address,
+                            size_t tokens, int32_t envelope,
+                            const WeavonDocumentOptions *options);
+
+/*
+ * Checks a document and returns each finding with its address, as JSON:
+ * {"findings": [{"code", "severity", "message", "address", "location",
+ * "fix"}], "revision"}. The checks do not read linked files.
+ */
+WeavonResult weavon_check(const uint8_t *input, size_t input_len,
+                          const WeavonDocumentOptions *options);
+
+/*
+ * Splits a document into JSON Lines chunks, as weavon_chunk does, with the
+ * read settings, the cancel token and the timeout of options.
+ */
+WeavonResult weavon_chunk_ex(const uint8_t *input, size_t input_len, size_t max_tokens,
+                             size_t overlap_tokens, const WeavonDocumentOptions *options);
+
+/*
+ * Compares two documents, as weavon_diff does, and stops on cancel_token or
+ * after timeout_ms milliseconds. A timeout_ms of 0 means no limit.
+ */
+WeavonResult weavon_diff_ex(const uint8_t *old_input, size_t old_len, const char *old_from,
+                            const uint8_t *new_input, size_t new_len, const char *new_from,
+                            const char *to, const char *author, uint64_t timeout_ms,
+                            const WeavonCancelToken *cancel_token);
+
+/*
  * Releases the buffers of *result and sets each field of *result to 0 or
  * NULL. A NULL result, a result with NULL data and a NULL error, and a
  * second call on the same result are no-ops. Do not use the old buffers of

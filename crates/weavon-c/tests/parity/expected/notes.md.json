@@ -1,0 +1,200 @@
+{
+  "source": "notes.md",
+  "address": "b2",
+  "chunk_options": {
+    "max_tokens": 40,
+    "overlap_tokens": 8
+  },
+  "inspect": {
+    "format": "markdown",
+    "blocks": 9,
+    "metadata": [
+      "title"
+    ],
+    "outline": [
+      {
+        "level": 1,
+        "id": "field-notes",
+        "text": "Field notes",
+        "address": "notes.md#b1"
+      },
+      {
+        "level": 2,
+        "id": "method",
+        "text": "Method",
+        "address": "notes.md#b3"
+      },
+      {
+        "level": 2,
+        "id": "results",
+        "text": "Results",
+        "address": "notes.md#b6"
+      }
+    ],
+    "revision": {
+      "source": "notes.md",
+      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "parts": [
+      {
+        "kind": "Header",
+        "address": "notes.md#b1"
+      },
+      {
+        "kind": "Para",
+        "address": "notes.md#b2"
+      },
+      {
+        "kind": "Header",
+        "address": "notes.md#b3"
+      },
+      {
+        "kind": "OrderedList",
+        "address": "notes.md#b4"
+      },
+      {
+        "kind": "Table",
+        "address": "notes.md#b5"
+      },
+      {
+        "kind": "Header",
+        "address": "notes.md#b6"
+      },
+      {
+        "kind": "BlockQuote",
+        "address": "notes.md#b7"
+      },
+      {
+        "kind": "CodeBlock",
+        "address": "notes.md#b8"
+      },
+      {
+        "kind": "Para",
+        "address": "notes.md#b9"
+      }
+    ]
+  },
+  "extract": {
+    "text": "---\ntitle: Field notes\n---\n\n# Field notes\n\nThe survey covers three sites. Read [the method](#method) and\n[the summary](#sumary) first.\n\n## Method\n\n1. Walk the line from north to south.\n2. Count each plant within one metre of the line.\n\n| Site | Plants |\n|------|-------:|\n| A    | 12     |\n| B    | 7      |\n\n## Results\n\n> The north site had the most plants.\n\n```text\nA 12\nB 7\n```\n\nEach count is an estimate. The team counts again each spring, and the\nsecond count replaces the first.\n",
+    "revision": {
+      "source": "notes.md",
+      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 140,
+    "truncated": false,
+    "address": "notes.md"
+  },
+  "extract_address": {
+    "text": "The survey covers three sites. Read [the method](#method) and\n[the summary](#sumary) first.",
+    "revision": {
+      "source": "notes.md",
+      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "analysis_id": "weavon-VERSION/blocks"
+    },
+    "tokens": 26,
+    "truncated": false,
+    "address": "notes.md#b2"
+  },
+  "check": {
+    "findings": [
+      {
+        "code": "W005",
+        "severity": "warning",
+        "message": "the link target #sumary is not an identifier of the document",
+        "address": "notes.md#b2",
+        "location": {
+          "start_line": 8,
+          "start_col": 15,
+          "end_line": 8,
+          "end_col": 22
+        },
+        "fix": {
+          "text": "link to an existing heading or element identifier"
+        }
+      }
+    ],
+    "revision": {
+      "source": "notes.md",
+      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "analysis_id": "weavon-VERSION/blocks"
+    }
+  },
+  "chunks": [
+    {
+      "index": 0,
+      "heading_path": [
+        "Field notes"
+      ],
+      "markdown": "# Field notes\n\nThe survey covers three sites. Read [the method](#method) and [the summary](#sumary) first.",
+      "token_estimate": 24,
+      "char_count": 106,
+      "block_start": 0,
+      "block_end": 2,
+      "metadata": {
+        "title": "Field notes"
+      }
+    },
+    {
+      "index": 1,
+      "heading_path": [
+        "Field notes",
+        "Method"
+      ],
+      "markdown": "## Method\n\n1.  Walk the line from north to south.\n2.  Count each plant within one metre of the line.",
+      "token_estimate": 26,
+      "char_count": 100,
+      "block_start": 2,
+      "block_end": 4,
+      "metadata": {
+        "title": "Field notes"
+      }
+    },
+    {
+      "index": 2,
+      "heading_path": [
+        "Field notes",
+        "Method"
+      ],
+      "markdown": "| Site | Plants |\n|------|-------:|\n| A    |     12 |\n| B    |      7 |",
+      "token_estimate": 20,
+      "char_count": 71,
+      "block_start": 4,
+      "block_end": 5,
+      "metadata": {
+        "title": "Field notes"
+      }
+    },
+    {
+      "index": 3,
+      "heading_path": [
+        "Field notes",
+        "Results"
+      ],
+      "markdown": "## Results\n\n> The north site had the most plants.\n\n```text\nA 12\nB 7\n```",
+      "token_estimate": 20,
+      "char_count": 71,
+      "block_start": 5,
+      "block_end": 8,
+      "metadata": {
+        "title": "Field notes"
+      }
+    },
+    {
+      "index": 4,
+      "heading_path": [
+        "Field notes",
+        "Results"
+      ],
+      "markdown": "```text\nA 12\nB 7\n```\n\nEach count is an estimate. The team counts again each spring, and the second count replaces the first.",
+      "token_estimate": 32,
+      "char_count": 124,
+      "block_start": 7,
+      "block_end": 9,
+      "metadata": {
+        "title": "Field notes"
+      }
+    }
+  ]
+}

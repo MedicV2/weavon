@@ -3,11 +3,16 @@
 import type {
   BinaryInput,
   BinaryOutputFormat,
+  CheckResult,
   ChunkOptions,
   ConvertOptions,
   ConversionDiagnostic,
   DiffOptions,
+  DocumentOptions,
+  ExtractOptions,
+  ExtractResult,
   HtmlMathMethod,
+  InspectResult,
   LintFinding,
   LintOptions,
   LogEntry,
@@ -21,16 +26,25 @@ export { MAX_INPUT_BYTES, MAX_REQUEST_BYTES, WeavonError, ResultCode } from "./c
 export type {
   BinaryInput,
   BinaryOutputFormat,
+  BlockAddress,
   CaptionPosition,
+  CheckFinding,
+  CheckResult,
   ChunkOptions,
   CiteMethod,
   ConvertOptions,
   ConversionDiagnostic,
   DiagnosticLocation,
   DiffOptions,
+  DocumentOptions,
   EmailObfuscation,
+  ExtractOptions,
+  ExtractResult,
   HighlightStyle,
   HtmlMathMethod,
+  InspectResult,
+  OutlineEntry,
+  Revision,
   LintFinding,
   LintLocation,
   LintOptions,
@@ -258,14 +272,28 @@ export declare function convertWithLog(
   options: ConvertOptions & { cancelToken?: CancelToken; progress?: (event: ProgressEvent) => void },
 ): ConvertWithLogResult<string | Buffer>;
 /**
+ * The options that stop an async call. A stopped call rejects with the code
+ * `ResultCode.CANCELLED`. With `cancelToken` or `signal`, the call runs the
+ * WebAssembly module in a worker thread, and a cancel stops the worker. The
+ * exception is `convertAsync` on the native addon, which runs on the libuv
+ * thread pool. With neither option, the call runs on the calling thread.
+ */
+export interface StopOptions {
+  /** A token whose `cancel()` stops the call. */
+  cancelToken?: CancelToken;
+  /** A signal whose abort stops the call. */
+  signal?: AbortSignal;
+}
+
+/**
  * Asynchronously converts a document. On the native N-API addon this runs on
  * the libuv thread pool off the JS event loop so `CancelToken.cancel()` can
- * interrupt in-flight work. On the WebAssembly backend conversion runs
- * synchronously on the calling thread; use a Worker thread for mid-flight
- * cancellation.
+ * interrupt in-flight work. On the WebAssembly backend, with `cancelToken` or
+ * `signal`, the conversion runs in a worker thread, and a cancel stops the
+ * worker. With neither, it runs on the calling thread.
  */
-export declare function convertAsync(input: string | BinaryInput, options?: NativeConvertOptions): Promise<string | Buffer>;
-export declare function convertAsync(options: ConvertOptions & { cancelToken?: CancelToken; progress?: (event: ProgressEvent) => void }): Promise<string | Buffer>;
+export declare function convertAsync(input: string | BinaryInput, options?: NativeConvertOptions & StopOptions): Promise<string | Buffer>;
+export declare function convertAsync(options: ConvertOptions & StopOptions & { progress?: (event: ProgressEvent) => void }): Promise<string | Buffer>;
 /** Diff formats supported by the default npm WebAssembly bundle (`--features pdf`). */
 export type WasmDiffFormat = "criticmarkup" | "html" | "html5" | "markdown" | "md" | "json" | "pdf";
 /** Diff formats including `docx` (requires the native N-API addon or a custom WASM build with `--features office`). */
@@ -286,6 +314,44 @@ export declare function lint(
   options?: Omit<LintOptions, "input"> & { cancelToken?: CancelToken },
 ): LintFinding[] | Record<string, unknown> | string;
 export declare function lint(options: LintOptions & { cancelToken?: CancelToken }): LintFinding[] | Record<string, unknown> | string;
+
+/** The options of the module functions `inspect` and `check`, without the input. */
+export type DocumentCallOptions = Omit<DocumentOptions, "input" | "inputBase64"> & StopOptions;
+/** The options of the module function `extract`, without the input. */
+export type ExtractCallOptions = Omit<ExtractOptions, "input" | "inputBase64"> & StopOptions;
+
+/**
+ * Returns the format, the metadata keys, the outline and the address of each
+ * top-level block. An address is `SOURCE#bN`, where `N` counts the top-level
+ * blocks from 1. `source` sets SOURCE, and its default is `-`. The document
+ * calls run on the WebAssembly module, also when the native addon is loaded.
+ */
+export declare function inspect(input: string | BinaryInput, options?: DocumentCallOptions): InspectResult;
+export declare function inspect(options: DocumentOptions & StopOptions): InspectResult;
+/** Returns the text of the document, or of the block at `address`, with at most `tokens` tokens. */
+export declare function extract(input: string | BinaryInput, options?: ExtractCallOptions): ExtractResult;
+export declare function extract(options: ExtractOptions & StopOptions): ExtractResult;
+/** Checks a document and returns each finding with the address of its block. */
+export declare function check(input: string | BinaryInput, options?: DocumentCallOptions): CheckResult;
+export declare function check(options: DocumentOptions & StopOptions): CheckResult;
+
+export declare function inspectAsync(input: string | BinaryInput, options?: DocumentCallOptions): Promise<InspectResult>;
+export declare function inspectAsync(options: DocumentOptions & StopOptions): Promise<InspectResult>;
+export declare function extractAsync(input: string | BinaryInput, options?: ExtractCallOptions): Promise<ExtractResult>;
+export declare function extractAsync(options: ExtractOptions & StopOptions): Promise<ExtractResult>;
+export declare function checkAsync(input: string | BinaryInput, options?: DocumentCallOptions): Promise<CheckResult>;
+export declare function checkAsync(options: DocumentOptions & StopOptions): Promise<CheckResult>;
+export declare function chunkAsync(
+  input: string | BinaryInput,
+  options?: Omit<ChunkOptions, "input"> & { overlap?: number } & StopOptions,
+): Promise<WeavonChunk[]>;
+export declare function chunkAsync(options: ChunkOptions & { overlap?: number } & StopOptions): Promise<WeavonChunk[]>;
+export declare function diffAsync(
+  oldInput: string | BinaryInput,
+  newInput: string | BinaryInput,
+  options?: Omit<DiffOptions, "old" | "new"> & StopOptions,
+): Promise<string | Uint8Array>;
+export declare function diffAsync(options: DiffOptions & StopOptions): Promise<string | Uint8Array>;
 
 // The client.
 
@@ -333,6 +399,12 @@ export declare class WeavonClient {
   lint(options: LintOptions & { format: "human"; cancelToken?: CancelToken }): string;
   lint(options: LintOptions & { format: "sarif"; cancelToken?: CancelToken }): Record<string, unknown>;
   lint(options: LintOptions & { cancelToken?: CancelToken }): LintFinding[];
+  /** Returns the format, the outline and the address of each top-level block. */
+  inspect(options: DocumentOptions & { cancelToken?: CancelToken }): InspectResult;
+  /** Returns the text of the document, or of the block at `address`. */
+  extract(options: ExtractOptions & { cancelToken?: CancelToken }): ExtractResult;
+  /** Checks a document and returns each finding with the address of its block. */
+  check(options: DocumentOptions & { cancelToken?: CancelToken }): CheckResult;
   /** Reads a document into the Pandoc JSON AST. */
   parse(input: string | BinaryInput, options?: ParseOptions): AstDoc;
   /** Writes a document and returns the output text. */

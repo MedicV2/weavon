@@ -21,6 +21,7 @@
 //! [`drop_deep`]: weavon_ast::drop_deep
 
 mod call;
+mod documents;
 mod operations;
 
 use std::ffi::{CStr, CString, c_char};
@@ -34,8 +35,13 @@ use weavon::rag::ChunkOptions;
 use weavon_core::{CancelToken, DiagnosticFormat};
 
 use call::{Failure, check_input, compat_mode, finish, guarded};
+pub use documents::{
+    WeavonDocumentOptions, weavon_check, weavon_chunk_ex, weavon_diff_ex,
+    weavon_document_options_default, weavon_extract, weavon_inspect,
+};
 use operations::{
-    ConvertRequest, Document, chunk, convert, diff, lint, list_input_formats, list_output_formats,
+    Control, ConvertRequest, Document, DocumentRequest, chunk, convert, diff, lint,
+    list_input_formats, list_output_formats,
 };
 
 /// The call succeeded.
@@ -132,67 +138,37 @@ pub struct WeavonConvertOptions {
     pub math_method: *const c_char,
 }
 
-/// Maximum accepted `WeavonConvertOptions.struct_size` for forward
-/// compatibility with newer callers whose headers append additional fields.
 const MAX_OPTIONS_STRUCT_SIZE: usize = 4096;
 
-/// Reads caller-supplied [`WeavonConvertOptions`] with `struct_size` validation.
-///
-/// Accepts `struct_size == 0` (zero-initialized full struct) or an aligned
-/// `struct_size >= size_of::<WeavonConvertOptions>()` up to
-/// [`MAX_OPTIONS_STRUCT_SIZE`] for forward compatibility, and rejects any
-/// smaller non-zero size so partial structs cannot be read past their bounds.
-///
 /// # Safety
 ///
 /// If `options` is non-null, it points to at least the leading `struct_size`
-/// field, and if `struct_size == 0` or `struct_size >= size_of::<WeavonConvertOptions>()`
-/// it points to at least `size_of::<WeavonConvertOptions>()` readable bytes.
+/// field, and if `struct_size == 0` or `struct_size >= size_of::<T>()` it
+/// points to at least `size_of::<T>()` readable bytes.
 #[allow(
     unsafe_code,
     reason = "is an unsafe function over a raw pointer from the C caller"
 )]
-unsafe fn read_convert_options(
-    options: *const WeavonConvertOptions,
-) -> Result<WeavonConvertOptions, Failure> {
+unsafe fn read_options<T: Copy>(options: *const T, name: &str, default: T) -> Result<T, Failure> {
     if options.is_null() {
-        return Ok(weavon_convert_options_default());
+        return Ok(default);
     }
-    let full_size = std::mem::size_of::<WeavonConvertOptions>();
-    let align = std::mem::align_of::<WeavonConvertOptions>();
-    let base = options.cast::<u8>();
-    // SAFETY: caller guarantees `options` points to at least `struct_size`.
-    let struct_size = unsafe { ptr::read_unaligned(base.cast::<usize>()) };
+    let full_size = std::mem::size_of::<T>();
+    let align = std::mem::align_of::<T>();
+    // SAFETY: the caller guarantees that `options` points to at least `struct_size`.
+    let struct_size = unsafe { ptr::read_unaligned(options.cast::<usize>()) };
     if struct_size != 0
         && (struct_size < full_size
             || struct_size > MAX_OPTIONS_STRUCT_SIZE
             || !struct_size.is_multiple_of(align))
     {
         return Err(Failure::InvalidArg(format!(
-            "invalid WeavonConvertOptions.struct_size {struct_size} (expected 0 or >= {full_size})"
+            "invalid {name}.struct_size {struct_size} (expected 0 or >= {full_size})"
         )));
     }
-
-    let mut opts = weavon_convert_options_default();
-    macro_rules! read_field {
-        ($field:ident, $ty:ty) => {
-            let offset = std::mem::offset_of!(WeavonConvertOptions, $field);
-            // SAFETY: `struct_size == 0` or `struct_size >= full_size`, so every
-            // known field lies wholly within the caller buffer.
-            opts.$field = unsafe { ptr::read_unaligned(base.add(offset).cast::<$ty>()) };
-        };
-    }
-    read_field!(mode, i32);
-    read_field!(main_content, i32);
-    read_field!(clean, i32);
-    read_field!(base_url, *const c_char);
-    read_field!(timeout_ms, u64);
-    read_field!(cancel_token, *const WeavonCancelToken);
-    read_field!(standalone, u8);
-    read_field!(table_of_contents, u8);
-    read_field!(math_method, *const c_char);
-    opts.struct_size = full_size;
-    Ok(opts)
+    // SAFETY: `struct_size == 0` or `struct_size >= full_size`, so each known
+    // field lies wholly in the buffer of the caller.
+    Ok(unsafe { ptr::read_unaligned(options) })
 }
 
 /// Maximum representable conversion timeout (100 years in milliseconds),
@@ -292,8 +268,14 @@ pub unsafe extern "C" fn weavon_convert_with_reference_doc(
 ) -> WeavonResult {
     guarded(
         || {
-            // SAFETY: caller guarantees `options` is null or satisfies `read_convert_options`.
-            let opts = unsafe { read_convert_options(options)? };
+            // SAFETY: the caller guarantees that `options` is null or satisfies `read_options`.
+            let opts = unsafe {
+                read_options(
+                    options,
+                    "WeavonConvertOptions",
+                    weavon_convert_options_default(),
+                )?
+            };
             let mode = compat_mode(opts.mode)?;
             // SAFETY: caller guarantees pointer contracts for all arguments and option fields.
             let (input, from, to, base_url, math_method, cancel_token) = unsafe {
@@ -323,8 +305,10 @@ pub unsafe extern "C" fn weavon_convert_with_reference_doc(
                 main_content: opts.main_content != 0,
                 clean: opts.clean != 0,
                 base_url,
-                deadline,
-                cancel_token,
+                control: Control {
+                    deadline,
+                    cancel_token,
+                },
                 standalone: opts.standalone != 0,
                 math_method,
                 table_of_contents: opts.table_of_contents != 0,
@@ -586,7 +570,7 @@ pub unsafe extern "C" fn weavon_diff(
             };
             Ok((old, new, to, author))
         },
-        |(old, new, to, author)| diff(old, new, to, author),
+        |(old, new, to, author)| diff(old, new, to, author, &Control::default()),
     )
 }
 
@@ -622,15 +606,21 @@ pub unsafe extern "C" fn weavon_chunk(
                 )
             };
             check_input("input", input)?;
-            Ok(Document { input, from })
+            Ok(DocumentRequest {
+                document: Document { input, from },
+                source: None,
+                main_content: main_content != 0,
+                clean: clean != 0,
+                control: Control::default(),
+            })
         },
-        |document| {
+        |request| {
             let options = ChunkOptions {
                 max_tokens,
                 overlap_tokens,
                 ..ChunkOptions::default()
             };
-            chunk(document, &options, main_content != 0, clean != 0)
+            chunk(&request, &options)
         },
     )
 }

@@ -29,6 +29,23 @@ test("weavon/ast package export points to ast.d.ts matching ast.mjs runtime expo
   assert.equal("loadWeavon" in astModule, false);
 });
 
+test("each .d.ts declares each runtime export of its module", async () => {
+  const modules = ["index", "src/adapters/records", "src/adapters/langchain", "src/adapters/llamaindex", "src/adapters/vercel"];
+  for (const path of modules) {
+    const runtime = await import(`../${path}.mjs`);
+    const dts = readFileSync(join(PKG_DIR, `${path}.d.ts`), "utf8");
+    const declared = new Set(
+      [...dts.matchAll(/^export declare (?:const|function|class) (\w+)/gm)].map((m) => m[1]),
+    );
+    for (const [, names] of dts.matchAll(/^export \{([^}]*)\} from/gm)) {
+      for (const name of names.split(",").map((part) => part.trim()).filter(Boolean)) {
+        declared.add(name);
+      }
+    }
+    assert.deepEqual([...declared].sort(), Object.keys(runtime).sort(), path);
+  }
+});
+
 test("invalid explicit WEAVON_NATIVE_PATH fails with WeavonError and cause instead of falling back", () => {
   const indexUrl = pathToFileURL(join(PKG_DIR, "index.mjs")).href;
   const script = `

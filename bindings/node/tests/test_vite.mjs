@@ -81,6 +81,9 @@ function buildTrappingWasm() {
     ["weavon_wasm_diff", 2, [0x00, 0x0b]],
     ["weavon_wasm_chunk", 2, [0x00, 0x0b]],
     ["weavon_wasm_lint", 2, [0x00, 0x0b]],
+    ["weavon_wasm_inspect", 2, [0x00, 0x0b]],
+    ["weavon_wasm_extract", 2, [0x00, 0x0b]],
+    ["weavon_wasm_check", 2, [0x00, 0x0b]],
   ];
 
   const typeSection = section(1, encodeVec(types));

@@ -922,6 +922,7 @@ int main(void) {
     WeavonResult result;
     WeavonCancelToken *token;
     WeavonConvertOptions opts;
+    WeavonDocumentOptions doc;
     memset(&zeroed, 0, sizeof zeroed);
     weavon_result_free(&zeroed);
     weavon_result_free(NULL);
@@ -988,6 +989,21 @@ int main(void) {
     result = weavon_convert(NULL, 3, NULL, "html", WEAVON_MODE_NATIVE);
     if (result.status != WEAVON_ERR_INVALID_ARG || result.data != NULL || result.error == NULL) {
         return 3;
+    }
+    weavon_result_free(&result);
+    doc = weavon_document_options_default();
+    doc.from = "markdown";
+    doc.source = "a.md";
+    result = weavon_inspect((const uint8_t *)input, sizeof input - 1, &doc);
+    if (result.status != WEAVON_OK ||
+        strstr((const char *)result.data, "\"address\":\"a.md#b1\"") == NULL) {
+        return 11;
+    }
+    weavon_result_free(&result);
+    result = weavon_extract((const uint8_t *)input, sizeof input - 1, "b1", 4000, 0, &doc);
+    if (result.status != WEAVON_OK ||
+        strstr((const char *)result.data, "\"address\":\"a.md#b1\"") == NULL) {
+        return 12;
     }
     weavon_result_free(&result);
     printf("ok %s\n", weavon_version());

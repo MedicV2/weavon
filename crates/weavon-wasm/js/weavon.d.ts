@@ -329,10 +329,14 @@ export interface DiffOptions {
 
 /** The options of `WeavonWasm.chunk`. */
 export interface ChunkOptions {
-  /** The document. */
-  input: string;
-  /** The input format. The default finds it from the text. */
+  /** The document: text, or bytes for a binary format. */
+  input?: string | BinaryInput;
+  /** The document bytes as base64 text. Give `input` or `inputBase64`, not both. */
+  inputBase64?: string;
+  /** The input format. The default finds it from `source` and the bytes. */
   from?: string;
+  /** The file name of the input, for example `notes.docx`. */
+  source?: string;
   /** The largest token estimate of a chunk. The default is 512. */
   maxTokens?: number;
   /** The tokens that a chunk repeats from the previous chunk. The default is 64. */
@@ -393,6 +397,93 @@ export interface LintFinding {
   suggestion: string | null;
 }
 
+/** The options of `WeavonWasm.inspect` and `WeavonWasm.check`. */
+export interface DocumentOptions {
+  /** The document: text, or bytes for a binary format. */
+  input?: string | BinaryInput;
+  /** The document bytes as base64 text. Give `input` or `inputBase64`, not both. */
+  inputBase64?: string;
+  /** The input format. The default finds it from `source` and the bytes. */
+  from?: string;
+  /** The source name of the addresses and the revision, for example `notes.md`. The default is `-`. */
+  source?: string;
+  /** Keeps only the main article of HTML input. */
+  mainContent?: boolean;
+  /** Cleans the document for a language model. */
+  clean?: boolean;
+}
+
+/** The options of `WeavonWasm.extract`. */
+export interface ExtractOptions extends DocumentOptions {
+  /** A block address, for example `b2` or `notes.md#b2`. The default is the whole document. */
+  address?: string;
+  /** The largest token estimate of the text. The default is 4000. */
+  tokens?: number;
+  /** Puts the text in an untrusted-content envelope. */
+  envelope?: boolean;
+}
+
+/** The source, the SHA-256 of the input bytes and the analysis of a result. */
+export interface Revision {
+  source: string;
+  source_sha256: string;
+  analysis_id: string;
+}
+
+/**
+ * The block address `SOURCE#bN`, where `N` counts the top-level blocks from 1.
+ * PDF, PPTX and XLSX documents have no addresses.
+ */
+export type BlockAddress = string;
+
+/** One heading of the outline. */
+export interface OutlineEntry {
+  level: number;
+  id: string;
+  text: string;
+  address?: BlockAddress;
+}
+
+/** The result of `WeavonWasm.inspect`. */
+export interface InspectResult {
+  format: string;
+  blocks: number;
+  /** The metadata keys. */
+  metadata: string[];
+  outline: OutlineEntry[];
+  revision: Revision;
+  /** The kind and the address of each top-level block. */
+  parts: Array<{ kind: string; address?: BlockAddress }>;
+}
+
+/** The result of `WeavonWasm.extract`. */
+export interface ExtractResult {
+  text: string;
+  revision: Revision;
+  /** The token estimate of `text`. */
+  tokens: number;
+  /** `true` when the token limit cut the text. */
+  truncated: boolean;
+  /** The block address, or the source name for the whole document. */
+  address?: string;
+}
+
+/** One finding of `WeavonWasm.check`. Lines and columns start at 1. */
+export interface CheckFinding {
+  code: string;
+  severity: "error" | "warning" | "info" | "hint";
+  message: string;
+  address?: BlockAddress;
+  location?: { start_line: number; start_col: number; end_line: number; end_col: number };
+  fix?: { text: string; kind?: "edit"; replace?: string };
+}
+
+/** The result of `WeavonWasm.check`. */
+export interface CheckResult {
+  findings: CheckFinding[];
+  revision: Revision;
+}
+
 /** Loads the module and returns a `WeavonWasm` instance. */
 export declare function createWeavon(source: WasmSource): Promise<WeavonWasm>;
 
@@ -436,4 +527,10 @@ export declare class WeavonWasm {
   lint(options: LintOptions & { format: "sarif" }): Record<string, unknown>;
   /** Checks a document and returns the findings. */
   lint(options: LintOptions): LintFinding[];
+  /** Returns the format, the outline and the address of each top-level block. */
+  inspect(options: DocumentOptions): InspectResult;
+  /** Returns the text of the document, or of the block at `address`. */
+  extract(options: ExtractOptions): ExtractResult;
+  /** Checks a document and returns each finding with its block address. */
+  check(options: DocumentOptions): CheckResult;
 }
