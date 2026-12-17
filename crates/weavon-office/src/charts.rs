@@ -35,7 +35,9 @@ mod value;
 pub(crate) mod xml;
 
 pub use crate::edit::pptx::chart::{build_pptx_with_chart, embed_pptx_chart};
-pub use crate::edit::xlsx::chart::{build_xlsx_with_chart, embed_xlsx_chart};
+pub use crate::edit::xlsx::chart::{
+    build_xlsx_with_chart, embed_xlsx_chart, embed_xlsx_range_chart,
+};
 pub use model::{
     ChartError, ChartErrorKind, ChartFrame, ChartGrouping, ChartKind, ChartSeries, ChartSpec,
     LegendPosition,

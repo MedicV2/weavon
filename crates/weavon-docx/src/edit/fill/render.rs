@@ -1,12 +1,12 @@
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use weavon_archive::xml::{Splice, SpliceError, Splices, first_invalid_xml_char};
 use weavon_core::revision::Sha256Digest;
 
 use super::super::error::DocxEditError;
-use super::super::index::{DocxParagraph, PackagePart};
+use super::super::index::{DocxParagraph, FreshParaIds, PackagePart};
 use super::super::output::{Budget, PartOutput, Sink};
 use super::super::publish::Origin;
 use super::super::runs::{Cut, Cuts};
@@ -19,23 +19,17 @@ type Map = BTreeMap<String, TemplateValue>;
 
 const MAX_STEPS: u64 = 1_000_000;
 
-/// The largest `w14:paraId`. The `paraId` attribute of MS-DOCX requires a
-/// value above 0 and below `0x80000000`.
-const MAX_PARA_ID: u32 = 0x7FFF_FFFF;
-
 pub(super) struct Shared {
     budget: Budget,
-    para_ids: BTreeSet<u32>,
-    next_para_id: u32,
+    para_ids: FreshParaIds,
     steps_left: u64,
 }
 
 impl Shared {
-    pub(super) fn new(budget: Budget, used_para_ids: impl Iterator<Item = u32>) -> Self {
+    pub(super) fn new(budget: Budget, para_ids: FreshParaIds) -> Self {
         Shared {
             budget,
-            para_ids: used_para_ids.collect(),
-            next_para_id: 1,
+            para_ids,
             steps_left: MAX_STEPS,
         }
     }
@@ -56,10 +50,9 @@ enum Action<'d> {
     InsideSpan,
 }
 
-struct FreshParaIds<'a> {
+struct NewParaIds<'a> {
     out: PartOutput<'a>,
-    para_ids: &'a mut BTreeSet<u32>,
-    next_para_id: &'a mut u32,
+    para_ids: &'a mut FreshParaIds,
     para_id_values: Vec<ParaIdValue>,
     path: &'a str,
 }
@@ -69,7 +62,7 @@ struct ParaIdValue {
     written: bool,
 }
 
-impl Sink for FreshParaIds<'_> {
+impl Sink for NewParaIds<'_> {
     fn copy(&mut self, range: Range<usize>) -> Result<(), DocxEditError> {
         let mut at = range.start;
         let first = self
@@ -83,9 +76,7 @@ impl Sink for FreshParaIds<'_> {
                 value.written = true;
                 continue;
             }
-            let id = fresh_para_id(self.para_ids, self.next_para_id).ok_or_else(|| {
-                DocxEditError::verify(Some(self.path), "the package has no free w14:paraId")
-            })?;
+            let id = self.para_ids.take(self.path)?;
             self.out.copy(at..value.range.start)?;
             self.out.push(format!("{id:08X}").as_bytes())?;
             at = value.range.end;
@@ -96,17 +87,6 @@ impl Sink for FreshParaIds<'_> {
     fn push(&mut self, bytes: &[u8]) -> Result<(), DocxEditError> {
         self.out.push(bytes)
     }
-}
-
-fn fresh_para_id(used: &mut BTreeSet<u32>, next: &mut u32) -> Option<u32> {
-    while *next <= MAX_PARA_ID {
-        let id = *next;
-        *next += 1;
-        if used.insert(id) {
-            return Some(id);
-        }
-    }
-    None
 }
 
 pub(super) fn render_part(
@@ -137,10 +117,9 @@ pub(super) fn render_part(
             .collect(),
         missing,
         steps_left: &mut shared.steps_left,
-        out: FreshParaIds {
+        out: NewParaIds {
             out: shared.budget.part(&part.path, &part.bytes),
             para_ids: &mut shared.para_ids,
-            next_para_id: &mut shared.next_para_id,
             para_id_values,
             path: &part.path,
         },
@@ -159,7 +138,7 @@ struct Renderer<'t, 'o> {
     starts: Vec<usize>,
     missing: MissingKeyPolicy,
     steps_left: &'o mut u64,
-    out: FreshParaIds<'o>,
+    out: NewParaIds<'o>,
     origins: Vec<Origin>,
 }
 

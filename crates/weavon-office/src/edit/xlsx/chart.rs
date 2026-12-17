@@ -2,15 +2,18 @@ use weavon_archive::xml::{Splice, first_invalid_xml_char};
 use weavon_core::Limits;
 use weavon_core::locator::{Cell, SheetName};
 
-use super::{Area, Book, check_cells, set_cells};
-use crate::charts::ChartSpec;
-use crate::charts::xml;
+use super::book::SheetRef;
+use super::sheet::{Grid, Shown, cached_value, cell_at};
+use super::{Area, Book, CellTarget, check_cells, resolve, set_cells};
+use crate::charts::xml::{self, Placed};
+use crate::charts::{ChartSeries, ChartSpec};
 use crate::edit::markup;
 use crate::edit::opc::{ContentTypes, Rels, free_number, next_shape_id, refuse_strict};
 use crate::edit::session::{Parts, Session, archive_error};
 use crate::edit::tree::{Tree, Vocab};
 use crate::edit::types::{
-    EditError, EditOptions, EditOutcome, EditResult, invalid_value, parse_error, verify_failed,
+    EditError, EditErrorKind, EditOptions, EditOutcome, EditResult, invalid_value, parse_error,
+    verify_failed,
 };
 use crate::xlsx::read_without_tables;
 
@@ -53,6 +56,30 @@ pub fn embed_xlsx_chart(
 ) -> Result<EditOutcome, EditError> {
     embed(bytes, sheet, data_at, spec, options)
         .map_err(|error| error.in_source(options.source_id()))
+}
+
+/// Adds a chart of the cells of the range `target` to the sheet of the
+/// range. The chart formulas name the cells, and the edit changes no cell.
+///
+/// The first row of the range holds the series names, and the first column
+/// holds the categories. A scatter chart takes the first column as the x
+/// values of each series. Each other column holds the values of one series.
+/// `spec` gives the kind, the titles, the legend and the grouping, and its
+/// categories and series must be empty. The chart sits right of the range,
+/// with one empty column between them.
+///
+/// # Errors
+///
+/// Returns an [`EditError`] with a stable code, for example `E_NOT_FOUND`
+/// for a sheet that does not exist, `E_INVALID_VALUE` for a value cell that
+/// holds no number, or `E_UNSUPPORTED_EDIT` for a Strict OOXML file.
+pub fn embed_xlsx_range_chart(
+    bytes: &[u8],
+    target: &CellTarget,
+    spec: &ChartSpec,
+    options: &EditOptions,
+) -> Result<EditOutcome, EditError> {
+    embed_range(bytes, target, spec, options).map_err(|error| error.in_source(options.source_id()))
 }
 
 /// Returns a new workbook with the one sheet `sheet`, which holds the data
@@ -112,11 +139,131 @@ fn embed(
     let area = Area::new(placed.from, placed.to)
         .ok_or_else(|| parse_error("The data table has no cells"))?;
     let written = set_cells(&mut session, &book, &sheet, area, &xml::table(spec))?;
-    let parts = &mut session.parts;
+    let (drawing, chart) = add_chart(&mut session.parts, &sheet, spec, &placed)?;
+    session.finish(read_without_tables, bytes, |output, limits| {
+        check_cells(output, limits, &[written])?;
+        check_chart(output, limits, &sheet.path, &drawing, &chart)
+    })
+}
+
+fn embed_range(
+    bytes: &[u8],
+    target: &CellTarget,
+    template: &ChartSpec,
+    options: &EditOptions,
+) -> EditResult<EditOutcome> {
+    if !template.categories.is_empty() || !template.series.is_empty() {
+        return Err(invalid_value(
+            "A chart of a range takes its data from the cells, so the spec must have no categories and no series",
+        ));
+    }
+    let stale_at = match target {
+        CellTarget::Part(part) => Some(part),
+        CellTarget::Name(_) => None,
+    };
+    let mut session = Session::open(bytes, options, stale_at)?;
+    let book = Book::open(&mut session.parts)?;
+    refuse_strict(&book.workbook)?;
+    let (sheet, area) = resolve(&session, &book, target)?;
+    let sheet = sheet.clone();
+    let limits = options.limits();
+    let spec = read_range(&mut session.parts, &book, &sheet, area, template, limits)?;
+    spec.validate(limits)?;
+    let placed = xml::place_columns(&spec, &sheet.name, area.from(), area.to());
+    let (drawing, chart) = add_chart(&mut session.parts, &sheet, &spec, &placed)?;
+    session.finish(read_without_tables, bytes, |output, limits| {
+        let mut parts = Parts::open(output, limits)?;
+        let book = Book::open(&mut parts)?;
+        if read_range(&mut parts, &book, &sheet, area, template, limits)? != spec {
+            return Err(verify_failed(format!(
+                "The cells of {area} do not hold the data of the chart"
+            )));
+        }
+        check_chart(output, limits, &sheet.path, &drawing, &chart)
+    })
+}
+
+fn read_range(
+    parts: &mut Parts<'_>,
+    book: &Book,
+    sheet: &SheetRef,
+    area: Area,
+    template: &ChartSpec,
+    limits: &Limits,
+) -> EditResult<ChartSpec> {
+    let (rows, cols) = (area.rows(), area.cols());
+    if rows < 2 || cols < 2 {
+        return Err(invalid_value(format!(
+            "The range {area} must have a row of series names and a first column, and at least one more row and column"
+        )));
+    }
+    let cells = usize::try_from(rows)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(usize::from(cols));
+    if cells > limits.max_table_cells {
+        return Err(EditError::new(
+            EditErrorKind::Limit,
+            format!(
+                "The range {area} has more than {} cells",
+                limits.max_table_cells
+            ),
+        ));
+    }
+    let part = parts.xml(&sheet.path)?;
+    let tree = part.tree();
+    let grid = Grid::read(&tree)?;
+    let strings = book.strings(parts)?;
+    let shown = |col: u16, row: u32| -> EditResult<(Cell, Shown)> {
+        let at = cell_at(col, row).ok_or_else(|| parse_error("A cell is off the sheet"))?;
+        Ok((at, cached_value(&tree, grid.cell(at), &strings)?))
+    };
+    let number = |col: u16, row: u32| -> EditResult<f64> {
+        match shown(col, row)? {
+            (at, Shown::Number(text)) => text
+                .parse()
+                .map_err(|_| parse_error(format!("The cell {at} holds the number {text:?}"))),
+            (at, _) => Err(invalid_value(format!("The cell {at} holds no number"))),
+        }
+    };
+    let (first, top) = (area.from().col.get(), area.from().row.get());
+    let points = top + 1..=area.to().row.get();
+    let mut spec = template.clone();
+    let xs = if spec.kind.is_categorical() {
+        spec.categories = points
+            .clone()
+            .map(|row| Ok(shown(first, row)?.1.text()))
+            .collect::<EditResult<_>>()?;
+        None
+    } else {
+        Some(
+            points
+                .clone()
+                .map(|row| number(first, row))
+                .collect::<EditResult<Vec<f64>>>()?,
+        )
+    };
+    for col in first + 1..=area.to().col.get() {
+        let values = points
+            .clone()
+            .map(|row| number(col, row))
+            .collect::<EditResult<_>>()?;
+        let mut series = ChartSeries::new(shown(col, top)?.1.text(), values);
+        series.x_values.clone_from(&xs);
+        spec.series.push(series);
+    }
+    Ok(spec)
+}
+
+fn add_chart(
+    parts: &mut Parts<'_>,
+    sheet: &SheetRef,
+    spec: &ChartSpec,
+    placed: &Placed,
+) -> EditResult<(String, String)> {
     let types = ContentTypes::load(parts)?;
     let number = free_number(parts, &types, |n| vec![format!("xl/charts/chart{n}.xml")])?;
     let chart = format!("xl/charts/chart{number}.xml");
-    parts.add(&chart, xml::chart_space(spec, &placed, None).into_bytes())?;
+    parts.add(&chart, xml::chart_space(spec, placed, None).into_bytes())?;
     let (drawing, new_drawing) = attach(parts, &types, &sheet.path, &chart, placed.anchor())?;
     let mut new_parts = vec![(chart.as_str(), xml::CHART_TYPE)];
     if new_drawing {
@@ -124,11 +271,7 @@ fn embed(
     }
     let types_bytes = markup::apply(&types.part.bytes, vec![types.add(&new_parts)])?;
     parts.replace(&types.part, types_bytes)?;
-    let sheet_path = sheet.path;
-    session.finish(read_without_tables, bytes, |output, limits| {
-        check_cells(output, limits, &[written])?;
-        check_chart(output, limits, &sheet_path, &drawing, &chart)
-    })
+    Ok((drawing, chart))
 }
 
 fn attach(

@@ -8,6 +8,9 @@ use crate::edit::session::{Parts, Session};
 use crate::edit::tree::{Tree, Vocab, XmlPart};
 use crate::edit::types::{EditError, EditErrorKind, EditResult, not_found, parse_error};
 
+/// The `p:sldSz` of a 4:3 slide, in EMU.
+const DEFAULT_SLIDE_SIZE: (u64, u64) = (9_144_000, 6_858_000);
+
 pub(super) struct Deck {
     pub(super) presentation: XmlPart,
     pub(super) rels: Rels,
@@ -65,6 +68,16 @@ impl Deck {
             rels,
             slides,
         })
+    }
+
+    pub(super) fn slide_size(&self) -> (u64, u64) {
+        let tree = self.presentation.tree();
+        tree.child(0, Vocab::Presentation, "sldSz")
+            .and_then(|node| {
+                let read = |name| tree.attr(node, name)?.trim().parse::<u64>().ok();
+                Some((read("cx")?, read("cy")?))
+            })
+            .unwrap_or(DEFAULT_SLIDE_SIZE)
     }
 
     pub(super) fn slide(&self, page: PageNo) -> EditResult<&SlideRef> {

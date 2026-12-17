@@ -4,6 +4,7 @@ use weavon_core::locator::{BlockNo, FormatFamily, PageNo, Part};
 use weavon_core::{BinaryReader, Context, ReaderOptions};
 
 use super::fill::Tally;
+use super::opc::refuse_strict;
 use super::session::Session;
 use super::types::{
     Budget, EditError, EditErrorKind, EditOptions, EditOutcome, EditResult, FillMode,
@@ -13,6 +14,7 @@ use crate::pptx::PptxReader;
 
 pub(crate) mod chart;
 mod deck;
+mod new_slide;
 mod slides;
 mod text;
 
@@ -83,6 +85,21 @@ pub enum PptxEdit {
         slide: Part,
         /// The position of the copy in the result.
         to: PageNo,
+    },
+    /// Adds a new slide so that it is slide `to` of the result. The slide
+    /// takes the layout of the slide before it, or of the first slide when
+    /// it goes first. The title goes into the title placeholder of the
+    /// layout, and each line of `body` becomes one paragraph of the body
+    /// placeholder. A layout without such a placeholder gives a text box in
+    /// its place, and an empty `body` gives no body. A `\n` becomes a
+    /// DrawingML break.
+    InsertSlide {
+        /// The position of the new slide in the result.
+        to: PageNo,
+        /// The title.
+        title: String,
+        /// The lines of the body.
+        body: Vec<String>,
     },
     /// Removes slide `slide`, a `pN` part, with its notes slide.
     DeleteSlide {
@@ -193,6 +210,21 @@ fn apply(bytes: &[u8], edit: &PptxEdit, options: &EditOptions) -> EditResult<Edi
                 slides::check(output, limits, &order)
             })
         }
+        PptxEdit::InsertSlide { to, title, body } => {
+            refuse_strict(&deck.presentation)?;
+            budget.take(title.len() + body.iter().map(String::len).sum::<usize>())?;
+            let order = slides::insert(&mut session, &deck, *to, title, body)?;
+            let mut expected = vec![title.clone()];
+            expected.extend(body.iter().cloned());
+            let change = SlideChange {
+                page: *to,
+                expected,
+            };
+            session.finish(read_deck, bytes, |output, limits| {
+                slides::check(output, limits, &order)?;
+                text::check(output, limits, &[change])
+            })
+        }
         PptxEdit::DeleteSlide { slide } => {
             let order = slides::delete(&mut session, &deck, slide_page(slide)?)?;
             session.finish(read_deck, bytes, |output, limits| {
@@ -227,7 +259,9 @@ fn target_part(edit: &PptxEdit) -> Option<&Part> {
         | PptxEdit::DuplicateSlide { slide: part, .. }
         | PptxEdit::DeleteSlide { slide: part }
         | PptxEdit::MoveSlide { slide: part, .. } => Some(part),
-        PptxEdit::SetText { .. } | PptxEdit::ReplaceText { .. } => None,
+        PptxEdit::SetText { .. } | PptxEdit::ReplaceText { .. } | PptxEdit::InsertSlide { .. } => {
+            None
+        }
     }
 }
 

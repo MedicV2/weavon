@@ -77,7 +77,7 @@ pub(super) fn insert(sheet: &str, at: u32, count: u32) -> XlsxEdit {
     }
 }
 
-fn delete(sheet: &str, at: u32, count: u32) -> XlsxEdit {
+pub(super) fn delete(sheet: &str, at: u32, count: u32) -> XlsxEdit {
     let (at, count) = rows(at, count);
     XlsxEdit::DeleteRows {
         sheet: sheet.to_owned(),
@@ -474,8 +474,10 @@ fn delete_rows_removes_rows_and_shrinks_merges() {
 #[test]
 fn row_edits_refuse_content_that_names_rows() {
     let formulas = workbook(TRANSITIONAL, true);
+    let unnamed = edit(&formulas, &insert("Report", 1, 1));
+    assert_eq!(changed_entries(&formulas, unnamed.bytes()), [REPORT]);
     assert_eq!(
-        code(&formulas, &insert("Report", 1, 1)),
+        code(&formulas, &delete("Report", 1, 1)),
         "E_UNSUPPORTED_EDIT"
     );
     let plain = workbook(TRANSITIONAL, false);

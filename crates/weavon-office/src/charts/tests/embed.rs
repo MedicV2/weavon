@@ -9,7 +9,9 @@ use super::{
     check_formulas, child, embedded_workbook, entry_text, names, read_chart, sales_spec,
     sheet_cells, two_sheet_workbook, two_slide_deck, xml,
 };
-use crate::charts::{ChartFrame, ChartSpec, embed_pptx_chart, embed_xlsx_chart};
+use crate::charts::{
+    ChartFrame, ChartKind, ChartSpec, embed_pptx_chart, embed_xlsx_chart, embed_xlsx_range_chart,
+};
 use crate::edit::{CellTarget, CellValue, EditOptions, XlsxEdit, edit_xlsx};
 use crate::{SheetValue, extract_sheet_values};
 
@@ -552,4 +554,136 @@ fn a_chart_far_from_the_first_cell_of_a_sheet_verifies() {
             [SheetValue::Number("7".to_owned())]
         );
     }
+}
+
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+fn table_workbook(x_column: [&str; 4]) -> Vec<u8> {
+    let first = |row: usize| match x_column[row].parse::<f64>() {
+        Ok(_) => format!(r#"<c r="A{}"><v>{}</v></c>"#, row + 1, x_column[row]),
+        Err(_) => format!(
+            r#"<c r="A{}" t="inlineStr"><is><t>{}</t></is></c>"#,
+            row + 1,
+            x_column[row]
+        ),
+    };
+    let sheet = format!(
+        r#"<worksheet xmlns="{MAIN}"><dimension ref="A1:C4"/><sheetData><row r="1">{}<c r="B1" t="s"><v>2</v></c><c r="C1" t="s"><v>3</v></c></row><row r="2">{}<c r="B2"><v>10</v></c><c r="C2"><v>5</v></c></row><row r="3">{}<c r="B3"><v>20</v></c><c r="C3"><v>15</v></c></row><row r="4">{}<c r="B4"><v>30</v></c><c r="C4"><f>C2+C3</f><v>20</v></c></row></sheetData></worksheet>"#,
+        first(0),
+        first(1),
+        first(2),
+        first(3)
+    );
+    let strings = format!(
+        r#"<sst xmlns="{MAIN}" count="4" uniqueCount="4"><si><t>Title</t></si><si><t>Note</t></si><si><t>North</t></si><si><r><t>So</t></r><r><t>uth</t></r></si></sst>"#
+    );
+    let book = with_part(
+        &two_sheet_workbook(false),
+        "xl/worksheets/sheet2.xml",
+        &sheet,
+    );
+    with_part(&book, "xl/sharedStrings.xml", &strings)
+}
+
+fn data_range(text: &str) -> CellTarget {
+    let locator: Locator = format!("book.xlsx#Data/{text}").parse().unwrap();
+    CellTarget::Part(locator.part().clone())
+}
+
+fn titled(kind: ChartKind) -> ChartSpec {
+    let mut spec = ChartSpec::new(kind);
+    spec.title = Some("Sales".to_owned());
+    spec
+}
+
+#[test]
+fn a_chart_of_a_range_names_the_cells_and_keeps_them() {
+    let book = table_workbook(["Quarter", "Q1", "Q2", "Q3"]);
+    let outcome = embed_xlsx_range_chart(
+        &book,
+        &data_range("A1:C4"),
+        &titled(ChartKind::Column),
+        &EditOptions::new("book.xlsx"),
+    )
+    .unwrap();
+    assert_eq!(
+        outcome.touched_parts(),
+        strings(&[
+            "[Content_Types].xml",
+            "xl/worksheets/sheet2.xml",
+            "xl/charts/chart1.xml",
+            "xl/drawings/drawing1.xml",
+            "xl/drawings/_rels/drawing1.xml.rels",
+            "xl/worksheets/_rels/sheet2.xml.rels",
+        ])
+    );
+    let bytes = outcome.bytes();
+    assert_eq!(sheet_cells(bytes, "Data"), sheet_cells(&book, "Data"));
+    let chart = read_chart(&entry_text(bytes, "xl/charts/chart1.xml"));
+    check_formulas(&chart, bytes, "Data");
+    assert_eq!(chart.title.as_deref(), Some("Sales"));
+    let names: Vec<&str> = chart.series.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["North", "South"]);
+    assert_eq!(chart.series[0].categories, ["Q1", "Q2", "Q3"]);
+    assert_eq!(chart.series[1].values, [5.0, 15.0, 20.0]);
+    assert_eq!(chart.series[1].name_ref, "Data!$C$1");
+    assert_eq!(
+        chart.series[1].category_ref.as_deref(),
+        Some("Data!$A$2:$A$4")
+    );
+}
+
+#[test]
+fn a_scatter_chart_of_a_range_shares_the_first_column_as_x_values() {
+    let book = table_workbook(["X", "1", "2.5", "4"]);
+    let outcome = embed_xlsx_range_chart(
+        &book,
+        &data_range("A1:C4"),
+        &titled(ChartKind::Scatter),
+        &EditOptions::new("book.xlsx"),
+    )
+    .unwrap();
+    let bytes = outcome.bytes();
+    assert_eq!(sheet_cells(bytes, "Data"), sheet_cells(&book, "Data"));
+    let chart = read_chart(&entry_text(bytes, "xl/charts/chart1.xml"));
+    check_formulas(&chart, bytes, "Data");
+    for series in &chart.series {
+        assert_eq!(series.x_ref.as_deref(), Some("Data!$A$2:$A$4"));
+        assert_eq!(series.xs, [1.0, 2.5, 4.0]);
+    }
+    assert_eq!(chart.series[0].value_ref, "Data!$B$2:$B$4");
+}
+
+#[test]
+fn a_chart_of_a_range_refuses_cells_and_specs_that_do_not_fit() {
+    let options = EditOptions::new("book.xlsx");
+    let book = table_workbook(["Quarter", "Q1", "Q2", "Q3"]);
+    let code = |target: &str, spec: &ChartSpec| {
+        embed_xlsx_range_chart(&book, &data_range(target), spec, &options)
+            .unwrap_err()
+            .code()
+    };
+    let column = titled(ChartKind::Column);
+    assert_eq!(code("A1:A4", &column), "E_INVALID_VALUE");
+    assert_eq!(code("A1:C1", &column), "E_INVALID_VALUE");
+    assert_eq!(code("A1:D4", &column), "E_INVALID_VALUE");
+    assert_eq!(
+        code("A1:C4", &titled(ChartKind::Scatter)),
+        "E_INVALID_VALUE"
+    );
+    assert_eq!(code("A1:C4", &sales_spec()), "E_INVALID_VALUE");
+    let missing = embed_xlsx_range_chart(
+        &book,
+        &CellTarget::Part(
+            "book.xlsx#Nowhere/A1:C4"
+                .parse::<Locator>()
+                .unwrap()
+                .part()
+                .clone(),
+        ),
+        &column,
+        &options,
+    )
+    .unwrap_err();
+    assert_eq!(missing.code(), "E_NOT_FOUND");
 }

@@ -13,14 +13,12 @@ use crate::charts::{ChartFrame, ChartSpec};
 use crate::edit::markup;
 use crate::edit::opc::{ContentTypes, Rels, free_number, next_shape_id, refuse_strict};
 use crate::edit::session::{Parts, Session};
-use crate::edit::tree::{Tree, Vocab};
+use crate::edit::tree::Vocab;
 use crate::edit::types::{
     EditError, EditErrorKind, EditOptions, EditOutcome, EditResult, parse_error, verify_failed,
 };
 use crate::pptx::PptxWriter;
 
-/// The slide size of a presentation with no `p:sldSz`, in EMU.
-const DEFAULT_SLIDE: (u64, u64) = (9_144_000, 6_858_000);
 const DATA_SHEET: &str = "Sheet1";
 
 /// Adds the chart of `spec` to slide `slide`. The data table goes into a
@@ -76,7 +74,7 @@ fn embed(
     let deck = Deck::open(&mut session.parts)?;
     refuse_strict(&deck.presentation)?;
     let slide = deck.slide(page)?.clone();
-    let frame = frame.unwrap_or_else(|| default_frame(&deck.presentation.tree()));
+    let frame = frame.unwrap_or_else(|| default_frame(deck.slide_size()));
     let parts = &mut session.parts;
     let types = ContentTypes::load(parts)?;
     let number = free_number(parts, &types, |n| {
@@ -144,14 +142,7 @@ fn embed(
     })
 }
 
-fn default_frame(presentation: &Tree<'_>) -> ChartFrame {
-    let size = presentation
-        .child(0, Vocab::Presentation, "sldSz")
-        .and_then(|node| {
-            let read = |name| presentation.attr(node, name)?.trim().parse::<u64>().ok();
-            Some((read("cx")?, read("cy")?))
-        })
-        .unwrap_or(DEFAULT_SLIDE);
+fn default_frame(size: (u64, u64)) -> ChartFrame {
     let emu = |value: u64| u32::try_from(value).unwrap_or(u32::MAX);
     let positive = |value: u64| NonZeroU32::new(emu(value)).unwrap_or(NonZeroU32::MIN);
     let (cx, cy) = size;

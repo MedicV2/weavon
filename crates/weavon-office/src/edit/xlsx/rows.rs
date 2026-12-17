@@ -10,6 +10,8 @@ use crate::edit::session::{Parts, Session, text_digest};
 use crate::edit::tree::{Tree, Vocab};
 use crate::edit::types::{EditResult, invalid_value, parse_error, unsupported, verify_failed};
 
+mod formula;
+
 const ROW_BOUND: &[&str] = &[
     "hyperlinks",
     "conditionalFormatting",
@@ -85,6 +87,7 @@ impl RowEdit {
 pub(super) struct NewRows {
     pub(super) path: String,
     rows: Vec<RowCells>,
+    formulas: Vec<(String, Vec<String>)>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -120,7 +123,25 @@ pub(super) fn check(
             "The rows of the sheet are not at the expected positions",
         ));
     }
+    for (path, texts) in &expected.formulas {
+        let part = parts.xml(path)?;
+        if formula_texts(&part.tree()) != *texts {
+            return Err(verify_failed(format!(
+                "The formulas of {path} do not name the moved rows"
+            )));
+        }
+    }
     Ok(())
+}
+
+fn formula_texts(tree: &Tree<'_>) -> Vec<String> {
+    tree.find(Vocab::Spreadsheet, "f")
+        .map(|node| {
+            tree.el(node)
+                .map(|el| el.text().to_string())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 pub(super) fn apply(
@@ -139,7 +160,7 @@ pub(super) fn apply(
                 RowNo::MAX
             ))
         })?;
-    refuse_dependents(&mut session.parts, book, sheet)?;
+    refuse_dependents(&mut session.parts, book, sheet, edit)?;
     let part = session.parts.xml(&sheet.path)?;
     let tree = part.tree();
     let grid = Grid::read(&tree)?;
@@ -188,13 +209,80 @@ pub(super) fn apply(
         }
     }
     splices.extend(area_edits(&tree, edit)?);
+    let mut formulas = Vec::new();
+    let (moves, texts) = formula_moves(&tree, &sheet.name, true, edit)?;
+    splices.extend(moves);
+    if !texts.is_empty() {
+        formulas.push((sheet.path.clone(), texts));
+    }
     let bytes = markup::apply(&part.bytes, splices)?;
     session.parts.replace(&part, bytes)?;
+    for other in book.sheets.iter().filter(|other| other.path != sheet.path) {
+        if !session.parts.has(&other.path) {
+            continue;
+        }
+        let part = session.parts.xml(&other.path)?;
+        let (moves, texts) = formula_moves(&part.tree(), &sheet.name, false, edit)?;
+        if !moves.is_empty() {
+            let bytes = markup::apply(&part.bytes, moves)?;
+            session.parts.replace(&part, bytes)?;
+            formulas.push((other.path.clone(), texts));
+        }
+    }
+    if !formulas.is_empty() {
+        super::book::recalculate(session, book, true)?;
+    }
     record(session, sheet, edit, last, &removed, &moved)?;
     Ok(NewRows {
         path: sheet.path.clone(),
         rows,
+        formulas,
     })
+}
+
+fn formula_moves(
+    tree: &Tree<'_>,
+    sheet: &str,
+    on_edited_sheet: bool,
+    edit: RowEdit,
+) -> EditResult<(Vec<Splice>, Vec<String>)> {
+    let mut splices = Vec::new();
+    let mut texts = Vec::new();
+    for node in tree.find(Vocab::Spreadsheet, "f") {
+        let kind = tree.attr(node, "t").unwrap_or("normal");
+        let text = tree
+            .el(node)
+            .map(|el| el.text().to_string())
+            .unwrap_or_default();
+        let moved = formula::shift(&text, sheet, on_edited_sheet, edit)?;
+        if matches!(kind, "shared" | "dataTable") && (on_edited_sheet || moved.is_some()) {
+            return Err(unsupported(format!(
+                "The sheet has a {kind} formula, and a row edit does not rewrite it"
+            )));
+        }
+        if on_edited_sheet
+            && kind == "array"
+            && let Some(old) = tree.attr(node, "ref").and_then(Area::parse)
+        {
+            let new = edit.area(old).ok_or_else(|| {
+                invalid_value(format!(
+                    "The array formula {old} would move past the last row, {}",
+                    RowNo::MAX
+                ))
+            })?;
+            if new != old {
+                splices.push(markup::set_attr(tree, node, "ref", &new.to_string()));
+            }
+        }
+        if let (Some(moved), Some(inner)) = (&moved, tree.inner(node)) {
+            splices.push(Splice {
+                range: inner,
+                bytes: markup::text(moved).into_bytes(),
+            });
+        }
+        texts.push(moved.unwrap_or(text));
+    }
+    Ok((splices, texts))
 }
 
 fn area_edits(tree: &Tree<'_>, edit: RowEdit) -> EditResult<Vec<Splice>> {
@@ -300,7 +388,12 @@ fn record(
     Ok(())
 }
 
-fn refuse_dependents(parts: &mut Parts<'_>, book: &Book, sheet: &SheetRef) -> EditResult<()> {
+fn refuse_dependents(
+    parts: &mut Parts<'_>,
+    book: &Book,
+    sheet: &SheetRef,
+    edit: RowEdit,
+) -> EditResult<()> {
     let tree = book.workbook.tree();
     if tree.child(0, Vocab::Spreadsheet, "pivotCaches").is_some() {
         return Err(unsupported(
@@ -406,7 +499,10 @@ fn refuse_dependents(parts: &mut Parts<'_>, book: &Book, sheet: &SheetRef) -> Ed
         if let Some(found) = (0..)
             .map_while(|idx| tree.node(idx).map(|_| idx))
             .find(|&idx| {
-                tree.vocab(idx) == Vocab::Spreadsheet && FORMULAS.contains(&tree.local(idx))
+                let local = tree.local(idx);
+                tree.vocab(idx) == Vocab::Spreadsheet
+                    && FORMULAS.contains(&local)
+                    && !(local == "f" && matches!(edit, RowEdit::Insert { .. }))
             })
         {
             return Err(unsupported(format!(

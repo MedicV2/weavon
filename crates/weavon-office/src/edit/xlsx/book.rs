@@ -204,13 +204,17 @@ impl Book {
         Ok(false)
     }
 
+    pub(super) fn strings_path(&self, parts: &Parts<'_>) -> Option<String> {
+        self.rels
+            .first("sharedStrings")
+            .map(|(_, path)| path)
+            .filter(|path| parts.has(path))
+    }
+
     pub(super) fn strings(&self, parts: &mut Parts<'_>) -> EditResult<Vec<String>> {
-        let Some((_, path)) = self.rels.first("sharedStrings") else {
+        let Some(path) = self.strings_path(parts) else {
             return Ok(Vec::new());
         };
-        if !parts.has(&path) {
-            return Ok(Vec::new());
-        }
         let part = parts.xml(&path)?;
         let tree = part.tree();
         Ok(tree

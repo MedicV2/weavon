@@ -1,7 +1,11 @@
 use weavon_core::locator::Part;
+use weavon_core::revision::EditChange;
 
-use super::pptx::{NOTES1, code, edit, slide_ids};
-use super::{TRANSITIONAL, changed_entries, deck, names, options, page, part, patched};
+use super::pptx::{NOTES1, code, edit, paras, slide_ids};
+use super::{
+    TRANSITIONAL, changed_entries, deck, mapping, names, options, page, part, patched, shape,
+    slide_part,
+};
 use crate::edit::{PptxEdit, edit_pptx};
 
 const PRESENTATION_RELS: &str = "ppt/_rels/presentation.xml.rels";
@@ -199,4 +203,100 @@ fn delete_refuses_a_slide_that_a_relationship_part_in_upper_case_links_to() {
             error.message()
         );
     }
+}
+
+const LAYOUT: &str = "ppt/slideLayouts/slideLayout1.xml";
+const NEW_SLIDE: &str = "ppt/slides/slide4.xml";
+
+fn insert(to: u32, title: &str, body: &[&str]) -> PptxEdit {
+    PptxEdit::InsertSlide {
+        to: page(to),
+        title: title.to_owned(),
+        body: body.iter().map(|line| (*line).to_owned()).collect(),
+    }
+}
+
+#[test]
+fn insert_slide_fills_the_placeholders_of_the_layout_of_the_slide_before() {
+    let base = deck(TRANSITIONAL);
+    let layout = slide_part(
+        TRANSITIONAL,
+        "sldLayout",
+        &format!(
+            "{}{}",
+            shape(2, "Title 1", r#"<p:ph type="title"/>"#, "<a:p/>"),
+            shape(3, "Body 2", r#"<p:ph type="body" idx="1"/>"#, "<a:p/>")
+        ),
+    );
+    let input = patched(&base, &[(LAYOUT, Some(&layout))]);
+    let outcome = edit(
+        &input,
+        &insert(2, "Plan & goals", &["First line", "Second line"]),
+    );
+    let output = outcome.bytes();
+    assert_eq!(slide_ids(output), [256, 259, 257, 258]);
+    assert_eq!(section_ids(output), [256, 259, 257, 258]);
+    assert_eq!(
+        paras(output, NEW_SLIDE),
+        ["Plan & goals", "First line", "Second line"]
+    );
+    let slide = part(output, NEW_SLIDE);
+    assert!(slide.contains(r#"<p:ph type="title"/>"#), "{slide}");
+    assert!(slide.contains(r#"<p:ph type="body" idx="1"/>"#), "{slide}");
+    let rels = part(output, "ppt/slides/_rels/slide4.xml.rels");
+    assert!(rels.contains(r#"Target="../slideLayouts/slideLayout1.xml""#));
+    assert_eq!(rels.matches("<Relationship ").count(), 1);
+    assert_eq!(
+        changed_entries(&input, output),
+        [
+            "[Content_Types].xml",
+            PRESENTATION_RELS,
+            "ppt/presentation.xml",
+            "ppt/slides/_rels/slide4.xml.rels",
+            NEW_SLIDE,
+        ]
+    );
+    assert!(matches!(
+        outcome.receipt().changes.as_slice(),
+        [EditChange::Inserted { .. }]
+    ));
+    let moves = mapping(&outcome);
+    assert!(moves.contains(&("deck.pptx#p2".into(), "deck.pptx#p3".into())));
+    assert!(moves.contains(&("deck.pptx#p3/b1".into(), "deck.pptx#p4/b1".into())));
+    assert!(!moves.iter().any(|(old, _)| old.starts_with("deck.pptx#p1")));
+}
+
+#[test]
+fn insert_slide_writes_text_boxes_when_the_layout_has_no_placeholders() {
+    let input = deck(TRANSITIONAL);
+    let output = edit(&input, &insert(1, "Agenda", &["One\ntwo", "Three"])).into_bytes();
+    assert_eq!(slide_ids(&output), [259, 256, 257, 258]);
+    assert_eq!(paras(&output, NEW_SLIDE), ["Agenda", "One\ntwo", "Three"]);
+    let slide = part(&output, NEW_SLIDE);
+    assert_eq!(slide.matches(r#"txBox="1""#).count(), 2, "{slide}");
+    assert!(!slide.contains("<p:ph"));
+    let only_title = edit(&input, &insert(4, "End", &[])).into_bytes();
+    assert_eq!(slide_ids(&only_title), [256, 257, 258, 259]);
+    assert_eq!(paras(&only_title, NEW_SLIDE), ["End"]);
+}
+
+#[test]
+fn insert_slide_refuses_a_bad_position_bad_text_or_a_deck_with_no_slide() {
+    let input = deck(TRANSITIONAL);
+    assert_eq!(code(&input, &insert(5, "Late", &[])), "E_INVALID_VALUE");
+    assert_eq!(code(&input, &insert(1, "A\rB", &[])), "E_INVALID_VALUE");
+    assert_eq!(
+        code(&input, &insert(1, "Title", &["\u{1}"])),
+        "E_INVALID_VALUE"
+    );
+    let mut presentation = part(&input, "ppt/presentation.xml");
+    for id in [
+        "256\" r:id=\"rId2",
+        "257\" r:id=\"rId3",
+        "258\" r:id=\"rId4",
+    ] {
+        presentation = presentation.replace(&format!("<p:sldId id=\"{id}\"/>"), "");
+    }
+    let empty = patched(&input, &[("ppt/presentation.xml", Some(&presentation))]);
+    assert_eq!(code(&empty, &insert(1, "First", &[])), "E_UNSUPPORTED_EDIT");
 }

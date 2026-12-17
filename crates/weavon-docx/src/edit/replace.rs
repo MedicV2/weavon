@@ -164,10 +164,16 @@ fn check_texts(edit: &TextEdit) -> Result<(), DocxEditError> {
     if edit.old.is_empty() {
         return Err(DocxEditError::Replace(ReplaceError::EmptyOld));
     }
-    let invalid = first_invalid_xml_char(&edit.new)
+    check_new_text(&edit.new)
+}
+
+/// Refuses text that a `w:t` cannot hold, and a CR, which a `w:t` holds
+/// only as a reference.
+pub(super) fn check_new_text(text: &str) -> Result<(), DocxEditError> {
+    let invalid = first_invalid_xml_char(text)
         .map(|(offset, _)| offset)
         .into_iter()
-        .chain(edit.new.find('\r'))
+        .chain(text.find('\r'))
         .min();
     match invalid {
         Some(offset) => Err(DocxEditError::Replace(ReplaceError::InvalidChar { offset })),
@@ -175,9 +181,9 @@ fn check_texts(edit: &TextEdit) -> Result<(), DocxEditError> {
     }
 }
 
-struct Target<'p> {
-    part: &'p PackagePart,
-    paragraphs: Range<usize>,
+pub(super) struct Target<'p> {
+    pub(super) part: &'p PackagePart,
+    pub(super) paragraphs: Range<usize>,
 }
 
 struct GroupEdit<'e> {
@@ -213,7 +219,7 @@ fn target_loc(package: &Package<'_>, target: &EditTarget) -> Loc {
     }
 }
 
-fn resolve<'p>(
+pub(super) fn resolve<'p>(
     package: &'p Package<'_>,
     target: &EditTarget,
 ) -> Result<Vec<Target<'p>>, DocxEditError> {
@@ -237,11 +243,7 @@ fn resolve<'p>(
             .collect()),
         EditTarget::Part(path) => Ok(vec![whole(part(package, path)?)]),
         EditTarget::Block(block) => {
-            let main = package
-                .parts
-                .first()
-                .filter(|part| part.kind == PartKind::Document)
-                .ok_or_else(|| DocxEditError::verify(None, "the package has no main part"))?;
+            let main = package.main_part()?;
             let paragraphs = package.paragraphs(main);
             let at = paragraphs
                 .iter()

@@ -5,7 +5,9 @@ use weavon_archive::xml::Splice;
 use weavon_core::locator::{BlockNo, PageNo, Part};
 use weavon_core::revision::{AddressMove, EditChange};
 
-use super::deck::{Deck, SlideText};
+use super::deck::{Deck, SlideRef, SlideText};
+use super::new_slide;
+use crate::charts::xml;
 use crate::edit::markup::{self, Item};
 use crate::edit::opc::{ContentTypes, Rels, is_rels_part, owner_of, relationship, retarget};
 use crate::edit::session::{Parts, Session, text_digest};
@@ -131,18 +133,34 @@ pub(super) fn duplicate(
         parts.add(&rels_part_for(&new_path), copied)?;
     }
     replace_types(parts, &types, type_edits)?;
+    let text = SlideText::load(&mut session.parts, &slide)?
+        .texts()?
+        .join("\n");
+    list_slide(session, deck, &slide, new_path, to, &text)
+}
 
+fn list_slide(
+    session: &mut Session<'_>,
+    deck: &Deck,
+    like: &SlideRef,
+    path: String,
+    to: PageNo,
+    receipt_text: &str,
+) -> EditResult<NewOrder> {
+    let count = deck.slides.len();
+    let at = position(to);
+    let parts = &mut session.parts;
     let rel_id = deck.rels.fresh_id()?;
-    let source_rel = deck
+    let like_rel = deck
         .rels
-        .get(&slide.rel_id)
+        .get(&like.rel_id)
         .ok_or_else(|| parse_error("The slide has no relationship"))?;
     deck.rels.edit(parts, |tree| {
-        let at = tree.outer(source_rel.node).end;
-        let target = retarget(&source_rel.target, &new_path);
+        let at = tree.outer(like_rel.node).end;
+        let target = retarget(&like_rel.target, &path);
         vec![Splice {
             range: at..at,
-            bytes: relationship(tree, &rel_id, &source_rel.kind, &target),
+            bytes: relationship(tree, &rel_id, &like_rel.kind, &target),
         }]
     })?;
 
@@ -159,12 +177,12 @@ pub(super) fn duplicate(
     let tree = deck.presentation.tree();
     let element = markup::element_with(
         &tree,
-        slide.node,
+        like.node,
         &[
             ("id", id.to_string()),
             (
                 &tree
-                    .rel_id_name(slide.node)
+                    .rel_id_name(like.node)
                     .unwrap_or_else(|| "r:id".to_owned()),
                 rel_id,
             ),
@@ -182,16 +200,56 @@ pub(super) fn duplicate(
     session.parts.replace(&deck.presentation, bytes)?;
 
     let mut paths: Vec<String> = deck.slides.iter().map(|slide| slide.path.clone()).collect();
-    paths.insert(at, new_path);
-    let text = SlideText::load(&mut session.parts, &slide)?.texts()?;
+    paths.insert(at, path);
     let locator = session.locator(Part::Page { page: to })?;
     session.changes.push(EditChange::Inserted {
         locator,
-        after: text_digest(&text.join("\n")),
+        after: text_digest(receipt_text),
     });
     let moves = (at..count).map(|from| SlideMove { from, to: from + 1 });
     record_moves(session, deck, moves)?;
     Ok(NewOrder { paths })
+}
+
+pub(super) fn insert(
+    session: &mut Session<'_>,
+    deck: &Deck,
+    to: PageNo,
+    title: &str,
+    body: &[String],
+) -> EditResult<NewOrder> {
+    let count = deck.slides.len();
+    if position(to) > count {
+        return Err(invalid_value(format!(
+            "The new slide can go at slide 1 to {}, not {to}",
+            count + 1
+        )));
+    }
+    let like = deck
+        .slides
+        .get(position(to).saturating_sub(1))
+        .ok_or_else(|| {
+            unsupported("The presentation has no slide, so a new slide has no layout to take")
+        })?
+        .clone();
+    let parts = &mut session.parts;
+    let rels = Rels::load(parts, &like.path)?;
+    let (layout_rel, layout_path) = rels
+        .first("slideLayout")
+        .ok_or_else(|| unsupported(format!("The slide {} has no slide layout", like.path)))?;
+    let layout = parts.xml(&layout_path)?;
+    let slide = new_slide::slide_xml(&layout.tree(), deck.slide_size(), title, body)?;
+    let new_path = fresh_name(parts, &like.path, "slide")?;
+    parts.add(&new_path, slide.into_bytes())?;
+    let new_rels = xml::rels(&[("rId1", &layout_rel.kind, &layout_rel.target)]);
+    parts.add(&rels_part_for(&new_path), new_rels.into_bytes())?;
+    let types = ContentTypes::load(parts)?;
+    let type_edits = types.add_like(&like.path, &new_path).into_iter().collect();
+    replace_types(parts, &types, type_edits)?;
+    let text: Vec<&str> = std::iter::once(title)
+        .chain(body.iter().map(String::as_str))
+        .collect();
+    list_slide(session, deck, &like, new_path, to, &text.join("\n"))
 }
 
 pub(super) fn delete(session: &mut Session<'_>, deck: &Deck, page: PageNo) -> EditResult<NewOrder> {

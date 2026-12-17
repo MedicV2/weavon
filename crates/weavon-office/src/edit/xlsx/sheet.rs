@@ -274,13 +274,21 @@ pub(super) fn item_text(tree: &Tree<'_>, idx: usize) -> String {
 }
 
 pub(super) fn show(tree: &Tree<'_>, node: Option<usize>, strings: &[String]) -> EditResult<Shown> {
-    let Some(node) = node else {
-        return Ok(Shown::Empty);
-    };
-    if let Some(formula) = tree.child(node, Vocab::Spreadsheet, "f") {
+    if let Some(formula) = node.and_then(|node| tree.child(node, Vocab::Spreadsheet, "f")) {
         let text = tree.el(formula).map(|el| el.text().to_string());
         return Ok(Shown::Formula(text.unwrap_or_default()));
     }
+    cached_value(tree, node, strings)
+}
+
+pub(super) fn cached_value(
+    tree: &Tree<'_>,
+    node: Option<usize>,
+    strings: &[String],
+) -> EditResult<Shown> {
+    let Some(node) = node else {
+        return Ok(Shown::Empty);
+    };
     let value = tree
         .child(node, Vocab::Spreadsheet, "v")
         .and_then(|value| tree.el(value))
@@ -331,6 +339,11 @@ pub(super) fn formula_text(formula: &str) -> EditResult<&str> {
     Ok(formula)
 }
 
+pub(super) fn needs_preserve(text: &str) -> bool {
+    let edge = |ch: char| matches!(ch, ' ' | '\t' | '\n' | '\r');
+    text.starts_with(edge) || text.ends_with(edge) || text.contains('\n')
+}
+
 pub(super) fn check_cell_text(text: &str) -> EditResult<()> {
     markup::check_text(text)?;
     if text.chars().count() > MAX_TEXT_CHARS {
@@ -351,9 +364,7 @@ fn content(
         CellValue::Empty => (None, String::new()),
         CellValue::Text(text) => {
             check_cell_text(text)?;
-            let edge = |ch: char| matches!(ch, ' ' | '\t' | '\n' | '\r');
-            let preserve = text.starts_with(edge) || text.ends_with(edge) || text.contains('\n');
-            let space = if preserve {
+            let space = if needs_preserve(text) {
                 r#" xml:space="preserve""#
             } else {
                 ""

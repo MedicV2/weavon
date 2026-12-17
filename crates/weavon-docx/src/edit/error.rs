@@ -59,6 +59,14 @@ pub enum DocxEditError {
         /// The problem.
         problem: DataProblem,
     },
+    /// The table does not exist, or it cannot take the new row at this
+    /// position with this number of cells.
+    TableRow {
+        /// The table, by its position in the main document part.
+        table: NonZeroU32,
+        /// The fault.
+        detail: String,
+    },
     /// The written package did not pass the check before the edit returns it.
     Verify {
         /// The part that failed the check, or `None` for the package.
@@ -120,6 +128,9 @@ impl fmt::Display for DocxEditError {
                 locator,
                 problem,
             } => write!(f, "the tag {key} in {locator} {problem}"),
+            DocxEditError::TableRow { table, detail } => {
+                write!(f, "table {table} cannot take the new row ({detail})")
+            }
             DocxEditError::Verify { part, detail } => match part {
                 Some(part) => write!(f, "the written part {part} failed the check ({detail})"),
                 None => write!(f, "the written package failed the check ({detail})"),

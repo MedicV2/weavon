@@ -13,6 +13,7 @@ use super::types::{
 use crate::xlsx::read_without_tables;
 
 mod book;
+mod cell_text;
 pub(crate) mod chart;
 mod rows;
 mod sheet;
@@ -49,6 +50,22 @@ pub enum XlsxEdit {
         /// The values, row by row.
         values: Vec<Vec<CellValue>>,
     },
+    /// Replaces `find` with `replace` in the text cells of `target`. A
+    /// match can cross the runs of a rich text, and the new text takes the
+    /// properties of the run where the match starts. With `all` false,
+    /// `find` must occur exactly once in the range. A changed shared string
+    /// becomes a new shared string of the cell, so other cells that show the
+    /// string keep their text. A formula cell keeps its formula.
+    ReplaceText {
+        /// The cells.
+        target: CellTarget,
+        /// The text to find.
+        find: String,
+        /// The new text.
+        replace: String,
+        /// Replaces each match.
+        all: bool,
+    },
     /// Inserts `count` empty rows before row `at` of the sheet `sheet`.
     InsertRows {
         /// The sheet name.
@@ -75,9 +92,11 @@ pub enum XlsxEdit {
 /// other archive entry byte for byte. A cell edit in a workbook with
 /// formulas makes a spreadsheet program compute the formulas when it opens
 /// the file. A formula that the edit writes or removes also removes the
-/// calculation chain. A row edit refuses a workbook with content that names
-/// cells by row, such as a formula, a table or a chart, because it does not
-/// rewrite those references.
+/// calculation chain. A row insert moves each reference of a cell formula
+/// to a moved row, and makes a spreadsheet program compute the formulas when
+/// it opens the file. A row edit refuses other content that names cells by
+/// row, such as a shared formula, a defined name, a table or a chart, and a
+/// row delete refuses each formula.
 ///
 /// # Errors
 ///
@@ -138,6 +157,21 @@ fn apply(bytes: &[u8], edit: &XlsxEdit, options: &EditOptions) -> EditResult<Edi
             let located = located.or_else(|| session.locator(area.part(&sheet.name).ok()?).ok());
             let written = set_cells(&mut session, &book, &sheet, area, values)
                 .map_err(|error| at(error, &located))?;
+            return session.finish(read_without_tables, bytes, |output, limits| {
+                check_cells(output, limits, &[written])
+            });
+        }
+        XlsxEdit::ReplaceText {
+            target,
+            find,
+            replace,
+            all,
+        } => {
+            let (sheet, area) = resolve(&session, &book, target)?;
+            let sheet = sheet.clone();
+            let located = session.locator(area.part(&sheet.name)?)?;
+            let written = cell_text::apply(&mut session, &book, &sheet, area, find, replace, *all)
+                .map_err(|error| error.at(located))?;
             return session.finish(read_without_tables, bytes, |output, limits| {
                 check_cells(output, limits, &[written])
             });
@@ -362,12 +396,18 @@ fn table_headers(parts: &mut Parts<'_>, path: &str) -> EditResult<Vec<Area>> {
 
 fn check_cells(output: &[u8], limits: &weavon_core::Limits, written: &[Written]) -> EditResult<()> {
     let mut parts = Parts::open(output, limits)?;
+    let mut strings = None;
     for sheet in written {
         let part = parts.xml(&sheet.path)?;
         let tree = part.tree();
         let grid = Grid::read(&tree)?;
         for change in &sheet.cells {
-            if show(&tree, grid.cell(change.cell), &[])? != change.after {
+            let node = grid.cell(change.cell);
+            if strings.is_none() && node.is_some_and(|node| tree.attr(node, "t") == Some("s")) {
+                let book = Book::open(&mut parts)?;
+                strings = Some(book.strings(&mut parts)?);
+            }
+            if show(&tree, node, strings.as_deref().unwrap_or_default())? != change.after {
                 return Err(verify_failed(format!(
                     "The cell {} of {} does not show the written value",
                     change.cell, sheet.path

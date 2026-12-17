@@ -16,6 +16,10 @@ use super::scan::{PartTree, ScanError, scan_part};
 const FALLBACK_MAIN_PART: &str = "word/document.xml";
 const PACKAGE_RELATIONSHIPS: &str = "_rels/.rels";
 
+/// The largest `w14:paraId`. The `paraId` attribute of MS-DOCX requires a
+/// value above 0 and below `0x80000000`.
+const MAX_PARA_ID: u32 = 0x7FFF_FFFF;
+
 /// One `w:p` paragraph of a text part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -109,8 +113,11 @@ impl DocxIndex {
         }
     }
 
-    pub(super) fn used_para_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.para_ids.keys().copied()
+    pub(super) fn fresh_para_ids(&self) -> FreshParaIds {
+        FreshParaIds {
+            used: self.para_ids.keys().copied().collect(),
+            next: 1,
+        }
     }
 
     /// Returns each `w14:paraId` that two or more paragraphs have, in
@@ -121,6 +128,27 @@ impl DocxIndex {
             .filter(|(_, paragraphs)| paragraphs.len() > 1)
             .map(|(&para_id, _)| para_id)
             .collect()
+    }
+}
+
+pub(super) struct FreshParaIds {
+    used: BTreeSet<u32>,
+    next: u32,
+}
+
+impl FreshParaIds {
+    pub(super) fn take(&mut self, part: &str) -> Result<u32, DocxEditError> {
+        while self.next <= MAX_PARA_ID {
+            let id = self.next;
+            self.next += 1;
+            if self.used.insert(id) {
+                return Ok(id);
+            }
+        }
+        Err(DocxEditError::verify(
+            Some(part),
+            "the package has no free w14:paraId",
+        ))
     }
 }
 
@@ -278,6 +306,13 @@ impl<'a> Package<'a> {
             Some(position) => Ok(position),
             None => self.read_part(PartKind::Other, path.to_owned()),
         }
+    }
+
+    pub(super) fn main_part(&self) -> Result<&PackagePart, DocxEditError> {
+        self.parts
+            .first()
+            .filter(|part| part.kind == PartKind::Document)
+            .ok_or_else(|| DocxEditError::verify(None, "the package has no main part"))
     }
 
     pub(super) fn paragraphs(&self, part: &PackagePart) -> &[DocxParagraph] {
