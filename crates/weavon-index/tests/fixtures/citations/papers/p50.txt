@@ -1,0 +1,34 @@
+Speech Enhancement Models for Retail Demand
+
+Murphy, Adeyemi, Abebe
+
+DOI: 10.5555/wv.2022.0050
+
+# Abstract
+
+We study speech enhancement models for retail demand and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels (Gupta and Nakamura, 2022). We follow the evaluation protocol of (Okafor et al., 2010). Kovac et al. (2021) showed that earlier results motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+Gupta, G., & Nakamura, N. (2022). Federated Averaging Models for Machine Translation. Proceedings of the Data Systems Workshop. https://doi.org/10.5555/wv.2022.0049
+Kovac, K., Silva, S., & Jensen, J. (2021). Federated Averaging Models for Traffic Forecasting. Transactions on Computing Research. https://doi.org/10.5555/wv.2021.0046
+Okafor, O., Petrov, P., & Romero, R. (2010). Graph Partitioning Models for Retail Demand. Transactions on Computing Research.
+Ward, Q. (2020). Robust Estimators under Heavy Tails. Preprint. doi:10.9999/ext.50.0

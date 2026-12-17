@@ -1,0 +1,33 @@
+Dense Retrieval Models for Traffic Forecasting
+
+Yilmaz, Park, Petrov
+
+DOI: 10.5555/wv.2019.0038
+
+# Abstract
+
+We study dense retrieval models for traffic forecasting and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] C. Castillo, D. Diaz. Curriculum Learning Models for Machine Translation. Proceedings of the Data Systems Workshop, 2019. doi:10.5555/wv.2019.0037
+[2] R. Romero, M. Murphy. Federated Averaging Models for Wildlife Acoustics. Proceedings of the Data Systems Workshop, 2018.
+[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.38.0

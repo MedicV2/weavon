@@ -1,0 +1,33 @@
+Federated Averaging Models for Legal Contracts
+
+Sato, Ishikawa, Haddad
+
+DOI: 10.5555/wv.2016.0026
+
+# Abstract
+
+We study federated averaging models for legal contracts and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] H. Hughes, M. Morales. Active Learning Models for Molecular Property Prediction. Proceedings of the Data Systems Workshop, 2016. doi:10.5555/wv.2016.0025
+[2] F. Fischer, Y. Yilmaz. Topic Modeling Models for Clinical Notes. Proceedings of the Data Systems Workshop, 2015. arXiv:1510.10777
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.26.0

@@ -1,0 +1,35 @@
+Federated Averaging Models for Wildlife Acoustics
+
+Romero, Murphy
+
+arXiv:1810.11221
+
+# Abstract
+
+We study federated averaging models for wildlife acoustics and report results on three datasets.
+
+# 1. Introduction
+
+Wright and Kovac (2017) showed that earlier results motivated the design of our model. A related method reached similar accuracy with fewer labels (Lindqvist et al., 2018). We follow the evaluation protocol of (Hughes and Morales, 2016).
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+Lindqvist, L., Gupta, G., & Silva, S. (2018). Dense Retrieval Models for Satellite Imagery. Journal of Applied Learning. https://doi.org/10.5555/wv.2018.0032
+Wright, W., & Kovac, K. (2017). Causal Discovery Models for Credit Risk. Proceedings of the Data Systems Workshop. https://doi.org/10.5555/wv.2017.0029
+Hughes, H., & Morales, M. (2016). Active Learning Models for Molecular Property Prediction. Proceedings of the Data Systems Workshop.
+Ward, Q. (2020). Low Precision Arithmetic for Training. Preprint. doi:10.9999/ext.33.0
+Becker, Q. (2020). Benchmarks for Tabular Reasoning. Preprint. doi:10.9999/ext.33.1

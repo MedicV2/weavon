@@ -1,0 +1,34 @@
+Topic Modeling Models for Clinical Notes
+
+Fischer, Yilmaz
+
+arXiv:1510.10777
+
+# Abstract
+
+We study topic modeling models for clinical notes and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3]. This line of work measured the effect on held-out data [4]. Earlier results [2] motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] K. Kowalski, J. Jensen, W. Weber. Graph Neural Networks for Molecules. Transactions on Computing Research, 2012.
+[2] Q. Quispe, C. Castillo, L. Lima. Sparse Attention Models for Machine Translation. Journal of Applied Learning, 2015. arXiv:1509.10740v3
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.21.0
+[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.21.1

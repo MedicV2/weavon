@@ -1,0 +1,33 @@
+Bayesian Calibration Models for Wildlife Acoustics
+
+Olsen, Rossi, Wright
+
+arXiv:2201.11776
+
+# Abstract
+
+We study bayesian calibration models for wildlife acoustics and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] F. Ferreira, B. Bauer. Knowledge Distillation Models for Machine Translation. Annals of Statistical Methods, 2021. doi:10.5555/wv.2021.0047
+[2] D. Dubois, T. Tanaka, H. Hughes. Causal Discovery Models for Legal Contracts. Journal of Applied Learning, 2021. arXiv:2109.11628v3
+[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.48.0

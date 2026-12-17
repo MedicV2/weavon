@@ -87,7 +87,7 @@ impl BlockKind {
 /// The part of an ADR 0002 locator that names a block, for example `b3`,
 /// `p1/b2` or `h4.2`. A locator is shown after the path and a `#`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BlockLocator(String);
+pub struct BlockLocator(pub(crate) String);
 
 impl BlockLocator {
     /// Returns the locator `part` after a check of its form.

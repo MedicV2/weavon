@@ -1,0 +1,34 @@
+Curriculum Learning Models for Machine Translation
+
+Castillo, Diaz
+
+DOI: 10.5555/wv.2019.0037
+
+# Abstract
+
+We study curriculum learning models for machine translation and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. This line of work measured the effect on held-out data [4]. We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] M. Moreau, W. Wright, I. Ishikawa. Meta Learning Models for Machine Translation. Journal of Applied Learning, 2013. arXiv:1301.10444v3
+[2] B. Brennan, C. Chen, A. Adeyemi. Neural Ranking Models for Machine Translation. Journal of Applied Learning, 2019. arXiv:1901.11332v3
+[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.37.0
+[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.37.1

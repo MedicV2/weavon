@@ -1,0 +1,260 @@
+{
+  "data": {
+    "invoice_number": "INV-20417",
+    "invoice_date": "2024-03-05",
+    "due_date": "2024-04-04",
+    "currency": "USD",
+    "bill_to": {
+      "name": "Northwind Traders",
+      "email": "ap@northwind.example"
+    },
+    "line_items": [
+      {
+        "description": "Hex bolts M8, box of 100",
+        "quantity": 12,
+        "unit_price": 18.5,
+        "amount": 222
+      },
+      {
+        "description": "Torque wrench 3/8\"",
+        "quantity": 2,
+        "unit_price": 149.99,
+        "amount": 299.98
+      },
+      {
+        "description": "Safety gloves, pair",
+        "quantity": 25,
+        "unit_price": 4.2,
+        "amount": 105
+      }
+    ],
+    "subtotal": 626.98,
+    "tax": 45.46,
+    "total": 672.44,
+    "paid": false
+  },
+  "evidence": [
+    {
+      "pointer": "/invoice_number",
+      "value": "INV-20417",
+      "locator": "invoice-acme.txt#b2",
+      "span": [
+        12,
+        21
+      ],
+      "text": "INV-20417"
+    },
+    {
+      "pointer": "/invoice_date",
+      "value": "2024-03-05",
+      "locator": "invoice-acme.txt#b2",
+      "span": [
+        37,
+        47
+      ],
+      "text": "2024-03-05"
+    },
+    {
+      "pointer": "/due_date",
+      "value": "2024-04-04",
+      "locator": "invoice-acme.txt#b2",
+      "span": [
+        61,
+        71
+      ],
+      "text": "2024-04-04"
+    },
+    {
+      "pointer": "/currency",
+      "value": "USD",
+      "locator": "invoice-acme.txt#b2",
+      "span": [
+        82,
+        85
+      ],
+      "text": "USD"
+    },
+    {
+      "pointer": "/bill_to/name",
+      "value": "Northwind Traders",
+      "locator": "invoice-acme.txt#b3",
+      "span": [
+        18,
+        35
+      ],
+      "text": "Northwind Traders"
+    },
+    {
+      "pointer": "/bill_to/email",
+      "value": "ap@northwind.example",
+      "locator": "invoice-acme.txt#b3",
+      "span": [
+        66,
+        86
+      ],
+      "text": "ap@northwind.example"
+    },
+    {
+      "pointer": "/line_items/0/description",
+      "value": "Hex bolts M8, box of 100",
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        58,
+        82
+      ],
+      "text": "Hex bolts M8, box of 100"
+    },
+    {
+      "pointer": "/line_items/0/quantity",
+      "value": 12,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        85,
+        87
+      ],
+      "text": "12"
+    },
+    {
+      "pointer": "/line_items/0/unit_price",
+      "value": 18.5,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        90,
+        95
+      ],
+      "text": "18.50"
+    },
+    {
+      "pointer": "/line_items/0/amount",
+      "value": 222,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        98,
+        104
+      ],
+      "text": "222.00"
+    },
+    {
+      "pointer": "/line_items/1/description",
+      "value": "Torque wrench 3/8\"",
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        109,
+        127
+      ],
+      "text": "Torque wrench 3/8\""
+    },
+    {
+      "pointer": "/line_items/1/quantity",
+      "value": 2,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        130,
+        131
+      ],
+      "text": "2"
+    },
+    {
+      "pointer": "/line_items/1/unit_price",
+      "value": 149.99,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        134,
+        140
+      ],
+      "text": "149.99"
+    },
+    {
+      "pointer": "/line_items/1/amount",
+      "value": 299.98,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        143,
+        149
+      ],
+      "text": "299.98"
+    },
+    {
+      "pointer": "/line_items/2/description",
+      "value": "Safety gloves, pair",
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        154,
+        173
+      ],
+      "text": "Safety gloves, pair"
+    },
+    {
+      "pointer": "/line_items/2/quantity",
+      "value": 25,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        176,
+        178
+      ],
+      "text": "25"
+    },
+    {
+      "pointer": "/line_items/2/unit_price",
+      "value": 4.2,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        181,
+        185
+      ],
+      "text": "4.20"
+    },
+    {
+      "pointer": "/line_items/2/amount",
+      "value": 105,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        188,
+        194
+      ],
+      "text": "105.00"
+    },
+    {
+      "pointer": "/subtotal",
+      "value": 626.98,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        214,
+        220
+      ],
+      "text": "626.98"
+    },
+    {
+      "pointer": "/tax",
+      "value": 45.46,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        249,
+        254
+      ],
+      "text": "45.46"
+    },
+    {
+      "pointer": "/total",
+      "value": 672.44,
+      "locator": "invoice-acme.txt#b4",
+      "span": [
+        275,
+        281
+      ],
+      "text": "672.44"
+    },
+    {
+      "pointer": "/paid",
+      "value": false,
+      "locator": "invoice-acme.txt#b5",
+      "span": [
+        6,
+        8
+      ],
+      "text": "No"
+    }
+  ],
+  "missing_required": [],
+  "conflicts": []
+}

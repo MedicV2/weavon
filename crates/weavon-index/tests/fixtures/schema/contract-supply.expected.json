@@ -1,0 +1,122 @@
+{
+  "data": {
+    "agreement_number": "SA-2024-017",
+    "effective_date": "2024-03-01",
+    "buyer": {
+      "name": "Harbor Foods LLC",
+      "address": "400 Pier Road, Boston, MA 02110"
+    },
+    "seller": {
+      "name": "Greenfield Produce Inc.",
+      "address": "12 Orchard Lane, Fresno, CA 93650"
+    },
+    "term_months": 24,
+    "annual_fee": 1250000,
+    "governing_law": "New York",
+    "auto_renewal": true
+  },
+  "evidence": [
+    {
+      "pointer": "/agreement_number",
+      "value": "SA-2024-017",
+      "locator": "contract-supply.txt#b1",
+      "span": [
+        15,
+        26
+      ],
+      "text": "SA-2024-017"
+    },
+    {
+      "pointer": "/effective_date",
+      "value": "2024-03-01",
+      "locator": "contract-supply.txt#b2",
+      "span": [
+        22,
+        35
+      ],
+      "text": "March 1, 2024"
+    },
+    {
+      "pointer": "/buyer/name",
+      "value": "Harbor Foods LLC",
+      "locator": "contract-supply.txt#b4",
+      "span": [
+        6,
+        22
+      ],
+      "text": "Harbor Foods LLC"
+    },
+    {
+      "pointer": "/buyer/address",
+      "value": "400 Pier Road, Boston, MA 02110",
+      "locator": "contract-supply.txt#b4",
+      "span": [
+        32,
+        63
+      ],
+      "text": "400 Pier Road, Boston, MA 02110"
+    },
+    {
+      "pointer": "/seller/name",
+      "value": "Greenfield Produce Inc.",
+      "locator": "contract-supply.txt#b6",
+      "span": [
+        6,
+        29
+      ],
+      "text": "Greenfield Produce Inc."
+    },
+    {
+      "pointer": "/seller/address",
+      "value": "12 Orchard Lane, Fresno, CA 93650",
+      "locator": "contract-supply.txt#b6",
+      "span": [
+        39,
+        72
+      ],
+      "text": "12 Orchard Lane, Fresno, CA 93650"
+    },
+    {
+      "pointer": "/term_months",
+      "value": 24,
+      "locator": "contract-supply.txt#b8",
+      "span": [
+        20,
+        29
+      ],
+      "text": "24 months"
+    },
+    {
+      "pointer": "/annual_fee",
+      "value": 1250000,
+      "locator": "contract-supply.txt#b9",
+      "span": [
+        18,
+        31
+      ],
+      "text": "$1,250,000.00"
+    },
+    {
+      "pointer": "/governing_law",
+      "value": "New York",
+      "locator": "contract-supply.txt#b12",
+      "span": [
+        55,
+        63
+      ],
+      "text": "New York"
+    },
+    {
+      "pointer": "/auto_renewal",
+      "value": true,
+      "locator": "contract-supply.txt#b10",
+      "span": [
+        14,
+        17
+      ],
+      "text": "Yes"
+    }
+  ],
+  "missing_required": [],
+  "conflicts": []
+}

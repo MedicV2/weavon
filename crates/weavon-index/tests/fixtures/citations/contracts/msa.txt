@@ -1,0 +1,29 @@
+Master Services Agreement
+
+# Article I. Definitions
+
+Capitalized terms have the meanings in this Article I and in Exhibit A.
+
+# Article II. Services
+
+Provider shall perform the Services under Section 2.1 and Section 2.3(a).
+
+# 2.1 Scope
+
+Each statement of work describes the Services.
+
+# 2.3 Acceptance
+
+Client shall accept or reject each deliverable within ten days, as Article IV states.
+
+# Article III. Fees
+
+Fees are due under Section 3.2. Late fees are as in Section 9.9.
+
+# 3.2 Invoices
+
+Provider shall invoice monthly.
+
+# Exhibit A. Definitions List
+
+"Services" means the work under a statement of work.

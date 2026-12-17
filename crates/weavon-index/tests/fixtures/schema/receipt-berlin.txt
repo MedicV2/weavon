@@ -1,0 +1,19 @@
+Rechnung / Invoice
+
+Invoice No.: INV-88120
+Date of Issue: 25.03.2024
+Currency: EUR
+
+Bill To:
+Company: Bäckerei Schmidt GmbH
+Email: einkauf@schmidt.example
+
+Item	Qty	Price	Line Total
+Mehl Type 550, 25 kg	4	18,90	75,60
+Hefe, 500 g	10	2,15	21,50
+Kühlregal Wartung	1	1.250,00	1.250,00
+
+Subtotal: 1.347,10
+VAT (19%): 255,95
+Total: 1.603,05
+Paid: Yes

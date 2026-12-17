@@ -1,0 +1,14 @@
+Sparse Attention Models for Seismic Signals
+
+Kim, Lima, Rossi
+
+DOI: 10.5555/wv.2018.0034
+
+# Abstract
+
+A short note on a reproduction study.
+
+# 1. Note
+
+We repeat the experiment of doi:10.5555/wv.2012.0008 with a new seed.
+

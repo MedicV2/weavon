@@ -1,0 +1,32 @@
+Graph Partitioning Models for Code Search
+
+Lima, Larsen
+
+DOI: 10.5555/wv.2010.0001
+
+# Abstract
+
+We study graph partitioning models for code search and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] Q. Holm. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.1.0
+[2] Q. Achebe. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.1.1

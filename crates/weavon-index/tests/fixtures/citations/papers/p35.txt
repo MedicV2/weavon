@@ -1,0 +1,34 @@
+Curriculum Learning Models for Legal Contracts
+
+Farouk, Okafor
+
+DOI: 10.5555/wv.2018.0035
+
+# Abstract
+
+We study curriculum learning models for legal contracts and report results on three datasets.
+
+# 1. Introduction
+
+This line of work measured the effect on held-out data [4]. Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3]. A later survey [9] lists open problems.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] K. Kim, L. Lima, R. Rossi. Sparse Attention Models for Seismic Signals. Transactions on Computing Research, 2018. https://doi.org/10.5555/wv.2018.0034
+[2] R. Romero, M. Murphy. Federated Averaging Models for Wildlife Acoustics. Proceedings of the Data Systems Workshop, 2018. arXiv:1810.11221
+[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.35.0
+[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.35.1

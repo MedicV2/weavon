@@ -1,0 +1,33 @@
+Speech Enhancement Models for Power Grid Planning
+
+Morales, Mensah, Duarte
+
+arXiv:2007.11554
+
+# Abstract
+
+We study speech enhancement models for power grid planning and report results on three datasets.
+
+# 1. Introduction
+
+Nilsen and Novak (2019) showed that earlier results motivated the design of our model. A related method reached similar accuracy with fewer labels (Weber and Ivanova, 2020).
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+Weber, W., & Ivanova, I. (2020). Spectral Clustering Models for Crop Yield Estimation. Proceedings of the Data Systems Workshop. https://doi.org/10.5555/wv.2020.0041
+Nilsen, N., & Novak, N. (2019). Knowledge Distillation Models for Molecular Property Prediction. Annals of Statistical Methods.
+Torres, Q. (2020). Fairness Audits of Hiring Systems. Preprint. doi:10.9999/ext.42.0

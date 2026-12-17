@@ -404,6 +404,9 @@ fn make_hit<'a>(
     let mut best: Option<(usize, usize, Vec<Range<usize>>)> = None;
     for (position, block) in index.doc_blocks(hit.doc).iter().enumerate() {
         let text = block.text.get(&tables.text);
+        if !may_hold_a_term(text, terms) {
+            continue;
+        }
         let (found, ranges) = matches(index, text, terms);
         if found > best.as_ref().map_or(0, |best| best.1) {
             best = Some((position, found, ranges));
@@ -459,6 +462,17 @@ fn matches(index: &CorpusIndex, raw: &str, terms: &[&str]) -> (usize, Vec<Range<
     (seen.iter().filter(|&&seen| seen).count(), merged)
 }
 
+fn may_hold_a_term(text: &str, terms: &[&str]) -> bool {
+    !text.is_ascii()
+        || terms.iter().any(|term| {
+            term.is_ascii()
+                && text
+                    .as_bytes()
+                    .windows(term.len())
+                    .any(|window| window.eq_ignore_ascii_case(term.as_bytes()))
+        })
+}
+
 fn snippet(text: &str, ranges: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
     let first = ranges.first().map_or(0, |range| range.start);
     let lead: Vec<usize> = text[..first].char_indices().map(|(at, _)| at).collect();
@@ -511,5 +525,14 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn ascii_text_folds_to_its_lowercase_form() {
+        let ascii: String = (0u8..128).map(char::from).collect();
+        assert_eq!(fold(&ascii), ascii.to_ascii_lowercase());
+        assert!(may_hold_a_term("Payment TERMS", &["terms"]));
+        assert!(!may_hold_a_term("Payment terms", &["fees"]));
+        assert!(may_hold_a_term("Zahlungsbedingungen \u{fc}", &["fees"]));
     }
 }

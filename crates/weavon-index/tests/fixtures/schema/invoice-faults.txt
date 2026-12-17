@@ -1,0 +1,18 @@
+INVOICE
+
+Invoice No: INV-30001
+Invoice Date: 2024-05-10
+Due Date: 2024-05-01
+
+| Description | Qty | Unit Price | Amount |
+|---|---|---|---|
+| Pallet wrap | 3 | 21.00 | 63.00 |
+| Corner boards | 40 | 0.85 | 43.00 |
+
+Subtotal: 106.00
+Tax: 0.00
+Total: 106.00
+
+# Remittance summary
+
+Total: 112.00

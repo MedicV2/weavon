@@ -1,0 +1,34 @@
+Knowledge Distillation Models for Crop Yield Estimation
+
+Larsen, Farouk, Gupta
+
+arXiv:1407.10666
+
+# Abstract
+
+We study knowledge distillation models for crop yield estimation and report results on three datasets.
+
+# 1. Introduction
+
+We follow the evaluation protocol of [3]. This line of work measured the effect on held-out data [4]. A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] A. Adeyemi, K. Kim. Dense Retrieval Models for Legal Contracts. Proceedings of the Data Systems Workshop, 2014. doi:10.5555/wv.2014.0017
+[2] N. Nakamura, R. Romero, F. Ferreira. Knowledge Distillation Models for Code Search. Journal of Applied Learning, 2014. arXiv:1405.10592v3
+[3] L. Lima, L. Larsen. Graph Partitioning Models for Code Search. Proceedings of the Data Systems Workshop, 2010.
+[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.18.0

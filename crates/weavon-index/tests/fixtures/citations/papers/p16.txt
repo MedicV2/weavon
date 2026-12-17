@@ -1,0 +1,35 @@
+Knowledge Distillation Models for Code Search
+
+Nakamura, Romero, Ferreira
+
+DOI: 10.5555/wv.2014.0016
+
+arXiv:1405.10592
+
+# Abstract
+
+We study knowledge distillation models for code search and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3]. Earlier results [2] motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] R. Rossi, L. Lindqvist. Variational Inference Models for Seismic Signals. Annals of Statistical Methods, 2013. arXiv:1304.10555
+[2] T. Tanaka, O. Ortiz. Graph Neural Networks for Molecules at Scale. Annals of Statistical Methods, 2012. doi:10.5555/wv.2012.0011
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.16.0

@@ -1,0 +1,11 @@
+Statement of Work No. 4
+
+This Statement of Work is issued under the Master Services Agreement between the parties.
+
+# 1. Deliverables
+
+The deliverables are listed in Schedule 1. Acceptance follows Section 2.3 of the Master Services Agreement.
+
+# Schedule 1. Deliverables List
+
+A data pipeline and a dashboard.

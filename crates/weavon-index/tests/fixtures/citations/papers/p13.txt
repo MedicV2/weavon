@@ -1,0 +1,34 @@
+Causal Discovery Models for Molecular Property Prediction
+
+Silva, Sokolova
+
+DOI: 10.5555/wv.2013.0013
+
+# Abstract
+
+We study causal discovery models for molecular property prediction and report results on three datasets.
+
+# 1. Introduction
+
+This line of work measured the effect on held-out data [4]. A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] M. Moreau, W. Wright, I. Ishikawa. Meta Learning Models for Machine Translation. Journal of Applied Learning, 2013. arXiv:1301.10444v3
+[2] P. Park, K. Kaur. Causal Discovery Models for Power Grid Planning. Proceedings of the Data Systems Workshop, 2011. doi:10.5555/wv.2011.0005
+[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.13.0
+[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.13.1

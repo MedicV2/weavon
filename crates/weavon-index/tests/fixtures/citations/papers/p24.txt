@@ -1,0 +1,33 @@
+Neural Ranking Models for Legal Contracts
+
+Varga, Weber, Park
+
+arXiv:1601.10888
+
+# Abstract
+
+We study neural ranking models for legal contracts and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] D. Duarte, A. Asante. Dense Retrieval Models for Protein Folding. Annals of Statistical Methods, 2015. doi:10.5555/wv.2015.0023
+[2] Q. Quispe, C. Castillo, L. Lima. Sparse Attention Models for Machine Translation. Journal of Applied Learning, 2015. https://doi.org/10.5555/wv.2015.0020
+[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.24.0

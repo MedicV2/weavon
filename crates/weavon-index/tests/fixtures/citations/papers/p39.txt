@@ -1,0 +1,34 @@
+Knowledge Distillation Models for Molecular Property Prediction
+
+Nilsen, Novak
+
+arXiv:1904.11443
+
+# Abstract
+
+We study knowledge distillation models for molecular property prediction and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3]. This line of work measured the effect on held-out data [4]. Earlier results [2] motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] Y. Yilmaz, P. Park, P. Petrov. Dense Retrieval Models for Traffic Forecasting. Transactions on Computing Research, 2019. https://doi.org/10.5555/wv.2019.0038
+[2] J. Jensen, D. Dubois. Meta Learning Models for Traffic Forecasting. Annals of Statistical Methods, 2016. arXiv:1604.10999
+[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.39.0
+[4] Q. Ward. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.39.1

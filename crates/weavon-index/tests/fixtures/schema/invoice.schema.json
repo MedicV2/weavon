@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "required": ["invoice_number", "invoice_date", "total"],
+  "properties": {
+    "invoice_number": {"type": "string", "title": "Invoice No.", "pattern": "^INV-[0-9]{4,6}$"},
+    "invoice_date": {"type": "string", "format": "date", "x-labels": ["Date of Issue", "Issue Date"]},
+    "due_date": {"type": "string", "format": "date", "x-labels": ["Payment Due"], "x-not-before": "invoice_date"},
+    "currency": {"type": "string", "enum": ["USD", "EUR", "GBP"]},
+    "bill_to": {
+      "type": "object",
+      "title": "Bill To",
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "x-labels": ["Company"]},
+        "email": {"type": "string", "pattern": "^[^@\\s]+@[^@\\s]+\\.[a-z]+$"}
+      }
+    },
+    "line_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["description", "amount"],
+        "properties": {
+          "description": {"type": "string", "x-labels": ["Item"]},
+          "quantity": {"type": "number", "title": "Qty"},
+          "unit_price": {"type": "number", "format": "currency", "x-labels": ["Rate", "Price"]},
+          "amount": {"type": "number", "format": "currency", "x-labels": ["Line Total"], "x-product": ["quantity", "unit_price"]}
+        }
+      }
+    },
+    "subtotal": {"type": "number", "format": "currency", "x-sum": ["line_items[].amount"]},
+    "tax": {"type": "number", "format": "currency", "x-labels": ["VAT", "Sales Tax"]},
+    "total": {"type": "number", "format": "currency", "x-labels": ["Total Due", "Amount Due", "Balance Due"], "x-sum": ["subtotal", "tax"]},
+    "paid": {"type": "boolean"}
+  }
+}

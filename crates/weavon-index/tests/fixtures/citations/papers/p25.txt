@@ -1,0 +1,34 @@
+Active Learning Models for Molecular Property Prediction
+
+Hughes, Morales
+
+DOI: 10.5555/wv.2016.0025
+
+# Abstract
+
+We study active learning models for molecular property prediction and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1]. This line of work measured the effect on held-out data [4].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] V. Varga, W. Weber, P. Park. Neural Ranking Models for Legal Contracts. Journal of Applied Learning, 2016. arXiv:1601.10888v3
+[2] M. Moreau, W. Wright, I. Ishikawa. Meta Learning Models for Machine Translation. Journal of Applied Learning, 2013. arXiv:1301.10444v3
+[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.25.0
+[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.25.1

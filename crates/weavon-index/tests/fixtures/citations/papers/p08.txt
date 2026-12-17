@@ -1,0 +1,35 @@
+Knowledge Distillation Models for Seismic Signals
+
+Ivanova, Hughes, Nilsen
+
+DOI: 10.5555/wv.2012.0008
+
+arXiv:1209.10296
+
+# Abstract
+
+We study knowledge distillation models for seismic signals and report results on three datasets.
+
+# 1. Introduction
+
+We follow the evaluation protocol of [3]. Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] D. Diaz, F. Fischer, F. Farouk. Curriculum Learning Models for Crop Yield Estimation. Journal of Applied Learning, 2011. https://doi.org/10.5555/wv.2011.0004
+[2] H. Haddad, V. Varga. Gradient Boosting Models for Molecular Property Prediction. Annals of Statistical Methods, 2011. doi:10.5555/wv.2011.0007
+[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.8.0

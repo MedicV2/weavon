@@ -1,0 +1,192 @@
+{
+  "data": {
+    "invoice_number": "INV-5530",
+    "invoice_date": "2024-03-12",
+    "due_date": "2024-04-11",
+    "bill_to": {
+      "name": "Contoso Pharmacy",
+      "email": "payables@contoso.example"
+    },
+    "line_items": [
+      {
+        "description": "Consulting hours",
+        "quantity": 16,
+        "unit_price": 125,
+        "amount": 2000
+      },
+      {
+        "description": "Travel expenses",
+        "quantity": 1,
+        "unit_price": 312.4,
+        "amount": 312.4
+      }
+    ],
+    "subtotal": 2312.4,
+    "tax": 0,
+    "total": 2312.4
+  },
+  "evidence": [
+    {
+      "pointer": "/invoice_number",
+      "value": "INV-5530",
+      "locator": "invoice-northwind.txt#b1",
+      "span": [
+        11,
+        19
+      ],
+      "text": "INV-5530"
+    },
+    {
+      "pointer": "/invoice_date",
+      "value": "2024-03-12",
+      "locator": "invoice-northwind.txt#b1",
+      "span": [
+        32,
+        46
+      ],
+      "text": "March 12, 2024"
+    },
+    {
+      "pointer": "/due_date",
+      "value": "2024-04-11",
+      "locator": "invoice-northwind.txt#b1",
+      "span": [
+        57,
+        71
+      ],
+      "text": "April 11, 2024"
+    },
+    {
+      "pointer": "/bill_to/name",
+      "value": "Contoso Pharmacy",
+      "locator": "invoice-northwind.txt#b2",
+      "span": [
+        14,
+        30
+      ],
+      "text": "Contoso Pharmacy"
+    },
+    {
+      "pointer": "/bill_to/email",
+      "value": "payables@contoso.example",
+      "locator": "invoice-northwind.txt#b2",
+      "span": [
+        38,
+        62
+      ],
+      "text": "payables@contoso.example"
+    },
+    {
+      "pointer": "/line_items/0/description",
+      "value": "Consulting hours",
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        58,
+        74
+      ],
+      "text": "Consulting hours"
+    },
+    {
+      "pointer": "/line_items/0/quantity",
+      "value": 16,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        85,
+        87
+      ],
+      "text": "16"
+    },
+    {
+      "pointer": "/line_items/0/unit_price",
+      "value": 125,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        96,
+        103
+      ],
+      "text": "$125.00"
+    },
+    {
+      "pointer": "/line_items/0/amount",
+      "value": 2000,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        107,
+        116
+      ],
+      "text": "$2,000.00"
+    },
+    {
+      "pointer": "/line_items/1/description",
+      "value": "Travel expenses",
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        117,
+        132
+      ],
+      "text": "Travel expenses"
+    },
+    {
+      "pointer": "/line_items/1/quantity",
+      "value": 1,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        145,
+        146
+      ],
+      "text": "1"
+    },
+    {
+      "pointer": "/line_items/1/unit_price",
+      "value": 312.4,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        155,
+        162
+      ],
+      "text": "$312.40"
+    },
+    {
+      "pointer": "/line_items/1/amount",
+      "value": 312.4,
+      "locator": "invoice-northwind.txt#b3",
+      "span": [
+        168,
+        175
+      ],
+      "text": "$312.40"
+    },
+    {
+      "pointer": "/subtotal",
+      "value": 2312.4,
+      "locator": "invoice-northwind.txt#b4",
+      "span": [
+        14,
+        23
+      ],
+      "text": "$2,312.40"
+    },
+    {
+      "pointer": "/tax",
+      "value": 0,
+      "locator": "invoice-northwind.txt#b4",
+      "span": [
+        38,
+        43
+      ],
+      "text": "$0.00"
+    },
+    {
+      "pointer": "/total",
+      "value": 2312.4,
+      "locator": "invoice-northwind.txt#b4",
+      "span": [
+        58,
+        67
+      ],
+      "text": "$2,312.40"
+    }
+  ],
+  "missing_required": [],
+  "conflicts": []
+}

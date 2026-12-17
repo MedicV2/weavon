@@ -1,0 +1,35 @@
+Sparse Attention Models for Machine Translation
+
+Quispe, Castillo, Lima
+
+DOI: 10.5555/wv.2015.0020
+
+arXiv:1509.10740
+
+# Abstract
+
+We study sparse attention models for machine translation and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] T. Tanaka, O. Ortiz. Graph Neural Networks for Molecules at Scale. Annals of Statistical Methods, 2012.
+[2] P. Petrov, B. Brennan. Causal Discovery Models for Clinical Notes. Annals of Statistical Methods, 2014. doi:10.5555/wv.2014.0019
+[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.20.0

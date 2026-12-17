@@ -1,0 +1,26 @@
+INVOICE
+
+Acme Tooling Co.
+88 Foundry Street, Dayton, OH 45402
+billing@acme-tooling.example
+
+Invoice No: INV-20417
+Date of Issue: 2024-03-05
+Payment Due: 2024-04-04
+Currency: USD
+
+Bill To:
+Company: Northwind Traders
+Attn: Accounts Payable
+Email: ap@northwind.example
+
+| Item | Qty | Rate | Line Total |
+|---|---:|---:|---:|
+| Hex bolts M8, box of 100 | 12 | 18.50 | 222.00 |
+| Torque wrench 3/8" | 2 | 149.99 | 299.98 |
+| Safety gloves, pair | 25 | 4.20 | 105.00 |
+| | | Subtotal | 626.98 |
+| | | Sales Tax (7.25%) | 45.46 |
+| | | Total Due | 672.44 |
+
+Paid: No

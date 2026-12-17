@@ -1,0 +1,198 @@
+{
+  "data": {
+    "invoice_number": "INV-30001",
+    "invoice_date": "2024-05-10",
+    "due_date": "2024-05-01",
+    "line_items": [
+      {
+        "description": "Pallet wrap",
+        "quantity": 3,
+        "unit_price": 21,
+        "amount": 63
+      },
+      {
+        "description": "Corner boards",
+        "quantity": 40,
+        "unit_price": 0.85,
+        "amount": 43
+      }
+    ],
+    "subtotal": 106,
+    "tax": 0
+  },
+  "evidence": [
+    {
+      "pointer": "/invoice_number",
+      "value": "INV-30001",
+      "locator": "invoice-faults.txt#b1",
+      "span": [
+        12,
+        21
+      ],
+      "text": "INV-30001"
+    },
+    {
+      "pointer": "/invoice_date",
+      "value": "2024-05-10",
+      "locator": "invoice-faults.txt#b1",
+      "span": [
+        36,
+        46
+      ],
+      "text": "2024-05-10"
+    },
+    {
+      "pointer": "/due_date",
+      "value": "2024-05-01",
+      "locator": "invoice-faults.txt#b1",
+      "span": [
+        57,
+        67
+      ],
+      "text": "2024-05-01"
+    },
+    {
+      "pointer": "/line_items/0/description",
+      "value": "Pallet wrap",
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        64,
+        75
+      ],
+      "text": "Pallet wrap"
+    },
+    {
+      "pointer": "/line_items/0/quantity",
+      "value": 3,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        78,
+        79
+      ],
+      "text": "3"
+    },
+    {
+      "pointer": "/line_items/0/unit_price",
+      "value": 21,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        82,
+        87
+      ],
+      "text": "21.00"
+    },
+    {
+      "pointer": "/line_items/0/amount",
+      "value": 63,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        90,
+        95
+      ],
+      "text": "63.00"
+    },
+    {
+      "pointer": "/line_items/1/description",
+      "value": "Corner boards",
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        100,
+        113
+      ],
+      "text": "Corner boards"
+    },
+    {
+      "pointer": "/line_items/1/quantity",
+      "value": 40,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        116,
+        118
+      ],
+      "text": "40"
+    },
+    {
+      "pointer": "/line_items/1/unit_price",
+      "value": 0.85,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        121,
+        125
+      ],
+      "text": "0.85"
+    },
+    {
+      "pointer": "/line_items/1/amount",
+      "value": 43,
+      "locator": "invoice-faults.txt#b2",
+      "span": [
+        128,
+        133
+      ],
+      "text": "43.00"
+    },
+    {
+      "pointer": "/subtotal",
+      "value": 106,
+      "locator": "invoice-faults.txt#b3",
+      "span": [
+        10,
+        16
+      ],
+      "text": "106.00"
+    },
+    {
+      "pointer": "/tax",
+      "value": 0,
+      "locator": "invoice-faults.txt#b3",
+      "span": [
+        22,
+        26
+      ],
+      "text": "0.00"
+    }
+  ],
+  "missing_required": [],
+  "conflicts": [
+    {
+      "kind": "check",
+      "pointer": "/line_items/1/amount",
+      "rule": "x-product",
+      "expected": "34",
+      "found": "43"
+    },
+    {
+      "kind": "values",
+      "pointer": "/total",
+      "found": [
+        {
+          "pointer": "/total",
+          "value": 106,
+          "locator": "invoice-faults.txt#b3",
+          "span": [
+            34,
+            40
+          ],
+          "text": "106.00"
+        },
+        {
+          "pointer": "/total",
+          "value": 112,
+          "locator": "invoice-faults.txt#b5",
+          "span": [
+            7,
+            13
+          ],
+          "text": "112.00"
+        }
+      ]
+    },
+    {
+      "kind": "check",
+      "pointer": "/due_date",
+      "rule": "x-not-before",
+      "expected": "2024-05-10",
+      "found": "2024-05-01"
+    }
+  ]
+}

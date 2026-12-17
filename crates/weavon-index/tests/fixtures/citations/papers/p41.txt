@@ -1,0 +1,34 @@
+Spectral Clustering Models for Crop Yield Estimation
+
+Weber, Ivanova
+
+DOI: 10.5555/wv.2020.0041
+
+# Abstract
+
+We study spectral clustering models for crop yield estimation and report results on three datasets.
+
+# 1. Introduction
+
+We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. This line of work measured the effect on held-out data [4].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] A. Asante, H. Haddad, F. Fischer. Variational Inference Models for Legal Contracts. Journal of Applied Learning, 2020. https://doi.org/10.5555/wv.2020.0040
+[2] B. Bauer, A. Abebe, H. Herrera. Active Learning Models for Seismic Signals. Transactions on Computing Research, 2013. https://doi.org/10.5555/wv.2013.0014
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.41.0
+[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.41.1

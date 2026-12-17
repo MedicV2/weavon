@@ -1,0 +1,34 @@
+Neural Ranking Models for Machine Translation
+
+Brennan, Chen, Adeyemi
+
+arXiv:1901.11332
+
+# Abstract
+
+We study neural ranking models for machine translation and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. This line of work measured the effect on held-out data [4]. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] F. Farouk, O. Okafor. Curriculum Learning Models for Legal Contracts. Annals of Statistical Methods, 2018. doi:10.5555/wv.2018.0035
+[2] S. Sokolova, F. Ferreira, T. Tanaka. Meta Learning Models for Power Grid Planning. Transactions on Computing Research, 2017.
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.36.0
+[4] B. Brennan, C. Chen, A. Adeyemi. Neural Ranking Models for Machine Translation. Journal of Applied Learning, 2019. arXiv:1901.11332v3

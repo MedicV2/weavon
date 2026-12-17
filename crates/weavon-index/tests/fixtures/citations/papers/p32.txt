@@ -1,0 +1,35 @@
+Dense Retrieval Models for Satellite Imagery
+
+Lindqvist, Gupta, Silva
+
+DOI: 10.5555/wv.2018.0032
+
+arXiv:1809.11184
+
+# Abstract
+
+We study dense retrieval models for satellite imagery and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] O. Ortiz, H. Herrera, M. Mensah. Contrastive Pretraining Models for Code Search. Journal of Applied Learning, 2017. arXiv:1705.11036v3
+[2] A. Abebe, O. Olsen. Dense Retrieval Models for Crop Yield Estimation. Annals of Statistical Methods, 2017. doi:10.5555/wv.2017.0031
+[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.32.0

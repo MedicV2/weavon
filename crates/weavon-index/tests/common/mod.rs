@@ -792,3 +792,116 @@ pub(crate) fn cjk_dictionary() -> String {
         .map(|(rank, word)| format!("{word} {}\n", 1000 - rank))
         .collect()
 }
+
+pub(crate) const FOLD_DOCUMENTS: &[(&str, &str)] = &[
+    (
+        "fold/strasse.txt",
+        "ＳＴＲＡßＥ survey\n\nThe ﬁle of the Straße project lists naïve Café owners.\n",
+    ),
+    (
+        "fold/istanbul.txt",
+        "İSTANBUL ports\n\nShips from İzmir and ÅLESUND share the ÉCOLE quay.\n",
+    ),
+    (
+        "fold/greek.txt",
+        "ΣΟΦΙΑ notes\n\nΟδυσσεύς met Σοφία at the ΑΓΟΡΆ in ﬂoral season.\n",
+    ),
+    (
+        "fold/mixed.txt",
+        "Ｗｅａｖｏｎ ledger\n\nThe ledger of ＷＥＡＶＯＮ and Weavon matches 合同期限 and 契約期間.\n",
+    ),
+    (
+        "fold/numbers.txt",
+        "Unit ２０２４ plan\n\nThe ２０２４ plan and the 2024 budget share Ⅻ steps.\n",
+    ),
+];
+
+pub(crate) fn vault_corpus() -> Vec<(String, String)> {
+    let mut texts = synthetic_corpus(995, 0x7A_0017);
+    texts.extend(
+        FOLD_DOCUMENTS
+            .iter()
+            .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
+    );
+    texts
+}
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(u32::from(c), 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7FF)
+}
+
+pub(crate) fn vault_queries(
+    texts: &[(String, String)],
+    count: usize,
+    seed: u64,
+) -> Vec<(String, Vec<String>)> {
+    let mut rng = SplitMix64::new(seed);
+    let folded: Vec<String> = texts
+        .iter()
+        .map(|(_, text)| weavon_index::fold(text))
+        .collect();
+    let words: Vec<std::collections::HashSet<&str>> = folded
+        .iter()
+        .map(|text| {
+            text.split(|c: char| !c.is_alphanumeric() || is_cjk_char(c))
+                .filter(|word| !word.is_empty())
+                .collect()
+        })
+        .collect();
+    let fold_start = texts.len() - FOLD_DOCUMENTS.len();
+    let mut out = Vec::new();
+    while out.len() < count {
+        let kind = out.len() % 10;
+        let document = match kind {
+            9 => fold_start + rng.below(FOLD_DOCUMENTS.len()),
+            7 | 8 => {
+                let cjk: Vec<usize> = (0..fold_start)
+                    .filter(|&index| {
+                        texts[index].0.starts_with("zh/") || texts[index].0.starts_with("ja/")
+                    })
+                    .collect();
+                *rng.pick(&cjk)
+            }
+            _ => rng.below(fold_start),
+        };
+        let text = &texts[document].1;
+        let query = if kind == 7 || kind == 8 {
+            let chars: Vec<char> = text.chars().collect();
+            let pairs: Vec<String> = chars
+                .windows(2)
+                .filter(|pair| pair.iter().all(|&c| is_cjk_char(c)))
+                .map(|pair| pair.iter().collect())
+                .collect();
+            if pairs.is_empty() {
+                continue;
+            }
+            rng.pick(&pairs).clone()
+        } else {
+            let candidates: Vec<&str> = text
+                .split_whitespace()
+                .map(|word| word.trim_matches(|c: char| !c.is_alphanumeric()))
+                .filter(|word| {
+                    !word.is_empty() && word.chars().all(|c| c.is_alphanumeric() && !is_cjk_char(c))
+                })
+                .collect();
+            if candidates.is_empty() {
+                continue;
+            }
+            (*rng.pick(&candidates)).to_owned()
+        };
+        let key = weavon_index::fold(&query);
+        let mut paths: Vec<String> = (0..texts.len())
+            .filter(|&index| {
+                if kind == 7 || kind == 8 {
+                    folded[index].contains(&key)
+                } else {
+                    words[index].contains(key.as_str())
+                }
+            })
+            .map(|index| texts[index].0.clone())
+            .collect();
+        paths.sort();
+        out.push((query, paths));
+    }
+    out
+}

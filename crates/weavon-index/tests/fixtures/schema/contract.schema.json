@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "required": ["effective_date", "buyer", "seller", "term_months"],
+  "properties": {
+    "agreement_number": {"type": "string", "pattern": "^SA-[0-9]{4}-[0-9]{3}$"},
+    "effective_date": {"type": "string", "format": "date"},
+    "end_date": {"type": "string", "format": "date", "x-not-before": "effective_date"},
+    "buyer": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {"name": {"type": "string"}, "address": {"type": "string"}}
+    },
+    "seller": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {"name": {"type": "string"}, "address": {"type": "string"}}
+    },
+    "term_months": {"type": "integer", "title": "Initial Term"},
+    "annual_fee": {"type": "number", "format": "currency"},
+    "governing_law": {"type": "string", "enum": ["New York", "Delaware", "California", "England and Wales"]},
+    "auto_renewal": {"type": "boolean"}
+  }
+}

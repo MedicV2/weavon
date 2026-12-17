@@ -1,0 +1,17 @@
+NORTHWIND TRADERS
+
+Invoice #: INV-5530
+Issue Date: March 12, 2024
+Due Date: April 11, 2024
+
+Bill To
+Name: Contoso Pharmacy
+Email: payables@contoso.example
+
+Description          Quantity     Unit Price       Amount
+Consulting hours           16         $125.00    $2,000.00
+Travel expenses             1         $312.40      $312.40
+
+Subtotal      $2,312.40
+Tax           $0.00
+Amount Due    $2,312.40

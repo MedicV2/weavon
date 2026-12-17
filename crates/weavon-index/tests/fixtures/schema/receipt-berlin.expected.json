@@ -1,0 +1,249 @@
+{
+  "data": {
+    "invoice_number": "INV-88120",
+    "invoice_date": "2024-03-25",
+    "currency": "EUR",
+    "bill_to": {
+      "name": "Bäckerei Schmidt GmbH",
+      "email": "einkauf@schmidt.example"
+    },
+    "line_items": [
+      {
+        "description": "Mehl Type 550, 25 kg",
+        "quantity": 4,
+        "unit_price": 18.9,
+        "amount": 75.6
+      },
+      {
+        "description": "Hefe, 500 g",
+        "quantity": 10,
+        "unit_price": 2.15,
+        "amount": 21.5
+      },
+      {
+        "description": "Kühlregal Wartung",
+        "quantity": 1,
+        "unit_price": 1250,
+        "amount": 1250
+      }
+    ],
+    "subtotal": 1347.1,
+    "tax": 255.95,
+    "total": 1603.05,
+    "paid": true
+  },
+  "evidence": [
+    {
+      "pointer": "/invoice_number",
+      "value": "INV-88120",
+      "locator": "receipt-berlin.txt#b1",
+      "span": [
+        13,
+        22
+      ],
+      "text": "INV-88120"
+    },
+    {
+      "pointer": "/invoice_date",
+      "value": "2024-03-25",
+      "locator": "receipt-berlin.txt#b1",
+      "span": [
+        38,
+        48
+      ],
+      "text": "25.03.2024"
+    },
+    {
+      "pointer": "/currency",
+      "value": "EUR",
+      "locator": "receipt-berlin.txt#b1",
+      "span": [
+        59,
+        62
+      ],
+      "text": "EUR"
+    },
+    {
+      "pointer": "/bill_to/name",
+      "value": "Bäckerei Schmidt GmbH",
+      "locator": "receipt-berlin.txt#b2",
+      "span": [
+        18,
+        40
+      ],
+      "text": "Bäckerei Schmidt GmbH"
+    },
+    {
+      "pointer": "/bill_to/email",
+      "value": "einkauf@schmidt.example",
+      "locator": "receipt-berlin.txt#b2",
+      "span": [
+        48,
+        71
+      ],
+      "text": "einkauf@schmidt.example"
+    },
+    {
+      "pointer": "/line_items/0/description",
+      "value": "Mehl Type 550, 25 kg",
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        26,
+        46
+      ],
+      "text": "Mehl Type 550, 25 kg"
+    },
+    {
+      "pointer": "/line_items/0/quantity",
+      "value": 4,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        47,
+        48
+      ],
+      "text": "4"
+    },
+    {
+      "pointer": "/line_items/0/unit_price",
+      "value": 18.9,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        49,
+        54
+      ],
+      "text": "18,90"
+    },
+    {
+      "pointer": "/line_items/0/amount",
+      "value": 75.6,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        55,
+        60
+      ],
+      "text": "75,60"
+    },
+    {
+      "pointer": "/line_items/1/description",
+      "value": "Hefe, 500 g",
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        61,
+        72
+      ],
+      "text": "Hefe, 500 g"
+    },
+    {
+      "pointer": "/line_items/1/quantity",
+      "value": 10,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        73,
+        75
+      ],
+      "text": "10"
+    },
+    {
+      "pointer": "/line_items/1/unit_price",
+      "value": 2.15,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        76,
+        80
+      ],
+      "text": "2,15"
+    },
+    {
+      "pointer": "/line_items/1/amount",
+      "value": 21.5,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        81,
+        86
+      ],
+      "text": "21,50"
+    },
+    {
+      "pointer": "/line_items/2/description",
+      "value": "Kühlregal Wartung",
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        87,
+        105
+      ],
+      "text": "Kühlregal Wartung"
+    },
+    {
+      "pointer": "/line_items/2/quantity",
+      "value": 1,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        106,
+        107
+      ],
+      "text": "1"
+    },
+    {
+      "pointer": "/line_items/2/unit_price",
+      "value": 1250,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        108,
+        116
+      ],
+      "text": "1.250,00"
+    },
+    {
+      "pointer": "/line_items/2/amount",
+      "value": 1250,
+      "locator": "receipt-berlin.txt#b3",
+      "span": [
+        117,
+        125
+      ],
+      "text": "1.250,00"
+    },
+    {
+      "pointer": "/subtotal",
+      "value": 1347.1,
+      "locator": "receipt-berlin.txt#b4",
+      "span": [
+        10,
+        18
+      ],
+      "text": "1.347,10"
+    },
+    {
+      "pointer": "/tax",
+      "value": 255.95,
+      "locator": "receipt-berlin.txt#b4",
+      "span": [
+        30,
+        36
+      ],
+      "text": "255,95"
+    },
+    {
+      "pointer": "/total",
+      "value": 1603.05,
+      "locator": "receipt-berlin.txt#b4",
+      "span": [
+        44,
+        52
+      ],
+      "text": "1.603,05"
+    },
+    {
+      "pointer": "/paid",
+      "value": true,
+      "locator": "receipt-berlin.txt#b4",
+      "span": [
+        59,
+        62
+      ],
+      "text": "Yes"
+    }
+  ],
+  "missing_required": [],
+  "conflicts": []
+}

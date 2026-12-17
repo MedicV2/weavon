@@ -1,0 +1,35 @@
+Variational Inference Models for Legal Contracts
+
+Asante, Haddad, Fischer
+
+DOI: 10.5555/wv.2020.0040
+
+arXiv:2005.11480
+
+# Abstract
+
+We study variational inference models for legal contracts and report results on three datasets.
+
+# 1. Introduction
+
+We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model.
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] N. Nilsen, N. Novak. Knowledge Distillation Models for Molecular Property Prediction. Annals of Statistical Methods, 2019. arXiv:1904.11443
+[2] F. Farouk, O. Okafor. Curriculum Learning Models for Legal Contracts. Annals of Statistical Methods, 2018. doi:10.5555/wv.2018.0035
+[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.40.0

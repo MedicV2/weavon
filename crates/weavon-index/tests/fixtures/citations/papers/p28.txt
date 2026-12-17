@@ -1,0 +1,35 @@
+Contrastive Pretraining Models for Code Search
+
+Ortiz, Herrera, Mensah
+
+DOI: 10.5555/wv.2017.0028
+
+arXiv:1705.11036
+
+# Abstract
+
+We study contrastive pretraining models for code search and report results on three datasets.
+
+# 1. Introduction
+
+Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3]. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] J. Jensen, D. Dubois. Meta Learning Models for Traffic Forecasting. Annals of Statistical Methods, 2016. arXiv:1604.10999
+[2] K. Kaur, N. Nilsen, C. Chen. Speech Enhancement Models for Machine Translation. Transactions on Computing Research, 2015. https://doi.org/10.5555/wv.2015.0022
+[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.28.0

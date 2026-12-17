@@ -1,0 +1,35 @@
+Knowledge Distillation Models for Machine Translation
+
+Ferreira, Bauer
+
+DOI: 10.5555/wv.2021.0047
+
+# Abstract
+
+We study knowledge distillation models for machine translation and report results on three datasets.
+
+# 1. Introduction
+
+This line of work measured the effect on held-out data [4]. A related method reached similar accuracy with fewer labels [5]. Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] K. Kovac, S. Silva, J. Jensen. Federated Averaging Models for Traffic Forecasting. Transactions on Computing Research, 2021. https://doi.org/10.5555/wv.2021.0046
+[2] T. Tanaka, O. Ortiz. Graph Neural Networks for Molecules at Scale. Annals of Statistical Methods, 2012.
+[3] K. Kowalski, J. Jensen, W. Weber. Graph Neural Networks for Molecules. Transactions on Computing Research, 2012. https://doi.org/10.5555/wv.2012.0010
+[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.47.0
+[5] Q. Becker. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.47.1

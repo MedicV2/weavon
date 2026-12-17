@@ -1,0 +1,81 @@
+path	kind	text
+contracts/msa.txt	cross-reference	Article IV
+contracts/msa.txt	cross-reference	Section 9.9
+contracts/sow.txt	cross-reference	Section 2.3
+papers/p01.txt	entry	[1] Q. Holm. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.1.0
+papers/p01.txt	entry	[2] Q. Achebe. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.1.1
+papers/p02.txt	entry	[2] Q. Achebe. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.2.0
+papers/p03.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.3.0
+papers/p03.txt	entry	[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.3.1
+papers/p04.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.4.0
+papers/p05.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.5.0
+papers/p05.txt	entry	[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.5.1
+papers/p06.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.6.0
+papers/p07.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.7.0
+papers/p07.txt	entry	[5] Q. Becker. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.7.1
+papers/p08.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.8.0
+papers/p09.txt	entry	[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.9.0
+papers/p09.txt	entry	[5] Q. Becker. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.9.1
+papers/p10.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.10.0
+papers/p11.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.11.0
+papers/p11.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.11.1
+papers/p12.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.12.0
+papers/p13.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.13.0
+papers/p13.txt	entry	[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.13.1
+papers/p14.txt	entry	[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.14.0
+papers/p15.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.15.0
+papers/p15.txt	entry	[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.15.1
+papers/p16.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.16.0
+papers/p17.txt	entry	[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.17.0
+papers/p17.txt	entry	[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.17.1
+papers/p18.txt	entry	[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.18.0
+papers/p19.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.19.0
+papers/p19.txt	entry	[4] Q. Ward. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.19.1
+papers/p20.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.20.0
+papers/p21.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.21.0
+papers/p21.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.21.1
+papers/p22.txt	entry	[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.22.0
+papers/p23.txt	entry	[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.23.0
+papers/p23.txt	entry	[5] Q. Becker. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.23.1
+papers/p24.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.24.0
+papers/p25.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.25.0
+papers/p25.txt	entry	[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.25.1
+papers/p26.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.26.0
+papers/p27.txt	entry	[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.27.0
+papers/p27.txt	entry	[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.27.1
+papers/p28.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.28.0
+papers/p29.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.29.0
+papers/p29.txt	entry	[4] Q. Ward. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.29.1
+papers/p30.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.30.0
+papers/p30.txt	entry	[4] Q. Ward. Causal Discovery Model for Power Grid Planning. Preprint, 2020.
+papers/p31.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.31.0
+papers/p31.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.31.1
+papers/p31.txt	entry	[5] Q. Becker. Knowledge Distillation Models for Seismic Signals. Preprint, 2020. doi:10.9999/ext.copy
+papers/p32.txt	entry	[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.32.0
+papers/p33.txt	entry	Becker, Q. (2020). Benchmarks for Tabular Reasoning. Preprint. doi:10.9999/ext.33.1
+papers/p33.txt	entry	Ward, Q. (2020). Low Precision Arithmetic for Training. Preprint. doi:10.9999/ext.33.0
+papers/p35.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.35.0
+papers/p35.txt	entry	[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.35.1
+papers/p35.txt	marker	[9]
+papers/p36.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.36.0
+papers/p37.txt	entry	[3] Q. Torres. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.37.0
+papers/p37.txt	entry	[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.37.1
+papers/p38.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.38.0
+papers/p39.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.39.0
+papers/p39.txt	entry	[4] Q. Ward. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.39.1
+papers/p40.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.40.0
+papers/p41.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.41.0
+papers/p41.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.41.1
+papers/p42.txt	entry	Torres, Q. (2020). Fairness Audits of Hiring Systems. Preprint. doi:10.9999/ext.42.0
+papers/p43.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.43.0
+papers/p43.txt	entry	[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.43.1
+papers/p44.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.44.0
+papers/p45.txt	entry	[3] Q. Torres. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.45.0
+papers/p45.txt	entry	[4] Q. Ward. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.45.1
+papers/p46.txt	entry	[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.46.0
+papers/p47.txt	entry	[4] Q. Ward. Fairness Audits of Hiring Systems. Preprint, 2020. doi:10.9999/ext.47.0
+papers/p47.txt	entry	[5] Q. Becker. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.47.1
+papers/p48.txt	entry	[3] Q. Torres. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.48.0
+papers/p49.txt	entry	[3] Q. Torres. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.49.0
+papers/p49.txt	entry	[4] Q. Ward. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.49.1
+papers/p50.txt	entry	Ward, Q. (2020). Robust Estimators under Heavy Tails. Preprint. doi:10.9999/ext.50.0

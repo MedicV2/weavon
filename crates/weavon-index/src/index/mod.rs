@@ -8,7 +8,9 @@ use crate::analyze::Analyzer;
 use crate::builder::{AnalyzedDoc, FieldTf, IndexBuilder, StoredBlock, StoredEntity, UpdateStats};
 use crate::codec::EntityOrder;
 use crate::codec::bytes::ByteReader;
-use crate::document::{BlockKind, Corpus, DocPath, FileStamp};
+use crate::document::{
+    BlockKind, BlockLocator, Corpus, DocPath, DocumentText, FileStamp, TextBlock,
+};
 use crate::entity::{Entity, EntityKind, key_text};
 use crate::error::IndexError;
 use crate::limits::{IndexConfig, Interrupt};
@@ -412,6 +414,24 @@ impl<'a> DocumentInfo<'a> {
     /// Returns the number of indexed tokens.
     pub fn token_count(&self) -> u32 {
         self.row.tokens
+    }
+
+    /// Returns the format, the title and the blocks, for the functions that
+    /// read one document, such as [`read_within`](crate::read_within).
+    pub fn text(&self) -> DocumentText {
+        DocumentText {
+            format: self.format().to_owned(),
+            title: self.title().to_owned(),
+            blocks: self
+                .blocks()
+                .map(|(kind, locator, text, source_span)| TextBlock {
+                    kind,
+                    locator: BlockLocator(locator.to_owned()),
+                    text: text.to_owned(),
+                    source_span,
+                })
+                .collect(),
+        }
     }
 
     /// Returns the field, the locator, the text and the source span of each block.

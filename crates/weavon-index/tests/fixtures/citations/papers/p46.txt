@@ -1,0 +1,33 @@
+Federated Averaging Models for Traffic Forecasting
+
+Kovac, Silva, Jensen
+
+DOI: 10.5555/wv.2021.0046
+
+# Abstract
+
+We study federated averaging models for traffic forecasting and report results on three datasets.
+
+# 1. Introduction
+
+We follow the evaluation protocol of [3]. Earlier results [2] motivated the design of our model. A related method reached similar accuracy with fewer labels [1].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] H. Herrera, M. Moreau. Speech Enhancement Models for Wildlife Acoustics. Proceedings of the Data Systems Workshop, 2021. arXiv:2110.11665
+[2] W. Weber, I. Ivanova. Spectral Clustering Models for Crop Yield Estimation. Proceedings of the Data Systems Workshop, 2020. doi:10.5555/wv.2020.0041
+[3] Q. Torres. Streaming Algorithms for Sketching Graphs. Preprint, 2020. doi:10.9999/ext.46.0

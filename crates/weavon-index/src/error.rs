@@ -77,6 +77,14 @@ pub enum IndexError {
         /// The token limit that the caller gave.
         given: u32,
     },
+    /// A JSON Schema for [`Schema`](crate::Schema) is not valid JSON or uses
+    /// a form that the extraction cannot follow.
+    InvalidSchema {
+        /// The JSON Pointer of the schema part, as in `/properties/total`.
+        pointer: String,
+        /// What is wrong.
+        reason: String,
+    },
     /// A ranking parameter of a [`Bm25Params`](crate::Bm25Params) is out of range.
     InvalidParameter {
         /// The name of the parameter, for example `body_weight`.
@@ -143,6 +151,9 @@ impl fmt::Display for IndexError {
                 f,
                 "The index uses a token limit of {index} bytes, not {given}. Rebuild the index to change it."
             ),
+            IndexError::InvalidSchema { pointer, reason } => {
+                write!(f, "The schema at {pointer:?} is not valid ({reason}).")
+            }
             IndexError::InvalidParameter { name, value } => {
                 write!(f, "The ranking parameter {name} is out of range ({value}).")
             }

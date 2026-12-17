@@ -1,0 +1,35 @@
+Dense Retrieval Models for Protein Folding
+
+Duarte, Asante
+
+DOI: 10.5555/wv.2015.0023
+
+# Abstract
+
+We study dense retrieval models for protein folding and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [5]. Earlier results [2] motivated the design of our model. This line of work measured the effect on held-out data [4]. A related method reached similar accuracy with fewer labels [1]. We follow the evaluation protocol of [3].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] K. Kaur, N. Nilsen, C. Chen. Speech Enhancement Models for Machine Translation. Transactions on Computing Research, 2015. https://doi.org/10.5555/wv.2015.0022
+[2] H. Haddad, V. Varga. Gradient Boosting Models for Molecular Property Prediction. Annals of Statistical Methods, 2011. doi:10.5555/wv.2011.0007
+[3] C. Chen, Q. Quispe. Curriculum Learning Models for Molecular Property Prediction. Annals of Statistical Methods, 2010.
+[4] Q. Ward. Low Precision Arithmetic for Training. Preprint, 2020. doi:10.9999/ext.23.0
+[5] Q. Becker. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.23.1

@@ -70,7 +70,7 @@ impl IndexStore {
         config: &IndexConfig,
         interrupt: &Interrupt,
     ) -> Result<Option<CorpusIndex>, IndexError> {
-        match self.read(config)? {
+        match self.read(config, interrupt)? {
             Some(bytes) => Ok(Some(CorpusIndex::open(&bytes, config, interrupt)?)),
             None => Ok(None),
         }
@@ -146,7 +146,7 @@ impl IndexStore {
         interrupt.check()?;
         self.remove_temp_files()?;
         let committed = match start {
-            Start::Committed => self.read(config)?,
+            Start::Committed => self.read(config, interrupt)?,
             Start::Empty => None,
         };
         let mut builder = match &committed {
@@ -161,12 +161,18 @@ impl IndexStore {
         Ok(value)
     }
 
-    fn read(&self, config: &IndexConfig) -> Result<Option<Vec<u8>>, IndexError> {
+    fn read(
+        &self,
+        config: &IndexConfig,
+        interrupt: &Interrupt,
+    ) -> Result<Option<Vec<u8>>, IndexError> {
         let max = config.limits.max_index_bytes;
-        let file = match retry(|| open_index(&self.index_path())) {
-            Ok(file) => file,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error.into()),
+        let opened = retry(interrupt, || match open_index(&self.index_path()) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            opened => opened.map(Some),
+        })?;
+        let Some(file) = opened else {
+            return Ok(None);
         };
         check_limit("max_index_bytes", file.metadata()?.len(), max)?;
         let mut bytes = Vec::new();
@@ -180,7 +186,7 @@ impl IndexStore {
         let written = write_new(&temp, bytes)
             .map_err(IndexError::from)
             .and_then(|()| interrupt.check())
-            .and_then(|()| Ok(retry(|| fs::rename(&temp, self.index_path()))?));
+            .and_then(|()| retry(interrupt, || fs::rename(&temp, self.index_path())));
         if let Err(error) = written {
             let _ = fs::remove_file(&temp);
             return Err(error);
@@ -257,8 +263,11 @@ fn sync_dir(_dir: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn retry<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    operation()
+fn retry<T>(
+    _interrupt: &Interrupt,
+    mut operation: impl FnMut() -> io::Result<T>,
+) -> Result<T, IndexError> {
+    Ok(operation()?)
 }
 
 #[cfg(not(windows))]
@@ -366,14 +375,20 @@ fn not_a_lock_file() -> IndexError {
 /// Repeats an open or a rename that another process blocks for a short
 /// time, such as a reader of the old file or a virus scanner.
 #[cfg(windows)]
-fn retry<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+fn retry<T>(
+    interrupt: &Interrupt,
+    mut operation: impl FnMut() -> io::Result<T>,
+) -> Result<T, IndexError> {
     use std::time::Instant;
     let deadline = Instant::now() + LONGEST_WAIT;
     let mut backoff = Backoff::new();
     loop {
         match operation() {
-            Err(error) if is_sharing_error(&error) && Instant::now() < deadline => backoff.pause(),
-            done => return done,
+            Err(error) if is_sharing_error(&error) && Instant::now() < deadline => {
+                interrupt.check()?;
+                backoff.pause();
+            }
+            done => return Ok(done?),
         }
     }
 }

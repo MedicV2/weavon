@@ -1,0 +1,35 @@
+Variational Inference Models for Traffic Forecasting
+
+Mensah, Sato
+
+arXiv:1210.10333
+
+# Abstract
+
+We study variational inference models for traffic forecasting and report results on three datasets.
+
+# 1. Introduction
+
+A related method reached similar accuracy with fewer labels [5]. A related method reached similar accuracy with fewer labels [1]. Earlier results [2] motivated the design of our model. We follow the evaluation protocol of [3]. This line of work measured the effect on held-out data [4].
+
+Section 3 describes the method and Section 4 the results.
+
+# 2. Related Work
+
+Our setting differs in the size of the label set.
+
+# 3. Method
+
+We train with a fixed budget of steps.
+
+# 4. Results
+
+Table 1 gives the scores of each model.
+
+# References
+
+[1] N. Novak, D. Duarte, C. Castillo. Bayesian Calibration Models for Molecular Property Prediction. Transactions on Computing Research, 2011. arXiv:1107.10222v3
+[2] I. Ivanova, H. Hughes, N. Nilsen. Knowledge Distillation Models for Seismic Signals. Journal of Applied Learning, 2012. arXiv:1209.10296v3
+[3] L. Lima, L. Larsen. Graph Partitioning Models for Code Search. Proceedings of the Data Systems Workshop, 2010. doi:10.5555/wv.2010.0001
+[4] Q. Ward. Benchmarks for Tabular Reasoning. Preprint, 2020. doi:10.9999/ext.9.0
+[5] Q. Becker. Robust Estimators under Heavy Tails. Preprint, 2020. doi:10.9999/ext.9.1
