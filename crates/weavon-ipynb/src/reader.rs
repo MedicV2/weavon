@@ -330,16 +330,23 @@ impl Notebook<'_> {
             }
             "execute_result" | "display_data" => {
                 if kind == "execute_result" {
-                    let count = integer(required(
+                    let count = required(
                         output,
                         if legacy {
                             "prompt_number"
                         } else {
                             "execution_count"
                         },
-                    )?)?;
-                    attr.attributes
-                        .push(("execution_count".into(), count.to_string().into()));
+                    )?;
+                    let count = if !legacy
+                        && self.context.compat_mode().is_native()
+                        && count.kind() == JsonKind::Null
+                    {
+                        "null".into()
+                    } else {
+                        integer(count)?.to_string().into()
+                    };
+                    attr.attributes.push(("execution_count".into(), count));
                 }
                 let metadata = if legacy {
                     optional_object(output, "metadata")?
