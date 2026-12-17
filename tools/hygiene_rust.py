@@ -34,6 +34,7 @@ RUST_RULES = (
     "host-call",
     "process-start",
     "stderr-write",
+    "apple-double",
 )
 FILE_LINES_LIMIT = 1000
 TEST_FILE_LINES_LIMIT = 2000
@@ -83,6 +84,11 @@ STDERR_WRITE_ALLOW = {
     ("crates/weavon-lua/src/filter.rs", "run_scoped_op"): "a script of full mode writes its warning unchanged, as in Pandoc",
 }
 STDERR_WRITE_EXEMPT = ("crates/weavon-harness/",)
+APPLE_DOUBLE_ALLOW = {
+    ("crates/weavon/src/importers/mod.rs", "is_ignored_archive_entry"): "the native-only importers -f notion and -f confluence skip the macOS metadata of an export archive",
+    ("crates/weavon-harness/src/cases.rs", "is_sidecar"): "the conformance harness lists its own case files and skips the AppleDouble copies of a checkout on an exFAT drive",
+    ("crates/weavon-highlight/src/registry.rs", "definition_files"): "Registry::load_dir has no caller in the program, only in the replay test of weavon-highlight",
+}
 PROCESS_START_EXEMPT = ("crates/weavon-core/src/context/", "crates/weavon-core/src/context.rs", "crates/weavon-harness/")
 TOOL_SCRIPT_SUFFIXES = {".py", ".sh", ".js", ".mjs", ".ts", ".rb", ".pl"}
 TOOL_DATA_DIRS = {"fixtures", "data", "cases", "golden", "expected", "results", "inputs", "__pycache__", "node_modules"}
@@ -600,6 +606,27 @@ def rule_stderr_write(tree: RustTree) -> list[Hit]:
     return hits
 
 
+def rule_apple_double(tree: RustTree) -> list[Hit]:
+    hits: list[Hit] = []
+    used: set[tuple[str, str]] = set()
+    for file in tree.files:
+        if file.test_file or file.rel.split("/")[2] != "src":
+            continue
+        for literal in file.literals:
+            if literal.value != "._" or file.in_test(literal.start):
+                continue
+            name = _enclosing_fn(file, literal.start)
+            if (file.rel, name) in APPLE_DOUBLE_ALLOW:
+                used.add((file.rel, name))
+                continue
+            hits.append((file.crate, f"{file.rel}:{file.line_of(literal.start)}: a filter on names that start with ._ (AppleDouble files), in fn {name or '?'}"))
+    known = {file.rel for file in tree.files}
+    for rel, name in sorted(set(APPLE_DOUBLE_ALLOW) - used):
+        if rel in known:
+            hits.append((rel.split("/")[1], f"{rel}: APPLE_DOUBLE_ALLOW names fn {name}, which has no filter on ._ names"))
+    return hits
+
+
 def parse_machete(output: str) -> list[Hit]:
     hits: list[Hit] = []
     crate = REPO_CRATE
@@ -713,6 +740,7 @@ RULE_FUNCTIONS = {
     "host-call": rule_host_call,
     "process-start": rule_process_start,
     "stderr-write": rule_stderr_write,
+    "apple-double": rule_apple_double,
 }
 
 

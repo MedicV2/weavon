@@ -131,7 +131,7 @@ GROUPS["system-files"] = [
     ("copy empty source", "return S.copy('', 'x3')"),
     ("copy failed keeps", "S.write_file('ck', 'old') pcall(S.copy, 'nope', 'ck') return S.read_file('ck')"),
     ("copy leaves no file", "local l = {} for _, n in ipairs(S.list_directory('.')) do "
-     "if n:sub(1, 1) == '.' and n:sub(1, 2) ~= '._' then l[#l + 1] = n end end return #l"),
+     "if n:sub(1, 1) == '.' then l[#l + 1] = n end end return #l"),
     ("read empty path", "return S.read_file('')"),
     ("write empty path", "return S.write_file('', 'x')"),
     ("mkdir empty path", "return S.make_directory('')"),
@@ -159,7 +159,7 @@ GROUPS["system-directories"] = [
     ("with_tmp error", "return S.with_temporary_directory('.', 'tt', function() error('x', 0) end)"),
     ("with_tmp results", "return select('#', S.with_temporary_directory('.', 'tt', function() end))"),
     ("list after", "local l = {} for _, n in ipairs(S.list_directory('.')) do "
-     "if n:sub(1, 2) ~= '._' then l[#l + 1] = n end end return sorted(l)"),
+     "l[#l + 1] = n end return sorted(l)"),
 ]
 
 GROUPS["system-environment"] = [

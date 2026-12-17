@@ -723,6 +723,60 @@ fn a_chain_of_changed_objects_stops_at_its_bound() {
     }
 }
 
+/// Pandoc keeps any value that a caption setter gets and checks it at the
+/// next conversion, so the setter gives no depth error.
+#[test]
+fn a_caption_over_the_limit_gives_the_depth_error_at_the_next_conversion() {
+    on_small_stack(|| {
+        let runtime = module_state(TEST_LIMITS);
+        let outcome = |text: String| {
+            if text.contains("nested deeper than the limit of 128 levels") {
+                "too deep".to_owned()
+            } else {
+                text
+            }
+        };
+        let table = "pandoc.Table({}, {}, pandoc.TableHead(), {}, pandoc.TableFoot())";
+        let cases = [
+            (
+                "pandoc.Table({long = {x}}, {}, pandoc.TableHead(), {}, pandoc.TableFoot())",
+                format!("local e = {table} e.caption = {{long = {{x}}}}"),
+            ),
+            (
+                "pandoc.Figure({}, {long = {x}})",
+                "local e = pandoc.Figure({}) e.caption = {long = {x}}".to_owned(),
+            ),
+        ];
+        let mut outcomes = Vec::new();
+        for divs in 120.. {
+            let deep =
+                format!("local x = pandoc.Para 'a' for i = 1, {divs} do x = pandoc.Div{{x}} end");
+            if outcome(eval_or_error(&runtime, &format!("{deep} return 'built'"))) == "too deep" {
+                break;
+            }
+            for (constructor, set) in &cases {
+                let constructed = outcome(eval_or_error(
+                    &runtime,
+                    &format!("{deep} return {constructor}.tag"),
+                ));
+                assert_eq!(
+                    eval_or_error(&runtime, &format!("{deep} {set} return 'kept'")),
+                    "kept",
+                    "{divs} {set}"
+                );
+                let converted = outcome(eval_or_error(
+                    &runtime,
+                    &format!("{deep} {set} return e:walk{{}}.tag"),
+                ));
+                assert_eq!(converted, constructed, "{divs} {set}");
+                outcomes.push(constructed);
+            }
+        }
+        assert!(outcomes.iter().any(|o| o == "too deep"), "{outcomes:?}");
+        assert!(outcomes.iter().any(|o| o != "too deep"), "{outcomes:?}");
+    });
+}
+
 /// A template value with `levels` lists (or maps with the key `k`)
 /// around a text.
 fn nested_variable(levels: usize, map: bool) -> weavon_templates::Val {

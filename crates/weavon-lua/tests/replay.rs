@@ -761,11 +761,7 @@ fn normalize_msvc_pointers(text: &str) -> String {
 ///   `userdata: ADDR" | integer:1` before that replacement.
 /// - `unlink` on a folder fails with `EISDIR` on Linux and with `EPERM`
 ///   on macOS, so the Linux message becomes the macOS message.
-/// - macOS writes AppleDouble companion files (`._f` for `f`) on an
-///   exFAT drive. A `FilePath list` loses each name that starts with `._`,
-///   and its `integer:N` keys count again from 1.
 fn normalize_platform(text: &str) -> String {
-    const LIST: &str = "FilePath list {";
     let text = text
         .replace(
             r#"userdata: (nil)\" | integer:0"#,
@@ -800,43 +796,11 @@ fn normalize_platform(text: &str) -> String {
     } else {
         text
     };
-    let text = normalize_msvc_pointers(&text);
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text.as_str();
-    while let Some(at) = rest.find(LIST) {
-        let body_start = at + LIST.len();
-        let Some(length) = rest[body_start..].find('}') else {
-            break;
-        };
-        out.push_str(&rest[..body_start]);
-        let body = &rest[body_start..body_start + length];
-        let names: Vec<&str> = body
-            .split(", ")
-            .filter_map(|item| item.split_once('=').map(|(_, name)| name))
-            .filter(|name| {
-                let name = name.trim_start_matches('\\').trim_start_matches('"');
-                !name.starts_with("._")
-            })
-            .collect();
-        for (index, name) in names.iter().enumerate() {
-            if index > 0 {
-                out.push_str(", ");
-            }
-            out.push_str(&format!("integer:{}={name}", index + 1));
-        }
-        rest = &rest[body_start + length..];
-    }
-    out.push_str(rest);
-    out
+    normalize_msvc_pointers(&text)
 }
 
 #[test]
 fn platform_differences_are_removed_on_both_sides() {
-    let exfat = r#"a => FilePath list {integer:1=\"._f\", integer:2=\"._w\", integer:3=\"f\", integer:4=\"w\"}\nb"#;
-    let linux = r#"a => FilePath list {integer:1=\"f\", integer:2=\"w\"}\nb"#;
-    assert_eq!(normalize_platform(exfat), linux);
-    assert_eq!(normalize_platform(linux), linux);
-    assert_eq!(normalize_platform("FilePath list {}"), "FilePath list {}");
     assert_eq!(
         normalize_platform("integer:3=userdata userdata: (nil), x"),
         "integer:3=userdata userdata: 0x0, x"

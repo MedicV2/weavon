@@ -403,25 +403,19 @@ fn read_paths(host: &Host, call: &Call) -> Peek<Value> {
                 {
                     return Err(thrown("ZIP archive exceeds the entry limit"));
                 }
-                pending.extend(
-                    children
-                        .into_iter()
-                        .rev()
-                        .filter(|child| !child.starts_with("._"))
-                        .map(|child| {
-                            let sep = if path.contains('\\') && !path.contains('/') {
-                                "\\"
-                            } else {
-                                "/"
-                            };
-                            let joined = if path == "/" || path == "\\" {
-                                format!("{path}{child}")
-                            } else {
-                                format!("{}{sep}{child}", path.trim_end_matches(['/', '\\']))
-                            };
-                            weavon_ast::Text::new(&joined)
-                        }),
-                );
+                pending.extend(children.into_iter().rev().map(|child| {
+                    let sep = if path.contains('\\') && !path.contains('/') {
+                        "\\"
+                    } else {
+                        "/"
+                    };
+                    let joined = if path == "/" || path == "\\" {
+                        format!("{path}{child}")
+                    } else {
+                        format!("{}{sep}{child}", path.trim_end_matches(['/', '\\']))
+                    };
+                    weavon_ast::Text::new(&joined)
+                }));
             }
             files.push(file);
         }

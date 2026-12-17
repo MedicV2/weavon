@@ -1300,3 +1300,50 @@ return {
     return d
   end},
 }
+@@@ filter caption-setters plain rich
+-- The caption setter keeps each value, and the next conversion reads it or gives the error.
+local P = pandoc
+local values = {
+  {'nil', function() return nil end},
+  {'Caption', function() return P.Caption({P.Para 'l'}, {P.Str 's'}) end},
+  {'Caption with no short', function() return P.Caption({P.Para 'l'}) end},
+  {'long and short', function() return {long = {P.Para 'l'}, short = {P.Str 's'}} end},
+  {'long', function() return {long = {P.Para 'l'}} end},
+  {'short string', function() return {long = {P.Para 'l'}, short = 's'} end},
+  {'long string', function() return {long = 'l'} end},
+  {'long inline', function() return {long = P.Str 'l'} end},
+  {'long block', function() return {long = P.Para 'l'} end},
+  {'empty table', function() return {} end},
+  {'Blocks', function() return P.Blocks{P.Para 'b'} end},
+  {'list of inlines', function() return {P.Str 'i', P.Space(), P.Str 'j'} end},
+  {'string', function() return 'text' end},
+  {'block', function() return P.Para 'p' end},
+  {'inline', function() return P.Str 'x' end},
+  {'number', function() return 5 end},
+  {'bad short', function() return {long = {P.Para 'l'}, short = 5} end},
+}
+local elements = {
+  {'Table', function() return P.Table(P.Caption({P.Para 'old'}, 'o'), {}, P.TableHead(), {}, P.TableFoot()) end},
+  {'Figure', function() return P.Figure({P.Para 'x'}, P.Caption({P.Para 'old'}, 'o')) end},
+}
+local uses = {
+  {'read', function(e) return P.utils.type(e.caption) .. ' ' .. type(e.caption) end},
+  {'div', function(e) return tostring(P.Div{e}) end},
+  {'walk', function(e) local c = e:walk{}.caption return tostring(c.short) .. ' ' .. tostring(c.long) end},
+}
+function Pandoc(doc)
+  local log = {}
+  for _, element in ipairs(elements) do
+    for _, value in ipairs(values) do
+      for _, use in ipairs(uses) do
+        local ok, result = pcall(function()
+          local e = element[2]()
+          e.caption = value[2]()
+          return use[2](e)
+        end)
+        log[#log + 1] = element[1] .. ' ' .. value[1] .. ' ' .. use[1] .. (ok and ' => ' or ' !! ') .. tostring(result)
+      end
+    end
+  end
+  return P.Pandoc({P.CodeBlock(table.concat(log, '\n'))})
+end
