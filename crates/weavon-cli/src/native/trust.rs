@@ -12,6 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use weavon::ast::SortCold as _;
 use weavon::config::{ExtendedConfig, FormatValue, ProjectFile, ScriptKind};
 use weavon::shared::sha256_hex;
 use weavon::{Host, StartRefusal};
@@ -704,7 +705,7 @@ fn lua_files(roots: &[String], host: &mut dyn Host) -> LuaFiles {
         let Ok(mut names) = host.list_directory(&folder) else {
             continue;
         };
-        names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
         for name in names.iter().rev() {
             let name = name.as_str();
             if name == ".git" {
@@ -741,7 +742,7 @@ fn lua_files(roots: &[String], host: &mut dyn Host) -> LuaFiles {
             }
         }
     }
-    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out.sort_cold_by(|a, b| a.path.cmp(&b.path));
     LuaFiles {
         files: out,
         stopped,

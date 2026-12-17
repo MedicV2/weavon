@@ -102,6 +102,9 @@ jobs:
       # same flags as the dist build that the CI size gate measures.
       # For macOS 12+ on arm64 and macOS 13+ on x86_64 the linker writes chained
       # fixups, so dyld starts the program faster.
+      # On arm64 macOS the linker signs each page of the smallest page size.
+      # The step signs the program again with the page size of Apple silicon, so
+      # the signature has a quarter of the hashes.
       # For Linux musl targets, `musl-gcc` compiles the bundled Lua 5.4.8 and
       # LPeg 1.1.0 C sources against musl headers and links a static ELF binary.
       - name: Build the stripped binary
@@ -138,6 +141,11 @@ jobs:
           fi
           export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/= --remap-path-prefix=${GITHUB_WORKSPACE:-$(pwd)}=w"
           cargo build --locked --profile dist --target "$TARGET" -p weavon-cli --bin weavon
+          if [[ "$TARGET" == aarch64-apple-darwin ]]; then
+            program="${CARGO_TARGET_DIR:-target}/$TARGET/dist/weavon"
+            codesign --force --sign - --timestamp=none --pagesize 16384 "$program"
+            codesign --verify --strict "$program"
+          fi
       - name: Build the C ABI shared library
         if: "!endsWith(matrix.target, '-unknown-linux-musl')"
         shell: bash

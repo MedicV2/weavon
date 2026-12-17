@@ -20,6 +20,8 @@ mod parse;
 mod tests;
 mod write;
 
+use weavon_ast::SortCold as _;
+
 use crate::error::FontError;
 use crate::face::{Face, GlyphId, tag};
 use crate::reader::{u8_at, u16_at};
@@ -212,7 +214,7 @@ pub(crate) fn subset(face: &Face<'_>, keep: &[u16]) -> Result<Vec<u8>, FontError
         fd_of.push(source.fd_select.fd(g, source.fd_count, kind)?);
     }
     let mut used: Vec<usize> = fd_of.clone();
-    used.sort_unstable();
+    used.sort_cold();
     used.dedup();
     if used.len() > 256 {
         return Err(FontError::Overflow(tag::CFF));

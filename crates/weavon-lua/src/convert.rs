@@ -388,7 +388,7 @@ fn read_env(cx: &Cx, value: &Value, context: &mut Context) -> Peek<BTreeMap<Text
             }
         }
     }
-    list_paths.sort_by_key(|(idx, _)| *idx);
+    list_paths.sort_cold_by_key(|(idx, _)| *idx);
     let mut files: BTreeMap<Text, Vec<u8>> = BTreeMap::new();
     for (_, path) in list_paths {
         populate_env_path(cx, context, &path, &mut files, &mut remaining, max_depth)?;

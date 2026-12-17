@@ -79,7 +79,7 @@ class PublishedBuildFlags(unittest.TestCase):
     def published_flags(self, run: str, target: str) -> list[str]:
         return self.published(run, target)[0]
 
-    def published(self, run: str, target: str) -> tuple[list[str], str]:
+    def published(self, run: str, target: str) -> tuple[list[str], str, str]:
         bash = shutil.which("bash")
         self.assertIsNotNone(bash, "bash must be available to run workflow build steps")
         assert bash is not None
@@ -93,6 +93,7 @@ class PublishedBuildFlags(unittest.TestCase):
             sysroot_posix = to_bash_path(folder / "sysroot")
             rustflags_posix = to_bash_path(folder / "rustflags")
             deployment_posix = to_bash_path(folder / "deployment")
+            codesign_posix = to_bash_path(folder / "codesign")
             python_posix = to_bash_path(Path(sys.executable))
             stub(bin_dir, "rustc", f'[ "$1" = -vV ] && echo "host: x86_64-unknown-linux-gnu" || echo "{sysroot_posix}"\n')
             stub(bin_dir, "cargo", (
@@ -102,6 +103,7 @@ class PublishedBuildFlags(unittest.TestCase):
                 'chmod +x "target/$TARGET/dist/weavon"\n'
             ))
             stub(bin_dir, "python", f'exec "{python_posix}" "$@"\n')
+            stub(bin_dir, "codesign", f'printf "%s\\n" "$*" >> "{codesign_posix}"\n')
             work_measure = folder / "work/tools/measure"
             work_measure.mkdir(parents=True)
             shutil.copy2(ROOT / "tools/measure/dist_build.py", work_measure / "dist_build.py")
@@ -120,7 +122,9 @@ class PublishedBuildFlags(unittest.TestCase):
             done = subprocess.run([bash, "-eo", "pipefail", "-c", run], cwd=folder / "work", env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
             flags = SIZE_FLAG.findall((folder / "rustflags").read_text(encoding="utf-8"))
-            return flags, (folder / "deployment").read_text(encoding="utf-8")
+            codesign = folder / "codesign"
+            calls = codesign.read_text(encoding="utf-8") if codesign.exists() else ""
+            return flags, (folder / "deployment").read_text(encoding="utf-8"), calls
 
     def test_each_published_target_gets_the_measured_size_flags(self) -> None:
         for rel in BUILD_STEPS:
@@ -136,6 +140,16 @@ class PublishedBuildFlags(unittest.TestCase):
                 with self.subTest(workflow=rel, target=target):
                     measured = dist_build.build_env(ROOT, target, {}).get("MACOSX_DEPLOYMENT_TARGET", "")
                     self.assertEqual(self.published(run, target)[1], measured)
+
+    def test_only_the_apple_silicon_release_is_resigned_with_16_kib_pages(self) -> None:
+        program = "target/aarch64-apple-darwin/dist/weavon"
+        resign = f"--force --sign - --timestamp=none --pagesize 16384 {program}\n--verify --strict {program}\n"
+        for rel in BUILD_STEPS:
+            run, targets = build_step(rel)
+            for target in targets:
+                with self.subTest(workflow=rel, target=target):
+                    expected = resign if rel == ".github/workflows/release.yml" and target == "aarch64-apple-darwin" else ""
+                    self.assertEqual(self.published(run, target)[2], expected)
 
     def test_the_x86_64_linux_release_turns_on_the_machine_outliner(self) -> None:
         run, _ = build_step(".github/workflows/release.yml")

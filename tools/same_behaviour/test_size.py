@@ -12,7 +12,7 @@ class PartSize(unittest.TestCase):
             path.write_bytes(b"\0" * size)
             return part_size.measure(part_size.ledger(path))
 
-    def test_a_program_that_is_not_mach_o_is_measured_by_its_stripped_size(self):
+    def test_a_file_with_no_sections_is_measured_by_its_stripped_size(self):
         self.assertEqual(self.measure(4096), 4096)
 
     def test_sections_are_summed_when_the_ledger_has_them(self):

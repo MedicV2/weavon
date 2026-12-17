@@ -6,6 +6,7 @@
 //! that the block reader keeps the element in one block. In compat mode, an
 //! element without a close tag is the parse error of Pandoc.
 
+use weavon_ast::SortCold as _;
 use weavon_core::ReaderOptions;
 
 use super::muse::{last_brace_close, raw_open, raw_region_end};
@@ -155,7 +156,7 @@ pub(super) fn join<'a>(
             }
             break;
         }
-        joins.sort_unstable();
+        joins.sort_cold();
         let mut next = index;
         let mut joins = joins.into_iter().peekable();
         while let Some((first, mut last)) = joins.next() {

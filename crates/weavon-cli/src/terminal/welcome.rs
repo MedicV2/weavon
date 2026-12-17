@@ -7,6 +7,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use weavon::ast::SortCold as _;
+
 use super::Surface;
 use super::canvas::screen;
 use super::line::{BOLD, FAINT, NORMAL};
@@ -263,7 +265,7 @@ fn text_only(at: f32, columns: usize, room: usize) -> Vec<String> {
         .chain([Text::Title, Text::Example].into_iter().filter(fits))
         .take(room)
         .collect();
-    shown.sort();
+    shown.sort_cold();
     shown
         .into_iter()
         .map(|text| format!("  {}", typed(text, at)))

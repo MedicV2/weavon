@@ -22,6 +22,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
 use weavon::Result;
+use weavon::ast::SortCold as _;
 
 use super::batch::{resolve_real_path, write_bytes_atomic};
 use super::document::note;
@@ -274,7 +275,7 @@ impl OutputRecord {
             .filter(|key| !planned.contains(*key))
             .cloned()
             .collect();
-        keys.sort_unstable();
+        keys.sort_cold();
         let mut removed = Vec::new();
         let mut kept = Vec::new();
         for key in keys {
@@ -394,7 +395,7 @@ impl OutputRecord {
             return;
         }
         let mut paths: Vec<&String> = self.interrupted.iter().collect();
-        paths.sort_unstable();
+        paths.sort_cold();
         let body: String = paths
             .iter()
             .map(|rel| format!("{}\n", escape(rel)))
@@ -408,7 +409,7 @@ impl OutputRecord {
             return Err(crate::opt_err("the record is a symbolic link"));
         }
         let mut entries: Vec<&Entry> = self.entries.values().collect();
-        entries.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        entries.sort_cold_by(|a, b| a.path.cmp(&b.path));
         let mut body = String::new();
         for entry in entries {
             let _ = writeln!(

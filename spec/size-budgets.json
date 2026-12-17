@@ -1,18 +1,18 @@
 {
-  "about": "Size limits of the stripped dist binary of each release target. tools/measure/size_ledger.py reads this file. A budget is the most bytes for each feature set. A goal is the size to be under from goal_from. A reference is the size of the release asset of reference_record, to be under from reference_from. growth_limit is the most bytes that a change can add over its base. measured_record holds the size of the release asset of each target. --check adds the probes to these measured sizes. A probe gives the bytes that one change adds on each target, and a negative number is a saving. A step probe measures a change that makes the binary smaller. tools/measure/size_compare.py measures each target, and size_ledger.py --probe NAME --measurements DIR --write records the numbers.",
+  "about": "Size limits of the stripped dist binary of each release target. tools/measure/size_ledger.py reads this file. A budget is the most bytes for each feature set. A goal is the size to be under from goal_from. The goals are the ceilings of v0.3.2. The engineering targets of v0.4.0 are 7,500,000 B on aarch64-apple-darwin and 10,000,000 B on each Linux and Windows target. A reference is the size of the release asset of reference_record, to be under from reference_from. growth_limit is the most bytes that a change can add over its base. measured_record holds the size of the release asset of each target. --check adds the probes to these measured sizes. A probe gives the bytes that one change adds on each target, and a negative number is a saving. A step probe measures a change that makes the binary smaller. tools/measure/size_compare.py measures each target, and size_ledger.py --probe NAME --measurements DIR --write records the numbers.",
   "growth_limit": 16000,
   "goal_from": "0.3.2",
   "reference_from": "0.4.0",
   "reference_record": "benchmarks/results/size-reference/4aad83e-macos-arm64.json",
   "measured_record": "benchmarks/results/0ce1977-macos-arm64.json",
   "targets": {
-    "aarch64-apple-darwin": {"budget": {"default": 10455000, "next": 10455000}, "goal": 7500000, "reference": 8979200, "issue": "I-SIZE-01"},
-    "x86_64-apple-darwin": {"budget": {"default": 13800000, "next": 13800000}, "goal": 11821952, "reference": 11821952, "issue": "I-SIZE-01"},
-    "aarch64-unknown-linux-gnu": {"budget": {"default": 10750000, "next": 10750000}, "goal": 10000000, "reference": 9195640, "issue": "I-SIZE-01"},
-    "aarch64-unknown-linux-musl": {"budget": {"default": 10600000, "next": 10600000}, "goal": 10000000, "reference": 9076176, "issue": "I-SIZE-01"},
-    "x86_64-unknown-linux-gnu": {"budget": {"default": 13500000, "next": 13500000}, "goal": 10000000, "reference": 11938760, "issue": "I-SIZE-01"},
-    "x86_64-unknown-linux-musl": {"budget": {"default": 13500000, "next": 13500000}, "goal": 10000000, "reference": 11821032, "issue": "I-SIZE-01"},
-    "x86_64-pc-windows-msvc": {"budget": {"default": 14000000, "next": 14000000}, "goal": 10000000, "reference": 12153856, "issue": "I-SIZE-01"}
+    "aarch64-apple-darwin": {"budget": {"default": 10356288, "next": 10356288}, "goal": 9500000, "reference": 8979200, "issue": "I-SIZE-01"},
+    "x86_64-apple-darwin": {"budget": {"default": 13800000, "next": 13800000}, "goal": 11821951, "reference": 11821952, "issue": "I-SIZE-01"},
+    "aarch64-unknown-linux-gnu": {"budget": {"default": 10750000, "next": 10750000}, "goal": 9999999, "reference": 9195640, "issue": "I-SIZE-01"},
+    "aarch64-unknown-linux-musl": {"budget": {"default": 10600000, "next": 10600000}, "goal": 9999999, "reference": 9076176, "issue": "I-SIZE-01"},
+    "x86_64-unknown-linux-gnu": {"budget": {"default": 13397312, "next": 13397312}, "goal": 12000000, "reference": 11938760, "issue": "I-SIZE-01"},
+    "x86_64-unknown-linux-musl": {"budget": {"default": 13500000, "next": 13500000}, "goal": 12000000, "reference": 11821032, "issue": "I-SIZE-01"},
+    "x86_64-pc-windows-msvc": {"budget": {"default": 14000000, "next": 14000000}, "goal": 12000000, "reference": 12153856, "issue": "I-SIZE-01"}
   },
   "probes": {
     "lto-icf": {"kind": "step", "about": "Fat LTO, one codegen unit and identical code folding", "bytes": {}},

@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
 
+use weavon_ast::SortCold as _;
 use weavon_ast::align::{Budget, add_words};
 use weavon_scene::Role;
 
@@ -39,7 +40,7 @@ impl Bag {
     }
 
     pub(crate) fn from_tokens(mut tokens: Vec<u64>) -> Self {
-        tokens.sort_unstable();
+        tokens.sort_cold();
         tokens.dedup();
         Self(tokens)
     }
@@ -242,7 +243,7 @@ pub(crate) fn pair_gap(
         };
         let mut joined: Vec<u32> = Vec::new();
         let mut inside: Vec<u32> = Vec::new();
-        touched.sort_unstable();
+        touched.sort_cold();
         budget.spend(touched.len());
         for &i in &touched {
             let ix = i as usize;

@@ -1,5 +1,6 @@
 //! Paragraphs, runs and their formats.
 
+use weavon_ast::SortCold as _;
 use weavon_ast::Text;
 
 use crate::ids::{
@@ -120,7 +121,7 @@ impl TabStops {
     /// one stays, as in Word.
     pub fn from_source(mut stops: Vec<TabStop>) -> Self {
         stops.reverse();
-        stops.sort_by_key(|stop| stop.pos);
+        stops.sort_cold_by_key(|stop| stop.pos);
         stops.dedup_by_key(|stop| stop.pos);
         Self(stops)
     }

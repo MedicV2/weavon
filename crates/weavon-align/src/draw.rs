@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use weavon_ast::SortCold as _;
 use weavon_ast::align::Budget;
 use weavon_scene::tree::{MetaPath, NodeKind, NodeRef, Slot};
 use weavon_scene::{
@@ -357,7 +358,7 @@ fn drawings(
             },
         ));
     }
-    out.sort_by_key(|&(section, z, _)| (section, z));
+    out.sort_cold_by_key(|&(section, z, _)| (section, z));
     linked.drawn_sections = out.iter().map(|&(s, _, _)| s).collect();
     linked.drawn = out.into_iter().map(|(_, _, d)| d).collect();
 }
@@ -390,7 +391,7 @@ pub(crate) fn walk<'a, 't>(linked: &'a Linked<'_, 't>) -> Walk<'a, 't> {
             .push((meta.after.index, seq, Item::Meta(k)));
     }
     for list in gaps.values_mut() {
-        list.sort_by_key(|&(index, seq, _)| (index, seq));
+        list.sort_cold_by_key(|&(index, seq, _)| (index, seq));
     }
     let mut group_end: HashMap<GapKey, u32> = HashMap::new();
     for node in &linked.nodes[..meta_start as usize] {
@@ -439,7 +440,7 @@ pub(crate) fn walk<'a, 't>(linked: &'a Linked<'_, 't>) -> Walk<'a, 't> {
             list.get(at).map(|&(_, seq, _)| (seq, *key))
         })
         .collect();
-    rest.sort_by_key(|&(seq, _)| seq);
+    rest.sort_cold_by_key(|&(seq, _)| seq);
     for (_, key) in rest {
         flush(linked, &gaps, &mut cursor, key, None, &mut steps);
     }

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use weavon_ast::SortCold as _;
 use weavon_ast::align::{Budget, Edit, SearchLimits, myers};
 
 pub(crate) const MYERS_CAP: usize = 64;
@@ -163,6 +164,6 @@ fn rank_pairs(a: &[u64], b: &[u64], from_end: bool, budget: &mut Budget<'_>) -> 
         *rank += 1;
     }
     budget.spend(2 * (a.len() + b.len()));
-    pairs.sort_unstable();
+    pairs.sort_cold();
     lis(&pairs, budget)
 }

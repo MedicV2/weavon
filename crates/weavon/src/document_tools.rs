@@ -13,7 +13,7 @@ use std::path::Path;
 use weavon_ast::json::JsonWriter;
 use weavon_ast::source::NodePath;
 use weavon_ast::walk::query_inlines;
-use weavon_ast::{Block, Inline, Pandoc, drop_deep};
+use weavon_ast::{Block, Inline, Pandoc, SortCold as _, drop_deep};
 use weavon_core::locator::{BlockNo, Locator, LocatorError, Part};
 use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
 use weavon_core::shared::block_kind_name;
@@ -115,7 +115,7 @@ impl AddressedDocument {
             }
             ranges.push(range);
         }
-        sorted_starts.sort_unstable();
+        sorted_starts.sort_cold();
         Ok(AddressedDocument {
             revision: revision(source.unwrap_or(UNNAMED_SOURCE), bytes),
             format,

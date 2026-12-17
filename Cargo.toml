@@ -192,7 +192,7 @@ mlua = { version = "=0.12.2", default-features = false, features = ["lua54"] }
 mlua-sys = { version = "=0.13.0", default-features = false, features = ["lua54", "external"] }
 cc = "=1.11.1"
 compact_str = { version = "=0.10.0", default-features = false, features = ["std"] }
-unicode-bidi = { version = "=0.3.18", default-features = false, features = ["hardcoded-data"] }
+unicode-bidi = { version = "=0.3.18", default-features = false }
 unicode-linebreak = "=0.1.5"
 getrandom = { version = "0.4.3", default-features = false }
 

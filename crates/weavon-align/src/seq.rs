@@ -1,5 +1,6 @@
 //! Rules 2 to 6 on one sequence: the pairs and the positional pairs.
 
+use weavon_ast::SortCold as _;
 use weavon_ast::align::Budget;
 
 use crate::chain::{Pair, chain};
@@ -70,7 +71,7 @@ pub(crate) fn align(
         cross(&mut left.src, &mut right.tree);
         cross(&mut right.src, &mut left.tree);
     }
-    candidates.sort_unstable();
+    candidates.sort_cold();
     let mut positional = heaviest(&candidates, budget);
     positional.sort_unstable_by_key(|&(_, t)| t);
     for t in crossed {
@@ -101,8 +102,8 @@ fn take(
         used_src.push(s);
         used_tree.push(t);
     }
-    used_src.sort_unstable();
-    used_tree.sort_unstable();
+    used_src.sort_cold();
+    used_tree.sort_cold();
     gap.src.retain(|s| used_src.binary_search(s).is_err());
     gap.tree.retain(|t| used_tree.binary_search(t).is_err());
 }

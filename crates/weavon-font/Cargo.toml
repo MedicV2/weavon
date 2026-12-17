@@ -14,7 +14,11 @@ weavon-ast.workspace = true
 unicode-bidi = { workspace = true }
 unicode-linebreak = { workspace = true }
 
+[build-dependencies]
+unicode-bidi = { workspace = true, features = ["hardcoded-data"] }
+
 [dev-dependencies]
+unicode-bidi = { workspace = true, features = ["hardcoded-data"] }
 # An independent font parser: the CFF subset tests compare its outlines of
 # the source font and of the subset. Tests only; not in the binary.
 ttf-parser = { version = "=0.25.1", default-features = false, features = ["std", "variable-fonts"] }

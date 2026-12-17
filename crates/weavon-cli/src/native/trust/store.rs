@@ -2,6 +2,7 @@
 //! permissions that keep other users from changing them.
 
 use weavon::Host;
+use weavon::ast::SortCold as _;
 use weavon::config::ProjectFile;
 use weavon::shared::sha256_hex;
 
@@ -277,7 +278,7 @@ impl Store {
     pub fn all(&self, host: &mut dyn Host) -> Vec<Result<Record, String>> {
         let separator = if cfg!(windows) { '\\' } else { '/' };
         let mut names = host.list_directory(&self.dir).unwrap_or_default();
-        names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
         let mut records: Vec<Result<Record, String>> = names
             .iter()
             .filter(|name| name.as_str().ends_with(EXTENSION))
@@ -289,7 +290,7 @@ impl Store {
                 })
             })
             .collect();
-        records.sort_by(|a, b| match (a, b) {
+        records.sort_cold_by(|a, b| match (a, b) {
             (Ok(a), Ok(b)) => a.config.path.cmp(&b.config.path),
             (Ok(_), Err(_)) => std::cmp::Ordering::Less,
             (Err(_), Ok(_)) => std::cmp::Ordering::Greater,

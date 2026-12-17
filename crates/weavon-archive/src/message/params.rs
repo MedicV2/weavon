@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use weavon_ast::SortCold as _;
+
 use super::transfer::hex;
 use super::{charset, encoded_word};
 
@@ -208,7 +210,7 @@ impl Group<'_> {
             };
             join_sections(&[section], unknown_charsets)
         } else if !self.sections.is_empty() {
-            self.sections.sort_by_key(|section| section.index);
+            self.sections.sort_cold_by_key(|section| section.index);
             self.sections.dedup_by_key(|section| section.index);
             join_sections(&self.sections, unknown_charsets)
         } else if matches!(self.name.as_str(), "name" | "filename") {

@@ -4,6 +4,8 @@ use std::ops::Range;
 
 use unicode_bidi::{BidiInfo, Level};
 
+use crate::bidi::Data;
+
 /// The direction of a run of text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Direction {
@@ -35,7 +37,7 @@ pub fn reorder_bidi(paragraph: &str, base_dir: Option<Direction>) -> Vec<BidiRun
         Direction::Ltr => Level::ltr(),
         Direction::Rtl => Level::rtl(),
     });
-    let info = BidiInfo::new(paragraph, level);
+    let info = BidiInfo::new_with_data_source(&Data, paragraph, level);
     let mut out = Vec::new();
     for para in &info.paragraphs {
         let (levels, runs) = info.visual_runs(para, para.range.clone());
@@ -59,7 +61,7 @@ pub fn reorder_bidi(paragraph: &str, base_dir: Option<Direction>) -> Vec<BidiRun
 /// directional character (UAX #9 rules P2 and P3), defaulting to
 /// [`Direction::Ltr`].
 pub fn paragraph_direction(paragraph: &str) -> Direction {
-    let info = BidiInfo::new(paragraph, None);
+    let info = BidiInfo::new_with_data_source(&Data, paragraph, None);
     info.paragraphs.first().map_or(Direction::Ltr, |para| {
         if para.level.is_rtl() {
             Direction::Rtl
