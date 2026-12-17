@@ -362,3 +362,39 @@ fn xlsx_elapsed_formats_do_not_wrap_at_one_day() {
         ]
     );
 }
+
+#[test]
+fn xlsx_native_preserves_zero_padded_number_formats() {
+    let bytes = xlsx_with_styles(
+        concat!(
+            r#"<c r="A1" s="1"><v>42</v></c>"#,
+            r#"<c r="B1" s="1"><v>-12</v></c>"#,
+            r#"<c r="C1" s="1"><v>1.5</v></c>"#,
+            r#"<c r="D1" s="1"><v>-1.5</v></c>"#,
+            r#"<c r="E1" s="1"><v>-0.4</v></c>"#,
+            r#"<c r="F1" s="1"><v>999999</v></c>"#,
+            r#"<c r="G1"><v>42</v></c>"#,
+            r#"<c r="H1" s="2"><v>42</v></c>"#,
+        ),
+        "",
+        "worksheets/sheet.xml",
+        concat!(
+            r#"<numFmts><numFmt numFmtId="164" formatCode="00000"/>"#,
+            r#"<numFmt numFmtId="165" formatCode="000;[Red](000)"/></numFmts>"#,
+            r#"<cellXfs><xf/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs>"#,
+        ),
+    );
+    let doc = read("xlsx", &bytes, &mut native()).unwrap();
+    assert_eq!(
+        first_row(&doc),
+        [
+            "00042", "-00012", "00002", "-00002", "00000", "999999", "42", "42"
+        ]
+        .map(|s| plain(&[s]))
+    );
+    let doc = read("xlsx", &bytes, &mut Context::pure()).unwrap();
+    assert_eq!(
+        first_row(&doc),
+        ["42", "-12", "1.5", "-1.5", "-0.4", "999999", "42", "42"].map(|s| plain(&[s]))
+    );
+}

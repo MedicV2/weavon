@@ -4,6 +4,9 @@ use super::*;
 pub(super) enum NumFmtKind {
     #[default]
     General,
+    ZeroPadded {
+        width: usize,
+    },
     Date,
     Time {
         seconds: bool,
@@ -55,6 +58,9 @@ fn elapsed_format(code: &str) -> Option<NumFmtKind> {
 }
 
 fn classify_format_code(code: &str) -> NumFmtKind {
+    if (1..=255).contains(&code.len()) && code.bytes().all(|byte| byte == b'0') {
+        return NumFmtKind::ZeroPadded { width: code.len() };
+    }
     if let Some(duration) = elapsed_format(code) {
         return duration;
     }
@@ -176,12 +182,19 @@ pub(super) fn font_styles(root: &XmlElement, ns: &str) -> Vec<Font> {
     }
 }
 
-pub(super) fn format_excel_date_time(
+pub(super) fn format_excel_styled_number(
     serial: f64,
     kind: NumFmtKind,
     date1904: bool,
     native: bool,
 ) -> Option<String> {
+    if let NumFmtKind::ZeroPadded { width } = kind {
+        return (native && serial.is_finite()).then(|| {
+            let rounded = serial.round() + 0.0;
+            let width = width + usize::from(rounded < 0.0);
+            format!("{rounded:0width$.0}")
+        });
+    }
     if matches!(kind, NumFmtKind::General)
         || !serial.is_finite()
         || !(0.0..=2_958_465.0).contains(&serial)
@@ -227,7 +240,9 @@ pub(super) fn format_excel_date_time(
             out.push_str(&weavon_data::iso_hms(hms_secs, seconds));
             out
         }
-        NumFmtKind::General | NumFmtKind::Elapsed { .. } => return None,
+        NumFmtKind::General | NumFmtKind::ZeroPadded { .. } | NumFmtKind::Elapsed { .. } => {
+            return None;
+        }
     })
 }
 
