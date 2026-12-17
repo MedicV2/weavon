@@ -253,11 +253,11 @@ impl LatexWriter<'_> {
         if let Some(epoch) = context.host().environment_variable("SOURCE_DATE_EPOCH") {
             let seconds = epoch_seconds(&epoch)
                 .unwrap_or_else(|| context.host().current_time().unix_seconds.to_string());
-            let mut md5 = crate::md5::Md5::new();
-            md5.update(seconds.as_bytes());
-            md5.update(b"s");
-            md5.update(body_text.as_bytes());
-            let digest = md5.finish();
+            let digest: String =
+                weavon_core::shared::md5_parts(&[seconds.as_bytes(), b"s", body_text.as_bytes()])
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect();
             new.push((
                 "pdf-trailer-id",
                 Val::text(format!("<{digest}> <{digest}>")),

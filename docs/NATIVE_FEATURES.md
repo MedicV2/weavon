@@ -651,6 +651,17 @@ With more than one `-o`, each output gets its own envelope and token. Weavon ref
 
 A custom Lua writer with `ByteStringWriter` gives binary output, so `--envelope` with such a writer gives exit code 6 too. Weavon refuses the writer when it loads the script, before the conversion starts and before it writes an output file, a media file, or a log file. With `--depfile`, each output gets its envelope and the dependency file does not. Compat mode does not know `--envelope`, so `--compat=pandoc --envelope` gives the unknown option error of Pandoc.
 
+## Encrypted PDF input with `--password`
+
+The PDF reader opens a file that revision 2, 3, or 4 of the standard security handler encrypts with RC4-40, RC4-128, or AES-128. A file with only an owner password opens with no option. For a file with a user password, give the user password or the owner password. The reader refuses the AES-256 encryption of revisions 5 and 6 with exit code 64.
+
+```sh
+weavon report.pdf -t markdown --password "$PDF_PASSWORD"
+weavon report.pdf -t markdown --password-env PDF_PASSWORD
+```
+
+`--password-env VAR` reads the password from the environment variable `VAR`, so the password is not in the process list. Weavon refuses the two options together. A missing or wrong password stops the conversion with exit code 64, and the message does not show the password. `--compat=pandoc` does not know the options.
+
 ## Native workflow subcommands
 
 ### `weavon merge`

@@ -1,6 +1,6 @@
 use std::iter::FusedIterator;
 
-use weavon_core::{Context, Diagnostic, Result};
+use weavon_core::{Context, Diagnostic, Password, Result};
 use weavon_pages::{
     DocumentSummary, DocumentSummaryBuilder, Page, PageBoxes, PageNumber, Rect, Rotation,
     Transform2D,
@@ -44,11 +44,12 @@ use crate::{PdfResult, pdf_err};
 /// # Errors
 ///
 /// [`weavon_core::Error::Parse`] for input that is not PDF, for an
-/// encrypted file, and for input above the reader limits.
+/// encrypted file that the empty password does not open, and for input
+/// above the reader limits.
 /// [`weavon_core::Error::Cancelled`] or [`weavon_core::Error::Timeout`] when
 /// the cancel token or the deadline of `context` stops the reader.
 pub fn extract_pdf_pages<'a>(bytes: &'a [u8], context: &'a Context) -> Result<PdfPages<'a>> {
-    let mut document = Document::open(bytes, context)?;
+    let mut document = Document::open(bytes, context, &Password::default())?;
     let pages = document.pages()?;
     Ok(PdfPages {
         document,

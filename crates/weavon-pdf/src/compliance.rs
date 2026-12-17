@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::fmt::Write as _;
 
 use weavon_ast::json::JsonWriter;
-use weavon_core::{Context, Result};
+use weavon_core::{Context, Password, Result};
 
 use crate::reader::budget::{Budget, Steps};
 use crate::reader::cmap;

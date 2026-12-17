@@ -1049,7 +1049,7 @@ mod tests {
             .as_bytes(),
         );
         let ctx = weavon_core::Context::pure();
-        let mut doc = Document::open(&pdf, &ctx).unwrap();
+        let mut doc = Document::open(&pdf, &ctx, &weavon_core::Password::default()).unwrap();
         let unicode_dict = doc
             .resolve(&Object::Ref(3, 0))
             .unwrap()

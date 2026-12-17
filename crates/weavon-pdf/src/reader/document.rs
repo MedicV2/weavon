@@ -8,15 +8,17 @@
 //! also when the caller sets no deadline. The object cache keeps each
 //! object and each failure, so a lookup does each parse one time only.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use weavon_ast::SortCold as _;
 
-use weavon_core::Context;
+use weavon_core::{Context, Password};
 
-use crate::PdfResult as Result;
+use crate::{BoxError, PdfResult as Result};
 
 use super::budget::{MAX_CMAP_TEXT, MAX_FONT_WORK, Steps};
+use super::decrypt::Decryptor;
 use super::filters::{self, FilterError};
 use super::parser::{Dict, Object, Parser, Stream, Token, find, parse_error, rfind};
 
@@ -80,6 +82,22 @@ pub(crate) struct Page {
     pub(crate) rotate: i64,
 }
 
+#[cold]
+#[inline(never)]
+fn limit_error() -> BoxError {
+    parse_error(format!(
+        "a stream decodes to more than {MAX_STREAM} bytes, or all streams to more than {MAX_DECODED} bytes"
+    ))
+}
+
+/// The filters of a stream and their parameters. `crypt` is the `/Name` of
+/// a first `/Crypt` filter, which is not in `names`.
+pub(crate) struct Filters {
+    pub(crate) names: Vec<Rc<str>>,
+    pub(crate) parms: Vec<Option<Dict>>,
+    pub(crate) crypt: Option<Rc<str>>,
+}
+
 /// An open PDF file.
 pub(crate) struct Document<'a> {
     bytes: &'a [u8],
@@ -88,6 +106,7 @@ pub(crate) struct Document<'a> {
     header_offset: usize,
     entries: crate::U32Map<Entry>,
     pub(crate) trailer: Dict,
+    crypt: Option<Decryptor>,
     /// Each loaded object, or the error of its parse.
     cache: crate::U32Map<Result<Object>>,
     object_streams: crate::U32Map<Rc<ObjectStream>>,
@@ -118,12 +137,38 @@ struct Section {
 }
 
 impl<'a> Document<'a> {
-    /// Opens a file. Returns an error for input that is not PDF, for
-    /// encrypted files and for files above the size limits.
-    pub(crate) fn open(bytes: &'a [u8], context: &'a Context) -> Result<Self> {
-        let document = Self::open_raw(bytes, context)?;
+    /// Opens a file. An encrypted file opens with `password`, as the user
+    /// password or as the owner password.
+    pub(crate) fn open(bytes: &'a [u8], context: &'a Context, password: &Password) -> Result<Self> {
+        let mut document = Self::open_raw(bytes, context)?;
         if document.is_encrypted() {
-            return Err(parse_error("encrypted PDF files are not supported"));
+            let encrypt = document
+                .trailer
+                .get("Encrypt")
+                .cloned()
+                .unwrap_or(Object::Null);
+            let reference = encrypt.ref_id();
+            let mut dict = match document.resolve(&encrypt)? {
+                Object::Dict(dict) => document.resolve_values(&dict)?,
+                _ => Dict::new(),
+            };
+            if let Some(Object::Dict(filters)) = dict.get("CF").cloned() {
+                let filters = document.resolve_values(&filters)?;
+                dict.insert("CF".into(), Object::Dict(Rc::new(filters)));
+            }
+            let ids = document.trailer.get("ID").cloned().unwrap_or(Object::Null);
+            let id = match document
+                .resolve(&ids)?
+                .as_array()
+                .and_then(<[Object]>::first)
+            {
+                Some(first) => document.resolve(first)?,
+                None => Object::Null,
+            };
+            let id = id.as_bytes().unwrap_or_default();
+            document.crypt = Some(Decryptor::new(&dict, id, reference, password)?);
+            document.cache.clear();
+            document.object_streams.clear();
         }
         Ok(document)
     }
@@ -148,6 +193,7 @@ impl<'a> Document<'a> {
             header_offset,
             entries: crate::U32Map::new(),
             trailer: Dict::new(),
+            crypt: None,
             cache: crate::U32Map::new(),
             object_streams: crate::U32Map::new(),
             resolving: Vec::new(),
@@ -174,9 +220,39 @@ impl<'a> Document<'a> {
             .is_some_and(|encrypt| !encrypt.is_null())
     }
 
-    /// Returns the raw byte slice of a stream object in the file.
-    pub(crate) fn raw_stream_bytes(&self, stream: &Stream) -> &'a [u8] {
-        self.bytes.get(stream.data.clone()).unwrap_or_default()
+    /// Returns the data of a stream before its filters other than
+    /// `/Crypt`, or `None` when the data of an encrypted stream does not
+    /// decrypt.
+    pub(crate) fn encoded_stream_bytes(
+        &mut self,
+        stream: &Stream,
+    ) -> Result<Option<Cow<'a, [u8]>>> {
+        let filters = self.stream_filters(&stream.dict)?;
+        self.decrypted(stream, filters.crypt.as_deref())
+    }
+
+    /// Returns the data of a stream after its `/Crypt` filter `crypt`, or
+    /// `None` when the data of an encrypted stream does not decrypt. Data
+    /// over the stream limit is an error before the decryption.
+    pub(crate) fn decrypted(
+        &mut self,
+        stream: &Stream,
+        crypt: Option<&str>,
+    ) -> Result<Option<Cow<'a, [u8]>>> {
+        let raw = self.bytes.get(stream.data.clone()).unwrap_or_default();
+        let Some((id, generation)) = stream.crypt else {
+            return Ok(Some(Cow::Borrowed(raw)));
+        };
+        let kind = self.lookup(&stream.dict, "Type")?;
+        let cipher = match &self.crypt {
+            Some(decryptor) => decryptor.stream_cipher(kind.as_name(), crypt, id, generation)?,
+            None => None,
+        };
+        match cipher {
+            Some(_) if raw.len() > MAX_STREAM => Err(limit_error()),
+            Some(cipher) => Ok(cipher.decrypt(raw, self.context)?.map(Cow::Owned)),
+            None => Ok(Some(Cow::Borrowed(raw))),
+        }
     }
 
     pub(crate) fn max_depth(&self) -> usize {
@@ -311,22 +387,33 @@ impl<'a> Document<'a> {
             parser.lexer.next(),
             parser.lexer.next(),
         );
-        let object = match header {
+        let (object, generation) = match header {
             (
                 Ok(Some(Token::Int(id))),
-                Ok(Some(Token::Int(_))),
+                Ok(Some(Token::Int(generation))),
                 Ok(Some(Token::Keyword(b"obj"))),
             ) => {
+                let generation = u16::try_from(generation).unwrap_or_default();
                 if expect.is_some_and(|expect| i64::from(expect) != id) {
-                    Err(parse_error("an object number does not match"))
+                    (
+                        Err(parse_error("an object number does not match")),
+                        generation,
+                    )
                 } else {
-                    parser.object()
+                    (parser.object(), generation)
                 }
             }
-            _ => Err(parse_error("an object header is not valid")),
+            _ => (Err(parse_error("an object header is not valid")), 0),
         };
         self.charge_lexed(offset, parser.lexer.pos)?;
-        let object = object?;
+        let mut object = object?;
+        let crypt = match (&self.crypt, expect) {
+            (Some(crypt), Some(id)) => {
+                crypt.object(&mut object, id, generation, self.context)?;
+                Some((id, generation))
+            }
+            _ => None,
+        };
         let Object::Dict(dict) = object else {
             return Ok(object);
         };
@@ -393,6 +480,7 @@ impl<'a> Document<'a> {
         Ok(Object::Stream(Rc::new(Stream {
             dict,
             data: start..end,
+            crypt,
         })))
     }
 
@@ -474,23 +562,42 @@ impl<'a> Document<'a> {
         stream: &Stream,
     ) -> Result<std::result::Result<Vec<u8>, String>> {
         self.check_deadline()?;
-        let raw = self.bytes.get(stream.data.clone()).unwrap_or_default();
-        let mut filters = Vec::new();
-        match self.lookup(&stream.dict, "Filter")? {
-            Object::Name(name) => filters.push(name),
+        let Filters {
+            names: filters,
+            parms,
+            crypt,
+        } = self.stream_filters(&stream.dict)?;
+        let Some(raw) = self.decrypted(stream, crypt.as_deref())? else {
+            return Ok(Err("the encrypted stream data is not valid".into()));
+        };
+        match filters::decode(&raw, &filters, &parms, MAX_STREAM, &mut self.decode_budget) {
+            Ok(data) => Ok(Ok(data)),
+            Err(FilterError::Limit) => Err(limit_error()),
+            Err(FilterError::Other(message)) => Ok(Err(message)),
+        }
+    }
+
+    /// Returns the filters of a stream with their parameters, with each
+    /// indirect reference resolved. A first `/Crypt` filter (ISO 32000-1,
+    /// 7.4.10) goes to `crypt`, as the document applies it when it reads
+    /// the data.
+    pub(crate) fn stream_filters(&mut self, dict: &Dict) -> Result<Filters> {
+        let mut names = Vec::new();
+        match self.lookup(dict, "Filter")? {
+            Object::Name(name) => names.push(name),
             Object::Array(items) => {
                 for item in items.iter().take(filters::MAX_FILTERS + 1) {
                     if let Object::Name(name) = self.resolve(item)? {
-                        filters.push(name);
+                        names.push(name);
                     }
                 }
             }
             _ => {}
         }
         let mut parms = Vec::new();
-        let parms_object = match stream.dict.get("DecodeParms") {
-            Some(_) => self.lookup(&stream.dict, "DecodeParms")?,
-            None => self.lookup(&stream.dict, "DP")?,
+        let parms_object = match dict.get("DecodeParms") {
+            Some(_) => self.lookup(dict, "DecodeParms")?,
+            None => self.lookup(dict, "DP")?,
         };
         match parms_object {
             Object::Dict(dict) => parms.push(Some(self.resolve_values(&dict)?)),
@@ -504,14 +611,24 @@ impl<'a> Document<'a> {
             }
             _ => {}
         }
-        match filters::decode(raw, &filters, &parms, MAX_STREAM, &mut self.decode_budget) {
-            Ok(data) => Ok(Ok(data)),
-            Err(FilterError::Limit) => Err(parse_error(format!(
-                "a stream decodes to more than {} bytes, or all streams to more than {} bytes",
-                MAX_STREAM, MAX_DECODED
-            ))),
-            Err(FilterError::Other(message)) => Ok(Err(message)),
+        let mut crypt = None;
+        if names.first().is_some_and(|name| &**name == "Crypt") {
+            names.remove(0);
+            let parms = if parms.is_empty() {
+                None
+            } else {
+                parms.remove(0)
+            };
+            crypt = Some(match parms.as_ref().and_then(|parms| parms.get("Name")) {
+                Some(Object::Name(name)) => name.clone(),
+                _ => "Identity".into(),
+            });
         }
+        Ok(Filters {
+            names,
+            parms,
+            crypt,
+        })
     }
 
     /// Decodes a stream. Each failure is an error.

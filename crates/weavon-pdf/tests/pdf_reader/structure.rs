@@ -348,7 +348,7 @@ fn rejects_input_that_is_not_pdf() {
 }
 
 #[test]
-fn rejects_encrypted_files() {
+fn rejects_an_encryption_dictionary_that_is_not_valid() {
     let pdf = classic_pdf(
         &[
             b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
@@ -357,7 +357,11 @@ fn rejects_encrypted_files() {
         ],
         "/Root 1 0 R /Encrypt 3 0 R",
     );
-    assert!(read_error(&pdf).contains("encrypted PDF files are not supported"));
+    let message = read_error(&pdf);
+    assert!(
+        message.contains("the encryption dictionary of the file is not valid"),
+        "{message}"
+    );
 }
 
 #[test]

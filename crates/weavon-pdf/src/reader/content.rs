@@ -913,7 +913,8 @@ mod tests {
         let pdf = single_page_pdf(stream_body);
         let ctx = weavon_core::Context::pure();
         let mut budget = Budget::new(&ctx);
-        let mut doc = Document::open(&pdf, &ctx).expect("open pdf");
+        let mut doc =
+            Document::open(&pdf, &ctx, &weavon_core::Password::default()).expect("open pdf");
         let pages = doc.pages().expect("pages");
         let mut cache = ResourceCache::default();
         interpret(&mut doc, &mut cache, &mut budget, &pages[0]).expect("interpret")
@@ -925,7 +926,8 @@ mod tests {
         let token = weavon_core::CancelToken::new();
         let mut context = weavon_core::Context::pure();
         context.set_cancel_token(Some(token.clone()));
-        let mut document = Document::open(&pdf, &context).expect("open pdf");
+        let mut document =
+            Document::open(&pdf, &context, &weavon_core::Password::default()).expect("open pdf");
         let pages = document.pages().expect("pages");
         let mut cache = ResourceCache::default();
         let mut budget = Budget::new(&context);

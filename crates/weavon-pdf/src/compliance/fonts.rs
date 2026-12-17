@@ -220,7 +220,9 @@ pub(super) fn check_descriptor_embedded(doc: &mut Document<'_>, fdict: &Dict) ->
     };
     for key in ["FontFile", "FontFile2", "FontFile3"] {
         if let Ok(Object::Stream(stream)) = doc.lookup(fd, key)
-            && !doc.raw_stream_bytes(&stream).is_empty()
+            && doc
+                .encoded_stream_bytes(&stream)
+                .is_ok_and(|data| data.is_some_and(|data| !data.is_empty()))
         {
             return true;
         }

@@ -34,6 +34,28 @@ pub enum IpynbOutput {
     Best,
 }
 
+/// The password of an encrypted input file. `Debug` does not show it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Password(Vec<u8>);
+
+impl Password {
+    /// Returns a password with the bytes of `value`.
+    pub fn new(value: impl Into<Vec<u8>>) -> Self {
+        Self(value.into())
+    }
+
+    /// Returns the bytes of the password.
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Password {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Password([REDACTED])")
+    }
+}
+
 /// The default abbreviations or a shared set of custom abbreviations.
 #[derive(Clone, Default)]
 pub struct Abbreviations(Option<Arc<BTreeSet<Text>>>);
@@ -148,6 +170,9 @@ pub struct ReaderOptions {
     /// so `version: 3.10` stays `3.10` and does not become `3.1`. The
     /// default is `false`, the behaviour of <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
     pub preserve_yaml_types: bool,
+    /// The password of an encrypted PDF input. The empty password, the
+    /// default, opens a file that has only an owner password.
+    pub password: Password,
 }
 
 impl Clone for ReaderOptions {
@@ -168,6 +193,7 @@ impl Clone for ReaderOptions {
             output_format: self.output_format.clone(),
             native_features: self.native_features,
             preserve_yaml_types: self.preserve_yaml_types,
+            password: self.password.clone(),
         }
     }
 }
@@ -189,6 +215,7 @@ impl Default for ReaderOptions {
             output_format: None,
             native_features: false,
             preserve_yaml_types: false,
+            password: Password::default(),
         }
     }
 }

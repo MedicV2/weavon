@@ -51,6 +51,7 @@ mod html_attributes;
 mod identifiers;
 mod inlines;
 mod lang;
+mod md5;
 pub mod meta_context;
 mod nfc;
 mod packed;
@@ -81,6 +82,7 @@ pub use identifiers::{
     CommonmarkIdentifierSet, IdentifierSet, auto_identifier, commonmark_auto_identifier,
     is_haskell_alphanum, is_haskell_space,
 };
+pub use md5::md5_parts;
 
 pub use inlines::{ascii_words_to_inlines, block_kind_name, drain_trimmed_exact, words_to_inlines};
 pub use lang::Bcp47Lang;

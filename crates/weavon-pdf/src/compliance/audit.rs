@@ -278,10 +278,18 @@ pub(super) fn audit_resources_recursive(
                             _ => false,
                         };
                         if is_dct {
-                            surface.embedded_jpegs.push((
-                                format!("{loc_prefix}:image-{name}"),
-                                doc.raw_stream_bytes(&stream).to_vec(),
-                            ));
+                            match doc.encoded_stream_bytes(&stream) {
+                                Ok(Some(data)) => surface.embedded_jpegs.push((
+                                    format!("{loc_prefix}:image-{name}"),
+                                    data.into_owned(),
+                                )),
+                                Ok(None) => surface.incomplete_reasons.push(format!(
+                                    "{xobj_loc}: the encrypted JPEG data is not valid"
+                                )),
+                                Err(err) => surface
+                                    .incomplete_reasons
+                                    .push(format!("{xobj_loc}: JPEG stream read error: {err}")),
+                            }
                         }
                         extract_stream_xmp(doc, &stream.dict, &format!("{xobj_loc}:xmp"), surface);
                     }
@@ -340,14 +348,16 @@ pub(super) fn audit_resources_recursive(
 /// Returns the number of pages of a PDF.
 pub fn pdf_page_count(bytes: &[u8]) -> Result<usize> {
     let context = Context::pure();
-    Ok(Document::open(bytes, &context)?.pages()?.len())
+    Ok(Document::open(bytes, &context, &Password::default())?
+        .pages()?
+        .len())
 }
 
 /// Extracts all inspectable text, metadata, structure-tree, annotation, and
 /// embedded JPEG surfaces from a PDF byte buffer for redaction verification.
 pub fn extract_pdf_audit_surface(bytes: &[u8]) -> Result<PdfAuditSurface> {
     let context = Context::pure();
-    let mut doc = Document::open(bytes, &context)?;
+    let mut doc = Document::open(bytes, &context, &Password::default())?;
     let catalog = doc.catalog()?;
     let pages = doc.pages()?;
     let mut surface = PdfAuditSurface {

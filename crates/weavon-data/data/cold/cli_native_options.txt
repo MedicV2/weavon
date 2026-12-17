@@ -5,6 +5,8 @@ loss-report-file		PATH	0
 depfile		FILE	0
 clean			0
 main-content			0
+password		PASS	0
+password-env		VAR	0
 base-url		URL	0
 profile		NAME	0
 print-config			0

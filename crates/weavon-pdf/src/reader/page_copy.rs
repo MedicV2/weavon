@@ -1,9 +1,9 @@
 use std::io::Write as _;
 
-use weavon_core::{Context, Result};
+use weavon_core::{Context, Password, Result};
 
 use super::document::Document;
-use super::parser::{Dict, Object, find};
+use super::parser::{Dict, Object, find, parse_error};
 use crate::pdf_err;
 
 const CATALOG: u32 = 1;
@@ -27,13 +27,14 @@ const PAGE: u32 = 3;
 /// # Errors
 ///
 /// [`weavon_core::Error::Parse`] for input that is not PDF, for an
-/// encrypted file, and for input above the reader limits.
+/// encrypted file that the empty password does not open, for encrypted
+/// stream data that is not valid, and for input above the reader limits.
 /// [`weavon_core::Error::Pdf`] for a page number that the file does not
 /// have, and for a file above the output size limit.
 /// [`weavon_core::Error::Cancelled`] or [`weavon_core::Error::Timeout`] when
 /// the cancel token or the deadline of `context` stops the copy.
 pub fn copy_pdf_page(bytes: &[u8], page_number: usize, context: &Context) -> Result<Vec<u8>> {
-    let mut document = Document::open(bytes, context)?;
+    let mut document = Document::open(bytes, context, &Password::default())?;
     let pages = document.pages()?;
     let Some(page) = page_number
         .checked_sub(1)
@@ -79,14 +80,42 @@ pub fn copy_pdf_page(bytes: &[u8], page_number: usize, context: &Context) -> Res
         file.begin();
         match document.get(id).unwrap_or(Object::Null) {
             Object::Stream(stream) => {
-                let data = document.raw_stream_bytes(&stream);
+                let filters = document.stream_filters(&stream.dict)?;
+                let Some(data) = document.decrypted(&stream, filters.crypt.as_deref())? else {
+                    return Err(parse_error(format!(
+                        "object {id} has encrypted stream data that is not valid"
+                    ))
+                    .into());
+                };
+                // The copy is not encrypted, so it has no `/Crypt` filter.
+                let decrypted = filters.crypt.is_some();
                 file.out.extend_from_slice(b"<<");
-                for (key, value) in stream.dict.iter().filter(|(key, _)| *key != "Length") {
-                    file.entry(key, value);
+                for (key, value) in stream.dict.iter() {
+                    match key.as_str() {
+                        "Length" => {}
+                        "Filter" | "DecodeParms" | "DP" if decrypted => {}
+                        _ => file.entry(key, value),
+                    }
+                }
+                if decrypted && !filters.names.is_empty() {
+                    file.out.extend_from_slice(b"/Filter[");
+                    for name in &filters.names {
+                        file.name(name);
+                    }
+                    file.out.extend_from_slice(b"]/DecodeParms[");
+                    let mut parms = filters.parms.into_iter();
+                    for _ in &filters.names {
+                        let parms = parms.next().flatten();
+                        file.object(
+                            &parms.map_or(Object::Null, |parms| Object::Dict(parms.into())),
+                        );
+                        file.out.push(b' ');
+                    }
+                    file.out.push(b']');
                 }
                 file.entry("Length", &Object::Int(data.len() as i64));
                 file.out.extend_from_slice(b">>\nstream\n");
-                file.out.extend_from_slice(data);
+                file.out.extend_from_slice(&data);
                 file.out.extend_from_slice(b"\nendstream");
             }
             Object::Dict(dict) if is_page_tree_node(&dict) => file.object(&Object::Null),

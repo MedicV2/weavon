@@ -123,6 +123,7 @@ pub(super) fn read_document(
             && !needs_source_layout
             && !inputs.iter().any(|p| is_http_url(p))
             && input_digest.is_none()
+            && reader_options.password.as_bytes().is_empty()
     }) {
         read_cached_document(
             pc,

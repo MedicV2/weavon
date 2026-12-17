@@ -2065,7 +2065,7 @@
       "reason": "code comment describing format spec, buffer size, limit, or algorithm constant"
     },
     {
-      "path": "crates/weavon-latex/src/md5.rs",
+      "path": "crates/weavon-core/src/shared/md5.rs",
       "text": "/// The bytes after the last full block of 64 bytes.",
       "class": "not-a-fact",
       "reason": "code comment describing format spec, buffer size, limit, or algorithm constant"

@@ -116,6 +116,8 @@ or 'weavon help COMMAND' (or 'weavon COMMAND --help') for command help.
   --depfile=FILE                       Write a Make rule of the outputs and the files they read
   --clean, --clean-markup              Clean markup for LLM and retrieval output
   --main-content                       Extract only the main article from HTML input
+  --password=PASS                      Open an encrypted PDF input with PASS
+  --password-env=VAR                   Open an encrypted PDF input with the password in VAR
   --base-url=URL                       Resolve relative links and images against URL
   --envelope                           Wrap text output in an untrusted-document envelope
   --profile=NAME                       Apply a profile from weavon.yaml

@@ -77,7 +77,7 @@ pub use office_shadow::{
 };
 pub use options::{
     CaptionPosition, CiteMethod, HighlightMethod, HtmlMathMethod, IpynbOutput, LoadedFile,
-    ObfuscationMethod, ReaderOptions, ReferenceLocation, TopLevelDivision, TrackChanges,
+    ObfuscationMethod, Password, ReaderOptions, ReferenceLocation, TopLevelDivision, TrackChanges,
     WrapOption, WriterOptions,
 };
 pub use sniff::{

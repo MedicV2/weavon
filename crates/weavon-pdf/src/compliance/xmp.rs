@@ -6,7 +6,7 @@ pub(super) fn extract_xmp(doc: &mut Document<'_>, catalog: &Dict) -> Option<Stri
     };
     let decoded = match doc.decode_stream(&stream) {
         Ok(Ok(bytes)) => bytes,
-        _ => doc.raw_stream_bytes(&stream).to_vec(),
+        _ => doc.encoded_stream_bytes(&stream).ok()??.into_owned(),
     };
     String::from_utf8(decoded).ok()
 }

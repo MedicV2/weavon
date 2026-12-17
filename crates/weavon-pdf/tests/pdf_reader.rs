@@ -676,5 +676,7 @@ fn assert_pandoc_table_grid_invariant(table: &Table) {
 mod layout;
 #[path = "pdf_reader/limits.rs"]
 mod limits;
+#[path = "pdf_reader/pdf_decrypt.rs"]
+mod pdf_decrypt;
 #[path = "pdf_reader/structure.rs"]
 mod structure;

@@ -14,7 +14,6 @@ mod blocks;
 mod highlight;
 mod inlines;
 mod lang;
-mod md5;
 #[cfg(test)]
 mod option_tests;
 pub mod shared;

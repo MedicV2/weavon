@@ -445,6 +445,9 @@ pub(super) fn reader_options(
     }
     options.native_features = settings.native.mode.is_native();
     options.preserve_yaml_types = options.native_features && settings.native.preserve_yaml_types;
+    if let Some(given) = &settings.native.password {
+        options.password = given.password.clone();
+    }
     options.standalone = standalone;
     options.columns = settings.columns;
     options.tab_stop = settings.tab_stop;

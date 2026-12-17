@@ -19,11 +19,18 @@
 //! tokens, the lexed content bytes, the form XObject runs, the kept text
 //! and the font work. These limits apply also when the caller sets no
 //! deadline. The reader also checks the conversion deadline in its loops.
-//! Encrypted files are not supported.
+//!
+//! An encrypted file with the standard security handler opens with
+//! [`ReaderOptions::password`], as the user password or as the owner
+//! password. The default password is empty, so a file with only an owner
+//! password opens with the default options. The reader supports revisions
+//! 2 to 4, with RC4 and AES-128 encryption. It refuses the AES-256
+//! encryption of revisions 5 and 6.
 
 pub(crate) mod budget;
 pub(crate) mod cmap;
 pub(crate) mod content;
+mod decrypt;
 pub(crate) mod document;
 mod encoding;
 mod filters;
@@ -102,18 +109,18 @@ pub fn read_pdf(bytes: &[u8], options: &ReaderOptions, context: &mut Context) ->
 /// extractable text.
 ///
 /// Returns [`weavon_core::Error::Parse`] for input that is not PDF, for
-/// an encrypted file, and for input above the reader limits.
+/// an encrypted file that the password of `options` does not open, and for
+/// input above the reader limits.
 pub fn read_pdf_with_fallback(
     bytes: &[u8],
     options: &ReaderOptions,
     context: &mut Context,
     mut fallback: Option<&mut dyn PdfPageFallback>,
 ) -> Result<Pandoc> {
-    let _ = options;
     let mut diagnostics = Vec::new();
     let max_cells = context.limits.max_table_cells;
     let shared: &Context = context;
-    let mut document = Document::open(bytes, shared)?;
+    let mut document = Document::open(bytes, shared, &options.password)?;
     let meta = metadata(&mut document)?;
     let catalog = document.catalog()?;
     let doc_is_rtl = catalog

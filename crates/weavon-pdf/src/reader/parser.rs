@@ -51,6 +51,10 @@ impl Dict {
         self.0.iter().map(|(k, v)| (k, v))
     }
 
+    pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = (&str, &mut Object)> {
+        self.0.iter_mut().map(|(key, value)| (key.as_str(), value))
+    }
+
     pub(crate) fn values(&self) -> impl Iterator<Item = &Object> {
         self.0.iter().map(|(_, v)| v)
     }
@@ -107,6 +111,9 @@ impl<'a> IntoIterator for &'a Dict {
 pub(crate) struct Stream {
     pub(crate) dict: Rc<Dict>,
     pub(crate) data: Range<usize>,
+    /// The object number and the generation of a stream in an encrypted
+    /// file. They give the key of its data.
+    pub(crate) crypt: Option<(u32, u16)>,
 }
 
 /// One PDF object.
