@@ -76,3 +76,17 @@ fn assert_pandoc_blocks(cases: &[(&str, &str)]) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn reader_preserves_non_ascii_spaces() -> Result<()> {
+    assert_pandoc_blocks(&[
+        ("3\u{a0}kg\n", "[Para [Str \"3\\160kg\"]]"),
+        ("10\u{202f}000\n", "[Para [Str \"10\\8239\\&000\"]]"),
+        (
+            "\u{3000}見出し\u{3000}\n",
+            "[Para [Str \"\\12288見出し\\12288\"]]",
+        ),
+        ("*3\u{a0}kg*\n", "[Para [Strong [Str \"3\\160kg\"]]]"),
+        ("3  \tkg\n", "[Para [Str \"3\",Space,Str \"kg\"]]"),
+    ])
+}
