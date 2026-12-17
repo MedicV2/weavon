@@ -67,10 +67,10 @@ fn read_html(
 ) -> Result<Pandoc> {
     let limits = context.conversion_limits();
     let track = context.track_source_spans();
-    let preserve_dir = context.compat_mode().is_native();
-    let normalized = (preserve_dir && gdocs::is_google_docs_html(input))
+    let native = context.compat_mode().is_native();
+    let normalized = (native && gdocs::is_google_docs_html(input))
         .then(|| gdocs::normalize_google_docs_html(input));
-    let blanked = (preserve_dir && normalized.is_none())
+    let blanked = (native && normalized.is_none())
         .then(|| blank_doctype_subset(input))
         .flatten();
     let effective = normalized
@@ -85,7 +85,7 @@ fn read_html(
         limits,
         &mut iframes,
         track && normalized.is_none(),
-        preserve_dir,
+        native,
     )?;
     for message in logs {
         context.report(message);
@@ -120,7 +120,7 @@ fn read_document(
     limits: weavon_core::ConversionLimits,
     iframes: &mut iframe::Iframes<'_>,
     track: bool,
-    preserve_dir: bool,
+    native: bool,
 ) -> Result<(Pandoc, Vec<LogMessage>, Option<weavon_core::SpanRecorder>)> {
     let (mut tokens, all_canonical) = weavon_tagsoup::tokenize_compact(input);
     if !all_canonical {
@@ -148,7 +148,7 @@ fn read_document(
     );
     parser.read_iframe = Some(&mut read_iframe);
     parser.spans = track.then(weavon_core::SpanRecorder::new);
-    parser.preserve_dir = preserve_dir;
+    parser.native = native;
     let mut blocks = parser.document().map_err(|stop| {
         Error::Parse(match stop {
             Stop::TooDeep => Text::new("the document is nested too deeply"),
@@ -1043,6 +1043,36 @@ mod tests {
         let expected = blocks(&with_close);
         assert!(expected.starts_with(r#"[{"t":"Table""#));
         assert_eq!(blocks(input), expected);
+    }
+
+    #[test]
+    fn native_zero_rowspan_stops_at_each_row_group() {
+        use weavon_core::CompatMode;
+
+        let input = r#"<table>
+          <thead><tr><th>Quarter</th><th>Month</th><th>Total</th></tr></thead>
+          <tbody><tr><th rowspan="0">Q1</th><th>January</th><td>12</td></tr>
+          <tr><th>February</th><td>13</td></tr><tr><th>March</th><td>15</td></tr></tbody>
+          <tbody><tr><th rowspan="0">Q2</th><th>April</th><td>9</td></tr>
+          <tr><th>May</th><td>10</td></tr></tbody>
+          <tfoot><tr><th colspan="2">Total</th><td>59</td></tr></tfoot>
+        </table>"#;
+        let explicit = input
+            .replacen(r#"rowspan="0""#, r#"rowspan="3""#, 1)
+            .replace(r#"rowspan="0""#, r#"rowspan="2""#);
+        let read = |input, mode| {
+            let mut context = Context::pure().with_compat(mode);
+            read_html(input, SOURCE_NAME, &ReaderOptions::default(), &mut context).unwrap()
+        };
+        let compat = read(input, CompatMode::Pandoc3_14);
+        let [Block::Table(table)] = compat.blocks.as_slice() else {
+            panic!("expected a table");
+        };
+        assert_eq!(table.bodies[0].body[0].cells[0].row_span, 1);
+        assert_eq!(
+            read(input, CompatMode::Native),
+            read(&explicit, CompatMode::Native)
+        );
     }
 
     #[test]

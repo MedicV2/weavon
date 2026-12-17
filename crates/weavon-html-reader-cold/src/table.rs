@@ -151,6 +151,8 @@ pub struct ReadCell {
     pub is_header: bool,
     /// Whether the cell had an explicit closing `</td>`/`</th>` tag.
     pub explicitly_closed: bool,
+    /// Native HTML `rowspan="0"` reaches the end of its group.
+    pub spans_to_group_end: bool,
     /// Parsed Pandoc cell.
     pub cell: Cell,
 }
@@ -285,16 +287,19 @@ fn row_head_columns(rows: &[ReadRow], column_count: usize) -> usize {
         let count = cells
             .iter()
             .take_while(|cell| cell.is_header)
-            .filter(|cell| cell.cell.row_span >= 1)
+            .filter(|cell| cell.spans_to_group_end || cell.cell.row_span >= 1)
             .fold(carried, |sum, cell| sum.wrapping_add(cell.cell.col_span));
         if *first.get_or_insert(count) != count {
             return 0;
         }
         for cell in cells
             .iter()
-            .filter(|cell| cell.is_header && cell.cell.row_span > 1)
+            .filter(|cell| cell.is_header && (cell.spans_to_group_end || cell.cell.row_span > 1))
         {
             carried = carried.wrapping_add(cell.cell.col_span);
+            if cell.spans_to_group_end {
+                continue;
+            }
             let end = usize::try_from(cell.cell.row_span)
                 .map_or(usize::MAX, |span| index.saturating_add(span));
             if let Some(slot) = ends.get_mut(end) {
@@ -309,12 +314,15 @@ fn row_head_columns(rows: &[ReadRow], column_count: usize) -> usize {
 
 /// Makes one table body. The first rows that have only `th` cells are the
 /// head of the body.
-fn body(attr: Attr, rows: Vec<ReadRow>, column_count: usize) -> TableBody {
+fn body(attr: Attr, mut rows: Vec<ReadRow>, column_count: usize) -> TableBody {
     let head_count = rows
         .iter()
-        .take_while(|row| row.1.iter().all(|cell| cell.is_header))
+        .take_while(|row| {
+            row.1
+                .iter()
+                .all(|cell| cell.is_header && !cell.spans_to_group_end)
+        })
         .count();
-    let mut rows = rows;
     let body_rows = rows.split_off(head_count);
     let row_head = row_head_columns(&body_rows, column_count);
     TableBody {
@@ -331,7 +339,11 @@ fn clip_rows(rows: &mut [ReadRow]) {
     for (index, row) in rows.iter_mut().enumerate() {
         let high = i64::try_from(total - index).unwrap_or(i64::MAX);
         for cell in &mut row.1 {
-            cell.cell.row_span = cell.cell.row_span.max(1).min(high);
+            cell.cell.row_span = if cell.spans_to_group_end {
+                high
+            } else {
+                cell.cell.row_span.max(1).min(high)
+            };
         }
     }
 }
@@ -448,6 +460,7 @@ mod tests {
         ReadCell {
             is_header: false,
             explicitly_closed: true,
+            spans_to_group_end: false,
             cell: Cell {
                 row_span,
                 col_span,

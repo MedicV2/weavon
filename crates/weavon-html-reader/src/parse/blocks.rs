@@ -523,7 +523,7 @@ impl<'a> Parser<'a> {
             let exact = self.finish_inlines(inlines);
             self.set_meta("lang", MetaValue::MetaInlines(exact), true);
         }
-        if self.preserve_dir
+        if self.native
             && let Some(dir) = attribute(&attrs, "dir")
             && !dir.trim().is_empty()
         {

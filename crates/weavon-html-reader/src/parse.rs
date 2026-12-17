@@ -417,8 +417,8 @@ pub(crate) struct Parser<'a> {
     iframes: std::collections::HashMap<usize, Outcome>,
     /// The source spans, for `Context::track_source_spans`.
     pub(crate) spans: Option<weavon_core::SpanRecorder>,
-    /// True in native mode to preserve `dir` from `<html>` / `<body>` into metadata.
-    pub(crate) preserve_dir: bool,
+    /// Whether to preserve native HTML semantics beyond Pandoc compatibility.
+    pub(crate) native: bool,
     /// Reusable scratch `Vec<Inline>` buffers shared across blocks and inline elements.
     inline_bufs: Vec<Vec<Inline>>,
 }
@@ -495,7 +495,7 @@ impl<'a> Parser<'a> {
             read_iframe: None,
             iframes: std::collections::HashMap::new(),
             spans: None,
-            preserve_dir: false,
+            native: false,
             inline_bufs: Vec::new(),
         }
     }
