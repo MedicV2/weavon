@@ -2,16 +2,16 @@ use std::collections::HashMap;
 
 use weavon_align::{TreeIx, link};
 use weavon_ast::{Block, Pandoc, Table};
-use weavon_scene::tree::{NodeRef, PandocCell, table_shape};
+use weavon_scene::tree::{NodeRef, PandocCell, TreeNode, table_shape};
 use weavon_scene::{
-    Align as SourceAlign, Attach, Border, BreakKind, ColorRef, Columns, FieldKind, HeaderSet,
-    Indent, Length, LineSpacing, NodeIx, ParaFormat, Paragraph, Run, RunKind, SceneDoc,
-    SectionKind, SectionStart, SignedLength, Space, StoryId, WordSection,
+    Align as SourceAlign, Attach, Border, BreakKind, ColorRef, Columns, Content, FieldKind,
+    HeaderSet, Indent, Length, LineSpacing, NodeIx, ParaFormat, Paragraph, PtabAlign, Run, RunKind,
+    SceneDoc, SectionId, SectionKind, SectionStart, SignedLength, Space, StoryId, WordSection,
 };
 
 use weavon_core::Context;
 
-use super::css::PageRule;
+use super::css::{ContentItem, CounterStyle, MarginBoxRule, PageRule, Size};
 use super::font::Rgb;
 use super::hyphen::Hyphens;
 use super::layout::{Align, Settings};
@@ -22,10 +22,33 @@ const HALF_EMU_PER_POINT: f64 = 25_400.0;
 /// The narrowest text column that a source indent leaves, in points.
 const MIN_INDENTED_WIDTH: f64 = 36.0;
 
-/// The height of a line with single spacing, as a factor of the font size.
-/// Word takes it from the font. It is about 1.15 for Times New Roman and
-/// its metric twins, and about 1.22 for Calibri.
-pub(super) const SINGLE_LINE: f64 = 1.15;
+/// The height of a line with single spacing, as a factor of the font size,
+/// for a font with no entry in [`LINE_FACTORS`]. It is the factor of Times
+/// New Roman, Arial and their metric twins.
+const SINGLE_LINE: f64 = 1.15;
+
+/// The height of a line with single spacing of a Word font, as a factor of
+/// the font size. Word takes the height from the font metrics, as
+/// (ascent + descent + line gap) / units per em.
+const LINE_FACTORS: [(&str, f64); 10] = [
+    ("Calibri", 1.2207),
+    ("Calibri Light", 1.2207),
+    ("Carlito", 1.2207),
+    ("Cambria", 1.1724),
+    ("Caladea", 1.1724),
+    ("Segoe UI", 1.3301),
+    ("Verdana", 1.2153),
+    ("Tahoma", 1.207),
+    ("Georgia", 1.1362),
+    ("Courier New", 1.1328),
+];
+
+fn line_factor(font: Option<&str>) -> f64 {
+    LINE_FACTORS
+        .iter()
+        .find(|(name, _)| font.is_some_and(|font| font.eq_ignore_ascii_case(name)))
+        .map_or(SINGLE_LINE, |(_, factor)| *factor)
+}
 
 /// The largest font size of Word, 1,638 points.
 const MAX_SIZE: f64 = 1638.0;
@@ -87,14 +110,27 @@ pub(super) fn apply_source_page(
     if !page.has_page_field && !set("pagestyle") {
         options.page_numbers = false;
     }
+    let options_text = [
+        &options.header_left,
+        &options.header_right,
+        &options.footer_left,
+        &options.footer_right,
+    ];
+    if options_text.iter().all(|text| text.is_none())
+        && !set("pagestyle")
+        && rule.boxes.iter().all(Option::is_none)
+    {
+        rule.boxes.clone_from(&source.running);
+    }
+    let body = source.first_para;
     if !set("fontsize")
-        && let Some(size) = source
-            .first_para_size
+        && let Some(size) = body
+            .map(|f| f.size)
             .filter(|size| (4.0..=96.0).contains(size))
     {
         options.font_size_pt = size;
     }
-    options.line_height = SINGLE_LINE;
+    options.line_height = body.map_or(SINGLE_LINE, |f| f.single / f.size);
 }
 
 /// Gives `settings` the source layout. With `word_defaults`, text is flush
@@ -127,10 +163,11 @@ pub(super) struct BlockFormat {
     pub(super) align: Align,
     pub(super) line: LineRule,
     pub(super) size: f64,
+    /// The height of a line with single spacing, in points.
+    pub(super) single: f64,
     pub(super) color: Option<Rgb>,
     pub(super) bold: bool,
     pub(super) italic: bool,
-    pub(super) break_before: bool,
     pub(super) break_after: bool,
     pub(super) keep_next: bool,
 }
@@ -145,10 +182,9 @@ impl BlockFormat {
     }
 
     pub(super) fn line_height(&self) -> f64 {
-        let single = self.size * SINGLE_LINE;
         match self.line {
-            LineRule::Multiple(lines) => single * lines,
-            LineRule::AtLeast(height) => single.max(height),
+            LineRule::Multiple(lines) => self.single * lines,
+            LineRule::AtLeast(height) => self.single.max(height),
             LineRule::Exact(height) => height,
         }
     }
@@ -181,6 +217,8 @@ pub(super) struct SourceTable {
     pub(super) borders: bool,
     /// A cell has a fill, so the table draws the fills of its cells.
     pub(super) fills: bool,
+    pub(super) pad_x: f64,
+    pub(super) pad_y: f64,
 }
 
 impl SourceTable {
@@ -223,11 +261,14 @@ impl SourceTable {
             }
             cells.push(line);
         }
+        let margins = table.format().cell_margins;
         Some(Self {
             grid: table.grid().iter().map(|width| points(*width)).collect(),
             cells,
             borders,
             fills,
+            pad_x: points(margins.start),
+            pad_y: points(margins.top),
         })
     }
 
@@ -253,11 +294,23 @@ enum Source {
     Table(SourceTable),
 }
 
+/// The Word source of a tree block and what comes before it in Word.
+#[derive(Debug)]
+struct Entry {
+    /// The height of the empty paragraphs before the block, in points.
+    /// The reader leaves them out of the tree.
+    lead: f64,
+    break_before: bool,
+    source: Source,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct SourceLayout {
     pub(super) page: Option<FirstSectionPage>,
-    pub(super) first_para_size: Option<f64>,
-    sources: HashMap<usize, Source>,
+    first_para: Option<BlockFormat>,
+    entries: HashMap<usize, Entry>,
+    /// The page margin boxes with the text of the Word header and footer.
+    running: [Option<MarginBoxRule>; 6],
 }
 
 impl SourceLayout {
@@ -272,63 +325,204 @@ impl SourceLayout {
 
     fn new(scene: &SceneDoc, doc: &Pandoc, max_bytes: u64) -> Self {
         let linked = link(scene, doc, max_bytes);
-        let mut sources = HashMap::new();
-        let mut section = None;
-        let mut first_para_size = None;
-        for (index, node) in linked.nodes().iter().enumerate() {
-            let (NodeRef::Block(block), None) = (node.node, node.parent) else {
+        let body = scene.story(scene.body()).items();
+        let mut entries = HashMap::new();
+        let mut walk = BodyWalk::default();
+        let mut first_para = None;
+        let nodes = linked.nodes();
+        for (index, node) in nodes.iter().enumerate() {
+            let NodeRef::Block(block) = node.node else {
                 continue;
             };
+            if !in_flow(nodes, node) {
+                continue;
+            }
             let Some(placed) = u32::try_from(index)
                 .ok()
                 .and_then(|index| linked.placed(TreeIx::new(index)))
             else {
                 continue;
             };
-            let first = placed.at.sections.first;
-            let starts_page = section.is_some_and(|before| before != first)
-                && word_section(scene, first).is_some_and(|s| s.start != SectionStart::Continuous);
-            section = Some(first);
             let source = placed.format.source();
-            if let (Block::Table(tree), Some(source)) = (block, source) {
-                if let Some(table) = SourceTable::new(scene, source, tree) {
-                    sources.insert(address::<Table>(tree), Source::Table(table));
+            let items = source.and_then(|source| body_items(scene, source));
+            let (mut lead, mut break_before) = items.map_or((0.0, false), |(first, last)| {
+                walk.gap(scene, body.get(walk.next..first).unwrap_or_default(), last)
+            });
+            if walk.enter(scene, placed.at.sections.first) {
+                (lead, break_before) = (0.0, true);
+            }
+            let source = match (block, source) {
+                (Block::Table(tree), Some(source)) => {
+                    SourceTable::new(scene, source, tree).map(Source::Table)
                 }
-                continue;
-            }
-            let para = source
-                .and_then(|source| scene.node(source).attach.as_ref())
-                .and_then(|attach| scene.attach_paras(attach).next())
-                .map(|para| scene.para(para));
-            let Some(para) = para else {
-                continue;
+                (_, source) => source
+                    .and_then(|source| scene.node(source).attach.as_ref())
+                    .and_then(|attach| scene.attach_paras(attach).next())
+                    .map(|para| {
+                        let (format, page) = block_format(scene, scene.para(para));
+                        break_before |= page;
+                        if first_para.is_none() && matches!(block, Block::Para(_) | Block::Plain(_))
+                        {
+                            first_para = Some(format);
+                        }
+                        Source::Block(format)
+                    }),
             };
-            let mut format = block_format(scene, para);
-            format.break_before |= starts_page;
-            if first_para_size.is_none() && matches!(block, Block::Para(_) | Block::Plain(_)) {
-                first_para_size = Some(format.size);
+            if let Some(source) = source {
+                let entry = Entry {
+                    lead,
+                    break_before,
+                    source,
+                };
+                entries.insert(key(block), entry);
             }
-            sources.insert(address(block), Source::Block(format));
         }
         Self {
             page: page(scene),
-            first_para_size,
-            sources,
+            first_para,
+            entries,
+            running: running(scene),
         }
     }
 
     pub(super) fn block(&self, block: &Block) -> Option<&BlockFormat> {
-        match self.sources.get(&address(block))? {
+        match &self.entries.get(&key(block))?.source {
             Source::Block(format) => Some(format),
             Source::Table(_) => None,
         }
     }
 
     pub(super) fn table(&self, table: &Table) -> Option<&SourceTable> {
-        match self.sources.get(&address(table))? {
+        match &self.entries.get(&address(table))?.source {
             Source::Table(table) => Some(table),
             Source::Block(_) => None,
         }
+    }
+
+    /// The height of the empty Word paragraphs before `block`, in points.
+    pub(super) fn lead(&self, block: &Block) -> f64 {
+        self.entries
+            .get(&key(block))
+            .map_or(0.0, |entry| entry.lead)
+    }
+
+    pub(super) fn break_before(&self, block: &Block) -> bool {
+        self.entries
+            .get(&key(block))
+            .is_some_and(|entry| entry.break_before)
+    }
+}
+
+/// The walk over the body items of the scene in the order of the tree.
+#[derive(Default)]
+struct BodyWalk {
+    /// The body item after the last item of the block before.
+    next: usize,
+    section: Option<SectionId>,
+}
+
+impl BodyWalk {
+    /// The lead and the page break of the paragraphs `gap` before a block,
+    /// whose last body item is `last`.
+    fn gap(&mut self, scene: &SceneDoc, gap: &[Content], last: usize) -> (f64, bool) {
+        let (mut lead, mut page) = (0.0, false);
+        for item in gap {
+            let Content::Para { para } = item else {
+                continue;
+            };
+            if let Some(at) = scene.para_section(*para)
+                && self.enter(scene, at)
+            {
+                (lead, page) = (0.0, true);
+            }
+            match blank(scene, scene.para(*para)) {
+                Some(Blank::Line(height)) => lead += height,
+                Some(Blank::PageBreak) => (lead, page) = (0.0, true),
+                None => {}
+            }
+        }
+        self.next = self.next.max(last + 1);
+        (lead, page)
+    }
+
+    /// Moves the walk into the section `at`. Returns true when `at` is a
+    /// new section that starts on a new page.
+    fn enter(&mut self, scene: &SceneDoc, at: SectionId) -> bool {
+        let before = self.section.replace(at);
+        before.is_some_and(|before| before != at)
+            && word_section(scene, at).is_some_and(|s| s.start != SectionStart::Continuous)
+    }
+}
+
+/// What a paragraph with no text shows in Word.
+enum Blank {
+    /// An empty line of this height with its spacing, in points.
+    Line(f64),
+    PageBreak,
+}
+
+fn blank(scene: &SceneDoc, para: &Paragraph) -> Option<Blank> {
+    let mut page = false;
+    for run in &para.runs {
+        match &run.kind {
+            RunKind::Text { text } if !text.trim().is_empty() => return None,
+            RunKind::NoteRef { .. } | RunKind::Math { .. } => return None,
+            RunKind::Break {
+                kind: BreakKind::Page,
+            } => page = true,
+            _ => {}
+        }
+    }
+    if page {
+        return Some(Blank::PageBreak);
+    }
+    if scene.run_format(para.mark).hidden {
+        return None;
+    }
+    let (format, _) = block_format(scene, para);
+    Some(Blank::Line(
+        format.before + format.line_height() + format.after,
+    ))
+}
+
+/// The node is at the top level, or only in block quotes and divs. The
+/// reader makes a block quote of an indented Word paragraph.
+fn in_flow(nodes: &[TreeNode<'_>], node: &TreeNode<'_>) -> bool {
+    let mut parent = node.parent;
+    while let Some(up) = parent.and_then(|at| nodes.get(at as usize)) {
+        if !matches!(
+            up.node,
+            NodeRef::Block(Block::BlockQuote(_) | Block::Div(_))
+        ) {
+            return false;
+        }
+        parent = up.parent;
+    }
+    true
+}
+
+/// The first and the last body item of the source node `source`.
+fn body_items(scene: &SceneDoc, source: NodeIx) -> Option<(usize, usize)> {
+    let attach = scene.node(source).attach.as_ref()?;
+    let body = scene.body();
+    if let Attach::Table { table } = attach {
+        let (story, index) = scene.table_place(*table);
+        return (story == body).then_some((index as usize, index as usize));
+    }
+    let place = |para| {
+        let place = scene.para_place(para);
+        (place.story == body).then_some(place.index as usize)
+    };
+    let mut paras = scene.attach_paras(attach);
+    let first = place(paras.next()?)?;
+    let last = paras.last().map_or(Some(first), place)?;
+    Some((first, last))
+}
+
+fn key(block: &Block) -> usize {
+    match block {
+        Block::Table(table) => address::<Table>(table),
+        _ => address(block),
     }
 }
 
@@ -336,7 +530,7 @@ fn address<T>(value: &T) -> usize {
     std::ptr::from_ref(value) as usize
 }
 
-fn word_section(scene: &SceneDoc, id: weavon_scene::SectionId) -> Option<&WordSection> {
+fn word_section(scene: &SceneDoc, id: SectionId) -> Option<&WordSection> {
     match &scene.section(id).kind {
         SectionKind::Word { section } => Some(section),
         _ => None,
@@ -368,11 +562,114 @@ fn page(scene: &SceneDoc) -> Option<FirstSectionPage> {
     })
 }
 
+/// The margin boxes of the default header and the default footer of the
+/// first section. Each one has the text of the first paragraph with text in
+/// its story.
+fn running(scene: &SceneDoc) -> [Option<MarginBoxRule>; 6] {
+    let mut boxes: [Option<MarginBoxRule>; 6] = Default::default();
+    let Some(section) = word_section(scene, scene.first_section()) else {
+        return boxes;
+    };
+    for (story, row) in [(section.headers.default, 0), (section.footers.default, 3)] {
+        let Some(para) = story.and_then(|story| text_para(scene, story)) else {
+            continue;
+        };
+        let format = para
+            .runs
+            .iter()
+            .find(|run| matches!(run.kind, RunKind::Text { .. }))
+            .map_or(para.mark, |run| run.format);
+        let format = scene.run_format(format);
+        let parts = running_parts(scene, para);
+        for (slot, items) in boxes.iter_mut().skip(row).zip(parts) {
+            *slot = (!items.is_empty()).then(|| MarginBoxRule {
+                content: Some(Some(items)),
+                font_size: Some(Size::Points(points(format.size.get()))),
+                color: Some(rgb(format.color).unwrap_or_default()),
+                bold: Some(format.bold),
+                italic: Some(format.italic),
+                ..MarginBoxRule::default()
+            });
+        }
+    }
+    boxes
+}
+
+/// The first paragraph of the story `story` with text or a page field.
+fn text_para(scene: &SceneDoc, story: StoryId) -> Option<&Paragraph> {
+    scene.story(story).items().iter().find_map(|item| {
+        let Content::Para { para } = item else {
+            return None;
+        };
+        let para = scene.para(*para);
+        para.runs
+            .iter()
+            .any(|run| match &run.kind {
+                RunKind::Text { text } => !text.trim().is_empty(),
+                RunKind::FieldBegin { kind, .. } => counter(*kind).is_some(),
+                _ => false,
+            })
+            .then_some(para)
+    })
+}
+
+/// The text of a header or footer paragraph at the left, the centre and
+/// the right of the page. The alignment of the paragraph gives the first
+/// place, and each tab moves the text to the next place.
+fn running_parts(scene: &SceneDoc, para: &Paragraph) -> [Vec<ContentItem>; 3] {
+    let mut parts: [Vec<ContentItem>; 3] = Default::default();
+    let mut slot = match align(scene.para_format(para.format)) {
+        Align::Center => 1,
+        Align::End => 2,
+        _ => 0,
+    };
+    let mut counter_fields = Vec::new();
+    for run in &para.runs {
+        let replaced = counter_fields.contains(&true);
+        match &run.kind {
+            RunKind::FieldBegin { kind, .. } => {
+                let item = counter(*kind);
+                counter_fields.push(item.is_some());
+                if let (Some(item), Some(part), false) = (item, parts.get_mut(slot), replaced) {
+                    part.push(item);
+                }
+            }
+            RunKind::FieldEnd => {
+                counter_fields.pop();
+            }
+            _ if replaced => {}
+            RunKind::Text { text } => {
+                if let Some(part) = parts.get_mut(slot) {
+                    part.push(ContentItem::Text(text.to_string()));
+                }
+            }
+            RunKind::Tab => slot = (slot + 1).min(2),
+            RunKind::PositionalTab { align, .. } => {
+                slot = match align {
+                    PtabAlign::Center => 1,
+                    PtabAlign::Right => 2,
+                    _ => 0,
+                };
+            }
+            _ => {}
+        }
+    }
+    parts
+}
+
+fn counter(kind: FieldKind) -> Option<ContentItem> {
+    match kind {
+        FieldKind::Page => Some(ContentItem::CounterPage(CounterStyle::Decimal)),
+        FieldKind::NumPages => Some(ContentItem::CounterPages),
+        _ => None,
+    }
+}
+
 fn stories_have_page_field(scene: &SceneDoc, set: &HeaderSet) -> bool {
     let stories: [Option<StoryId>; 3] = [set.default, set.first, set.even];
     stories.into_iter().flatten().any(|story| {
         scene.story(story).items().iter().any(|item| match item {
-            weavon_scene::Content::Para { para } => scene.para(*para).runs.iter().any(|run| {
+            Content::Para { para } => scene.para(*para).runs.iter().any(|run| {
                 matches!(
                     run.kind,
                     RunKind::FieldBegin {
@@ -386,7 +683,9 @@ fn stories_have_page_field(scene: &SceneDoc, set: &HeaderSet) -> bool {
     })
 }
 
-fn block_format(scene: &SceneDoc, para: &Paragraph) -> BlockFormat {
+/// The format of the paragraph `para`, and whether a page break comes
+/// before its text.
+fn block_format(scene: &SceneDoc, para: &Paragraph) -> (BlockFormat, bool) {
     let p = scene.para_format(para.format);
     let has_text =
         |run: &Run| matches!(&run.kind, RunKind::Text { text } if !text.trim().is_empty());
@@ -402,6 +701,11 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> BlockFormat {
         .next()
         .unwrap_or_else(|| scene.run_format(para.mark));
     let size = points(first_text_format.size.get()).clamp(1.0, MAX_SIZE);
+    let font = first_text_format
+        .fonts
+        .ascii
+        .map(|id| &*scene.font(id).name);
+    let single = size * line_factor(font);
     let page_break = |run: &Run| {
         matches!(
             run.kind,
@@ -416,23 +720,25 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> BlockFormat {
         .take(first_text.unwrap_or(usize::MAX))
         .any(page_break);
     let break_after = last_text.is_some_and(|at| para.runs.iter().skip(at + 1).any(page_break));
-    BlockFormat {
-        before: space(p.space_before, size),
-        after: space(p.space_after, size),
-        start: indent(p.start, size).max(0.0),
+    let start = indent(p.start, size).max(0.0);
+    let format = BlockFormat {
+        before: space(p.space_before, single),
+        after: space(p.space_after, single),
+        start,
         end: indent(p.end, size).max(0.0),
-        first_line: indent(p.first_line, size).max(0.0),
+        first_line: indent(p.first_line, size).max(-start),
         align: align(p),
         line: line(p.line),
         size,
+        single,
         color: rgb(first_text_format.color)
             .filter(|_| text_formats().all(|f| f.color == first_text_format.color)),
         bold: first_text_format.bold && text_formats().all(|f| f.bold),
         italic: first_text_format.italic && text_formats().all(|f| f.italic),
-        break_before: p.page_break_before || break_before,
         break_after,
         keep_next: p.keep_next,
-    }
+    };
+    (format, p.page_break_before || break_before)
 }
 
 fn points(length: Length) -> f64 {
@@ -443,10 +749,10 @@ fn signed_points(length: SignedLength) -> f64 {
     length.half_emu() as f64 / HALF_EMU_PER_POINT
 }
 
-fn space(space: Space, size: f64) -> f64 {
+fn space(space: Space, single: f64) -> f64 {
     match space {
         Space::Abs { length } => points(length),
-        Space::Lines { lines } => f64::from(lines.get()) / 100.0 * size * SINGLE_LINE,
+        Space::Lines { lines } => f64::from(lines.get()) / 100.0 * single,
         Space::Auto => AUTO_SPACE,
         _ => 0.0,
     }

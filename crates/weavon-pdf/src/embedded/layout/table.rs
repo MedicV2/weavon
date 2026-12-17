@@ -7,6 +7,15 @@ pub(super) struct TableGeometry<'a> {
     pub(super) size: f64,
     pub(super) lh: f64,
     pub(super) pad: f64,
+    pub(super) pad_y: f64,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct WordTable {
+    pub(super) size: f64,
+    pub(super) lh: f64,
+    pub(super) pad_x: f64,
+    pub(super) pad_y: f64,
 }
 
 impl<'d> Layout<'d, '_> {
@@ -24,6 +33,7 @@ impl<'d> Layout<'d, '_> {
             self.caption(&table.caption.long, x, w, depth)?;
             self.flush_gap();
         }
+        let word = self.word_table(table);
         let base_size = self.s.font_size * 0.9;
         let base_pad = 4.0;
         let sections = collect_table_sections(table);
@@ -32,15 +42,17 @@ impl<'d> Layout<'d, '_> {
         // For tables up to 24 columns, probe cell metrics side-effect-free so
         // wide portrait tables (including merged-column reports) can tighten
         // padding or step font size smoothly without duplicating links/notes.
-        let (eff_size, eff_pad) = if est_cols > 1 && est_cols <= 24 {
-            let probe =
-                self.build_table_flows(table, &sections, base_size, base_pad, depth, true)?;
-            select_table_density(probe.columns, &probe.minimum, w, base_size, base_pad)
-        } else {
-            (base_size, base_pad)
+        let (eff_size, eff_pad) = match word {
+            Some(word) => (word.size, word.pad_x),
+            None if est_cols > 1 && est_cols <= 24 => {
+                let probe =
+                    self.build_table_flows(table, &sections, base_size, base_pad, depth, true)?;
+                select_table_density(probe.columns, &probe.minimum, w, base_size, base_pad)
+            }
+            None => (base_size, base_pad),
         };
         let size = eff_size;
-        let lh = size * 1.35;
+        let lh = word.map_or(size * 1.35, |word| word.lh);
 
         let BuiltTableFlows {
             flows,
@@ -103,6 +115,7 @@ impl<'d> Layout<'d, '_> {
             } else {
                 eff_pad
             };
+            let pad_y = word.map_or(pad, |word| word.pad_y);
             let widths = if bands.len() == 1 {
                 self.table_widths(table, &natural, &minimum, w, 2.0 * pad)
             } else {
@@ -143,10 +156,10 @@ impl<'d> Layout<'d, '_> {
                 .iter()
                 .map(|row| {
                     let lines = row.cells.iter().map(|cell| cell.lines.len()).max();
-                    lines.unwrap_or(0).max(1) as f64 * lh + 2.0 * pad
+                    lines.unwrap_or(0).max(1) as f64 * lh + 2.0 * pad_y
                 })
                 .sum();
-            let repeat_count = if page_room - head_height >= lh + 2.0 * pad {
+            let repeat_count = if page_room - head_height >= lh + 2.0 * pad_y {
                 head_count
             } else {
                 0
@@ -157,6 +170,7 @@ impl<'d> Layout<'d, '_> {
                 size,
                 lh,
                 pad,
+                pad_y,
             };
             for (index, row) in layouts.iter().enumerate() {
                 self.ctx.check_deadline()?;
@@ -173,9 +187,21 @@ impl<'d> Layout<'d, '_> {
             self.flush_gap();
             self.caption(&table.caption.long, x, w, depth)?;
         }
-        let gap = self.para_gap();
-        self.gap(gap);
+        if word.is_none() {
+            let gap = self.para_gap();
+            self.gap(gap);
+        }
         Ok(())
+    }
+
+    pub(super) fn word_table(&self, table: &Table) -> Option<WordTable> {
+        let source = self.s.source.table(table)?;
+        Some(WordTable {
+            size: self.s.font_size,
+            lh: self.body_lh(),
+            pad_x: source.pad_x,
+            pad_y: source.pad_y,
+        })
     }
 
     /// The column widths of `table`. The grid of its Word source gives them.
@@ -479,7 +505,7 @@ impl<'d> Layout<'d, '_> {
         repeat: &[RowLayout],
     ) -> Result<()> {
         let lh = geometry.lh;
-        let pad = geometry.pad;
+        let pad_y = geometry.pad_y;
         let total = row
             .cells
             .iter()
@@ -488,14 +514,14 @@ impl<'d> Layout<'d, '_> {
             .unwrap_or(0)
             .max(1);
         let page_lines =
-            ((self.top() - self.bottom() - 2.0 * self.reserved_bottom_pad() - 2.0 * pad) / lh)
+            ((self.top() - self.bottom() - 2.0 * self.reserved_bottom_pad() - 2.0 * pad_y) / lh)
                 .floor();
         let mut start = 0;
         // After a page break, the row draws at least one line once no earlier
         // note continues, so the loop always ends.
         let mut fresh = false;
         loop {
-            let fit = ((self.y - self.content_bottom() - 2.0 * pad) / lh).floor();
+            let fit = ((self.y - self.content_bottom() - 2.0 * pad_y) / lh).floor();
             let remaining = total - start;
             let whole = remaining as f64 <= fit;
             let whole_row_fits_on_new_page = start == 0 && remaining as f64 <= page_lines;
@@ -591,6 +617,7 @@ impl<'d> Layout<'d, '_> {
             size,
             lh,
             pad,
+            pad_y,
         } = *geometry;
         let top = self.y;
         let (line_offsets, height) = self.segment_metrics(row, geometry, from, to);
@@ -620,7 +647,7 @@ impl<'d> Layout<'d, '_> {
                 let line_top = line_tops
                     .get(offset)
                     .copied()
-                    .unwrap_or(top - pad - offset as f64 * lh);
+                    .unwrap_or(top - pad_y - offset as f64 * lh);
                 self.draw_line(
                     line,
                     cell_x + pad,
@@ -684,7 +711,9 @@ impl<'d> Layout<'d, '_> {
         from: usize,
         to: usize,
     ) -> (Vec<f64>, f64) {
-        let TableGeometry { size, lh, pad, .. } = *geometry;
+        let TableGeometry {
+            size, lh, pad_y, ..
+        } = *geometry;
         let line_count = to.saturating_sub(from);
         let mut line_above = vec![0.0f64; line_count];
         let mut line_below = vec![0.0f64; line_count];
@@ -707,7 +736,7 @@ impl<'d> Layout<'d, '_> {
             }
         }
         let mut line_offsets = Vec::with_capacity(line_count);
-        let mut cursor = pad;
+        let mut cursor = pad_y;
         for offset in 0..line_count {
             let above = line_above.get(offset).copied().unwrap_or(0.0);
             let below = line_below.get(offset).copied().unwrap_or(0.0);
@@ -715,7 +744,7 @@ impl<'d> Layout<'d, '_> {
             line_offsets.push(cursor);
             cursor += lh + below;
         }
-        let height = (cursor + pad).max(line_count as f64 * lh + 2.0 * pad);
+        let height = (cursor + pad_y).max(line_count as f64 * lh + 2.0 * pad_y);
         (line_offsets, height)
     }
 }

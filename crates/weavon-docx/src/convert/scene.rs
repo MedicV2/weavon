@@ -3,12 +3,14 @@ mod table;
 
 use weavon_scene::tree::{PandocCell, Slot, TreePath};
 use weavon_scene::{
-    Attach, BreakKind, DocSettings, Family, FieldKind, HeaderSet, Length, NonEmpty, ParaId,
-    ParaPiece, Paragraph, Run, RunFormatId, RunKind, SceneBuilder, SceneDoc, Section, SectionKind,
-    StoryId, TableId, TrackChanges as SourceChanges,
+    Attach, BreakKind, DocSettings, Family, FieldKind, FontFace, HeaderSet, Length, NonEmpty,
+    ParaId, ParaPiece, Paragraph, Run, RunFormat, RunFormatId, RunKind, SceneBuilder, SceneDoc,
+    SceneError, Section, SectionKind, StoryId, TableId, TrackChanges as SourceChanges,
 };
 
-use self::props::{HeaderKind, ParaProps, RunProps, SectionProps, StyleTable, on, twips};
+use self::props::{
+    HeaderKind, ParaProps, RunProps, SectionProps, StyleTable, ThemeFonts, on, twips,
+};
 use super::parts::RelsIndex;
 use super::*;
 
@@ -33,6 +35,7 @@ enum SourceItem {
 pub(super) struct SceneFill {
     b: SceneBuilder,
     styles: StyleTable,
+    theme: ThemeFonts,
     items: Vec<Option<SourceItem>>,
     keeps_inserted_runs: bool,
     keeps_deleted_runs: bool,
@@ -60,6 +63,7 @@ impl SceneFill {
             load_optional_part(archive, path, limits).ok().flatten()
         };
         let styles = StyleTable::read(part("/styles").as_ref());
+        let theme = ThemeFonts::read(part("/theme").as_ref());
         let settings = part("/settings");
         let mut fill = Self {
             b: SceneBuilder::new(
@@ -68,6 +72,7 @@ impl SceneFill {
                 max_bytes,
             ),
             styles,
+            theme,
             items: Vec::new(),
             keeps_inserted_runs: track_changes != TrackChanges::RejectChanges,
             keeps_deleted_runs: track_changes != TrackChanges::AcceptChanges,
@@ -78,10 +83,9 @@ impl SceneFill {
             failed: false,
         };
         let para = fill.styles.para.format();
-        let run = fill.styles.run.format();
-        if fill.b.defaults(para, run).is_err() {
-            fill.failed = true;
-        }
+        let run = fill.styles.run.clone();
+        let defaults = fill.format(&run).and_then(|run| fill.b.defaults(para, run));
+        fill.failed = defaults.is_err();
         fill
     }
 
@@ -323,14 +327,20 @@ impl SceneFill {
         }
     }
 
-    fn run_format(&mut self, props: &RunProps) -> Option<RunFormatId> {
-        match self.b.run_format(props.format()) {
-            Ok(id) => Some(id),
-            Err(_) => {
-                self.failed = true;
-                None
-            }
+    fn format(&mut self, props: &RunProps) -> std::result::Result<RunFormat, SceneError> {
+        let mut format = props.format();
+        if let Some(name) = props.latin_font(&self.theme) {
+            format.fonts.ascii = Some(self.b.font(FontFace::new(name.into()))?);
         }
+        Ok(format)
+    }
+
+    fn run_format(&mut self, props: &RunProps) -> Option<RunFormatId> {
+        let id = self
+            .format(props)
+            .and_then(|format| self.b.run_format(format));
+        self.failed |= id.is_err();
+        id.ok()
     }
 
     fn inlines(
@@ -612,20 +622,22 @@ mod tests {
             r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/officeDocument" Target="word/document.xml"/></Relationships>"#
         );
         let rels = format!(
-            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="{REL}/footer" Target="footer1.xml"/></Relationships>"#
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="{REL}/footer" Target="footer1.xml"/><Relationship Id="rId3" Type="{REL}/theme" Target="theme/theme1.xml"/></Relationships>"#
         );
         let styles = format!(
-            r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Indented"><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:color w:val="404040"/></w:rPr></w:style></w:styles>"#
+            r#"<w:styles xmlns:w="{W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:asciiTheme="minorHAnsi"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Indented"><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="720"/></w:pPr><w:rPr><w:rFonts w:eastAsia="SimSun"/><w:color w:val="404040"/></w:rPr></w:style></w:styles>"#
         );
         let document = format!(
-            r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Indented"/><w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:pPr><w:r><w:t>Quoted</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r><w:r><w:t>Wide</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>"#
+            r#"<w:document xmlns:w="{W}" xmlns:r="{R}"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>Title</w:t></w:r></w:p><w:p><w:pPr><w:pStyle w:val="Indented"/><w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1417" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:pPr><w:r><w:t>Quoted</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r><w:r><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsiTheme="majorHAnsi"/></w:rPr><w:t>Wide</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/></w:sectPr></w:body></w:document>"#
         );
         let footer = format!(
             r#"<w:ftr xmlns:w="{W}"><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>"#
         );
+        let theme = r#"<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme name="Office"><a:majorFont><a:latin typeface="Calibri Light"/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>"#.to_owned();
         let mut zip = ArchiveWriter::new();
         for (name, data) in [
             ("_rels/.rels", root),
+            ("word/theme/theme1.xml", theme),
             ("word/_rels/document.xml.rels", rels),
             ("word/document.xml", document),
             ("word/styles.xml", styles),
@@ -722,6 +734,28 @@ mod tests {
             }
         ));
         assert_eq!(scene.para_section(wide), scene.section_id(1));
+    }
+
+    #[test]
+    fn a_run_gets_the_latin_font_of_its_theme_style_or_rfonts() {
+        let (_, scene) = read(CompatMode::Native, true);
+        let scene = scene.unwrap();
+        let font = |block: usize, run: usize| {
+            let para = scene.para(source(&scene, block));
+            let ascii = scene.run_format(para.runs[run].format).fonts.ascii;
+            scene.font(ascii.unwrap()).name.to_string()
+        };
+        assert_eq!(
+            font(0, 0),
+            "Calibri",
+            "the minor theme font of the defaults"
+        );
+        assert_eq!(
+            font(1, 0),
+            "Calibri",
+            "an rFonts with no Latin font keeps it"
+        );
+        assert_eq!(font(2, 1), "Georgia", "w:ascii comes before w:hAnsiTheme");
     }
 
     #[test]

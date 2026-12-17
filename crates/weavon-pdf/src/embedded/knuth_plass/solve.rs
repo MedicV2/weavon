@@ -239,7 +239,7 @@ pub(super) fn solve_dp(
 
             let z = b_z - a.start_z;
             let right_prot = line_right_protrusion(items, prefix, start, b, is_final, config);
-            let line_w = if a.line_no == 0 && config.text_indent > 0.0 {
+            let line_w = if a.line_no == 0 && config.text_indent != 0.0 {
                 (config.width - config.text_indent).max(1.0)
             } else {
                 config.width

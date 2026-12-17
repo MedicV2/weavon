@@ -415,8 +415,11 @@ pub(super) fn break_paragraph(
     }
 
     // Clamp first-line indentation safely so narrow columns never collapse.
-    let clamped_indent = if config.text_indent.is_finite() && config.text_indent > 0.0 {
-        config.text_indent.min((config.width * 0.45).max(0.0))
+    let clamped_indent = if config.text_indent.is_finite() {
+        config
+            .text_indent
+            .max(-config.width)
+            .min(config.width * 0.45)
     } else {
         0.0
     };

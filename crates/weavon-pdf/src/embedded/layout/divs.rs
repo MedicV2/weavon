@@ -191,16 +191,14 @@ impl<'d> Layout<'d, '_> {
         block: &Block,
     ) -> (Option<BreakBefore>, Option<BreakInside>, Option<BreakAfter>) {
         let (before, inside, after) = self.css_block_breaks(block);
-        let Some(format) = self.s.source.block(block) else {
+        let source = &self.s.source;
+        let before = before.or(source.break_before(block).then_some(BreakBefore::Page));
+        let Some(format) = source.block(block) else {
             return (before, inside, after);
         };
         let page_after = format.break_after.then_some(BreakAfter::Page);
         let keep_next = format.keep_next.then_some(BreakAfter::Avoid);
-        (
-            before.or(format.break_before.then_some(BreakBefore::Page)),
-            inside,
-            after.or(page_after).or(keep_next),
-        )
+        (before, inside, after.or(page_after).or(keep_next))
     }
 
     fn css_block_breaks(

@@ -45,6 +45,37 @@ pub(super) struct RunProps {
     underline: Option<Option<Underline>>,
     baseline: Option<Baseline>,
     hidden: Option<bool>,
+    font: Option<FontRef>,
+}
+
+#[derive(Debug, Clone)]
+enum FontRef {
+    Name(String),
+    Major,
+    Minor,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ThemeFonts {
+    major: Option<String>,
+    minor: Option<String>,
+}
+
+impl ThemeFonts {
+    pub(super) fn read(doc: Option<&CompactDoc>) -> Self {
+        fn child<'a>(el: ElemRef<'a>, name: &str) -> Option<ElemRef<'a>> {
+            el.elements().find(|c| c.local_is(name))
+        }
+        let latin = |name: &str| {
+            let scheme = child(child(doc?.root(), "themeElements")?, "fontScheme")?;
+            let face = child(child(scheme, name)?, "latin")?.attr_unqualified("typeface")?;
+            Some(face.trim().to_owned()).filter(|face| !face.is_empty())
+        };
+        Self {
+            major: latin("majorFont"),
+            minor: latin("minorFont"),
+        }
+    }
 }
 
 macro_rules! over {
@@ -149,8 +180,16 @@ impl RunProps {
     pub(super) fn over(&mut self, top: &Self) {
         over!(
             self, top, size, size_cs, color, bold, italic, caps, small_caps, strike, underline,
-            baseline, hidden
+            baseline, hidden, font
         );
+    }
+
+    pub(super) fn latin_font<'a>(&'a self, theme: &'a ThemeFonts) -> Option<&'a str> {
+        match self.font.as_ref()? {
+            FontRef::Name(name) => Some(name),
+            FontRef::Major => theme.major.as_deref(),
+            FontRef::Minor => theme.minor.as_deref(),
+        }
     }
 
     pub(super) fn format(&self) -> RunFormat {
@@ -208,6 +247,11 @@ impl RunProps {
                     });
                 }
                 "vanish" => r.hidden = Some(on(ns, child)),
+                "rFonts" => {
+                    let w = |name: &str| child.attr_w(ns.w_uri, name);
+                    r.font = font_ref(w("asciiTheme"), w("ascii"))
+                        .or_else(|| font_ref(w("hAnsiTheme"), w("hAnsi")));
+                }
                 _ => {}
             }
         }
@@ -635,6 +679,19 @@ pub(super) fn color(value: &str) -> Option<ColorRef> {
     Some(ColorRef::Rgb {
         color: Color::rgb(r, g, b),
     })
+}
+
+/// The font of a theme attribute, else of a name attribute of `w:rFonts`.
+/// A theme attribute takes the place of the name (ECMA-376 17.3.2.26).
+fn font_ref(theme: Option<&str>, name: Option<&str>) -> Option<FontRef> {
+    match theme {
+        Some(theme) if theme.starts_with("major") => Some(FontRef::Major),
+        Some(_) => Some(FontRef::Minor),
+        None => {
+            let name = name?.trim();
+            (!name.is_empty()).then(|| FontRef::Name(name.to_owned()))
+        }
+    }
 }
 
 fn underline(value: &str) -> Option<Underline> {

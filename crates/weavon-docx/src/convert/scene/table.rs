@@ -24,6 +24,16 @@ const END: usize = 3;
 const INSIDE_H: usize = 4;
 const INSIDE_V: usize = 5;
 
+/// The cell margins at the top, the start, the bottom and the end when no
+/// table style and no `w:tblCellMar` sets them. These are the margins of
+/// the built-in Normal Table style of Word.
+const CELL_MARGINS: [Length; 4] = [
+    Length::twips(0),
+    Length::twips(108),
+    Length::twips(0),
+    Length::twips(108),
+];
+
 fn side(local: &str) -> Option<usize> {
     Some(match local {
         "top" => TOP,
@@ -183,7 +193,7 @@ pub(super) fn read(
     (borders.top, borders.start) = (edges[TOP].flatten(), edges[START].flatten());
     (borders.bottom, borders.end) = (edges[BOTTOM].flatten(), edges[END].flatten());
     (borders.inside_h, borders.inside_v) = (edges[INSIDE_H].flatten(), edges[INSIDE_V].flatten());
-    let margin = |side: usize| props.margins[side].unwrap_or_default();
+    let margin = |side: usize| props.margins[side].unwrap_or(CELL_MARGINS[side]);
     let margins = &mut format.cell_margins;
     (margins.top, margins.start) = (margin(TOP), margin(START));
     (margins.bottom, margins.end) = (margin(BOTTOM), margin(END));
@@ -486,6 +496,18 @@ mod tests {
         let (_, table) = scene_table(&scene, 0);
         let starts: Vec<(u32, u32)> = table.cells().iter().map(|c| (c.row, c.col)).collect();
         assert_eq!(starts, [(1, 0)], "only B is inside the grid");
+    }
+
+    #[test]
+    fn a_table_with_no_cell_margins_gets_the_margins_of_word() {
+        let body = format!(
+            r#"<w:tbl><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid><w:tr>{}</w:tr></w:tbl>"#,
+            cell("A", ""),
+        );
+        let (_, scene) = read_scene(&package(&body, &format!(r#"<w:styles xmlns:w="{W}"/>"#)));
+        let margins = scene_table(&scene, 0).1.format().cell_margins;
+        let sides = [margins.top, margins.start, margins.bottom, margins.end];
+        assert_eq!(sides, [0, 108, 0, 108].map(Length::twips));
     }
 
     #[test]

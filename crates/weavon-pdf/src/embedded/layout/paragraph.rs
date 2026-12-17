@@ -182,7 +182,7 @@ impl<'d> Layout<'d, '_> {
                 word_break: self.s.word_break,
                 text_indent: self
                     .drawn_para_format
-                    .map_or(self.s.text_indent, |format| format.first_line),
+                    .map_or(self.s.text_indent.max(0.0), |format| format.first_line),
             },
             &mut self.ts,
         );
