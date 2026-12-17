@@ -61,6 +61,41 @@ fn registers_supported_names() {
 }
 
 #[test]
+fn native_jats_keeps_inline_equation_images_without_math() -> weavon_core::Result<()> {
+    let input = r#"<article xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.3">
+      <front>
+        <journal-meta><journal-id>workshop-notes</journal-id><issn>0000-0000</issn></journal-meta>
+        <article-meta><title-group><article-title>Stock</article-title></title-group></article-meta>
+      </front>
+      <body>
+        <p><inline-formula><inline-graphic xlink:href="total.svg"><alt-text>17 plus 24</alt-text></inline-graphic></inline-formula></p>
+        <p><inline-formula><alternatives><inline-graphic xlink:href="alternate.svg"/></alternatives></inline-formula></p>
+        <p><inline-formula><alternatives><tex-math>17+24</tex-math><inline-graphic xlink:href="total.svg"/></alternatives></inline-formula></p>
+      </body>
+    </article>"#;
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read("jats", input, &mut context)?;
+    let [
+        Block::Para(direct),
+        Block::Para(alternate),
+        Block::Para(math),
+    ] = doc.blocks.as_slice()
+    else {
+        panic!("Missing one or more equations");
+    };
+    assert!(
+        matches!(direct.as_slice(), [Inline::Image(image)] if image.2.url == "total.svg"
+        && weavon_core::shared::stringify(&image.1) == "17 plus 24")
+    );
+    assert!(
+        matches!(alternate.as_slice(), [Inline::Image(image)] if image.2.url == "alternate.svg")
+    );
+    assert!(matches!(math.as_slice(), [Inline::Math(MathType::InlineMath, tex)] if tex == "17+24"));
+    Ok(())
+}
+
+#[test]
 fn jats_divs_choose_the_wrapper_from_the_child_blocks() {
     let plain = || Block::Plain(vec![Inline::Str("Plain".into())]);
     let para = || Block::Para(vec![Inline::Str("Paragraph".into())]);
