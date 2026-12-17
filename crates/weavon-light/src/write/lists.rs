@@ -75,10 +75,27 @@ impl<'a, 'd> State<'a, 'd> {
                 continue;
             }
             let mut item = Doc::default();
+            let mut started = false;
             for (i, block) in blocks.iter().enumerate() {
                 let body = self.block(block)?;
+                if self.format == Vimdoc
+                    && !started
+                    && body.is_empty()
+                    && !writes_blank_line_when_empty(block)
+                    && blocks[i + 1..]
+                        .first()
+                        .is_some_and(|next| !matches!(next, Block::Table(_)))
+                {
+                    continue;
+                }
+                let first = if self.format == Vimdoc {
+                    !started
+                } else {
+                    i == 0
+                };
+                started = true;
                 let nested = matches!(block, Block::BulletList(_) | Block::OrderedList(..));
-                if i == 0 {
+                if first {
                     item = if nested && self.format == T2t {
                         literal(prefix.as_str()) + body
                     } else if nested && matches!(self.format, Muse | Vimdoc) {
@@ -475,4 +492,22 @@ fn haddock_ends_plain(blocks: &[Block]) -> bool {
             .is_some_and(|blocks| haddock_ends_plain(blocks)),
         _ => false,
     }
+}
+
+fn writes_blank_line_when_empty(block: &Block) -> bool {
+    let mut pending = vec![block];
+    while let Some(block) = pending.pop() {
+        match block {
+            Block::Para(_)
+            | Block::BlockQuote(_)
+            | Block::BulletList(_)
+            | Block::OrderedList(..)
+            | Block::DefinitionList(_)
+            | Block::Table(_) => return true,
+            Block::Div(b) => pending.extend(&b.1),
+            Block::Figure(b) => pending.extend(&b.2),
+            _ => {}
+        }
+    }
+    false
 }
