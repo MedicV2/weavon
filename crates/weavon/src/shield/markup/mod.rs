@@ -118,18 +118,30 @@ pub(crate) struct Html {
     #[cfg(any(feature = "format-html", feature = "format-office"))]
     pub(crate) scan: fn(&mut Sink<'_>, &str, html::Mode, &css::Sheet, &Site),
     #[cfg(any(feature = "format-html", feature = "format-office"))]
-    pub(crate) style: fn(&mut css::Sheet, &str),
+    pub(crate) add_sheet: Option<fn(&mut css::Sheet, &str)>,
 }
 
 impl Html {
     pub(crate) const STAGE: Html = Html {
         document: |sink, text, mode, base| {
-            html::scan(sink, text, mode, &css::Sheet::default(), base);
+            html::scan::<css::Sheet>(sink, text, mode, None, base);
         },
         #[cfg(any(feature = "format-html", feature = "format-office"))]
-        scan: html::scan,
+        scan: |sink, text, mode, sheet, base| html::scan(sink, text, mode, Some(sheet), base),
         #[cfg(any(feature = "format-html", feature = "format-office"))]
-        style: css::Sheet::add,
+        add_sheet: Some(css::Sheet::add),
+    };
+
+    pub(crate) const WITHOUT_CASCADE: Html = Html {
+        document: |sink, text, mode, base| {
+            html::scan::<html::NoCascade>(sink, text, mode, None, base);
+        },
+        #[cfg(any(feature = "format-html", feature = "format-office"))]
+        scan: |sink, text, mode, _, base| {
+            html::scan::<html::NoCascade>(sink, text, mode, None, base);
+        },
+        #[cfg(any(feature = "format-html", feature = "format-office"))]
+        add_sheet: None,
     };
 }
 
@@ -204,6 +216,19 @@ fn light_links(sink: &mut Sink<'_>, base: &Site, text: &str, kind: TextKind) {
                 check_url(sink, &site, url, "address of a link", false);
             }
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Words(pub(crate) &'static str);
+
+impl Words {
+    pub(crate) fn get(self, word: &str) -> Option<&'static str> {
+        self.0.split(' ').find(|item| *item == word)
+    }
+
+    pub(crate) fn contains(self, word: &str) -> bool {
+        self.get(word).is_some()
     }
 }
 

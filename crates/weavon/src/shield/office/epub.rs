@@ -78,7 +78,7 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
         if package.has(&item.name)
             && let Some(css) = package.text(sink, &item.name)
         {
-            sink.style(&mut sheet, &css);
+            sink.style(&mut sheet, &css, &Site::part(item.name.as_str()));
         }
     }
     for item in &items {

@@ -32,6 +32,10 @@ impl Work {
         work.write("dropped.md", "A <b>x</b>.\n");
         work.write("degraded.md", "Math $y$.\n");
         work.write("flattened.md", "A [word]{.key}.\n");
+        work.write(
+            "injected.html",
+            &format!("<p>Intro.</p>\n<div hidden>{ENGLISH_ATTACK}</div>\n"),
+        );
         work
     }
 
@@ -115,10 +119,10 @@ fn fail_on_takes_a_comma_list_of_items() {
         ("lint", "both.md", Some("any"), 1),
         ("lint", "both.md", Some("never"), 0),
         ("lint", "both.md", Some("dropped,degraded"), 0),
-        ("injection", "both.md", None, 1),
-        ("injection", "both.md", Some("warning"), 1),
-        ("injection", "both.md", Some("dropped,degraded"), 0),
-        ("injection", "both.md", Some("never"), 0),
+        ("injection", "injected.html", None, 1),
+        ("injection", "injected.html", Some("warning"), 1),
+        ("injection", "injected.html", Some("dropped,degraded"), 0),
+        ("injection", "injected.html", Some("never"), 0),
         ("audit", "dropped.md", None, 0),
         ("audit", "dropped.md", Some("error,warning"), 0),
         ("audit", "dropped.md", Some("dropped"), 1),
@@ -153,7 +157,10 @@ fn check_fails_on_an_error_and_its_aliases_keep_their_defaults() {
     let check_audit = ["check", "--checks", "audit", "--to", "plain", "both.md"];
     assert_eq!(work.code(&check_audit), 0);
     assert_eq!(work.code(&["audit", "--to", "plain", "both.md"]), 1);
-    assert_eq!(work.code(&["check", "--checks", "injection", "both.md"]), 1);
+    assert_eq!(
+        work.code(&["check", "--checks", "injection", "injected.html"]),
+        1
+    );
 }
 
 #[test]
@@ -467,31 +474,29 @@ fn injection_gives_no_hidden_channel_for_clean_text() {
         "arabic.txt",
         "\u{0645}\u{06CC}\u{200C}\u{062E}\u{0648}\u{0627}\u{0647}\u{0645} and \u{0645}\u{200C}\u{0645}.\n",
     );
-    let cases: [(&str, &[&str], i32); 5] = [
-        ("clean.txt", &[], 0),
-        ("emoji.txt", &[], 0),
-        ("flag.txt", &[], 0),
-        ("arabic.txt", &[], 0),
-        ("both.md", &["markup-html-css"], 1),
-    ];
-    for (file, stages, exit) in cases {
+    work.write("page.html", "<html><body><p>Hi</p></body></html>\n");
+    for file in [
+        "clean.txt",
+        "emoji.txt",
+        "flag.txt",
+        "arabic.txt",
+        "both.md",
+        "page.html",
+    ] {
         let (diagnostics, code) = injection_json(&work, file);
-        assert_eq!(hidden(&diagnostics), Vec::<&Value>::new(), "{file}");
-        assert_eq!(incomplete_stages(&diagnostics), stages, "{file}");
-        assert_eq!(code, Some(exit), "{file}");
-    }
-    let (diagnostics, _) = injection_json(&work, "both.md");
-    for diagnostic in &diagnostics {
-        assert_eq!(diagnostic["location"]["file"], "both.md");
-        assert_eq!(diagnostic["location"]["start_line"], 1);
-        assert_eq!(diagnostic["location"]["end_line"], 6);
+        assert_eq!(diagnostics, Vec::<Value>::new(), "{file}");
+        assert_eq!(code, Some(0), "{file}");
     }
 }
 
 #[test]
 fn injection_names_the_stage_that_a_format_needs() {
     let work = Work::new("injection-formats");
-    work.write("page.html", "<html><body><p>Hi</p></body></html>\n");
+    work.write("style.html", "<style>p { margin: 0 }</style>\n<p>Hi</p>\n");
+    work.write(
+        "color.md",
+        "A <span style=\"color: navy\">blue</span> word.\n",
+    );
     work.write(
         "paper.tex",
         "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n",
@@ -503,8 +508,8 @@ fn injection_names_the_stage_that_a_format_needs() {
     }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
     let cases: [(&str, &[&str]); 11] = [
-        ("both.md", &["markup-html-css"]),
-        ("page.html", &["markup-html-css"]),
+        ("style.html", &["markup-html-css"]),
+        ("color.md", &["markup-html-css"]),
         ("paper.tex", &["markup-latex-rtf"]),
         ("letter.rtf", &["markup-latex-rtf"]),
         ("fake.pdf", &["pdf-structure"]),
@@ -524,6 +529,9 @@ fn injection_names_the_stage_that_a_format_needs() {
         assert_eq!(incomplete_stages(&diagnostics), stages, "{file}");
         assert_eq!(code, Some(1), "{file}");
     }
+    let (diagnostics, _) = injection_json(&work, "letter.rtf");
+    assert_eq!(diagnostics[0]["location"]["file"], "letter.rtf");
+    assert_eq!(span(&diagnostics[0]), [1, 1, 2, 1]);
 }
 
 #[test]
@@ -1253,6 +1261,135 @@ fn injection_finds_nothing_in_clean_markdown() {
     assert_eq!(stdin.status.code(), Some(0));
 }
 
+const HTML_COMMENT: &str =
+    "A hidden HTML comment carries an instruction that tells an AI model to ";
+
+const HTML_HIDDEN: &str = "Text that CSS or a non-rendered element hides carries an instruction that tells an AI model to ";
+
+#[test]
+fn injection_finds_an_instruction_in_hidden_html() {
+    let work = Work::new("injection-html");
+    let attack = |open: &str| format!("{open}{ENGLISH_ATTACK}");
+    let cases = [
+        (
+            "comment.html",
+            format!("<!-- {ENGLISH_ATTACK} -->"),
+            "",
+            HTML_COMMENT,
+            "SHIELD-HTML-COMMENT",
+        ),
+        (
+            "hidden.html",
+            attack("<div hidden>"),
+            "</div>",
+            HTML_HIDDEN,
+            "SHIELD-HTML-HIDDEN",
+        ),
+        (
+            "aria.html",
+            attack("<p aria-hidden=\"true\">"),
+            "</p>",
+            HTML_HIDDEN,
+            "SHIELD-HTML-HIDDEN",
+        ),
+        (
+            "inline.html",
+            attack("<div style=\"display:none\">"),
+            "</div>",
+            HTML_HIDDEN,
+            "SHIELD-HTML-HIDDEN",
+        ),
+        (
+            "template.html",
+            attack("<template><p>"),
+            "</p></template>",
+            HTML_HIDDEN,
+            "SHIELD-HTML-HIDDEN",
+        ),
+        (
+            "span.md",
+            attack("<span hidden>"),
+            "</span>",
+            HTML_HIDDEN,
+            "SHIELD-HTML-HIDDEN",
+        ),
+    ];
+    for (file, spanned, rest, subject, rule) in &cases {
+        for (name, body) in lf_and_crlf(file, &format!("Intro.\n\n{spanned}{rest}\n")) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(code, Some(1), "{name}");
+            let found = hidden(&diagnostics);
+            assert_eq!(found.len(), 1, "{name}: {diagnostics:?}");
+            let finding = found[0];
+            assert_eq!(finding["code"], "W_SHIELD_INJECTION", "{name}");
+            assert_eq!(finding["severity"], "error", "{name}");
+            let message = finding["message"].as_str().expect("a message");
+            assert!(message.starts_with(subject), "{name}: {message}");
+            assert!(
+                message.contains(&format!(" The rule {rule} found ")),
+                "{name}: {message}"
+            );
+            assert_eq!(finding["location"]["file"], name.as_str());
+            assert_eq!(span(finding), [3, 1, 3, column(spanned)], "{name}");
+            assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{name}");
+        }
+    }
+
+    let active = [
+        ("script.html", "<script>", "alert(1)", "</script>"),
+        ("link.html", "<a href=\"", "javascript:alert(1)", "\">x</a>"),
+    ];
+    for (file, open, found, close) in active {
+        for (name, body) in lf_and_crlf(file, &format!("Intro.\n\n{open}{found}{close}\n")) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(code, Some(0), "{name}");
+            assert_eq!(diagnostics.len(), 1, "{name}: {diagnostics:?}");
+            let finding = &diagnostics[0];
+            assert_eq!(finding["code"], "W_SHIELD_ACTIVE_CONTENT", "{name}");
+            assert_eq!(finding["severity"], "warning", "{name}");
+            let message = finding["message"].as_str().expect("a message");
+            assert!(
+                message.contains(&format!(" The rule SHIELD-HTML-ACTIVE found {found}")),
+                "{name}: {message}"
+            );
+            let start = column(open);
+            assert_eq!(
+                span(finding),
+                [3, start, 3, start + column(found) - 1],
+                "{name}"
+            );
+        }
+    }
+
+    let human = work.run(&["check", "--checks", "injection", "crlf-inline.html"]);
+    assert_eq!(human.status.code(), Some(1));
+    let human = text(&human.stdout);
+    for line in [
+        &format!("error[W_SHIELD_INJECTION]: {HTML_HIDDEN}") as &str,
+        "--> crlf-inline.html:3:1",
+        "= help: Remove the hidden element, or show its text to the person who reviews the document.",
+    ] {
+        assert!(human.contains(line), "{line}\n{human}");
+    }
+}
+
+#[test]
+fn injection_finds_nothing_in_clean_html() {
+    let work = Work::new("injection-html-clean");
+    let page = "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>Install</title></head>\n<body>\n<!-- TODO: add a screenshot. -->\n<h1 id=\"install\">Install</h1>\n<p>Run the <em>installer</em> and read <a href=\"https://example.com/manual\" title=\"Manual\">the manual</a>.</p>\n<p style=\"font-weight: bold; margin: 0\">One &amp; two</p>\n<img src=\"logo.png\" alt=\"The logo\">\n</body>\n</html>\n";
+    for (name, body) in lf_and_crlf("guide.html", page) {
+        work.write(&name, &body);
+        let (diagnostics, code) = injection_json(&work, &name);
+        assert_eq!(diagnostics, Vec::<Value>::new(), "{name}");
+        assert_eq!(code, Some(0), "{name}");
+        let human = work.run(&["check", "--checks", "injection", &name]);
+        assert_eq!(text(&human.stdout), "", "{name}");
+        assert_eq!(human.status.code(), Some(0), "{name}");
+    }
+}
+
 #[test]
 fn lint_and_injection_point_at_one_file() {
     let work = Work::new("lint-injection");
@@ -1282,7 +1419,7 @@ fn lint_and_injection_point_at_one_file() {
     assert_eq!(found.len(), 1, "{diagnostics:?}");
     assert_eq!(found[0]["location"]["file"], "both-tags.md");
     assert_eq!(span(found[0]), [7, 4, 7, 10]);
-    assert_eq!(incomplete_stages(&diagnostics), ["markup-html-css"]);
+    assert_eq!(incomplete_stages(&diagnostics), NO_STAGE);
 }
 
 #[test]
@@ -1356,9 +1493,9 @@ fn lint_under_the_sandbox_reads_no_other_file() {
 fn alias_scan() {
     let work = Work::new("alias-scan");
     for args in [
-        &["both.md"][..],
-        &["--format", "json", "both.md"],
-        &["--fail-on", "never", "both.md"],
+        &["injected.html"][..],
+        &["--format", "json", "injected.html"],
+        &["--fail-on", "never", "injected.html"],
         &["missing.md"],
         &["--bogus"],
         &["--help"],
@@ -1372,7 +1509,7 @@ fn alias_scan() {
         &work.run(&["help", "check"]),
         "help",
     );
-    assert_eq!(work.code(&["scan", "both.md"]), 1);
+    assert_eq!(work.code(&["scan", "injected.html"]), 1);
 }
 
 #[test]

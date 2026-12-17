@@ -133,6 +133,7 @@ impl ScanStages {
     }
 
     /// Adds Markdown. An HTML element in Markdown also needs
+    /// [`with_markup_html`](Self::with_markup_html) or
     /// [`with_markup_html_css`](Self::with_markup_html_css).
     #[must_use]
     pub const fn with_markup_markdown(mut self) -> Self {
@@ -144,6 +145,21 @@ impl ScanStages {
     #[must_use]
     pub const fn with_markup_basic(mut self) -> Self {
         self.markup_basic = Some(markup::basic);
+        self
+    }
+
+    /// Adds HTML and the `style` attributes that hide an element. Markdown
+    /// and EPUB also use this stage. The stage does not read style sheets,
+    /// text colors, or backgrounds. A `<style>` element, a text color, a
+    /// background, or an EPUB CSS file makes the report incomplete, and the
+    /// report names the `markup-html-css` stage.
+    /// [`with_markup_html_css`](Self::with_markup_html_css) reads these parts.
+    /// When the stages already have that stage, this function changes nothing.
+    #[must_use]
+    pub const fn with_markup_html(mut self) -> Self {
+        if self.markup_html_css.is_none() {
+            self.markup_html_css = Some(markup::Html::WITHOUT_CASCADE);
+        }
         self
     }
 

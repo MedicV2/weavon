@@ -1,37 +1,97 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::shield::color::{Rgb, Shade, parse_css, without_important};
+use crate::shield::{Sink, Site};
 
-/// The properties that can hide text or change its color.
-const PROPERTIES: &[&str] = &[
-    "display",
-    "visibility",
-    "opacity",
-    "font-size",
-    "width",
-    "height",
-    "max-width",
-    "max-height",
-    "overflow",
-    "position",
-    "left",
-    "top",
-    "right",
-    "margin-left",
-    "text-indent",
-    "transform",
-    "scale",
-    "clip-path",
-    "clip",
-    "color",
-    "background-color",
-    "background-image",
-    "background",
-];
+use super::html::{Cascade, Painted, Tag, find_ci};
+use super::{Words, decode_entities};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Property {
+    Display,
+    Visibility,
+    Opacity,
+    FontSize,
+    Width,
+    Height,
+    MaxWidth,
+    MaxHeight,
+    Overflow,
+    Position,
+    Left,
+    Top,
+    Right,
+    MarginLeft,
+    TextIndent,
+    Transform,
+    Scale,
+    ClipPath,
+    Clip,
+    Color,
+    BackgroundColor,
+    BackgroundImage,
+    Background,
+}
+
+const PROPERTY_NAMES: Words = Words(
+    "display visibility opacity font-size width height max-width max-height overflow position left top right margin-left text-indent transform scale clip-path clip color background-color background-image background",
+);
+
+impl Property {
+    const ALL: [Property; 23] = {
+        use Property::*;
+        [
+            Display,
+            Visibility,
+            Opacity,
+            FontSize,
+            Width,
+            Height,
+            MaxWidth,
+            MaxHeight,
+            Overflow,
+            Position,
+            Left,
+            Top,
+            Right,
+            MarginLeft,
+            TextIndent,
+            Transform,
+            Scale,
+            ClipPath,
+            Clip,
+            Color,
+            BackgroundColor,
+            BackgroundImage,
+            Background,
+        ]
+    };
+
+    fn named(name: &str) -> Option<Property> {
+        let position = PROPERTY_NAMES
+            .0
+            .split(' ')
+            .position(|known| known.eq_ignore_ascii_case(name))?;
+        Property::ALL.get(position).copied()
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Paint {
+    background: Shade,
+    color: Rgb,
+}
+
+impl Paint {
+    const ROOT: Paint = Paint {
+        background: Shade::Known(Rgb::WHITE),
+        color: Rgb::new(0.0, 0.0, 0.0),
+    };
+}
+
+#[derive(Debug, Default)]
 pub(crate) struct Style {
-    declarations: Vec<(&'static str, String)>,
+    declarations: Vec<(Property, String)>,
 }
 
 impl Style {
@@ -43,132 +103,92 @@ impl Style {
 
     pub(crate) fn add(&mut self, body: &str) {
         for declaration in strip_comments(body).split(';') {
-            if let Some((property, value)) = declaration.split_once(':') {
-                let property = property.trim().to_ascii_lowercase();
-                if let Some(&known) = PROPERTIES.iter().find(|&&known| known == property) {
-                    let value = value.to_ascii_lowercase();
-                    self.set(known, without_important(&value).to_owned());
-                }
+            if let Some((property, value)) = declaration.split_once(':')
+                && let Some(known) = Property::named(property.trim())
+            {
+                let value = value.to_ascii_lowercase();
+                self.set(known, without_important(&value).to_owned());
             }
         }
     }
 
-    fn set(&mut self, property: &'static str, value: String) {
-        self.declarations.retain(|(known, _)| *known != property);
-        self.declarations.push((property, value));
+    fn set(&mut self, property: Property, value: String) {
+        match self
+            .declarations
+            .iter_mut()
+            .find(|(known, _)| *known == property)
+        {
+            Some((_, old)) => *old = value,
+            None => self.declarations.push((property, value)),
+        }
     }
 
     fn merge(&mut self, other: &Style) {
         for (property, value) in &other.declarations {
-            self.set(property, value.clone());
+            self.set(*property, value.clone());
         }
     }
 
-    fn get(&self, property: &str) -> Option<&str> {
+    fn get(&self, property: Property) -> Option<&str> {
         self.declarations
             .iter()
-            .rev()
             .find(|(known, _)| *known == property)
             .map(|(_, value)| value.as_str())
     }
 
-    pub(crate) fn hides(&self) -> Option<&'static str> {
-        if self
-            .get("display")
-            .is_some_and(|value| value.starts_with("none"))
-        {
-            return Some("display none");
-        }
-        if self
-            .get("visibility")
-            .is_some_and(|value| matches!(value, "hidden" | "collapse"))
-        {
-            return Some("visibility hidden");
-        }
-        if self
-            .get("opacity")
-            .and_then(fraction)
-            .is_some_and(|value| value <= 0.05)
-        {
-            return Some("zero opacity");
-        }
-        if self.get("font-size").is_some_and(is_tiny_size) {
-            return Some("a font size near zero");
-        }
-        let tiny = |property: &str| {
-            self.get(property)
-                .and_then(pixels)
-                .is_some_and(|px| px <= 1.0)
-        };
-        let clipped = self
-            .get("overflow")
-            .is_some_and(|value| matches!(value, "hidden" | "clip"));
-        if (tiny("width") && tiny("height"))
-            || (clipped
-                && (tiny("height") || tiny("width") || tiny("max-height") || tiny("max-width")))
-        {
-            return Some("a box with no size");
-        }
-        let positioned = self
-            .get("position")
-            .is_some_and(|value| matches!(value, "absolute" | "fixed"));
-        let far = |property: &str| {
-            self.get(property)
-                .and_then(pixels)
-                .is_some_and(|px| px <= -1000.0)
-        };
-        if positioned && (far("left") || far("top") || far("right") || far("margin-left")) {
-            return Some("a position outside the page");
-        }
-        if self
-            .get("text-indent")
-            .and_then(pixels)
-            .is_some_and(|px| px <= -999.0)
-        {
-            return Some("a text indent outside the page");
-        }
-        if self.get("transform").is_some_and(transform_hides)
-            || self.get("scale").is_some_and(|value| {
-                value
-                    .split_whitespace()
-                    .take(2)
-                    .any(|factor| fraction(factor).is_some_and(|factor| factor.abs() <= 0.05))
-            })
-        {
-            return Some("a transform that removes the text");
-        }
-        if self.get("clip-path").is_some_and(|value| {
-            value.contains("inset(50%")
-                || value.contains("inset(100%")
-                || value.contains("circle(0")
-        }) || self.get("clip").is_some_and(|value| {
-            let clip = value
-                .replace("px", "")
-                .replace(|c: char| c.is_whitespace() || c == ',', "");
-            clip.starts_with("rect(0000") || clip.starts_with("rect(1111")
-        }) {
-            return Some("a clip that removes the text");
-        }
-        None
+    pub(crate) fn hides(&self) -> bool {
+        use Property::*;
+        let value = |property| self.get(property).unwrap_or("");
+        let length = |property| pixels(value(property)).unwrap_or(f32::NAN);
+        let tiny = |property| length(property) <= 1.0;
+        let far = |property| length(property) <= -1000.0;
+        let clip = value(Clip)
+            .replace("px", "")
+            .replace(|c: char| c.is_whitespace() || c == ',', "");
+        value(Display).starts_with("none")
+            || matches!(value(Visibility), "hidden" | "collapse")
+            || fraction(value(Opacity)).unwrap_or(f32::NAN) <= 0.05
+            || is_tiny_size(value(FontSize))
+            || (tiny(Width) && tiny(Height))
+            || (matches!(value(Overflow), "hidden" | "clip")
+                && (tiny(Height) || tiny(Width) || tiny(MaxHeight) || tiny(MaxWidth)))
+            || (matches!(value(Position), "absolute" | "fixed")
+                && (far(Left) || far(Top) || far(Right) || far(MarginLeft)))
+            || length(TextIndent) <= -999.0
+            || transform_hides(value(Transform))
+            || function_hides("scale", value(Scale))
+            || ["inset(50%", "inset(100%", "circle(0"]
+                .iter()
+                .any(|shape| value(ClipPath).contains(shape))
+            || clip.starts_with("rect(0000")
+            || clip.starts_with("rect(1111")
     }
 
-    pub(crate) fn color(&self) -> Option<Rgb> {
-        self.get("color").and_then(parse_css)
+    pub(crate) fn paints(&self) -> bool {
+        self.declarations.iter().any(|(property, _)| {
+            matches!(
+                property,
+                Property::Color
+                    | Property::BackgroundColor
+                    | Property::BackgroundImage
+                    | Property::Background
+            )
+        })
     }
 
-    pub(crate) fn background(&self) -> Option<Shade> {
-        if let Some(value) = self.get("background-color")
+    fn background(&self) -> Option<Shade> {
+        if let Some(value) = self.get(Property::BackgroundColor)
             && let Some(color) = parse_css(value)
         {
             return (color.alpha > 0.0).then_some(Shade::Known(color));
         }
         let image = self
-            .get("background-image")
+            .get(Property::BackgroundImage)
             .filter(|value| *value != "none");
         if image.is_some() {
             return Some(Shade::Unknown);
         }
-        let shorthand = self.get("background")?;
+        let shorthand = self.get(Property::Background)?;
         if shorthand.contains("url(") || shorthand.contains("gradient(") {
             return Some(Shade::Unknown);
         }
@@ -193,37 +213,38 @@ fn fraction(value: &str) -> Option<f32> {
     }
 }
 
-/// The size of one unit in CSS pixels (CSS Values 4, clause 6), with
-/// 16 pixels for `em` and a viewport 1000 pixels wide.
-const UNITS: &[(&str, f32)] = &[
-    ("px", 1.0),
-    ("rem", 16.0),
-    ("em", 16.0),
-    ("pt", 96.0 / 72.0),
-    ("pc", 16.0),
-    ("in", 96.0),
-    ("cm", 96.0 / 2.54),
-    ("mm", 96.0 / 25.4),
-    ("q", 96.0 / 101.6),
-    ("ch", 8.0),
-    ("ex", 8.0),
-    ("vw", 10.0),
-    ("vh", 10.0),
-    ("vmin", 10.0),
-    ("vmax", 10.0),
+/// The units of a CSS length and their sizes in CSS pixels (CSS Values 4,
+/// clause 6). The sizes take 16 pixels for `em` and a viewport that is 1000
+/// pixels wide.
+const UNITS: Words = Words("px rem em pt pc in cm mm q ch ex vw vh vmin vmax");
+const UNIT_PIXELS: [f32; 15] = [
+    1.0,
+    16.0,
+    16.0,
+    96.0 / 72.0,
+    16.0,
+    96.0,
+    96.0 / 2.54,
+    96.0 / 25.4,
+    96.0 / 101.6,
+    8.0,
+    8.0,
+    10.0,
+    10.0,
+    10.0,
+    10.0,
 ];
 
 fn pixels(value: &str) -> Option<f32> {
     let value = value.trim();
-    UNITS
-        .iter()
-        .find_map(|&(unit, size)| {
-            let amount = value.strip_suffix(unit)?;
-            let shorter = UNITS
-                .iter()
-                .any(|&(other, _)| other.len() > unit.len() && value.ends_with(other));
-            (!shorter).then(|| number(amount).map(|amount| amount * size))?
-        })
+    let mut longest: Option<(&str, f32)> = None;
+    for (unit, size) in UNITS.0.split(' ').zip(UNIT_PIXELS) {
+        if value.ends_with(unit) && longest.is_none_or(|(known, _)| unit.len() > known.len()) {
+            longest = Some((unit, size));
+        }
+    }
+    longest
+        .and_then(|(unit, size)| Some(number(value.strip_suffix(unit)?)? * size))
         .or_else(|| number(value).filter(|&n| n == 0.0))
 }
 
@@ -235,160 +256,265 @@ fn is_tiny_size(value: &str) -> bool {
     }
 }
 
+fn tiny_factor(factor: Option<f32>) -> bool {
+    factor.is_some_and(|factor| factor.abs() <= 0.05)
+}
+
 /// Reads each function of a `transform` value and returns `true` when one
 /// scales the text to almost nothing or moves it far off the page.
 fn transform_hides(value: &str) -> bool {
-    if value.contains("-9999") {
-        return true;
-    }
-    let mut rest = value;
-    while let Some(open) = rest.find('(') {
-        let name = rest
-            .get(..open)
-            .unwrap_or("")
-            .rsplit(|c: char| !c.is_ascii_alphanumeric())
-            .next()
-            .unwrap_or("");
-        let after = rest.get(open + 1..).unwrap_or("");
-        let close = after.find(')').unwrap_or(after.len());
-        let arguments: Vec<&str> = after
-            .get(..close)
-            .unwrap_or("")
-            .split([',', ' '])
-            .filter(|argument| !argument.is_empty())
-            .collect();
-        rest = after.get(close..).unwrap_or("");
-        let factor = |index: usize| arguments.get(index).copied().and_then(fraction);
-        let tiny = |factor: Option<f32>| factor.is_some_and(|factor| factor.abs() <= 0.05);
-        let hides = match name {
-            "scale" | "scale3d" => tiny(factor(0)) || tiny(factor(1)),
-            "scalex" | "scaley" => tiny(factor(0)),
-            "matrix" => {
-                let length = |a: Option<f32>, b: Option<f32>| {
-                    Some((a? * a? + b? * b?).sqrt()).filter(|length| *length <= 0.05)
-                };
-                length(factor(0), factor(1)).is_some() || length(factor(2), factor(3)).is_some()
-            }
-            "translate" | "translatex" | "translatey" | "translate3d" => arguments
-                .iter()
-                .filter_map(|argument| pixels(argument))
-                .any(|px| px <= -1000.0),
-            _ => false,
-        };
-        if hides {
-            return true;
-        }
-    }
-    false
+    value.contains("-9999")
+        || value.split(')').any(|function| {
+            function.split_once('(').is_some_and(|(name, arguments)| {
+                let start = name
+                    .bytes()
+                    .rposition(|byte| !byte.is_ascii_alphanumeric())
+                    .map_or(0, |at| at + 1);
+                function_hides(name.get(start..).unwrap_or(""), arguments)
+            })
+        })
 }
 
-#[derive(Debug, Clone)]
-enum Test {
-    Present,
-    Equals(String),
-    Word(String),
-    Prefix(String),
-    Suffix(String),
-    Contains(String),
-    Dash(String),
+fn function_hides(name: &str, arguments: &str) -> bool {
+    let mut factors = [None; 4];
+    let mut far = false;
+    let arguments = arguments
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .filter(|argument| !argument.is_empty());
+    for (index, argument) in arguments.enumerate() {
+        if let Some(factor) = factors.get_mut(index) {
+            *factor = fraction(argument);
+        }
+        far |= pixels(argument).is_some_and(|px| px <= -1000.0);
+    }
+    let factor = |index: usize| factors.get(index).copied().flatten();
+    match name {
+        "scale" | "scale3d" => tiny_factor(factor(0)) || tiny_factor(factor(1)),
+        "scalex" | "scaley" => tiny_factor(factor(0)),
+        "matrix" => {
+            let length = |a: Option<f32>, b: Option<f32>| {
+                Some((a? * a? + b? * b?).sqrt()).filter(|length| *length <= 0.05)
+            };
+            length(factor(0), factor(1)).is_some() || length(factor(2), factor(3)).is_some()
+        }
+        "translate" | "translatex" | "translatey" | "translate3d" => far,
+        _ => false,
+    }
+}
+
+#[derive(Debug)]
+struct Test {
+    operator: Option<char>,
+    value: String,
 }
 
 impl Test {
     fn accepts(&self, value: &str) -> bool {
         let value = value.to_ascii_lowercase();
-        match self {
-            Test::Present => true,
-            Test::Equals(want) => value == *want,
-            Test::Word(want) => value.split_whitespace().any(|word| word == want),
-            Test::Prefix(want) => value.starts_with(want.as_str()),
-            Test::Suffix(want) => value.ends_with(want.as_str()),
-            Test::Contains(want) => value.contains(want.as_str()),
-            Test::Dash(want) => {
-                value == *want
+        let want = self.value.as_str();
+        match self.operator {
+            None => true,
+            Some('~') => value.split_whitespace().any(|word| word == want),
+            Some('^') => value.starts_with(want),
+            Some('$') => value.ends_with(want),
+            Some('*') => value.contains(want),
+            Some('|') => {
+                value == want
                     || value
-                        .strip_prefix(want.as_str())
+                        .strip_prefix(want)
                         .is_some_and(|rest| rest.starts_with('-'))
             }
+            Some(_) => value == want,
         }
     }
 }
 
-/// One compound selector, the last one of a complex selector. A
-/// pseudo-class, such as `:not(.z)` or `:hover`, can match, so the scan
-/// keeps the rule as if the pseudo-class matched.
-#[derive(Debug, Clone, Default)]
-struct Selector {
-    tag: Option<String>,
-    id: Option<String>,
-    classes: Vec<String>,
-    attributes: Vec<(String, Test)>,
+#[derive(Debug)]
+enum Simple {
+    Id(String),
+    Class(String),
+    Attribute(String, Test),
+    Tag(String),
 }
 
-impl Selector {
-    fn keys(&self) -> Vec<String> {
-        let mut keys = Vec::new();
-        keys.extend(self.id.iter().map(|id| format!("#{id}")));
-        keys.extend(self.classes.iter().map(|class| format!(".{class}")));
-        keys.extend(self.attributes.iter().map(|(name, _)| format!("[{name}")));
-        keys.extend(self.tag.iter().map(|tag| format!("<{tag}")));
-        keys
+impl Simple {
+    fn key(&self) -> (usize, &str) {
+        match self {
+            Simple::Id(name) => (BY_ID, name),
+            Simple::Class(name) => (BY_CLASS, name),
+            Simple::Attribute(name, _) => (BY_ATTRIBUTE, name),
+            Simple::Tag(name) => (BY_TAG, name),
+        }
     }
 
     fn matches(&self, element: &Element<'_>) -> bool {
-        self.tag.as_deref().is_none_or(|want| want == element.tag)
-            && self
-                .id
-                .as_deref()
-                .is_none_or(|want| Some(want) == element.id)
-            && self
-                .classes
+        match self {
+            Simple::Id(want) => Some(want.as_str()) == element.id,
+            Simple::Class(want) => element.classes.contains(want.as_str()),
+            Simple::Attribute(name, test) => element
+                .attributes
                 .iter()
-                .all(|want| element.classes.contains(want.as_str()))
-            && self.attributes.iter().all(|(name, test)| {
-                element
-                    .attributes
-                    .iter()
-                    .any(|(known, value)| known == name && test.accepts(value))
-            })
+                .any(|(known, value)| known == name && test.accepts(value)),
+            Simple::Tag(want) => want == element.tag,
+        }
     }
 }
 
 /// The parts of an element that a selector reads. Attribute names are in
 /// lowercase and values have their character references decoded.
-pub(crate) struct Element<'e> {
-    pub(crate) tag: &'e str,
-    pub(crate) id: Option<&'e str>,
-    pub(crate) classes: &'e HashSet<&'e str>,
-    pub(crate) attributes: &'e [(&'e str, &'e str)],
+struct Element<'e> {
+    tag: &'e str,
+    id: Option<&'e str>,
+    classes: &'e HashSet<&'e str>,
+    attributes: &'e [(&'e str, String)],
 }
 
 impl Element<'_> {
-    fn keys(&self) -> impl Iterator<Item = String> + '_ {
+    fn keys(&self) -> impl Iterator<Item = (usize, &str)> + '_ {
         self.id
-            .iter()
-            .map(|id| format!("#{id}"))
-            .chain(self.classes.iter().map(|class| format!(".{class}")))
-            .chain(self.attributes.iter().map(|(name, _)| format!("[{name}")))
-            .chain(std::iter::once(format!("<{}", self.tag)))
+            .map(|id| (BY_ID, id))
+            .into_iter()
+            .chain(self.classes.iter().map(|class| (BY_CLASS, *class)))
+            .chain(
+                self.attributes
+                    .iter()
+                    .map(|(name, _)| (BY_ATTRIBUTE, *name)),
+            )
+            .chain([(BY_TAG, self.tag)])
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct CssRule {
-    selector: Selector,
-    style: Style,
+    last_compound: Vec<Simple>,
+    style_index: usize,
 }
 
 const MAX_AT_RULE_DEPTH: usize = 16;
 
-/// The rules of the style sheets of a document. Each rule is in one bucket
-/// of `index`, under one key that its selector needs.
-#[derive(Debug, Clone, Default)]
+const CSS_BUDGET: usize = 1 << 22;
+
+const BY_ID: usize = 0;
+const BY_CLASS: usize = 1;
+const BY_ATTRIBUTE: usize = 2;
+const BY_TAG: usize = 3;
+
+#[derive(Debug, Default)]
 pub(crate) struct Sheet {
     rules: Vec<CssRule>,
-    index: HashMap<String, Vec<usize>>,
+    styles: Vec<Style>,
+    index: [HashMap<String, Vec<usize>>; 4],
     any: Vec<usize>,
-    pub(crate) incomplete: bool,
+    incomplete: bool,
+    budget: usize,
+}
+
+impl Cascade for Sheet {
+    type Paint = Paint;
+
+    fn page(sheets: Option<&Sheet>, sink: &mut Sink<'_>, text: &str, base: &Site) -> Sheet {
+        let mut page = Sheet {
+            budget: CSS_BUDGET,
+            ..Sheet::default()
+        };
+        let mut from = 0;
+        while let Some(open) = find_ci(text, from, "<", "style") {
+            let body_start = text
+                .get(open..)
+                .and_then(|rest| rest.find('>'))
+                .map_or(text.len(), |offset| open + offset + 1);
+            let body_end = find_ci(text, body_start, "</", "style").unwrap_or(text.len());
+            page.add(text.get(body_start..body_end).unwrap_or(""));
+            from = body_end;
+        }
+        if page.incomplete || sheets.is_some_and(|sheets| sheets.incomplete) {
+            sink.incomplete(
+                base,
+                "The style sheet nests its rules too deep, so the scan did not read the deepest rules."
+                    .to_owned(),
+            );
+        }
+        page
+    }
+
+    fn style_of(
+        &mut self,
+        sheets: Option<&Sheet>,
+        sink: &mut Sink<'_>,
+        base: &Site,
+        tag: &Tag<'_>,
+    ) -> Style {
+        if self.budget == 0 {
+            return Style::default();
+        }
+        let mut names = HashSet::new();
+        let mut decoded = Vec::new();
+        // A browser keeps the first of two attributes with one name (HTML,
+        // clause 13.2.2, duplicate-attribute).
+        for attribute in &tag.attributes {
+            if names.insert(attribute.name.as_str()) {
+                decoded.push((attribute.name.as_str(), decode_entities(attribute.value)));
+            }
+        }
+        let value = |name: &str| {
+            decoded
+                .iter()
+                .find(|(known, _)| *known == name)
+                .map(|(_, value)| value.as_str())
+        };
+        let classes: HashSet<&str> = value("class")
+            .map(|value| value.split_whitespace().collect())
+            .unwrap_or_default();
+        let element = Element {
+            tag: &tag.name,
+            id: value("id"),
+            classes: &classes,
+            attributes: &decoded,
+        };
+        let mut budget = self.budget;
+        let style = match sheets {
+            Some(sheets) => sheets.matching(&element, &mut budget),
+            None => Some(Style::default()),
+        };
+        let style = style.and_then(|mut style| {
+            style.merge(&self.matching(&element, &mut budget)?);
+            Some(style)
+        });
+        match style {
+            Some(style) => {
+                self.budget = budget;
+                style
+            }
+            None => {
+                self.budget = 0;
+                sink.incomplete(
+                    base,
+                    "The page has more style rules for its elements than the scan tests, so the scan did not test the rest.".to_owned(),
+                );
+                Style::default()
+            }
+        }
+    }
+
+    fn paint(_: &mut Sink<'_>, _: &Site, style: &Style, parent: Option<Paint>) -> Painted<Paint> {
+        let parent = parent.unwrap_or(Paint::ROOT);
+        let own_background = style.background();
+        let own_color = style.get(Property::Color).and_then(parse_css);
+        let background = match (own_background, parent.background) {
+            (Some(Shade::Known(color)), Shade::Known(under)) => Shade::Known(color.over(under)),
+            (Some(shade), _) => shade,
+            (None, inherited) => inherited,
+        };
+        let color = own_color.unwrap_or(parent.color);
+        let hides = (own_color.is_some() || own_background.is_some())
+            && background
+                .known()
+                .is_some_and(|background| color.hides_on(background));
+        Painted {
+            paint: Paint { background, color },
+            hidden_by_color: hides,
+        }
+    }
 }
 
 impl Sheet {
@@ -421,11 +547,13 @@ impl Sheet {
             if style.declarations.is_empty() {
                 continue;
             }
-            for selector in split_selectors(prelude) {
-                if let Some(selector) = compound(selector) {
+            let position = self.styles.len();
+            self.styles.push(style);
+            for selector in split_outside(prelude, |c| c == ',') {
+                if let Some(last_compound) = compound(selector) {
                     self.push(CssRule {
-                        selector,
-                        style: style.clone(),
+                        last_compound,
+                        style_index: position,
                     });
                 }
             }
@@ -434,13 +562,9 @@ impl Sheet {
 
     fn push(&mut self, rule: CssRule) {
         let position = self.rules.len();
-        let key = rule
-            .selector
-            .keys()
-            .into_iter()
-            .min_by_key(|key| self.index.get(key).map_or(0, Vec::len));
-        match key {
-            Some(key) => self.index.entry(key).or_default().push(position),
+        let key = rule.last_compound.last().map(Simple::key);
+        match key.and_then(|(kind, name)| Some((self.index.get_mut(kind)?, name))) {
+            Some((index, name)) => index.entry(name.to_owned()).or_default().push(position),
             None => self.any.push(position),
         }
         self.rules.push(rule);
@@ -450,10 +574,10 @@ impl Sheet {
     /// the rules. Each rule that the scan tests takes one step of `budget`.
     /// When the budget is empty, or the element has more candidate rules
     /// than the budget, the scan stops and returns `None`.
-    pub(crate) fn style_of(&self, element: &Element<'_>, budget: &mut usize) -> Option<Style> {
+    fn matching(&self, element: &Element<'_>, budget: &mut usize) -> Option<Style> {
         let mut candidates: Vec<usize> = self.any.clone();
-        for key in element.keys() {
-            if let Some(bucket) = self.index.get(&key) {
+        for (kind, name) in element.keys() {
+            if let Some(bucket) = self.index.get(kind).and_then(|index| index.get(name)) {
                 if candidates.len() + bucket.len() > *budget {
                     return None;
                 }
@@ -461,14 +585,21 @@ impl Sheet {
             }
         }
         candidates.sort_unstable();
-        candidates.dedup();
+        debug_assert!(
+            candidates.is_sorted_by(|before, after| before < after),
+            "an element meets each rule once"
+        );
         let mut style = Style::default();
         for position in candidates {
             *budget = budget.checked_sub(1)?;
             if let Some(rule) = self.rules.get(position)
-                && rule.selector.matches(element)
+                && rule
+                    .last_compound
+                    .iter()
+                    .all(|simple| simple.matches(element))
+                && let Some(rule_style) = self.styles.get(rule.style_index)
             {
-                style.merge(&rule.style);
+                style.merge(rule_style);
             }
         }
         Some(style)
@@ -525,60 +656,45 @@ fn strip_comments(css: &str) -> String {
     out
 }
 
-/// Splits a selector list at each comma outside brackets and parentheses.
-fn split_selectors(list: &str) -> Vec<&str> {
+fn split_outside(text: &str, split: fn(char) -> bool) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut depth = 0usize;
     let mut start = 0;
-    for (index, c) in list.char_indices() {
+    for (index, c) in text.char_indices() {
         match c {
             '(' | '[' => depth += 1,
             ')' | ']' => depth = depth.saturating_sub(1),
-            ',' if depth == 0 => {
-                parts.push(list.get(start..index).unwrap_or(""));
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(list.get(start..).unwrap_or(""));
-    parts
-}
-
-/// Returns the last compound selector of a complex selector, after the
-/// last combinator outside brackets and parentheses.
-fn last_compound(selector: &str) -> &str {
-    let mut depth = 0usize;
-    let mut start = 0;
-    for (index, c) in selector.char_indices() {
-        match c {
-            '(' | '[' => depth += 1,
-            ')' | ']' => depth = depth.saturating_sub(1),
-            c if depth == 0 && (c.is_whitespace() || matches!(c, '>' | '+' | '~')) => {
+            c if depth == 0 && split(c) => {
+                parts.push(text.get(start..index).unwrap_or(""));
                 start = index + c.len_utf8();
             }
             _ => {}
         }
     }
-    selector.get(start..).unwrap_or("")
+    parts.push(text.get(start..).unwrap_or(""));
+    parts
 }
 
 fn is_name_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '-' | '_') || !c.is_ascii()
 }
 
-fn compound(selector: &str) -> Option<Selector> {
-    let text = last_compound(selector.trim());
+fn compound(selector: &str) -> Option<Vec<Simple>> {
+    let text = split_outside(selector.trim(), |c| {
+        c.is_whitespace() || matches!(c, '>' | '+' | '~')
+    })
+    .pop()
+    .unwrap_or("");
     if text.is_empty() {
         return None;
     }
-    let mut rule = Selector::default();
+    let mut simples = Vec::new();
     let name_end = text
         .find(|c: char| !(is_name_char(c) || c == '*'))
         .unwrap_or(text.len());
     let tag = text.get(..name_end).unwrap_or("");
     if !tag.is_empty() && tag != "*" {
-        rule.tag = Some(tag.to_ascii_lowercase());
+        simples.push(Simple::Tag(tag.to_ascii_lowercase()));
     }
     let mut rest = text.get(name_end..).unwrap_or("");
     while let Some(kind) = rest.chars().next() {
@@ -589,17 +705,17 @@ fn compound(selector: &str) -> Option<Selector> {
                     .find(|c: char| !is_name_char(c))
                     .unwrap_or(after.len());
                 let name = after.get(..end).unwrap_or("").to_owned();
-                if kind == '#' {
-                    rule.id = Some(name);
+                simples.push(if kind == '#' {
+                    Simple::Id(name)
                 } else {
-                    rule.classes.push(name);
-                }
+                    Simple::Class(name)
+                });
                 rest = after.get(end..).unwrap_or("");
             }
             '[' => {
                 let end = after.find(']').unwrap_or(after.len());
-                rule.attributes
-                    .push(attribute_test(after.get(..end).unwrap_or("")));
+                let (name, test) = attribute_test(after.get(..end).unwrap_or(""));
+                simples.push(Simple::Attribute(name, test));
                 rest = after.get(end + 1..).unwrap_or("");
             }
             ':' => {
@@ -608,12 +724,15 @@ fn compound(selector: &str) -> Option<Selector> {
                 let end = name_text
                     .find(|c: char| !is_name_char(c))
                     .unwrap_or(name_text.len());
-                let name = name_text.get(..end).unwrap_or("").to_ascii_lowercase();
-                let generated = matches!(
-                    name.as_str(),
-                    "before" | "after" | "marker" | "placeholder" | "selection" | "backdrop"
-                );
-                if generated && (element || matches!(name.as_str(), "before" | "after")) {
+                let name = name_text.get(..end).unwrap_or("");
+                let named = |names: &str| {
+                    names
+                        .split(' ')
+                        .any(|known| known.eq_ignore_ascii_case(name))
+                };
+                if named("before after")
+                    || (element && named("marker placeholder selection backdrop"))
+                {
                     return None;
                 }
                 rest = skip_arguments(name_text.get(end..).unwrap_or(""));
@@ -621,7 +740,7 @@ fn compound(selector: &str) -> Option<Selector> {
             _ => return None,
         }
     }
-    Some(rule)
+    Some(simples)
 }
 
 fn skip_arguments(text: &str) -> &str {
@@ -647,7 +766,11 @@ fn skip_arguments(text: &str) -> &str {
 fn attribute_test(inner: &str) -> (String, Test) {
     let inner = inner.trim();
     let Some(equals) = inner.find('=') else {
-        return (inner.to_ascii_lowercase(), Test::Present);
+        let test = Test {
+            operator: None,
+            value: String::new(),
+        };
+        return (inner.to_ascii_lowercase(), test);
     };
     let (left, right) = inner.split_at(equals);
     let operator = left
@@ -667,13 +790,50 @@ fn attribute_test(inner: &str) -> (String, Test) {
         .trim()
         .trim_matches(['"', '\''])
         .to_ascii_lowercase();
-    let test = match operator {
-        Some('~') => Test::Word(value),
-        Some('^') => Test::Prefix(value),
-        Some('$') => Test::Suffix(value),
-        Some('*') => Test::Contains(value),
-        Some('|') => Test::Dash(value),
-        _ => Test::Equals(value),
-    };
-    (name, test)
+    let operator = Some(operator.unwrap_or('='));
+    (name, Test { operator, value })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PROPERTY_NAMES, Property, UNIT_PIXELS, UNITS, pixels};
+
+    #[test]
+    fn each_property_has_its_name() {
+        let names: Vec<&str> = PROPERTY_NAMES.0.split(' ').collect();
+        assert_eq!(names.len(), Property::ALL.len());
+        for (name, property) in names.into_iter().zip(Property::ALL) {
+            let pascal: String = name
+                .split('-')
+                .map(|part| part[..1].to_ascii_uppercase() + &part[1..])
+                .collect();
+            assert_eq!(format!("{property:?}"), pascal);
+        }
+    }
+
+    #[test]
+    fn each_unit_has_its_size_in_pixels() {
+        assert_eq!(UNITS.0.split(' ').count(), UNIT_PIXELS.len());
+        for (length, want) in [
+            ("3px", 3.0),
+            ("1rem", 16.0),
+            ("1em", 16.0),
+            ("72pt", 96.0),
+            ("6pc", 96.0),
+            ("1in", 96.0),
+            ("2.54cm", 96.0),
+            ("25.4mm", 96.0),
+            ("101.6q", 96.0),
+            ("1ch", 8.0),
+            ("1ex", 8.0),
+            ("1vw", 10.0),
+            ("1vh", 10.0),
+            ("1vmin", 10.0),
+            ("1vmax", 10.0),
+            ("0", 0.0),
+        ] {
+            let found = pixels(length).unwrap_or(f32::NAN);
+            assert!((found - want).abs() < 0.001, "{length}: {found}");
+        }
+    }
 }

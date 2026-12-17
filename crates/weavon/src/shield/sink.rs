@@ -231,9 +231,12 @@ impl<'a> Sink<'a> {
     }
 
     #[cfg(any(feature = "format-html", feature = "format-office"))]
-    pub(crate) fn style(&self, sheet: &mut css::Sheet, text: &str) {
+    pub(crate) fn style(&mut self, sheet: &mut css::Sheet, text: &str, site: &Site) {
         if let Some(html) = self.stages.markup_html_css {
-            (html.style)(sheet, text);
+            match html.add_sheet {
+                Some(add) => add(sheet, text),
+                None => self.missing(Stage::MarkupHtmlCss, site),
+            }
         }
     }
 }

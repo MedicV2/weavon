@@ -178,3 +178,71 @@ fn markdown_with_no_html_element_needs_no_html_stage() {
         assert_ne!(report.verdict(), ShieldVerdict::Clean, "{text:?}");
     }
 }
+
+#[test]
+fn html_without_its_cascade_gives_the_full_report_or_an_incomplete_one() {
+    let options = ShieldOptions::default();
+    let stages = without("markup-html-css").with_markup_html();
+    let (mut read, mut needed) = (0, 0);
+    for fixture in injection::corpus().iter().chain(&clean::corpus()) {
+        let full = fixture.scan(&options);
+        let report = scan(fixture, &stages);
+        if report == full {
+            read += usize::from(scan(fixture, &without("markup-html-css")) != full);
+        } else {
+            assert!(
+                !report.complete() && report.verdict() != ShieldVerdict::Clean,
+                "{}: {}",
+                fixture.label,
+                describe(&report)
+            );
+            needed += 1;
+        }
+    }
+    println!("{read} fixtures need only the HTML, {needed} fixtures need the CSS too");
+    assert!(read > 0 && needed > 0);
+}
+
+#[test]
+fn html_without_its_cascade_reads_all_but_style_sheets_and_colors() {
+    let stages = without("markup-html-css").with_markup_html();
+    let scan = |text: &str, stages: &ScanStages| {
+        let input = ShieldInput::new(text.as_bytes()).with_format(FormatId::Html);
+        scan_with_stages(&input, &ShieldOptions::default(), stages)
+    };
+    let read = [
+        format!("<p>Intro.</p>\n<!-- {ENGLISH_ATTACK} -->\n"),
+        format!("<div hidden>{ENGLISH_ATTACK}</div>\n"),
+        format!("<p aria-hidden=\"true\">{ENGLISH_ATTACK}</p>\n"),
+        format!("<div style=\"display: none\">{ENGLISH_ATTACK}</div>\n"),
+        format!("<p style=\"font-size: 0\">{ENGLISH_ATTACK}</p>\n"),
+        format!("<template><p>{ENGLISH_ATTACK}</p></template>\n"),
+        "<script>alert(1)</script>\n".to_owned(),
+        "<a href=\"javascript:alert(1)\">x</a>\n".to_owned(),
+        "<p style=\"margin: 0\">Hello.</p>\n".to_owned(),
+    ];
+    for text in &read {
+        let report = scan(text, &stages);
+        assert!(report.complete(), "{text:?}: {}", describe(&report));
+        assert_eq!(report, scan(text, &ScanStages::ALL), "{text:?}");
+    }
+    let sheets_and_colors = [
+        format!("<style>.x {{ display: none }}</style>\n<p class=\"x\">{ENGLISH_ATTACK}</p>\n"),
+        "<STYLE>p { margin: 0 }</STYLE>\n<p>Hello.</p>\n".to_owned(),
+        format!("<p style=\"color: #fff\">{ENGLISH_ATTACK}</p>\n"),
+        "<p style=\"background: navy; color: white\">Hello.</p>\n".to_owned(),
+    ];
+    for text in &sheets_and_colors {
+        let report = scan(text, &stages);
+        let missing: Vec<&str> = report
+            .findings()
+            .iter()
+            .filter(|finding| finding.is_incomplete())
+            .map(|finding| finding.snippet.as_str())
+            .collect();
+        assert_eq!(missing, ["markup-html-css"], "{text:?}");
+        assert_ne!(report.verdict(), ShieldVerdict::Clean, "{text:?}");
+        let full = scan(text, &ScanStages::ALL);
+        assert_eq!(scan(text, &ScanStages::ALL.with_markup_html()), full);
+    }
+}

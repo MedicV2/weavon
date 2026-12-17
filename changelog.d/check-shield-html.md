@@ -1,0 +1,4 @@
+### Added
+
+- `weavon check --checks injection` and its alias `weavon scan` now read an HTML file and the HTML elements of a Markdown file. The check finds an instruction to an AI model in an HTML comment, in a `template` element, and in an element that the `hidden` attribute, the `aria-hidden` attribute, or a `style` attribute hides. It also reads the page title, the `content` of a `meta` element, and text attributes such as `title`, `alt`, and `aria-label`. Each finding has the code `W_SHIELD_INJECTION`. A script, an event handler, or a link that runs a script gives `W_SHIELD_ACTIVE_CONTENT`. A clean HTML file gives no `W_SHIELD_INCOMPLETE` error, and the command exits with 0.
+- An HTML or Markdown file with a `style` element, a text color, or a background color still gives one `W_SHIELD_INCOMPLETE` error for the `markup-html-css` stage.
