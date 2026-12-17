@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::xml_scan;
 
 const MAX_DENSE_RIDS: usize = 16_384;
 const REL_EXTERNAL_BIT: u32 = 1 << 30;
@@ -228,17 +229,7 @@ fn decode_attr_entities(raw: &str, decoded: &mut String, max_attr_bytes: usize) 
             let after = &raw[i + 1..];
             let semi = after.find(';')?;
             let name = &after[..semi];
-            match name {
-                "amp" => decoded.push('&'),
-                "lt" => decoded.push('<'),
-                "gt" => decoded.push('>'),
-                "quot" => decoded.push('"'),
-                "apos" => decoded.push('\''),
-                _ if name.starts_with('#') => {
-                    decoded.push(parse_char_ref(&name[1..])?);
-                }
-                _ => return None,
-            }
+            decoded.push(xml_scan::predefined_or_char_reference(name)?.ok()?);
             if decoded.len() - out_start > max_attr_bytes {
                 return None;
             }

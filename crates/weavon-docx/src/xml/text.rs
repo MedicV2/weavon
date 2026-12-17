@@ -160,24 +160,17 @@ impl ParserState {
                 };
                 let name = &after[..semi];
                 let ref_end = i + 1 + semi + 1;
-                match name {
-                    "amp" => arena.decoded.push('&'),
-                    "lt" => arena.decoded.push('<'),
-                    "gt" => arena.decoded.push('>'),
-                    "quot" => arena.decoded.push('"'),
-                    "apos" => arena.decoded.push('\''),
-                    _ if name.starts_with('#') => {
-                        let ch = parse_char_ref(&name[1..]).ok_or_else(|| {
-                            self.syntax(
-                                source,
-                                base_offset + amp_pos,
-                                base_offset + ref_end,
-                                "invalid XML character reference",
-                            )
-                        })?;
-                        arena.decoded.push(ch);
+                match xml_scan::predefined_or_char_reference(name) {
+                    Some(Ok(ch)) => arena.decoded.push(ch),
+                    Some(Err(_)) => {
+                        return Err(self.syntax(
+                            source,
+                            base_offset + amp_pos,
+                            base_offset + ref_end,
+                            "invalid XML character reference",
+                        ));
                     }
-                    _ => {
+                    None => {
                         return Err(self.unknown_entity(
                             source,
                             base_offset + amp_pos,

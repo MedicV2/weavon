@@ -62,9 +62,9 @@ use content_scan::{
 };
 use copier::{Copier, CopyMode};
 use source::Source;
-use syntax::{
-    Parser, is_delimiter, is_white, serialize_dict_with_length, unescape_name, write_obj,
-};
+use syntax::{Parser, serialize_dict_with_length, unescape_name, write_obj};
+
+use crate::reader::parser::{find, is_delimiter, is_white};
 
 /// The deepest nesting of arrays and dictionaries.
 const MAX_DEPTH: usize = 64;
@@ -297,14 +297,6 @@ fn decode_hex_bytes(hex: &[u8]) -> Option<Vec<u8>> {
         out.push((hex_val(pair[0])? << 4) | hex_val(pair[1])?);
     }
     Some(out)
-}
-
-fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    haystack
-        .get(from..)?
-        .windows(needle.len())
-        .position(|window| window == needle)
-        .map(|index| index + from)
 }
 
 /// Keys that point back into the page tree or document metadata/structure.
@@ -776,6 +768,24 @@ mod tests {
             page.serialize(&page.objects[0].value, &ids)
                 .contains("/BaseFont /Helvetica /Note <612962>")
         );
+    }
+
+    #[test]
+    fn literal_strings_read_each_end_of_line_as_a_line_feed() {
+        let pdf = table_pdf(&[
+            Some("<< /Type /Catalog /Pages 2 0 R >>".into()),
+            Some("<< /Type /Pages /Kids [3 0 R] /Count 1 >>".into()),
+            Some(
+                "<< /Type /Page /MediaBox [0 0 50 40] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>"
+                    .into(),
+            ),
+            Some("<< /Type /Font /Note (a\r\nb\rc\\\r\nd) /Hex <4142 4> >>".into()),
+            Some(stream("", "BT /F1 12 Tf ET")),
+        ]);
+        let page = import_first_page(&pdf, 100, 1 << 20).unwrap();
+        let font = page.serialize(&page.objects[0].value, &[42]);
+        assert!(font.contains("/Note <610A620A6364>"), "{font}");
+        assert!(font.contains("/Hex <414240>"), "{font}");
     }
 
     #[test]

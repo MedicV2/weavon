@@ -15,14 +15,14 @@ mod element;
 mod parser;
 mod splice;
 
-pub use chars::{first_invalid_xml_char, is_valid_xml_char};
+pub use chars::first_invalid_xml_char;
 pub use element::{
     Elements, FilteredElements, escape_xml_attr, escape_xml_text, escape_xml_text_apos,
     escape_xml_text_quot, is_illegal_xml_1_0_char, strip_illegal_xml_1_0_chars,
 };
 use parser::parse_nodes;
-pub(crate) use parser::resolve_builtin_or_char_ref;
 pub use splice::{Splice, SpliceError, Splices};
+pub use weavon_core::shared::xml_scan::is_valid_xml_char;
 
 /// Default maximum bytes expanded by entity references in one document (16 MiB).
 pub const DEFAULT_MAX_ENTITY_BYTES: usize = 16 << 20;

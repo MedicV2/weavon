@@ -7,7 +7,7 @@ use super::{
     Dialect, Namespace, PieceKind, Run, RunPiece, RunText, RunTextError, TEXT_WRAPPING, Tags,
     TextElement, Vocabulary, XmlSpaceSlot,
 };
-use crate::xml::{first_invalid_xml_char, resolve_builtin_or_char_ref};
+use crate::xml::first_invalid_xml_char;
 use crate::zip::crc32_bytes;
 
 /// Reads the logical text of the runs in `scope`, a byte range of `part`.
@@ -504,9 +504,9 @@ impl<'s> Scan<'s> {
         if !self.in_text() {
             return Ok(());
         }
-        match resolve_builtin_or_char_ref(name) {
-            Some(Ok(text)) => {
-                self.append(&text);
+        match xml_scan::predefined_or_char_reference(name) {
+            Some(Ok(ch)) => {
+                self.append(ch.encode_utf8(&mut [0; 4]));
                 Ok(())
             }
             _ => Err(syntax(
@@ -524,7 +524,7 @@ fn decode(value: &str) -> Option<Cow<'_, str>> {
     let mut out = first.to_owned();
     for chunk in rest.split('&') {
         let (name, text) = chunk.split_once(';')?;
-        out.push_str(&resolve_builtin_or_char_ref(name)?.ok()?);
+        out.push(xml_scan::predefined_or_char_reference(name)?.ok()?);
         out.push_str(text);
     }
     Some(Cow::Owned(out))

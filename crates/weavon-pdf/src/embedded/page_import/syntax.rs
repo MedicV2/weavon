@@ -1,4 +1,6 @@
 use super::*;
+use crate::PdfResult;
+use crate::reader::parser::Lexer;
 
 impl ImportedPage {
     /// Writes an object as PDF syntax. `ids` has the object number of each
@@ -110,14 +112,6 @@ pub(super) struct Parser<'a> {
     pub(super) pos: usize,
 }
 
-pub(super) fn is_white(byte: u8) -> bool {
-    matches!(byte, b' ' | b'\t' | b'\n' | b'\r' | b'\x0C' | b'\0')
-}
-
-pub(super) fn is_delimiter(byte: u8) -> bool {
-    b"()<>[]{}/%".contains(&byte)
-}
-
 impl<'a> Parser<'a> {
     pub(super) fn new(data: &'a [u8], pos: usize) -> Self {
         Parser { data, pos }
@@ -178,7 +172,7 @@ impl<'a> Parser<'a> {
                 let raw = self.word();
                 Ok(Obj::Name(unescape_name(raw)))
             }
-            b'(' => self.literal().map(Obj::Str),
+            b'(' => self.string(Lexer::literal_string),
             b'<' if self.data.get(self.pos + 1) == Some(&b'<') => {
                 self.pos += 2;
                 let mut entries = Vec::new();
@@ -199,30 +193,7 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            b'<' => {
-                self.pos += 1;
-                let mut digits = Vec::new();
-                while let Some(&b) = self.data.get(self.pos) {
-                    self.pos += 1;
-                    if b == b'>' {
-                        break;
-                    }
-                    if let Some(value) = char::from(b).to_digit(16) {
-                        digits.push(value as u8);
-                    }
-                }
-                if digits.len() % 2 == 1 {
-                    digits.push(0);
-                }
-                Ok(Obj::Str(
-                    digits
-                        .as_chunks::<2>()
-                        .0
-                        .iter()
-                        .map(|&[a, b]| a << 4 | b)
-                        .collect(),
-                ))
-            }
+            b'<' => self.string(Lexer::hex_string),
             b'[' => {
                 self.pos += 1;
                 let mut items = Vec::new();
@@ -274,61 +245,11 @@ impl<'a> Parser<'a> {
         }
     }
 
-    pub(super) fn literal(&mut self) -> IResult<Vec<u8>> {
-        self.pos += 1;
-        let mut out = Vec::new();
-        let mut depth = 1usize;
-        while let Some(&byte) = self.data.get(self.pos) {
-            self.pos += 1;
-            match byte {
-                b'(' => {
-                    depth += 1;
-                    out.push(byte);
-                }
-                b')' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        return Ok(out);
-                    }
-                    out.push(byte);
-                }
-                b'\\' => {
-                    let Some(&next) = self.data.get(self.pos) else {
-                        break;
-                    };
-                    self.pos += 1;
-                    match next {
-                        b'n' => out.push(b'\n'),
-                        b'r' => out.push(b'\r'),
-                        b't' => out.push(b'\t'),
-                        b'b' => out.push(8),
-                        b'f' => out.push(12),
-                        b'0'..=b'7' => {
-                            let mut value = u32::from(next - b'0');
-                            for _ in 0..2 {
-                                match self.data.get(self.pos) {
-                                    Some(&d @ b'0'..=b'7') => {
-                                        value = value * 8 + u32::from(d - b'0');
-                                        self.pos += 1;
-                                    }
-                                    _ => break,
-                                }
-                            }
-                            out.push((value & 0xFF) as u8);
-                        }
-                        b'\r' => {
-                            if self.data.get(self.pos) == Some(&b'\n') {
-                                self.pos += 1;
-                            }
-                        }
-                        b'\n' => {}
-                        other => out.push(other),
-                    }
-                }
-                _ => out.push(byte),
-            }
-        }
-        Err("the file ends in a string".into())
+    fn string(&mut self, read: fn(&mut Lexer<'a>) -> PdfResult<Vec<u8>>) -> IResult<Obj> {
+        let mut lexer = Lexer::new(self.data, self.pos);
+        let bytes = read(&mut lexer).map_err(|_| "the file ends in a string")?;
+        self.pos = lexer.pos;
+        Ok(Obj::Str(bytes))
     }
 }
 

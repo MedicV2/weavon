@@ -473,22 +473,15 @@ impl<'a> Parser<'a> {
     /// A character reference or one of the five predefined entities, or
     /// `None` for a name that the DTD must declare.
     fn simple_reference(&mut self, name: &str) -> Option<Result<String, ValueError>> {
-        if let Some(number) = name.strip_prefix('#') {
-            return Some(
-                char_reference(number)
-                    .map(String::from)
-                    .ok_or(ValueError::Syntax),
-            );
-        }
-        let text = match name {
-            "lt" => "<",
-            "gt" => ">",
-            "amp" => "&",
-            "quot" => "\"",
-            "apos" => "'",
-            _ => return None,
+        let Ok(ch) = xml_scan::predefined_or_char_reference(name)? else {
+            return Some(Err(ValueError::Syntax));
         };
-        Some(self.count(text.len()).map(|()| text.to_owned()))
+        let counted = if name.starts_with('#') {
+            Ok(())
+        } else {
+            self.count(ch.len_utf8())
+        };
+        Some(counted.map(|()| String::from(ch)))
     }
 
     fn count(&mut self, bytes: usize) -> Result<(), ValueError> {
@@ -930,23 +923,6 @@ fn parse_error(contexts: &[&str], message: &str, position: &str) -> XmlError {
         contexts.join(","),
         show_string(message)
     ))
-}
-
-fn char_reference(number: &str) -> Option<char> {
-    let value = match number.strip_prefix('x') {
-        Some(hex) if !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit()) => {
-            u32::from_str_radix(hex, 16).ok()?
-        }
-        Some(_) => return None,
-        None if !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()) => {
-            number.parse().ok()?
-        }
-        None => return None,
-    };
-    // The characters that XML allows (production `Char`).
-    char::from_u32(value).filter(|&c| {
-        matches!(c, '\t' | '\n' | '\r' | '\u{20}'..='\u{D7FF}' | '\u{E000}'..='\u{FFFD}' | '\u{10000}'..)
-    })
 }
 
 /// The `xml-conduit` position of a byte offset: `LINE:COLUMN (OFFSET)`,

@@ -1,7 +1,8 @@
 use std::ops::Range;
 
 use super::{PieceKind, Run, RunPiece, RunText, Tags, TextElement, XML_SPACE};
-use crate::xml::{Splice, SpliceError, Splices, escape_xml_text, resolve_builtin_or_char_ref};
+use crate::xml::{Splice, SpliceError, Splices, escape_xml_text};
+use weavon_core::shared::xml_scan;
 
 /// Text split at its symbol characters. `head` is the text before the first
 /// symbol, and each `tail` item is a symbol with the text after it.
@@ -313,8 +314,8 @@ fn xml_offset(content: &[u8], logical: usize) -> usize {
         let reference = rest.strip_prefix(b"&").and_then(|after| {
             let len = after.iter().position(|&b| b == b';')?;
             let name = std::str::from_utf8(after.get(..len)?).ok()?;
-            let decoded = resolve_builtin_or_char_ref(name)?.ok()?;
-            Some((len + 2, decoded.len()))
+            let decoded = xml_scan::predefined_or_char_reference(name)?.ok()?;
+            Some((len + 2, decoded.len_utf8()))
         });
         let crlf = rest.starts_with(b"\r\n").then_some((2, 1));
         let (xml_len, text_len) = reference.or(crlf).unwrap_or((1, 1));

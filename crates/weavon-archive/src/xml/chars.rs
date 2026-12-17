@@ -113,15 +113,3 @@ fn check_xml_char_slice(bytes: &[u8], mut i: usize, end: usize) -> Option<(usize
     }
     None
 }
-
-/// Returns `true` when XML 1.0 allows `ch` in a document.
-#[inline]
-pub fn is_valid_xml_char(ch: char) -> bool {
-    let cp = u32::from(ch);
-    cp == 0x9
-        || cp == 0xA
-        || cp == 0xD
-        || (0x20..=0xD7FF).contains(&cp)
-        || (0xE000..=0xFFFD).contains(&cp)
-        || (0x10000..=0x10FFFF).contains(&cp)
-}

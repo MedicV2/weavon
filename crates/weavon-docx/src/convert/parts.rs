@@ -18,7 +18,7 @@ use super::{BodyItem, Converter, ParaExtra, PartSource, map_read_error, optional
 use crate::ns::DocxNs;
 use crate::xml::{
     CompactDoc, ElemId, ElemRef, FULL_PARSE_COST_PER_BYTE, KnownTag, MAX_INDEX, SVG_NS_ID,
-    decode_owned_utf8, first_invalid_xml_char, parse_char_ref, prolog_has_doctype, swar_eq_mask,
+    decode_owned_utf8, first_invalid_xml_char, prolog_has_doctype, swar_eq_mask,
 };
 
 mod rels;

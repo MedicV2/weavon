@@ -8,7 +8,7 @@ use weavon_ast::Text;
 use weavon_core::shared::named_entity;
 use weavon_core::shared::xml_scan::{self, AttributeNames, Attributes, Kind, Scanner};
 
-use super::chars::{first_invalid_xml_char, is_valid_xml_char, is_xml_whitespace};
+use super::chars::{first_invalid_xml_char, is_xml_whitespace};
 use super::{
     ATTR_BYTES, DomCharge, ExternalEntities, INITIAL_ATTR_RESERVE_MAX, LINEAR_ATTR_CHECK_MAX,
     MAX_ENTITY_DEPTH, NODE_BYTES, NS_DECL_BYTES, PiCallback, QName, SHARED_STR_BYTES, XML_NS_URI,
@@ -511,9 +511,9 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         span: Range<usize>,
         entity_depth: usize,
     ) -> Result<(), XmlError> {
-        if let Some(resolved) = resolve_builtin_or_char_ref(name) {
-            let resolved = resolved.map_err(|msg| self.syntax_span(span.clone(), msg))?;
-            self.push_text(&resolved, &span)?;
+        if let Some(resolved) = xml_scan::predefined_or_char_reference(name) {
+            let ch = resolved.map_err(|bad| self.syntax_span(span.clone(), bad.message()))?;
+            self.push_text(ch.encode_utf8(&mut [0; 4]), &span)?;
             return Ok(());
         }
         if let Some(replacement) = self.entities.get(name).cloned() {
@@ -571,9 +571,8 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             };
             let name = &after_amp[..semi];
             rest = &after_amp[semi + 1..];
-            if let Some(resolved) = resolve_builtin_or_char_ref(name) {
-                let s = resolved.map_err(|msg| self.syntax_span(span.clone(), msg))?;
-                out.push_str(&s);
+            if let Some(resolved) = xml_scan::predefined_or_char_reference(name) {
+                out.push(resolved.map_err(|bad| self.syntax_span(span.clone(), bad.message()))?);
             } else if let Some(replacement) = self.entities.get(name).cloned() {
                 if self.expanding.iter().any(|k| k.as_str() == name) {
                     return Err(
@@ -768,34 +767,5 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             prefix,
             local: Text::from(local),
         })
-    }
-}
-
-pub(crate) fn resolve_builtin_or_char_ref(name: &str) -> Option<Result<String, &'static str>> {
-    match name {
-        "amp" => Some(Ok("&".to_owned())),
-        "lt" => Some(Ok("<".to_owned())),
-        "gt" => Some(Ok(">".to_owned())),
-        "quot" => Some(Ok("\"".to_owned())),
-        "apos" => Some(Ok("'".to_owned())),
-        _ if name.starts_with('#') => {
-            let body = &name[1..];
-            let parsed = if let Some(hex) = body.strip_prefix('x') {
-                if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    return Some(Err("invalid hex character reference"));
-                }
-                u32::from_str_radix(hex, 16).ok()
-            } else {
-                if body.is_empty() || !body.bytes().all(|b| b.is_ascii_digit()) {
-                    return Some(Err("invalid decimal character reference"));
-                }
-                body.parse::<u32>().ok()
-            };
-            match parsed.and_then(char::from_u32) {
-                Some(ch) if is_valid_xml_char(ch) => Some(Ok(ch.to_string())),
-                _ => Some(Err("invalid XML character reference")),
-            }
-        }
-        _ => None,
     }
 }

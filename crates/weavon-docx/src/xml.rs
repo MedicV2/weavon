@@ -11,10 +11,11 @@ use std::collections::HashSet;
 
 pub(crate) use weavon_archive::xml::first_invalid_xml_char;
 use weavon_archive::xml::{
-    self, DomCharge, XmlBudget, XmlDoc, XmlElement, XmlError, XmlNode, XmlOptions, XmlParseError,
-    XmlPos, check_xmlns_binding,
+    DomCharge, XmlBudget, XmlDoc, XmlElement, XmlError, XmlNode, XmlOptions, XmlParseError, XmlPos,
+    check_xmlns_binding,
 };
 use weavon_ast::Text;
+use weavon_core::shared::xml_scan;
 
 use crate::ns::{
     A_NS_STRICT, A_NS_TRANSITIONAL, M_NS_STRICT, M_NS_TRANSITIONAL, MC_NS, PIC_NS_STRICT,
@@ -194,22 +195,6 @@ pub(crate) fn prolog_has_doctype(content: &str) -> bool {
 #[inline]
 fn is_xml_whitespace(text: &str) -> bool {
     text.bytes().all(is_xml_ws_byte)
-}
-
-pub(crate) fn parse_char_ref(body: &str) -> Option<char> {
-    let parsed = if let Some(hex) = body.strip_prefix('x') {
-        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        u32::from_str_radix(hex, 16).ok()?
-    } else {
-        if body.is_empty() || !body.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        body.parse::<u32>().ok()?
-    };
-    let ch = char::from_u32(parsed)?;
-    xml::is_valid_xml_char(ch).then_some(ch)
 }
 
 #[inline(always)]

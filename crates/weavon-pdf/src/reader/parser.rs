@@ -405,7 +405,7 @@ impl<'a> Lexer<'a> {
         String::from_utf8_lossy(&out).into_owned()
     }
 
-    fn hex_string(&mut self) -> Result<Vec<u8>> {
+    pub(crate) fn hex_string(&mut self) -> Result<Vec<u8>> {
         self.pos += 1;
         let mut out = Vec::new();
         let mut high: Option<u8> = None;
@@ -431,7 +431,7 @@ impl<'a> Lexer<'a> {
         Ok(out)
     }
 
-    fn literal_string(&mut self) -> Result<Vec<u8>> {
+    pub(crate) fn literal_string(&mut self) -> Result<Vec<u8>> {
         self.pos += 1;
         let mut out = Vec::new();
         let mut depth = 1usize;

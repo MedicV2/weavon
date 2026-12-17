@@ -340,29 +340,13 @@ fn scan_wt_run_close_entities(
                     return Ok(None);
                 }
                 let name = &source[p + 1..semi];
-                let ch = match name {
-                    "amp" => '&',
-                    "lt" => '<',
-                    "gt" => '>',
-                    "quot" => '"',
-                    "apos" => '\'',
-                    _ if name.starts_with('#') => match parse_char_ref(&name[1..]) {
-                        Some(c) => {
-                            if !c.is_ascii() {
-                                non_ascii = 1;
-                            }
-                            c
-                        }
-                        None => {
-                            decoded.truncate(dec_start);
-                            return Ok(None);
-                        }
-                    },
-                    _ => {
-                        decoded.truncate(dec_start);
-                        return Ok(None);
-                    }
+                let Some(Ok(ch)) = xml_scan::predefined_or_char_reference(name) else {
+                    decoded.truncate(dec_start);
+                    return Ok(None);
                 };
+                if !ch.is_ascii() {
+                    non_ascii = 1;
+                }
                 if (decoded.len() - dec_start).saturating_add(ch.len_utf8()) > max_decoded {
                     decoded.truncate(dec_start);
                     return Err(XmlError::DomBudget);

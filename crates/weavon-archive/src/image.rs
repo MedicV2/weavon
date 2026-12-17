@@ -5,8 +5,6 @@ use std::fmt;
 
 use weavon_core::shared::xml_scan::{self, AttributeNames, Attributes, Kind, Scanner};
 
-use crate::xml::resolve_builtin_or_char_ref;
-
 /// An image format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageType {
@@ -279,7 +277,7 @@ fn svg_attribute_value(raw: &str) -> Option<Cow<'_, str>> {
         rest = &rest[at + 1..];
         if byte == b'&' {
             let (name, after) = rest.split_once(';')?;
-            out.push_str(&resolve_builtin_or_char_ref(name)?.ok()?);
+            out.push(xml_scan::predefined_or_char_reference(name)?.ok()?);
             rest = after;
         } else {
             out.push(' ');
