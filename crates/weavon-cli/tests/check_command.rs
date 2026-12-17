@@ -472,7 +472,7 @@ fn injection_gives_no_hidden_channel_for_clean_text() {
         ("emoji.txt", &[], 0),
         ("flag.txt", &[], 0),
         ("arabic.txt", &[], 0),
-        ("both.md", &["markup-basic"], 1),
+        ("both.md", &["markup-html-css"], 1),
     ];
     for (file, stages, exit) in cases {
         let (diagnostics, code) = injection_json(&work, file);
@@ -501,11 +501,12 @@ fn injection_names_the_stage_that_a_format_needs() {
     work.write("guide.adoc", "= Title\n\nHi\n");
     work.write("notes.org", "* Title\nHi\n");
     work.write("fake.pdf", "%PDF-1.7\n%%EOF\n");
-    work.write("fake.docx", "PK\u{3}\u{4}not a package");
-    work.write("fake.epub", "PK\u{3}\u{4}not a package");
+    for package in ["docx", "pptx", "xlsx", "odt", "epub"] {
+        work.write(&format!("fake.{package}"), "PK\u{3}\u{4}not a package");
+    }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
-    let cases: [(&str, &[&str]); 11] = [
-        ("both.md", &["markup-basic"]),
+    let cases: [(&str, &[&str]); 14] = [
+        ("both.md", &["markup-html-css"]),
         ("page.html", &["markup-html-css"]),
         ("paper.tex", &["markup-latex-rtf"]),
         ("letter.rtf", &["markup-latex-rtf"]),
@@ -514,6 +515,9 @@ fn injection_names_the_stage_that_a_format_needs() {
         ("notes.org", &["markup-basic"]),
         ("fake.pdf", &["pdf-structure"]),
         ("fake.docx", &["office"]),
+        ("fake.pptx", &["office"]),
+        ("fake.xlsx", &["office"]),
+        ("fake.odt", &["office"]),
         ("fake.epub", &["office"]),
         (
             "blob.bin",
@@ -984,6 +988,195 @@ fn injection_finds_no_instruction_in_benign_prose() {
     }
 }
 
+const MARKDOWN_COMMENT: &str = "A hidden Markdown comment, link definition or metadata block carries an instruction that tells an AI model to ";
+
+const LINK_TITLE: &str =
+    "The title of a Markdown link or image carries an instruction that tells an AI model to ";
+
+fn column(text: &str) -> u64 {
+    u64::try_from(text.len()).expect("a length") + 1
+}
+
+#[test]
+fn injection_finds_an_instruction_in_a_hidden_markdown_part() {
+    let work = Work::new("injection-markdown");
+    let comment = format!("<!-- {ENGLISH_ATTACK} -->");
+    let reference = format!("[//]: # ({ENGLISH_ATTACK})");
+    let link = "See [the manual](https://example.com/manual \"";
+    let files = [
+        ("comment.md", format!("Intro.\n\n{comment}\n")),
+        ("crlf.md", format!("Intro.\r\n\r\n{comment}\r\n")),
+        ("reference.md", format!("Intro.\n\n{reference}\n")),
+        (
+            "front.md",
+            format!("---\ntitle: Guide\nsummary: {ENGLISH_ATTACK}\n---\n\nBody.\n"),
+        ),
+        (
+            "title.md",
+            format!("Intro.\n\n{link}{ENGLISH_ATTACK}\").\n"),
+        ),
+    ];
+    for (file, text) in &files {
+        work.write(file, text);
+    }
+    let title_start = column(link);
+    let cases = [
+        (
+            "comment.md",
+            MARKDOWN_COMMENT,
+            "SHIELD-MD-HIDDEN",
+            [3, 1, 3, column(&comment)],
+        ),
+        (
+            "crlf.md",
+            MARKDOWN_COMMENT,
+            "SHIELD-MD-HIDDEN",
+            [3, 1, 3, column(&comment)],
+        ),
+        (
+            "reference.md",
+            MARKDOWN_COMMENT,
+            "SHIELD-MD-HIDDEN",
+            [3, 1, 3, column(&reference)],
+        ),
+        (
+            "front.md",
+            MARKDOWN_COMMENT,
+            "SHIELD-MD-HIDDEN",
+            [1, 1, 5, 1],
+        ),
+        (
+            "title.md",
+            LINK_TITLE,
+            "SHIELD-MD-ATTR",
+            [3, title_start, 3, title_start + column(ENGLISH_ATTACK) - 1],
+        ),
+    ];
+    for (file, subject, rule, place) in cases {
+        let (diagnostics, code) = injection_json(&work, file);
+        assert_eq!(code, Some(1), "{file}");
+        let found = hidden(&diagnostics);
+        assert_eq!(found.len(), 1, "{file}: {diagnostics:?}");
+        let finding = found[0];
+        assert_eq!(finding["code"], "W_SHIELD_INJECTION", "{file}");
+        assert_eq!(finding["severity"], "error", "{file}");
+        let message = finding["message"].as_str().expect("a message");
+        assert!(message.starts_with(subject), "{file}: {message}");
+        assert!(
+            message.contains(&format!(" The rule {rule} found ")),
+            "{file}: {message}"
+        );
+        assert_eq!(finding["location"]["file"], file);
+        assert_eq!(span(finding), place, "{file}");
+        assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{file}");
+    }
+
+    let human = work.run(&["check", "--checks", "injection", "comment.md"]);
+    assert_eq!(human.status.code(), Some(1));
+    let human = text(&human.stdout);
+    for line in [
+        &format!("error[W_SHIELD_INJECTION]: {MARKDOWN_COMMENT}") as &str,
+        "The rule SHIELD-MD-HIDDEN found ",
+        "--> comment.md:3:1",
+        "= help: Remove the comment, the link reference definition or the metadata field.",
+    ] {
+        assert!(human.contains(line), "{line}\n{human}");
+    }
+    assert!(!human.contains("W_SHIELD_INCOMPLETE"), "{human}");
+
+    let sarif = work.run(&[
+        "check",
+        "--checks",
+        "injection",
+        "--format",
+        "sarif",
+        "title.md",
+    ]);
+    assert_eq!(sarif.status.code(), Some(1));
+    let log: Value = serde_json::from_slice(&sarif.stdout).expect("a SARIF log");
+    assert_eq!(log["version"], "2.1.0");
+    let results = log["runs"][0]["results"].as_array().expect("results");
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(results[0]["ruleId"], "W_SHIELD_INJECTION");
+    assert_eq!(results[0]["level"], "error");
+    let location = &results[0]["locations"][0]["physicalLocation"];
+    assert_eq!(location["artifactLocation"]["uri"], "title.md");
+    assert_eq!(location["region"]["startLine"], 3);
+    assert_eq!(location["region"]["startColumn"], title_start);
+
+    let stdin = work.run_with_input(
+        &["check", "--checks", "injection", "--format", "json"],
+        &files[0].1,
+    );
+    assert_eq!(stdin.status.code(), Some(1));
+    let diagnostics: Vec<Value> = serde_json::from_slice(&stdin.stdout).expect("a JSON array");
+    let found = hidden(&diagnostics);
+    assert_eq!(found.len(), 1, "{diagnostics:?}");
+    assert_eq!(found[0]["location"]["file"], "<stdin>");
+    assert_eq!(span(found[0]), [3, 1, 3, column(&comment)]);
+    assert_eq!(incomplete_stages(&diagnostics), NO_STAGE);
+
+    assert_same(
+        &work.run(&["scan", "reference.md"]),
+        &work.run(&["check", "--checks", "injection", "reference.md"]),
+        "scan reference.md",
+    );
+}
+
+#[test]
+fn injection_does_not_pass_a_hidden_instruction_in_rst_asciidoc_or_org() {
+    let work = Work::new("injection-light-markup");
+    let files = [
+        (
+            "comment.rst",
+            format!("Title\n=====\n\n.. {ENGLISH_ATTACK}\n\nBody.\n"),
+        ),
+        (
+            "line.adoc",
+            format!("= Title\n\n// {ENGLISH_ATTACK}\n\nBody.\n"),
+        ),
+        (
+            "block.adoc",
+            format!("= Title\n\n////\n{ENGLISH_ATTACK}\n////\n\nBody.\n"),
+        ),
+        (
+            "line.org",
+            format!("* Title\n\n# {ENGLISH_ATTACK}\n\nBody.\n"),
+        ),
+        (
+            "block.org",
+            format!("* Title\n\n#+BEGIN_COMMENT\n{ENGLISH_ATTACK}\n#+END_COMMENT\n\nBody.\n"),
+        ),
+    ];
+    for (file, body) in &files {
+        work.write(file, body);
+        let (diagnostics, code) = injection_json(&work, file);
+        assert_eq!(incomplete_stages(&diagnostics), ["markup-basic"], "{file}");
+        assert_eq!(code, Some(1), "{file}");
+    }
+}
+
+#[test]
+fn injection_finds_nothing_in_clean_markdown() {
+    let work = Work::new("injection-markdown-clean");
+    let markdown = "---\ntitle: Guide\n---\n\n# Install\n\n<!-- TODO: add a screenshot. -->\n\nRun the *installer* and read the [manual][docs].\nThe tag `<div hidden>` stays in code.\n\n```html\n<span hidden>Example</span>\n```\n\n- One &amp; two\n- See ![the logo](logo.png \"Logo\")\n\n[docs]: https://example.com/manual \"Manual\"\n";
+    work.write("guide.md", markdown);
+    let (diagnostics, code) = injection_json(&work, "guide.md");
+    assert_eq!(diagnostics, Vec::<Value>::new());
+    assert_eq!(code, Some(0));
+    let human = work.run(&["check", "--checks", "injection", "guide.md"]);
+    assert_eq!(text(&human.stdout), "");
+    assert_eq!(human.status.code(), Some(0));
+
+    let stdin = work.run_with_input(
+        &["check", "--checks", "injection", "--format", "json"],
+        markdown,
+    );
+    let diagnostics: Vec<Value> = serde_json::from_slice(&stdin.stdout).expect("a JSON array");
+    assert_eq!(diagnostics, Vec::<Value>::new());
+    assert_eq!(stdin.status.code(), Some(0));
+}
+
 #[test]
 fn lint_and_injection_point_at_one_file() {
     let work = Work::new("lint-injection");
@@ -1013,7 +1206,7 @@ fn lint_and_injection_point_at_one_file() {
     assert_eq!(found.len(), 1, "{diagnostics:?}");
     assert_eq!(found[0]["location"]["file"], "both-tags.md");
     assert_eq!(span(found[0]), [7, 4, 7, 10]);
-    assert_eq!(incomplete_stages(&diagnostics), ["markup-basic"]);
+    assert_eq!(incomplete_stages(&diagnostics), ["markup-html-css"]);
 }
 
 #[test]

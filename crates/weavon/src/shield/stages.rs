@@ -13,6 +13,7 @@ pub(crate) enum Stage {
     Intent,
     IntentEncoded,
     IntentMultilingual,
+    MarkupMarkdown,
     MarkupBasic,
     MarkupHtmlCss,
     MarkupLatexRtf,
@@ -31,6 +32,7 @@ impl Stage {
             Stage::Intent => "intent",
             Stage::IntentEncoded => "intent-encoded",
             Stage::IntentMultilingual => "intent-multilingual",
+            Stage::MarkupMarkdown => "markup-markdown",
             Stage::MarkupBasic => "markup-basic",
             Stage::MarkupHtmlCss => "markup-html-css",
             Stage::MarkupLatexRtf => "markup-latex-rtf",
@@ -57,6 +59,7 @@ pub struct ScanStages {
     pub(super) intent: Option<intent::Intent>,
     pub(super) intent_encoded: Option<fn(&mut Sink<'_>, &Site, &str)>,
     pub(super) intent_multilingual: Option<fn() -> &'static intent::Lexicon>,
+    pub(super) markup_markdown: Option<fn(&mut Sink<'_>, &str, &Site)>,
     pub(super) markup_basic: Option<markup::TextScan>,
     pub(super) markup_html_css: Option<markup::Html>,
     pub(super) markup_latex_rtf: Option<markup::TextScan>,
@@ -72,6 +75,7 @@ impl ScanStages {
         intent: None,
         intent_encoded: None,
         intent_multilingual: None,
+        markup_markdown: None,
         markup_basic: None,
         markup_html_css: None,
         markup_latex_rtf: None,
@@ -86,6 +90,7 @@ impl ScanStages {
         .with_intent()
         .with_intent_encoded()
         .with_intent_multilingual()
+        .with_markup_markdown()
         .with_markup_basic()
         .with_markup_html_css()
         .with_markup_latex_rtf()
@@ -127,7 +132,15 @@ impl ScanStages {
         self
     }
 
-    /// Adds Markdown, reStructuredText, AsciiDoc and Org.
+    /// Adds Markdown. An HTML element in Markdown also needs
+    /// [`with_markup_html_css`](Self::with_markup_html_css).
+    #[must_use]
+    pub const fn with_markup_markdown(mut self) -> Self {
+        self.markup_markdown = Some(markup::markdown::scan);
+        self
+    }
+
+    /// Adds reStructuredText, AsciiDoc and Org.
     #[must_use]
     pub const fn with_markup_basic(mut self) -> Self {
         self.markup_basic = Some(markup::basic);

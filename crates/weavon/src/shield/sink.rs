@@ -1,3 +1,4 @@
+#[cfg(any(feature = "format-html", feature = "format-office"))]
 use super::markup::{css, html};
 use super::rules::{self, ConstRule, Rule};
 use super::stages::Stage;
@@ -221,6 +222,7 @@ impl<'a> Sink<'a> {
         self.visible_text(site, text);
     }
 
+    #[cfg(any(feature = "format-html", feature = "format-office"))]
     pub(crate) fn html(&mut self, text: &str, mode: html::Mode, sheet: &css::Sheet, site: &Site) {
         match self.stages.markup_html_css {
             Some(html) => (html.scan)(self, text, mode, sheet, site),

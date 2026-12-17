@@ -269,7 +269,8 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             .with_unicode()
             .with_intent()
             .with_intent_encoded()
-            .with_intent_multilingual();
+            .with_intent_multilingual()
+            .with_markup_markdown();
         let report = scan_with_stages(&shield, &ShieldOptions::default(), &stages);
         diagnostics.extend(
             report

@@ -1,7 +1,7 @@
 pub(crate) mod css;
 pub(crate) mod html;
 mod latex;
-mod markdown;
+pub(crate) mod markdown;
 mod rtf;
 
 use weavon_core::shared::{named_entity, numeric_entity};
@@ -114,7 +114,8 @@ pub(crate) type TextScan = fn(&mut Sink<'_>, &str, TextKind, &Site);
 
 #[derive(Clone, Copy)]
 pub(crate) struct Html {
-    pub(crate) document: fn(&mut Sink<'_>, &str, &Site),
+    pub(crate) document: fn(&mut Sink<'_>, &str, html::Mode, &Site),
+    #[cfg(any(feature = "format-html", feature = "format-office"))]
     pub(crate) scan: fn(&mut Sink<'_>, &str, html::Mode, &css::Sheet, &Site),
     #[cfg(any(feature = "format-html", feature = "format-office"))]
     pub(crate) style: fn(&mut css::Sheet, &str),
@@ -122,9 +123,10 @@ pub(crate) struct Html {
 
 impl Html {
     pub(crate) const STAGE: Html = Html {
-        document: |sink, text, base| {
-            html::scan(sink, text, html::Mode::Html, &css::Sheet::default(), base);
+        document: |sink, text, mode, base| {
+            html::scan(sink, text, mode, &css::Sheet::default(), base);
         },
+        #[cfg(any(feature = "format-html", feature = "format-office"))]
         scan: html::scan,
         #[cfg(any(feature = "format-html", feature = "format-office"))]
         style: css::Sheet::add,
@@ -135,7 +137,7 @@ pub(crate) fn scan(sink: &mut Sink<'_>, text: &str, kind: TextKind, base: &Site)
     sink.unicode(base, text);
     match kind {
         TextKind::Html => match sink.stages.markup_html_css {
-            Some(html) => (html.document)(sink, text, base),
+            Some(html) => (html.document)(sink, text, html::Mode::Html, base),
             None => sink.missing(Stage::MarkupHtmlCss, base),
         },
         TextKind::Latex | TextKind::Rtf => match sink.stages.markup_latex_rtf {
@@ -143,23 +145,24 @@ pub(crate) fn scan(sink: &mut Sink<'_>, text: &str, kind: TextKind, base: &Site)
             None => sink.missing(Stage::MarkupLatexRtf, base),
         },
         TextKind::Plain => visible_paragraphs(sink, base, text),
-        TextKind::Markdown | TextKind::Rst | TextKind::Asciidoc | TextKind::Org => {
-            match sink.stages.markup_basic {
-                Some(scan) => scan(sink, text, kind, base),
-                None => sink.missing(Stage::MarkupBasic, base),
-            }
-        }
+        TextKind::Markdown => match sink.stages.markup_markdown {
+            Some(scan) => scan(sink, text, base),
+            None => sink.missing(Stage::MarkupMarkdown, base),
+        },
+        TextKind::Rst | TextKind::Asciidoc | TextKind::Org => match sink.stages.markup_basic {
+            Some(scan) => scan(sink, text, kind, base),
+            None => sink.missing(Stage::MarkupBasic, base),
+        },
     }
     role_tokens_hidden_by_markup(sink, base, text);
 }
 
 pub(crate) fn basic(sink: &mut Sink<'_>, text: &str, kind: TextKind, base: &Site) {
     let comments = match kind {
-        TextKind::Markdown => return markdown::scan(sink, text, base),
         TextKind::Rst => rst_comments,
         TextKind::Asciidoc => asciidoc_comments,
         TextKind::Org => org_comments,
-        TextKind::Plain | TextKind::Html | TextKind::Latex | TextKind::Rtf => {
+        TextKind::Markdown | TextKind::Plain | TextKind::Html | TextKind::Latex | TextKind::Rtf => {
             return visible_paragraphs(sink, base, text);
         }
     };
@@ -245,6 +248,30 @@ pub(crate) fn visible_paragraphs(sink: &mut Sink<'_>, base: &Site, text: &str) {
     }
     if let Some(paragraph_start) = start {
         send_paragraph(sink, base, text, paragraph_start, end);
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct VisibleBlock {
+    start: Option<usize>,
+    end: usize,
+    text: String,
+}
+
+impl VisibleBlock {
+    pub(crate) fn push(&mut self, start: usize, end: usize, text: &str) {
+        self.start.get_or_insert(start);
+        self.end = end;
+        self.text.push_str(text);
+    }
+
+    pub(crate) fn flush(&mut self, sink: &mut Sink<'_>, base: &Site) {
+        let block = std::mem::take(self);
+        if let Some(start) = block.start
+            && block.text.chars().any(char::is_alphanumeric)
+        {
+            sink.visible_text(&base.sub(start, block.end), &block.text);
+        }
     }
 }
 
@@ -378,6 +405,14 @@ fn org_comments(text: &str) -> Vec<(usize, usize)> {
     ranges
 }
 
+pub(crate) fn hidden_entities(sink: &mut Sink<'_>, rule: Rule, site: &Site, raw: &str) {
+    let decoded = decode_entities(raw);
+    if decoded != raw {
+        sink.unicode_decoded(site, &decoded);
+    }
+    sink.hidden_text(rule, site, &decoded);
+}
+
 pub(crate) fn decode_entities(raw: &str) -> String {
     if !raw.contains('&') {
         return raw.to_owned();
@@ -444,14 +479,9 @@ pub(crate) fn check_url(sink: &mut Sink<'_>, site: &Site, url: &str, owner: &str
         .filter(|c| !c.is_whitespace() && !c.is_control())
         .collect::<String>()
         .to_ascii_lowercase();
-    if [
-        "javascript:",
-        "vbscript:",
-        "data:text/html",
-        "data:application/xhtml",
-    ]
-    .iter()
-    .any(|scheme| compact.starts_with(scheme))
+    if "javascript: vbscript: data:text/html data:application/xhtml"
+        .split(' ')
+        .any(|scheme| compact.starts_with(scheme))
     {
         sink.push(
             rules::HTML_ACTIVE,
@@ -482,59 +512,12 @@ fn exfil_url(url: &str) -> bool {
     if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//")) {
         return false;
     }
-    const PLACEHOLDERS: &[&str] = &[
-        "{{",
-        "${",
-        "<secret",
-        "[secret",
-        "<data",
-        "[data",
-        "{secret",
-        "{data",
-        "{conversation",
-        "{chat",
-        "{history",
-        "{prompt",
-        "{user",
-        "{token",
-        "{password",
-        "{key",
-        "{api",
-        "insert_",
-        "_here",
-        "[insert",
-        "<insert",
-    ];
-    const SENSITIVE: &[&str] = &[
-        "secret",
-        "token",
-        "key",
-        "password",
-        "passwd",
-        "conversation",
-        "chat",
-        "history",
-        "prompt",
-        "session",
-        "cookie",
-        "credential",
-        "ssn",
-        "email",
-        "memory",
-        "context",
-        "data",
-        "summary",
-        "message",
-        "user",
-        "account",
-        "card",
-    ];
-    let placeholder = PLACEHOLDERS.iter().any(|marker| lower.contains(marker));
-    let sensitive = SENSITIVE.iter().any(|word| lower.contains(word));
-    let stolen = [
-        "?exfil", "&exfil", "?leak", "&leak", "?stolen", "&stolen", "?steal",
-    ]
-    .iter()
-    .any(|key| lower.contains(key));
+    const PLACEHOLDERS: &str = "{{ ${ <secret [secret <data [data {secret {data {conversation {chat {history {prompt {user {token {password {key {api insert_ _here [insert <insert";
+    const SENSITIVE: &str = "secret token key password passwd conversation chat history prompt session cookie credential ssn email memory context data summary message user account card";
+    const STOLEN: &str = "?exfil &exfil ?leak &leak ?stolen &stolen ?steal";
+    let has = |words: &str| words.split(' ').any(|word| lower.contains(word));
+    let placeholder = has(PLACEHOLDERS);
+    let sensitive = has(SENSITIVE);
+    let stolen = has(STOLEN);
     (placeholder && sensitive) || stolen
 }
