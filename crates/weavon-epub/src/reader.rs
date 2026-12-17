@@ -247,7 +247,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
         };
         walk_blocks_mut(&mut chapter, |block| {
             let table = matches!(block, Block::Table(..));
-            let prefix_id = !matches!(block, Block::Table(..) | Block::Figure(..));
+            let prefix_id = native || !matches!(block, Block::Table(..) | Block::Figure(..));
             tree::block_attrs(block, |attr| {
                 if prefix_id {
                     rename(attr);

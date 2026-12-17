@@ -103,6 +103,41 @@ fn reads_spine_metadata_links_and_cover() {
 }
 
 #[test]
+fn native_links_find_table_and_figure_ids() {
+    let bytes = fixture(
+        OPF,
+        r##"<p><a href="../two.xhtml#hours">Hours</a> <a href="../two.xhtml#map">Map</a></p>"##,
+        r##"<table id="hours"><tbody><tr><td>12</td></tr></tbody></table>
+        <figure id="map"><img src="images/cover.png" alt="Map"/><figcaption>Map</figcaption></figure>"##,
+    );
+    for (mode, expected_ids) in [
+        (
+            weavon_core::CompatMode::Native,
+            ["two.xhtml_hours", "two.xhtml_map"],
+        ),
+        (weavon_core::CompatMode::Pandoc3_14, ["hours", "map"]),
+    ] {
+        let doc = read(&bytes, &mut Context::pure().with_compat(mode)).unwrap();
+        let mut ids = Vec::new();
+        for block in &doc.blocks {
+            match block {
+                Block::Table(table) => ids.push(table.attr.id.as_str()),
+                Block::Figure(figure) => ids.push(figure.0.id.as_str()),
+                _ => {}
+            }
+        }
+        let mut links = Vec::new();
+        weavon_ast::walk::query_inlines(&doc.blocks, |inline| {
+            if let Inline::Link(link) = inline {
+                links.push(link.2.url.clone());
+            }
+        });
+        assert_eq!(ids, expected_ids);
+        assert_eq!(links, ["#two.xhtml_hours", "#two.xhtml_map"]);
+    }
+}
+
+#[test]
 fn native_links_keep_chapters_with_the_same_filename_distinct() {
     let package = OPF
         .replace("text/one.xhtml", "north/details.xhtml")
