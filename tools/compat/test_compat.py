@@ -524,8 +524,11 @@ class ProofCollectorTests(unittest.TestCase):
                                    "tool": "tools/compat contract suite with mock", "passed": 23, "total": 24})
         self.assertEqual(sorted(path.name for path in (folder / "out").iterdir()), ["compat-gotenberg.json", "compat-tika.json"])
         schema = json.loads(proof_collector.SCHEMA.read_text())
-        self.assertEqual(proof_collector.problems({**receipt, "gate": "word-ssim"}, schema), [])
-        self.assertIn("note: site/data/proof.schema.json lists no gate compat-gotenberg", output)
+        self.assertEqual(proof_collector.problems(receipt, schema), [])
+        tika = json.loads((folder / "out/compat-tika.json").read_text())
+        self.assertEqual(tika["gate"], "compat-tika")
+        self.assertEqual(proof_collector.problems(tika, schema), [])
+        self.assertIn("proof_collector: 2/2 receipts conform (2 companion, 0 scorecard)", output)
 
     def test_a_receipt_outside_the_schema_fails_and_writes_nothing(self):
         cases = {
@@ -540,17 +543,17 @@ class ProofCollectorTests(unittest.TestCase):
                 self.assertIn(message, output)
                 self.assertFalse((folder / "out").exists())
 
-    def test_scorecards_must_match_the_schema_without_the_companion_gates(self):
+    def test_scorecards_accept_a_known_gate_and_reject_an_unknown_gate(self):
         folder, report = temporary_folder(self), temporary_folder(self) / "report.json"
         good = {**{key: REPORT[key] for key in ("command", "commit", "measured_utc")},
                 "schema": 1, "gate": "word-ssim", "passed": 9, "total": 10, "threshold": 0.98}
         (folder / "good.json").write_text(json.dumps(good))
-        (folder / "companion.json").write_text(json.dumps({**good, "gate": "compat-tika"}))
+        (folder / "unknown.json").write_text(json.dumps({**good, "gate": "unknown-gate"}))
         report.write_text(json.dumps(REPORT))
         code, output = quiet(proof_collector.main, ["--report", str(report), "--scorecards", str(folder)])
         self.assertEqual(code, 1)
         self.assertIn(f"ok {folder / 'good.json'}", output)
-        self.assertIn(f"fail {folder / 'companion.json'}: $.gate must be one of", output)
+        self.assertIn(f"fail {folder / 'unknown.json'}: $.gate must be one of", output)
         self.assertIn("proof_collector: 3/4 receipts conform (2 companion, 2 scorecard)", output)
 
     def test_an_input_that_cannot_be_read_is_exit_2(self):

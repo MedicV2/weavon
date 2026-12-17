@@ -26,6 +26,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before you change code. [`do
 | `plugins/vscode/` | The VS Code extension |
 | `plugins/weavon.nvim/` | The Neovim plugin |
 | `plugins/vim-weavon/` | The Vim plugin |
+| `plugins/ocr/` | The offline optical character recognition (OCR) program for scanned pages |
 | `plugins/packs/` | The WebAssembly plugin packs, in a Cargo workspace that the root `Cargo.toml` excludes |
 | `packaging/homebrew/` | The Homebrew formula of the `weavon/homebrew-tap` repository |
 | `packaging/homebrew-core/` | The Homebrew formula that builds from source, for `homebrew-core` |

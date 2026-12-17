@@ -37,7 +37,7 @@ The output has one line for each suite and one `FAIL` line for each failed check
 python3 -B tools/compat/proof_collector.py --report selftest.json --out receipts
 ```
 
-The collector makes one receipt for each suite of the report. The gate of a receipt is `compat-SERVICE`. The collector checks each receipt against `site/data/proof.schema.json` with the validator of `tools/site/site_proof.py`. The schema does not list the `compat-*` gates, so the collector adds them to the gate list for these receipts and prints a note. Each eval scorecard must match the schema with no change. The scorecards are the JSON files in `spec/proof/`, or in the paths after `--scorecards`.
+The collector makes one receipt for each suite of the report. The gate of a receipt is `compat-SERVICE`. The collector checks each receipt against `site/data/proof.schema.json` with the validator of `tools/site/site_proof.py`. Each eval scorecard must match the same schema. The scorecards are the JSON files in `spec/proof/`, or in the paths after `--scorecards`.
 
 The exit code is 0 when each receipt and each scorecard conforms. It is 1 when one does not, and then `--out` writes no file. It is 2 when an input file cannot be read.
 

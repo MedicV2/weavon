@@ -361,10 +361,10 @@ class WorkflowAuditTests(GateTestCase):
             root = Path(tmp)
             self._seed_workflows(root)
             ci = root / ".github/workflows/ci.yml"
-            ci.write_text(ci.read_text(encoding="utf-8").replace("Install LuaJIT and Vim for the editor plugin tests", "Install LuaJIT"), encoding="utf-8")
+            ci.write_text(ci.read_text(encoding="utf-8").replace("Install LuaJIT, Vim and Poppler for the editor and PDF tests", "Install LuaJIT"), encoding="utf-8")
             stale = gate.workflow_audit.stale_non_check_steps(root)
             self.assertEqual(len(stale), 1, stale)
-            self.assertIn("'Install LuaJIT and Vim for the editor plugin tests': NON_CHECK_STEPS names a step that does not exist", stale[0])
+            self.assertIn("'Install LuaJIT, Vim and Poppler for the editor and PDF tests': NON_CHECK_STEPS names a step that does not exist", stale[0])
             self.assertFails(gate.check_workflow_gate_audit(gate.GateContext(root=root, profile="ci")))
 
     def test_each_non_check_step_has_a_reason(self) -> None:

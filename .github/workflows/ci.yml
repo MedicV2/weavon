@@ -45,10 +45,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fonts-noto-cjk
-      - name: Install LuaJIT and Vim for the editor plugin tests
+      - name: Install LuaJIT, Vim and Poppler for the editor and PDF tests
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends luajit vim
+          sudo apt-get install -y --no-install-recommends luajit vim poppler-utils
       - name: Install Asciidoctor 2.0.26 with a SHA-256 check
         run: |
           gem fetch asciidoctor -v 2.0.26

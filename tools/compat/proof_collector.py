@@ -6,10 +6,9 @@ Usage: proof_collector.py --report SELFTEST.json [--scorecards PATH ...] [--out 
 `server.py --selftest --report SELFTEST.json` writes the report. The collector
 makes one receipt for each companion service, with the gate `compat-SERVICE`,
 and checks it against site/data/proof.schema.json with the validator of
-tools/site/site_proof.py. The schema does not list the companion gates yet, so
-the collector adds them to the gate enum and prints a note. Each eval scorecard
-(each JSON file under --scorecards, default spec/proof) must match the schema
-without a change. Exit code: 0 when each receipt and scorecard conforms, 1 when
+tools/site/site_proof.py. Each eval scorecard (each JSON file under
+--scorecards, default spec/proof) must match the same schema.
+Exit code: 0 when each receipt and scorecard conforms, 1 when
 one does not, and 2 when an input file cannot be read.
 """
 
@@ -24,8 +23,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = ROOT / "site/data/proof.schema.json"
 sys.path.insert(0, str(ROOT / "tools/site"))
 from site_proof import schema_problems  # noqa: E402
-
-COMPANION_GATES = ("compat-gotenberg", "compat-tika", "compat-docling", "compat-unstructured")
 
 
 def receipts(report: dict) -> dict[str, dict[str, object]]:
@@ -42,12 +39,6 @@ def receipts(report: dict) -> dict[str, dict[str, object]]:
         }
         for name, suite in sorted(report["suites"].items())
     }
-
-
-def companion_schema(schema: dict) -> dict:
-    gate = schema["properties"]["gate"]
-    enum = [*gate["enum"], *(name for name in COMPANION_GATES if name not in gate["enum"])]
-    return {**schema, "properties": {**schema["properties"], "gate": {**gate, "enum": enum}}}
 
 
 def problems(receipt: object, schema: dict) -> list[str]:
@@ -76,17 +67,12 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(f"proof_collector: cannot read the input: {type(error).__name__}: {error}", file=sys.stderr)
         return 2
-    checked = [(gate, receipt, companion_schema(schema)) for gate, receipt in made.items()]
-    checked += [(path, card, schema) for path, card in cards.items()]
+    checked = [*made.items(), *cards.items()]
     failures = 0
-    for label, value, rules in checked:
-        found = problems(value, rules)
+    for label, value in checked:
+        found = problems(value, schema)
         failures += bool(found)
         print(f"{'fail' if found else 'ok'} {label}" + (f": {'; '.join(found)}" if found else ""))
-    missing = [gate for gate in COMPANION_GATES if gate not in schema["properties"]["gate"]["enum"]]
-    if missing:
-        print(f"note: {SCHEMA.relative_to(ROOT)} lists no gate {', '.join(missing)}. "
-              "weavon.org/proof shows these receipts after GATES in tools/site/site_proof.py names them.")
     print(f"proof_collector: {len(checked) - failures}/{len(checked)} receipts conform "
           f"({len(made)} companion, {len(cards)} scorecard)")
     if args.out and not failures:
