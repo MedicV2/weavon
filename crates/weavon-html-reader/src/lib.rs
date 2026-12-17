@@ -818,6 +818,15 @@ mod tests {
     }
 
     #[test]
+    fn code_blocks_turn_br_elements_into_newlines() {
+        let input = r#"<pre><code class="language-text"><span>First</span><br><br/><span>Third</span><br></code></pre>"#;
+        assert_eq!(
+            blocks(input),
+            r#"[{"t":"CodeBlock","c":[["",["text"],[]],"First\n\nThird"]}]"#
+        );
+    }
+
+    #[test]
     fn an_unclosed_inline_element_is_unknown_markup() {
         let (text, logs) = read_with("<div><b>bold <i>it</div>", &[Extension::NativeDivs]);
         assert_eq!(

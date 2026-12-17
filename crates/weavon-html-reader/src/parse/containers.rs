@@ -85,8 +85,12 @@ impl<'a> Parser<'a> {
             .sum();
         let mut text = Text::with_capacity(cap);
         for tok in slice {
-            if tok.kind() == CompactKind::Text {
-                text.push_str(self.tokens.resolve(self.input, tok.text));
+            match tok.kind() {
+                CompactKind::Text => text.push_str(self.tokens.resolve(self.input, tok.text)),
+                CompactKind::Open if self.tokens.resolve(self.input, tok.text) == "br" => {
+                    text.push('\n');
+                }
+                _ => {}
             }
         }
         if text.ends_with('\n') {
