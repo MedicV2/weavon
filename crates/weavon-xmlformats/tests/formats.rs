@@ -148,6 +148,65 @@ fn native_jats_inline_formula_images_take_a_graphic_and_the_formula_alt_text()
 }
 
 #[test]
+fn native_jats_uses_figure_alt_text_for_one_unlabelled_graphic() -> weavon_core::Result<()> {
+    let input = r#"<article xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.3">
+      <body>
+        <fig id="reservoir">
+          <caption><p>Weekly averages.</p></caption>
+          <alt-text>Water levels rise in May.</alt-text>
+          <graphic xlink:href="reservoir.png"><object-id>survey-42</object-id></graphic>
+        </fig>
+        <fig>
+          <alt-text>All stations.</alt-text>
+          <graphic xlink:href="north.png"><alt-text>North gate.</alt-text></graphic>
+        </fig>
+        <fig>
+          <graphic xlink:href="control.png"/>
+        </fig>
+      </body>
+    </article>"#;
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read("jats", input, &mut context)?;
+    let [
+        Block::Figure(reservoir),
+        Block::Figure(north),
+        Block::Figure(control),
+    ] = doc.blocks.as_slice()
+    else {
+        panic!("Expected three figures");
+    };
+    assert_eq!(reservoir.0.id, "reservoir");
+    let [Block::Plain(caption)] = reservoir.1.long.as_slice() else {
+        panic!("Expected the figure caption");
+    };
+    assert_eq!(weavon_core::shared::stringify(caption), "Weekly averages.");
+    let [Block::Para(content)] = reservoir.2.as_slice() else {
+        panic!("Expected only the reservoir graphic in the figure body");
+    };
+    assert!(
+        matches!(content.as_slice(), [Inline::Image(image)] if image.2.url == "reservoir.png"
+            && weavon_core::shared::stringify(&image.1) == "Water levels rise in May.")
+    );
+    for (figure, name, alt) in [
+        (north, "north.png", "North gate."),
+        (control, "control.png", ""),
+    ] {
+        let image = figure.2.iter().find_map(|block| match block {
+            Block::Para(content) => match content.as_slice() {
+                [Inline::Image(image)] => Some(image),
+                _ => None,
+            },
+            _ => None,
+        });
+        assert!(image.is_some_and(
+            |image| image.2.url == name && weavon_core::shared::stringify(&image.1) == alt
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn jats_divs_choose_the_wrapper_from_the_child_blocks() {
     let plain = || Block::Plain(vec![Inline::Str("Plain".into())]);
     let para = || Block::Para(vec![Inline::Str("Paragraph".into())]);

@@ -608,10 +608,34 @@ impl<'a> Read<'a, '_> {
             };
             caption.long.push(Block::Plain(contents));
         }
+        let mut figure_alt = None;
+        if self.dialect.jats() && self.context.compat_mode().is_native() {
+            let mut graphics = el.children_local("graphic");
+            let mut alternatives = el.children_local("alt-text");
+            if let (Some(graphic), None, Some(alt), None) = (
+                graphics.next(),
+                graphics.next(),
+                alternatives.next(),
+                alternatives.next(),
+            ) && !attr(graphic, "href").is_empty()
+                && graphic.child_local("alt-text").is_none()
+                && graphic.attr_local("alt").is_none()
+                && !el.elements().any(|child| {
+                    matches!(name(child), "alternatives" | "media" | "fig" | "fig-group")
+                })
+            {
+                let text = self.inlines(&alt.children, depth)?;
+                if !text.is_empty() {
+                    figure_alt = Some(text);
+                }
+            }
+        }
+        let use_figure_alt = figure_alt.is_some();
         let mut body = Vec::new();
         for child in el.elements() {
             match name(child) {
                 "title" | "caption" | "label" => {}
+                "alt-text" if use_figure_alt => {}
                 "mediaobject" if docbook => {
                     if let Some(image) = self.image(child, depth)? {
                         body.push(Block::Plain(vec![image]));
@@ -623,7 +647,12 @@ impl<'a> Read<'a, '_> {
                         .into_iter()
                         .chain(child.children_local("graphic"))
                     {
-                        if let Some(image) = self.image(graphic, depth)? {
+                        if let Some(mut image) = self.image(graphic, depth)? {
+                            if let Inline::Image(image) = &mut image
+                                && let Some(alt) = figure_alt.take()
+                            {
+                                image.1 = alt;
+                            }
                             body.push(Block::Para(vec![image]));
                         }
                     }
