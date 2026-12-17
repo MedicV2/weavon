@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use weavon_ast::SortCold as _;
 
 use crate::CrateResult as Result;
@@ -147,6 +149,8 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
             Some((by_id[idx].1, item))
         })
         .collect();
+    let native = context.compat_mode().is_native();
+    let chapter_ids = native.then(|| native_chapter_ids(dir, &spine));
     let basenames: Vec<_> = spine
         .iter()
         .map(|(item, _)| path::basename(item.href).replace(' ', "%20"))
@@ -179,23 +183,26 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
     let mut remaining = table_limit;
     for (item, itemref) in spine {
         context.check_deadline()?;
-        if itemref
-            .attr_unqualified("linear")
-            .is_some_and(|value| value.eq_ignore_ascii_case("no"))
-        {
+        if !is_linear(itemref) {
             continue;
         }
         let name = path::basename(item.href);
-        blocks.push(Block::Para(vec![Inline::span(
-            Attr::new(name, Vec::new(), Vec::new()),
-            Vec::new(),
-        )]));
         let href = path::decode(item.href);
-        // Keep the manifest spelling on the chapter marker. The fragment
-        // prefix uses the decoded name with spaces escaped.
-        let chapter_id = path::decode(name).replace(' ', "%20");
         let archive_path =
             path::resolve(dir, &href).ok_or_else(|| missing(&path::join(dir, &href)))?;
+        // Compat keeps the manifest spelling on the chapter marker.
+        let native_id = chapter_ids.as_ref().and_then(|ids| ids.get(&archive_path));
+        let chapter_id = native_id
+            .cloned()
+            .unwrap_or_else(|| path::decode(name).replace(' ', "%20"));
+        blocks.push(Block::Para(vec![Inline::span(
+            Attr::new(
+                native_id.map_or(name, String::as_str),
+                Vec::new(),
+                Vec::new(),
+            ),
+            Vec::new(),
+        )]));
         // Each occurrence consumes the cumulative archive budget because it
         // also contributes a separate chapter to the document.
         let bytes = entry(media.archive, &archive_path)?;
@@ -265,7 +272,11 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
             match inline {
                 Inline::Link(b) => {
                     let (_, _, target) = &mut **b;
-                    rewrite_link(&mut target.url, &chapter_id, &basenames)
+                    if let Some(ids) = &chapter_ids {
+                        rewrite_native_link(&mut target.url, &archive_path, ids);
+                    } else {
+                        rewrite_link(&mut target.url, &chapter_id, &basenames);
+                    }
                 }
                 Inline::Image(b) if !path::external(&b.2.url) && !b.2.url.starts_with('/') => {
                     let (_, _, target) = &mut **b;
@@ -349,6 +360,57 @@ fn cover<'a>(items: &'a [Item<'a>], metadata: Option<&XmlElement>) -> Option<&'a
                 .find(|item| item.id == name)
                 .or_else(|| items.iter().find(|item| item.href == name))
         })
+}
+
+fn is_linear(itemref: &XmlElement) -> bool {
+    !itemref
+        .attr_unqualified("linear")
+        .is_some_and(|value| value.eq_ignore_ascii_case("no"))
+}
+
+fn native_chapter_ids(dir: &str, spine: &[(&Item<'_>, &XmlElement)]) -> BTreeMap<String, String> {
+    let mut ids = BTreeMap::new();
+    let mut used = BTreeSet::new();
+    let mut suffix = 0;
+    for (item, itemref) in spine {
+        if item.mime == "application/xhtml+xml"
+            && is_linear(itemref)
+            && let Some(file) = path::resolve(dir, &path::decode(item.href))
+            && !ids.contains_key(&file)
+        {
+            let mut id = path::basename(&file).replace(' ', "%20");
+            while !used.insert(id.clone()) {
+                suffix += 1;
+                id = format!("epub-chapter-{suffix}");
+            }
+            ids.insert(file, id);
+        }
+    }
+    ids
+}
+
+fn rewrite_native_link(url: &mut Text, file: &str, chapters: &BTreeMap<String, String>) {
+    if path::external(url) {
+        return;
+    }
+    if url == "#" {
+        url.clear();
+        return;
+    }
+    let (target, fragment) = url.split_once('#').unwrap_or((url.as_str(), ""));
+    let id = if target.is_empty() {
+        chapters.get(file)
+    } else {
+        path::resolve(path::parent(file), &path::decode(target))
+            .and_then(|path| chapters.get(&path))
+    };
+    if let Some(id) = id {
+        *url = if fragment.is_empty() {
+            format!("#{id}").into()
+        } else {
+            format!("#{id}_{fragment}").into()
+        };
+    }
 }
 
 fn rewrite_link(url: &mut Text, chapter: &str, basenames: &[String]) {
