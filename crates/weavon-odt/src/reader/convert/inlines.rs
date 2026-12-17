@@ -102,6 +102,8 @@ impl<'a, 'b> Converter<'a, 'b> {
             } else {
                 self.convert_inline_children(el, depth + 1, out)?;
             }
+        } else if is_el(el, TEXT, "ruby") {
+            self.convert_ruby(el, depth + 1, out)?;
         } else if is_el(el, TEXT, "s") {
             let count = space_count(el);
             self.charge_spaces(count)?;
@@ -271,6 +273,23 @@ impl<'a, 'b> Converter<'a, 'b> {
         self.check_depth(depth)?;
         for node in &parent.children {
             self.convert_inline_node(node, depth + 1, out)?;
+        }
+        Ok(())
+    }
+
+    fn convert_ruby(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Inline>) -> Result<()> {
+        if let Some(base) = el.child(TEXT, "ruby-base") {
+            self.convert_inline_children(base, depth, out)?;
+        }
+        if self.context.compat_mode().is_native()
+            && let Some(reading) = el.child(TEXT, "ruby-text")
+        {
+            let reading = self.convert_inlines(reading, depth)?;
+            if !reading.is_empty() {
+                out.push(Inline::Str("(".into()));
+                out.extend(reading);
+                out.push(Inline::Str(")".into()));
+            }
         }
         Ok(())
     }
