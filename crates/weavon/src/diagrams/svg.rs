@@ -4,7 +4,11 @@
 //! holds each shape. The numbers have at most one decimal place, so the
 //! output bytes are the same on each platform.
 
+mod text;
+
 use crate::util::{cat3, push_parts, push_u64};
+
+pub(crate) use text::{label_lines, label_size, text_width};
 
 use super::theme::Theme;
 
@@ -21,6 +25,38 @@ const TITLE_FONT: f64 = 16.0;
 /// The distance from the top of the content to the middle of a diagram
 /// title, in pixels.
 const TITLE_GAP: f64 = 12.0;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Paint<'a> {
+    pub(crate) stroke: Option<&'a str>,
+    pub(crate) stroke_width: Option<&'a str>,
+    pub(crate) dasharray: Option<&'a str>,
+    pub(crate) opacity: Option<&'a str>,
+}
+
+impl Paint<'_> {
+    fn push(&self, out: &mut String, default_stroke: &str) {
+        push_attr_str(out, "stroke", self.stroke.unwrap_or(default_stroke));
+        if let Some(width) = self.stroke_width {
+            push_attr_str(out, "stroke-width", width);
+        }
+        if let Some(dasharray) = self.dasharray {
+            push_attr_str(out, "stroke-dasharray", dasharray);
+        }
+        if let Some(opacity) = self.opacity {
+            push_attr_str(out, "opacity", opacity);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct TextPaint<'a> {
+    pub(crate) fill: Option<&'a str>,
+    pub(crate) font_size: Option<f64>,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) opacity: Option<&'a str>,
+}
 
 /// Appends XML-escaped text (including braces for MDX safety) without `core::fmt`.
 #[inline(never)]
@@ -125,100 +161,10 @@ pub(crate) fn push_svg_header(
 
 /// Writes a number with at most one decimal place: `12`, `12.5`, `-3`.
 /// A value that is not finite gives `0`.
-#[cfg(test)]
 pub(crate) fn num(value: f64) -> String {
     let mut out = String::new();
     push_num(&mut out, value);
     out
-}
-
-/// The advance widths of printable ASCII at 14 px sans-serif, measured in a
-/// browser. The index is the code point minus 32.
-#[allow(
-    clippy::approx_constant,
-    reason = "the values are measured text widths, not mathematical constants"
-)]
-const ASCII_WIDTH: [f64; 95] = [
-    3.141, 4.531, 6.656, 7.781, 7.781, 12.906, 9.531, 3.906, 4.734, 4.734, 6.547, 7.781, 3.906,
-    4.859, 3.906, 5.5, 7.781, 7.781, 7.781, 7.781, 7.781, 7.781, 7.781, 7.781, 7.781, 7.781, 3.906,
-    3.906, 7.781, 7.781, 7.781, 6.641, 13.25, 8.516, 9.203, 8.938, 9.641, 8.25, 7.734, 9.656,
-    10.203, 4.109, 7.5, 9.047, 7.609, 11.375, 10.125, 10.391, 8.875, 10.391, 8.891, 8.359, 8.391,
-    10.109, 8.063, 12.297, 8.031, 7.438, 8.453, 4.734, 5.5, 4.734, 7.781, 7.828, 8.484, 7.891,
-    8.656, 7.141, 8.688, 7.766, 4.563, 7.906, 8.5, 3.859, 3.859, 7.734, 3.984, 12.969, 8.547,
-    8.484, 8.688, 8.688, 5.438, 6.563, 5.281, 8.5, 7.297, 11.234, 6.984, 7.297, 6.656, 4.734,
-    3.781, 4.734, 7.781,
-];
-
-/// Returns the estimated width of one line of text in pixels.
-pub(crate) fn text_width(text: &str) -> f64 {
-    text.chars().map(char_width).sum()
-}
-
-/// The estimated width of one character at the default font size.
-fn char_width(c: char) -> f64 {
-    if is_zero_width(c) {
-        0.0
-    } else if is_wide(c) {
-        FONT_SIZE
-    } else if c.is_ascii() {
-        let index = (c as usize).saturating_sub(32);
-        ASCII_WIDTH.get(index).copied().unwrap_or(FONT_SIZE * 0.6)
-    } else {
-        FONT_SIZE * 0.6
-    }
-}
-
-/// Whether `c` takes no horizontal space, for example a combining mark.
-fn is_zero_width(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x0300..=0x036F
-            | 0x1AB0..=0x1AFF
-            | 0x1DC0..=0x1DFF
-            | 0x200B..=0x200F
-            | 0x2060
-            | 0x20D0..=0x20FF
-            | 0xFE00..=0xFE0F
-            | 0xFE20..=0xFE2F
-            | 0xFEFF
-    )
-}
-
-/// Whether `c` is wide, for example CJK or an emoji.
-fn is_wide(c: char) -> bool {
-    matches!(
-        c as u32,
-        0x1100..=0x115F
-            | 0x2E80..=0xA4CF
-            | 0xAC00..=0xD7A3
-            | 0xF900..=0xFAFF
-            | 0xFE30..=0xFE4F
-            | 0xFF00..=0xFF60
-            | 0xFFE0..=0xFFE6
-            | 0x1F300..=0x1FAFF
-            | 0x20000..=0x3FFFD
-    )
-}
-
-/// Returns the width and the height of a label with one or more lines.
-pub(crate) fn label_size(lines: &[String]) -> (f64, f64) {
-    let width = lines
-        .iter()
-        .map(|line| text_width(line))
-        .fold(0.0, f64::max);
-    let count = lines.len().max(1) as f64;
-    (width, count * LINE_HEIGHT)
-}
-
-/// Splits a label into lines at `<br>`, `<br/>`, `<br />` and new lines.
-pub(crate) fn label_lines(label: &str) -> Vec<String> {
-    let mut text = label.to_owned();
-    for tag in ["<br />", "<br/>", "<br>", "<BR />", "<BR/>", "<BR>"] {
-        text = text.replace(tag, "\n");
-    }
-    text.split('\n')
-        .map(|line| line.trim().to_owned())
-        .collect()
 }
 
 /// The text anchor of a label.
@@ -367,6 +313,37 @@ impl Svg {
         stroke: &str,
         dashed: bool,
     ) {
+        self.rect_painted(
+            x,
+            y,
+            width,
+            height,
+            radius,
+            fill,
+            Paint {
+                stroke: Some(stroke),
+                ..Paint::default()
+            },
+            dashed,
+        );
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each rectangle attribute is a separate argument"
+    )]
+    #[inline(never)]
+    pub(crate) fn rect_painted(
+        &mut self,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        radius: f64,
+        fill: &str,
+        paint: Paint<'_>,
+        dashed: bool,
+    ) {
         self.include_box(x, y, width, height);
         self.body.push_str("<rect");
         push_attr_num(&mut self.body, "x", x);
@@ -377,8 +354,8 @@ impl Svg {
             push_attr_num(&mut self.body, "rx", radius);
         }
         push_attr_str(&mut self.body, "fill", fill);
-        push_attr_str(&mut self.body, "stroke", stroke);
-        if dashed {
+        paint.push(&mut self.body, self.theme.ink);
+        if dashed && paint.dasharray.is_none() {
             self.body.push_str(" stroke-dasharray=\"4 3\"");
         }
         self.body.push_str("/>\n");
@@ -400,6 +377,19 @@ impl Svg {
     /// Adds an ellipse with center `(cx, cy)`.
     #[inline(never)]
     pub(crate) fn ellipse(&mut self, cx: f64, cy: f64, rx: f64, ry: f64, fill: &str) {
+        self.ellipse_painted(cx, cy, rx, ry, fill, Paint::default());
+    }
+
+    #[inline(never)]
+    pub(crate) fn ellipse_painted(
+        &mut self,
+        cx: f64,
+        cy: f64,
+        rx: f64,
+        ry: f64,
+        fill: &str,
+        paint: Paint<'_>,
+    ) {
         self.include_box(cx - rx, cy - ry, 2.0 * rx, 2.0 * ry);
         self.body.push_str("<ellipse");
         push_attr_num(&mut self.body, "cx", cx);
@@ -407,7 +397,7 @@ impl Svg {
         push_attr_num(&mut self.body, "rx", rx);
         push_attr_num(&mut self.body, "ry", ry);
         push_attr_str(&mut self.body, "fill", fill);
-        push_attr_str(&mut self.body, "stroke", self.theme.ink);
+        paint.push(&mut self.body, self.theme.ink);
         self.body.push_str("/>\n");
     }
 
@@ -419,6 +409,18 @@ impl Svg {
     /// Adds a closed polygon with custom stroke color.
     #[inline(never)]
     pub(crate) fn polygon_styled(&mut self, points: &[(f64, f64)], fill: &str, stroke: &str) {
+        self.polygon_painted(
+            points,
+            fill,
+            Paint {
+                stroke: Some(stroke),
+                ..Paint::default()
+            },
+        );
+    }
+
+    #[inline(never)]
+    pub(crate) fn polygon_painted(&mut self, points: &[(f64, f64)], fill: &str, paint: Paint<'_>) {
         for &(x, y) in points {
             self.include(x, y);
         }
@@ -426,32 +428,43 @@ impl Svg {
         push_point_list(&mut self.body, points);
         self.body.push('"');
         push_attr_str(&mut self.body, "fill", fill);
-        push_attr_str(&mut self.body, "stroke", stroke);
+        paint.push(&mut self.body, self.theme.ink);
         self.body.push_str("/>\n");
     }
 
     /// Adds a path with SVG path data. `bounds` gives the box that the
     /// path covers.
-    pub(crate) fn raw_path(&mut self, data: &str, fill: &str, bounds: (f64, f64, f64, f64)) {
+    pub(crate) fn raw_path(
+        &mut self,
+        data: &str,
+        fill: &str,
+        paint: Paint<'_>,
+        bounds: (f64, f64, f64, f64),
+    ) {
         self.include_box(bounds.0, bounds.1, bounds.2, bounds.3);
         push_parts(
             &mut self.body,
-            &[
-                "<path d=\"",
-                data,
-                "\" fill=\"",
-                fill,
-                "\" stroke=\"",
-                self.theme.ink,
-                "\"/>\n",
-            ],
+            &["<path d=\"", data, "\" fill=\"", fill, "\""],
         );
+        paint.push(&mut self.body, self.theme.ink);
+        self.body.push_str("/>\n");
     }
 
     /// Adds an open polyline with optional markers at the start and the end.
     pub(crate) fn polyline(
         &mut self,
         points: &[(f64, f64)],
+        stroke: Stroke,
+        start: Option<Marker>,
+        end: Option<Marker>,
+    ) {
+        self.polyline_painted(points, Paint::default(), stroke, start, end);
+    }
+
+    pub(crate) fn polyline_painted(
+        &mut self,
+        points: &[(f64, f64)],
+        paint: Paint<'_>,
         stroke: Stroke,
         start: Option<Marker>,
         end: Option<Marker>,
@@ -472,16 +485,27 @@ impl Svg {
             self.body.push(' ');
             push_num(&mut self.body, y);
         }
-        push_parts(
-            &mut self.body,
-            &["\" fill=\"none\" stroke=\"", self.theme.ink, "\""],
-        );
+        self.body.push_str("\" fill=\"none\"");
+        paint.push(&mut self.body, self.theme.ink);
         match stroke {
-            Stroke::Solid => self.body.push_str(" stroke-width=\"1.5\""),
-            Stroke::Dashed => self
-                .body
-                .push_str(" stroke-width=\"1.5\" stroke-dasharray=\"5 4\""),
-            Stroke::Thick => self.body.push_str(" stroke-width=\"3\""),
+            Stroke::Solid => {
+                if paint.stroke_width.is_none() {
+                    self.body.push_str(" stroke-width=\"1.5\"");
+                }
+            }
+            Stroke::Dashed => {
+                if paint.stroke_width.is_none() {
+                    self.body.push_str(" stroke-width=\"1.5\"");
+                }
+                if paint.dasharray.is_none() {
+                    self.body.push_str(" stroke-dasharray=\"5 4\"");
+                }
+            }
+            Stroke::Thick => {
+                if paint.stroke_width.is_none() {
+                    self.body.push_str(" stroke-width=\"3\"");
+                }
+            }
         }
         for (marker, attribute) in [(start, "marker-start"), (end, "marker-end")] {
             if let Some(marker) = marker {
@@ -524,14 +548,36 @@ impl Svg {
     /// Adds text. The lines are centered vertically on `y`. `anchor` tells
     /// whether `x` is the left edge or the middle of each line.
     pub(crate) fn text(&mut self, x: f64, y: f64, lines: &[String], anchor: Anchor, bold: bool) {
+        self.text_painted(
+            x,
+            y,
+            lines,
+            anchor,
+            TextPaint {
+                bold,
+                ..TextPaint::default()
+            },
+        );
+    }
+
+    pub(crate) fn text_painted(
+        &mut self,
+        x: f64,
+        y: f64,
+        lines: &[String],
+        anchor: Anchor,
+        paint: TextPaint<'_>,
+    ) {
+        let scale = paint.font_size.map_or(1.0, |size| size / FONT_SIZE);
         let (width, height) = label_size(lines);
+        let (width, height) = (width * scale, height * scale);
         let left = match anchor {
             Anchor::Start => x,
             Anchor::Middle => x - width / 2.0,
             Anchor::End => x - width,
         };
         self.include_box(left, y - height / 2.0, width, height);
-        let first = y - height / 2.0 + LINE_HEIGHT / 2.0;
+        let first = y - height / 2.0 + LINE_HEIGHT * scale / 2.0;
         let anchor = match anchor {
             Anchor::Start => "start",
             Anchor::Middle => "middle",
@@ -542,15 +588,27 @@ impl Svg {
         push_attr_num(&mut self.body, "y", first);
         push_attr_str(&mut self.body, "text-anchor", anchor);
         self.body.push_str(" dominant-baseline=\"central\"");
-        if bold {
+        if let Some(size) = paint.font_size {
+            push_attr_num(&mut self.body, "font-size", size);
+        }
+        if let Some(fill) = paint.fill {
+            push_attr_str(&mut self.body, "fill", fill);
+        }
+        if paint.bold {
             self.body.push_str(" font-weight=\"bold\"");
+        }
+        if paint.italic {
+            self.body.push_str(" font-style=\"italic\"");
+        }
+        if let Some(opacity) = paint.opacity {
+            push_attr_str(&mut self.body, "opacity", opacity);
         }
         self.body.push('>');
         if lines.len() <= 1 {
             push_esc(&mut self.body, lines.first().map_or("", String::as_str));
         } else {
             for (index, line) in lines.iter().enumerate() {
-                let dy = if index == 0 { 0.0 } else { LINE_HEIGHT };
+                let dy = if index == 0 { 0.0 } else { LINE_HEIGHT * scale };
                 self.body.push_str("<tspan");
                 push_attr_num(&mut self.body, "x", x);
                 push_attr_num(&mut self.body, "dy", dy);

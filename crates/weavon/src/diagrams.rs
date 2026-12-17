@@ -35,6 +35,7 @@ mod mermaid;
 mod sequence;
 mod source;
 mod state;
+mod style;
 pub(crate) mod svg;
 #[cfg(test)]
 mod tests;
@@ -50,7 +51,7 @@ use weavon_core::{ByteSpan, Context, Diagnostic, FileId, FormatId, MediaItem, Re
 
 /// The version of the renderers. A change of the output changes this value,
 /// so old cache files do not match.
-pub const RENDERER_VERSION: &str = "weavon-diagrams-25";
+pub const RENDERER_VERSION: &str = "weavon-diagrams-26";
 
 /// The code block classes that name a diagram language.
 const CLASSES: &str = "mermaid dot graphviz d2 pikchr";
@@ -358,7 +359,7 @@ fn safe_cache_dir(dir: &str) -> bool {
 const SVG_ELEMENTS: &str = "svg defs marker path rect circle ellipse polygon line text tspan";
 
 /// The attributes of a drawing.
-const SVG_ATTRIBUTES: &str = "xmlns viewBox width height role aria-label font-family font-size font-weight font-style id refX refY markerWidth markerHeight orient d fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray x y rx ry cx cy r points x1 y1 x2 y2 dy text-anchor dominant-baseline marker-start marker-end";
+const SVG_ATTRIBUTES: &str = "xmlns viewBox width height role aria-label font-family font-size font-weight font-style id refX refY markerWidth markerHeight orient d fill fill-opacity stroke stroke-opacity stroke-width stroke-dasharray opacity x y rx ry cx cy r points x1 y1 x2 y2 dy text-anchor dominant-baseline marker-start marker-end";
 
 /// Returns `true` when `text` has the form of a drawing of the renderers:
 /// only their elements and attributes, no comment, no blank line (which

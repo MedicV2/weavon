@@ -8,6 +8,7 @@ mod config_cases;
 mod dot_cases;
 mod gantt_cases;
 mod span_cases;
+mod style_cases;
 
 fn render(kind: &str, source: &str) -> String {
     render_diagram_svg(kind, source, &DiagramOptions::default())
