@@ -1,4 +1,4 @@
-find	Search the text files in `path` (a file or a folder in the root) for `query`. Returns `matches` with `address`, `path`, `line` and `text`.
+find	Search the text and DOCX files in `path` (a file or a folder in the root) for `query`. Returns `matches` with `address`, `path`, `text` and, in a text file, `line`.
 inspect	Show the format, `revision`, outline and `parts` of a document, each with its `address`.
 read	Read a document, or its part at `address`, in at most `tokens` tokens (default 4000). Returns `text`, `revision` and `truncated`.
 edit	Replace `old` with `new` in a UTF-8 file in the root. Writes a copy (`output`, default NAME.edited.EXT) or, with `in_place` and `expect_sha256`, the file. `dry_run` writes nothing. Returns the changes.
