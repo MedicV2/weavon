@@ -226,6 +226,12 @@ impl SlideReader<'_, '_> {
         let notes_path = related("notesSlide");
         if let Some(path) = &notes_path {
             let parsed = self.package.xml(path)?;
+            let notes_rels = if self.native {
+                Some(rel_index(self.package.relationships(path)?))
+            } else {
+                None
+            };
+            let rich = self.rich(path, notes_rels.as_ref().unwrap_or(&rels), &slides);
             let mut content = Vec::new();
             if let Some(tree) = parsed
                 .root
@@ -236,8 +242,7 @@ impl SlideReader<'_, '_> {
                     placeholder(shape).and_then(|ph| ph.attr_unqualified("type")) == Some("body")
                 }) {
                     if let Some(body) = shape.child(P, "txBody") {
-                        self.rich(path, &rels, &slides)
-                            .body(body, false, &mut content);
+                        rich.body(body, false, &mut content);
                     }
                 }
             }

@@ -1192,6 +1192,74 @@ fn pptx_reference_keeps_the_notes_master_only_for_speaker_notes() {
 }
 
 #[test]
+fn pptx_native_resolves_speaker_note_links_from_the_note_part() {
+    let run = |label| {
+        format!(r#"<a:r><a:rPr><a:hlinkClick r:id="rId3" /></a:rPr><a:t>{label}</a:t></a:r>"#)
+    };
+    let slide_run = run("Handout");
+    let note_run = run("Speaker references");
+    let slide = format!(
+        r#"<p:sld xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"><p:cSld><p:spTree><p:sp><p:txBody><a:p>{slide_run}</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"#
+    );
+    let note = format!(
+        r#"<p:notes xmlns:p="{P}" xmlns:a="{A}" xmlns:r="{R}"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body" /></p:nvPr></p:nvSpPr><p:txBody><a:p>{note_run}</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"#
+    );
+    let slide_url = "https://example.org/audience-handout";
+    let note_url = "https://example.org/notes-reference";
+    let hyperlink = |url| {
+        format!(
+            r#"<Relationship Id="rId3" Type="{R}/hyperlink" Target="{url}" TargetMode="External" />"#
+        )
+    };
+    let slide_link = hyperlink(slide_url);
+    let note_link = hyperlink(note_url);
+    let bytes = zipped(&[
+        (
+            "ppt/presentation.xml",
+            &format!(
+                r#"<p:presentation xmlns:p="{P}" xmlns:r="{R}"><p:sldIdLst><p:sldId id="256" r:id="slide" /></p:sldIdLst></p:presentation>"#
+            ),
+        ),
+        (
+            "ppt/_rels/presentation.xml.rels",
+            &format!(
+                r#"<Relationships xmlns="{RELS}"><Relationship Id="slide" Type="{R}/slide" Target="slides/slide1.xml" /></Relationships>"#
+            ),
+        ),
+        ("ppt/slides/slide1.xml", &slide),
+        (
+            "ppt/slides/_rels/slide1.xml.rels",
+            &format!(
+                r#"<Relationships xmlns="{RELS}">{slide_link}<Relationship Id="notes" Type="{R}/notesSlide" Target="../notesSlides/notesSlide1.xml" /></Relationships>"#
+            ),
+        ),
+        ("ppt/notesSlides/notesSlide1.xml", &note),
+        (
+            "ppt/notesSlides/_rels/notesSlide1.xml.rels",
+            &format!(r#"<Relationships xmlns="{RELS}">{note_link}</Relationships>"#),
+        ),
+    ]);
+    let doc = read("pptx", &bytes, &mut native()).unwrap();
+    let linked = |label, url| {
+        Block::Para(vec![Inline::link(
+            Attr::default(),
+            words(label),
+            Target::new(url, ""),
+        )])
+    };
+    assert_eq!(
+        doc.blocks[1..],
+        [
+            linked("Handout", slide_url),
+            Block::div(
+                Attr::new("", vec!["notes".into()], vec![]),
+                vec![linked("Speaker references", note_url)]
+            ),
+        ]
+    );
+}
+
+#[test]
 fn native_pptx_round_trip_preserves_layout_notes_columns_and_merges() {
     let source = native_presentation();
     let mut ctx = shadow_context();
