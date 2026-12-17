@@ -4,8 +4,8 @@
  "totals": {
   "units": 4170,
   "run": 2231,
-  "pass": 2223,
-  "fail": 8,
+  "pass": 2228,
+  "fail": 3,
   "skipped": 1939,
   "excluded": 0,
   "unsupported": 1939
@@ -13,14 +13,14 @@
  "groups": {
   "command": {
    "run": 1884,
-   "pass": 1879,
-   "fail": 5,
+   "pass": 1881,
+   "fail": 3,
    "excluded": 0
   },
   "old": {
    "run": 174,
-   "pass": 172,
-   "fail": 2,
+   "pass": 174,
+   "fail": 0,
    "excluded": 0
   },
   "readers/docx": {
@@ -43,8 +43,8 @@
   },
   "readers/pptx": {
    "run": 1,
-   "pass": 0,
-   "fail": 1,
+   "pass": 1,
+   "fail": 0,
    "excluded": 0
   },
   "readers/rtf": {
@@ -1230,6 +1230,7 @@
   "command/72a5da125b3709fd",
   "command/72b4a9b3f12693dc",
   "command/72ed6d198f2d0563",
+  "command/73038adc0eec2861",
   "command/7325067a6a1f0bd7",
   "command/734a9719495c2b2d",
   "command/734b9ecbee383051",
@@ -2067,6 +2068,7 @@
   "command/e3e8550d047dda67",
   "command/e3f2d979ae705498",
   "command/e457dd4496484368",
+  "command/e45fa89827dfdb80",
   "command/e4657e9b5b035069",
   "command/e489833d87b2d033",
   "command/e48bac3edb80a8ce",
@@ -2339,6 +2341,7 @@
   "old/66f04ec2bde2eaf3",
   "old/6898ae2cdbc6cc60",
   "old/69c57998bded0484",
+  "old/69eb4a2573833a86",
   "old/6a83ca4a733c9a2a",
   "old/6b2cd60941b67d06",
   "old/6e0e0e07c115429b",
@@ -2356,6 +2359,7 @@
   "old/80964c70b0dd0bd0",
   "old/81826c28197a39f1",
   "old/8293c0d4d5de1271",
+  "old/83ecaccd7fb54a1b",
   "old/88f958550374b88e",
   "old/8b285a57c138c3fc",
   "old/8b5cc928fc481831",
@@ -2593,6 +2597,7 @@
   "readers/odt/f785ca1299731d7c",
   "readers/odt/fae9bd64d8979221",
   "readers/odt/fe1355eb130192a2",
+  "readers/pptx/b1ab7aa030ba8cf2",
   "readers/rtf/054e195ca82803eb",
   "readers/rtf/3ccc9cf034ebb9af",
   "readers/rtf/3e651790cd55652d",
@@ -2614,12 +2619,7 @@
  "failing": [
   "command/19156be4be225979",
   "command/4321d7b6b73130a9",
-  "command/4dbf9efcffd49b53",
-  "command/73038adc0eec2861",
-  "command/e45fa89827dfdb80",
-  "old/69eb4a2573833a86",
-  "old/83ecaccd7fb54a1b",
-  "readers/pptx/b1ab7aa030ba8cf2"
+  "command/4dbf9efcffd49b53"
  ],
  "excluded_tests": {}
 }

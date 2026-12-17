@@ -1961,6 +1961,7 @@ SCOPE_OF: dict[str, str] = {"pandoc_testsuite_of": "pandoc_testsuite_units"}
 
 def _scope_findings(rel: str, text: str, tokens: dict[str, FactToken]) -> list[Finding]:
     findings: list[Finding] = []
+    text = _mask_ranges(text, _history_ranges(rel, text)[0])
     for shown_key, scope_key in SCOPE_OF.items():
         shown, scope = tokens[shown_key].value, tokens[scope_key].value
         positions = [text.find(form) for form in (shown, shown.replace(" of ", " / ")) if form in text]

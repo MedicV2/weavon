@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "measured_by": "tools/server/server.py --timeout 30 at 0ce19776, Apple M1 (arm64), 2026-12-15",
+  "measured_by": "tools/server/server.py --timeout 30 at b9af89cf, Apple M5 Max (arm64), 2026-12-17",
   "recordedFor": "v0.3.1",
   "oracle": "Pandoc 3.14",
   "conversionTimeout": 30,

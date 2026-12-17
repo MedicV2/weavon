@@ -14,7 +14,9 @@ use super::blocks::is_caption_style;
 use super::document::trim_all_block_edges;
 use super::formatting::tokenize_plain_inlines;
 use super::runs::RunAtom;
-use super::{BodyItem, Converter, ParaExtra, PartSource, map_read_error, optional_part};
+use super::{
+    BodyItem, Converter, ParaExtra, ParsedPara, PartSource, map_read_error, optional_part,
+};
 use crate::ns::DocxNs;
 use crate::xml::{
     CompactDoc, ElemId, ElemRef, FULL_PARSE_COST_PER_BYTE, KnownTag, MAX_INDEX, SVG_NS_ID,
@@ -394,15 +396,20 @@ impl<'a, 'b> Converter<'a, 'b> {
         }
 
         self.active_notes[kind as usize].push(Text::from(id));
+        let outer_moved_text = std::mem::take(&mut self.moved_mark_text);
         let parsed = self.parse_body_children(
             note_el,
             &part.ns,
             &part.part_path,
             PartRels::Lazy(&part.rels),
         );
+        let note_moved_text = std::mem::replace(&mut self.moved_mark_text, outer_moved_text);
         self.active_notes[kind as usize].pop();
-        let mut blocks = self.build_blocks(parsed?, false, false)?;
-        trim_all_block_edges(&mut blocks, self.keep_heading_edges());
+        let mut items = parsed?;
+        if !note_moved_text.is_empty() {
+            items.push(BodyItem::Para(ParsedPara::moved_text(note_moved_text)));
+        }
+        let blocks = self.build_blocks(items, false, false)?;
         if !blocks.is_empty() {
             self.has_notes = true;
         }

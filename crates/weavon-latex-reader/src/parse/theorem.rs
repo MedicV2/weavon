@@ -38,7 +38,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let Some(definition) = self.theorems.definitions.get(name).cloned() else {
             return self.div_body(name, blocks);
         };
-        let subtitle = self.bracket_inlines()?;
+        let subtitle = self.before_group(|parser| parser.bracket_inlines())?;
         self.skip_blank();
         let mut body = self.blocks(End::Environment(name))?;
         let label = first_label(&body).unwrap_or_default();

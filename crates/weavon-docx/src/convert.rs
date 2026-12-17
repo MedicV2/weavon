@@ -374,6 +374,16 @@ impl ParsedPara {
         }
     }
 
+    fn moved_text(inlines: Vec<Inline>) -> Self {
+        Self {
+            inlines,
+            rule: false,
+            only_rule: false,
+            holds_moved_text: true,
+            ..Self::rule_only()
+        }
+    }
+
     #[inline]
     fn has_extra_blocks(&self) -> bool {
         self.extra

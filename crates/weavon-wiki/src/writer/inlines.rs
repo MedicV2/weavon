@@ -34,11 +34,21 @@ impl Writer<'_> {
             {
                 out.push_str("<nowiki/>");
             }
-            let isolated = out.ends_with(' ')
-                && matches!(
-                    items.get(index + 1),
-                    Some(Inline::Space | Inline::SoftBreak)
-                );
+            let edges = JiraEdges {
+                isolated: out.ends_with(' ')
+                    && matches!(
+                        items.get(index + 1),
+                        Some(Inline::Space | Inline::SoftBreak)
+                    ),
+                last_char_before: match index.checked_sub(1).and_then(|before| items.get(before)) {
+                    Some(Inline::Str(text)) => text.chars().next_back(),
+                    _ => None,
+                },
+                first_char_after: match items.get(index + 1) {
+                    Some(Inline::Str(text)) => text.chars().next(),
+                    _ => None,
+                },
+            };
             if self.wiki == Wiki::Media && matches!(item, Inline::Space | Inline::SoftBreak) {
                 let trailing_only_dropped =
                     trim_end
@@ -62,7 +72,7 @@ impl Writer<'_> {
                     continue;
                 }
             }
-            out.push_str(&self.inline(item, adjacent, isolated, depth)?);
+            out.push_str(&self.inline(item, adjacent, edges, depth)?);
         }
         Ok(out)
     }
@@ -75,7 +85,7 @@ impl Writer<'_> {
         &mut self,
         item: &Inline,
         adjacent: bool,
-        isolated: bool,
+        edges: JiraEdges,
         depth: usize,
     ) -> Result<String> {
         Ok(match item {
@@ -87,7 +97,7 @@ impl Writer<'_> {
                 ),
                 Wiki::Media => escape_html(text, Quotes::Double),
                 Wiki::Doku => escape_doku(text),
-                Wiki::Jira => escape_jira(text, isolated),
+                Wiki::Jira => escape_jira(text, edges),
                 Wiki::Creole => text.to_string(),
             },
             Inline::Space => " ".into(),
@@ -138,7 +148,9 @@ impl Writer<'_> {
                         "</code>",
                     ),
                     Wiki::Doku => weavon_data::concat3("''%%", text, "%%''"),
-                    Wiki::Jira => weavon_data::concat3("{{", &(escape_jira(text, false)), "}}"),
+                    Wiki::Jira => {
+                        weavon_data::concat3("{{", &(escape_jira(text, JiraEdges::default())), "}}")
+                    }
                     Wiki::Creole => text.to_string(),
                 }
             }
@@ -622,16 +634,25 @@ fn escape_jira_math(tex: &str) -> String {
     out
 }
 
-fn jira_word_neighbor(ch: char) -> bool {
-    !ch.is_whitespace() && !"_+-^*~!&|[]{}\\(?;:".contains(ch)
+#[derive(Clone, Copy, Default)]
+struct JiraEdges {
+    isolated: bool,
+    last_char_before: Option<char>,
+    first_char_after: Option<char>,
 }
 
-fn escape_jira(text: &str, isolated: bool) -> String {
+/// Pandoc reads an ASCII space as the end of a word, but other white space
+/// as a character of the word.
+fn jira_plain_neighbor(ch: char) -> bool {
+    ch != ' ' && !"_+-^*~!&|[]{}\\(?;:".contains(ch)
+}
+
+fn escape_jira(text: &str, edges: JiraEdges) -> String {
     const FACES: [&str; 10] = [
         ":P", ":D", ":)", ":(", ";)", "(/)", "(x)", "(y)", "(n)", "(i)",
     ];
     let mut out = String::new();
-    let mut previous = None;
+    let mut previous = edges.last_char_before;
     let mut chars = text.char_indices().peekable();
     while let Some((at, ch)) = chars.next() {
         if matches!(ch, ':' | ';' | '(')
@@ -648,16 +669,15 @@ fn escape_jira(text: &str, isolated: bool) -> String {
             }
             continue;
         }
-        let next = chars.peek().map(|&(_, ch)| ch);
-        let in_word =
-            previous.is_some_and(jira_word_neighbor) && next.is_some_and(jira_word_neighbor);
-        let separated = (isolated && text.len() == 1)
-            || previous.is_some_and(char::is_whitespace) && next.is_some_and(char::is_whitespace);
-        if ch == '\\' && !in_word && !separated {
+        let next = chars.peek().map(|&(_, ch)| ch).or(edges.first_char_after);
+        let plain = (edges.isolated && text.len() == 1)
+            || previous == Some(' ') && next == Some(' ')
+            || previous.is_some_and(jira_plain_neighbor) && next.is_some_and(jira_plain_neighbor);
+        if ch == '\\' && !plain {
             out.push_str("&bsol;");
         } else {
             let mark = "_+-^*~!&|[](".contains(ch);
-            if matches!(ch, '{' | '}') || mark && !in_word && !separated {
+            if matches!(ch, '{' | '}') || mark && !plain {
                 out.push('\\');
             }
             out.push(ch);

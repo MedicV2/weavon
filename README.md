@@ -307,17 +307,16 @@ We compare Weavon with <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->. Th
 | Extensions | <!-- fact:extensions_of -->90 of 90<!-- /fact --> pass | [`spec/capabilities.json`](spec/capabilities.json) |
 | Options | <!-- fact:options_of -->108 of 109<!-- /fact --> pass, <!-- fact:options_partial -->0<!-- /fact --> partial, 0 fail | [`spec/capabilities.json`](spec/capabilities.json) |
 | Real documents (<!-- fact:corpus_docs -->230<!-- /fact --> open-license documents, <!-- fact:corpus_formats -->3<!-- /fact --> output formats) | <!-- fact:corpus_of -->690 of 690<!-- /fact --> equal | [`spec/corpus.json`](spec/corpus.json) |
-| <!-- fact:pandoc_testsuite_oracle -->Pandoc 3.14<!-- /fact --> test suite (run outside this repository) | <!-- fact:pandoc_testsuite_of -->2,223 of 2,231<!-- /fact --> pass. [`docs/PANDOC_TESTSUITE.md`](docs/PANDOC_TESTSUITE.md#results) gives the cause of each of the <!-- fact:pandoc_testsuite_failing -->8<!-- /fact --> failures. | [`spec/pandoc-testsuite.json`](spec/pandoc-testsuite.json) |
+| <!-- fact:pandoc_testsuite_oracle -->Pandoc 3.14<!-- /fact --> test suite (run outside this repository) | <!-- fact:pandoc_testsuite_of -->2,228 of 2,231<!-- /fact --> pass. [`docs/PANDOC_TESTSUITE.md`](docs/PANDOC_TESTSUITE.md#results) gives the cause of each of the <!-- fact:pandoc_testsuite_failing -->3<!-- /fact --> failures. | [`spec/pandoc-testsuite.json`](spec/pandoc-testsuite.json) |
 | Server mode over HTTP and CGI (recorded for <!-- fact:weavon_version_v -->v0.3.1<!-- /fact -->) | <!-- fact:server_matrix_of -->67,885 of 67,900<!-- /fact --> units equal (<!-- fact:server_matrix_pct -->99.98%<!-- /fact -->). <!-- fact:server_deliberate -->15<!-- /fact --> units differ on purpose. <!-- fact:server_groups_of -->93 of 97<!-- /fact --> parity groups pass over both transports, and the other groups differ only by these units. | [`tools/server/`](tools/server/) |
 | Lua 5.4 API names | <!-- fact:lua_of -->468 of 468<!-- /fact --> equal (<!-- fact:lua_pct -->100%<!-- /fact -->) | [`crates/weavon-lua/MODULES.md`](crates/weavon-lua/MODULES.md) |
 
 A unit is equal when its output, its warnings and its exit code are equal to
 those of Pandoc. The <!-- fact:server_deliberate -->15<!-- /fact --> server units that do not match are intentional differences,
 explained in [Differences from Pandoc](#differences-from-pandoc). The test
-suite has open bugs. Of its <!-- fact:pandoc_testsuite_failing -->8<!-- /fact --> failures, <!-- fact:pandoc_testsuite_regressions -->4<!-- /fact --> are regressions
-against `spec/pandoc-testsuite-baseline.json`. The other failures are a
-SmartArt text difference in the PPTX reader and the shell completion tests,
-which Weavon writes on purpose. [`docs/PANDOC_TESTSUITE.md`](docs/PANDOC_TESTSUITE.md#results)
+suite has <!-- fact:pandoc_testsuite_regressions -->0<!-- /fact --> regressions against `spec/pandoc-testsuite-baseline.json`.
+Its <!-- fact:pandoc_testsuite_failing -->3<!-- /fact --> failures are the shell completion tests, which Weavon writes on
+purpose. [`docs/PANDOC_TESTSUITE.md`](docs/PANDOC_TESTSUITE.md#results)
 gives the cause of each failure. The Pandoc test tree has <!-- fact:pandoc_testsuite_units -->4,170<!-- /fact --> tests.
 <!-- fact:pandoc_testsuite_not_applicable -->1,939<!-- /fact --> of them are Haskell unit tests inside Pandoc. They are not
 applicable to a black-box run, and the test suite numbers do not count them.

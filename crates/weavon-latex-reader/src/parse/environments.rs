@@ -422,7 +422,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// `\begin`.
     fn proof(&mut self, name: &str) -> R<Block> {
         let mut heading = Inlines(
-            self.bracket_inlines()?
+            self.before_group(|parser| parser.bracket_inlines())?
                 .unwrap_or_else(|| vec![Inline::Str("Proof".into())]),
         );
         heading.push_str(".");
@@ -587,11 +587,11 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             self.skip_word_spaces();
             let term = if name == "description" {
                 match self.bracket_tokens() {
-                    Some(tokens) => Some(self.inlines_of(tokens)?),
+                    Some(tokens) => Some(self.option_inlines_of(tokens)?),
                     None => None,
                 }
             } else {
-                self.bracket_inlines()?
+                self.scope(|parser| parser.bracket_inlines())?
             };
             if name == "description" && term.is_none() && in_item {
                 let mut gap = self.scan().peekable();

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Verify crate NOTICE.md packages and linked dependency licence expressions in THIRD_PARTY_NOTICES.md."""
+"""Verify crate NOTICE.md packages, linked dependency licence expressions in THIRD_PARTY_NOTICES.md,
+and a notice for each font file."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tomllib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from tool_missing import EXIT_TOOL_MISSING
 
@@ -18,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 LINKED_DEPS_ROW_MATERIAL = "Other Rust dependencies linked by the program"
 
 SKIP_DIR_PARTS = {"target", "fuzz", "tests", "tools"}
+FONT_SUFFIXES = {".ttf", ".otf", ".ttc", ".woff", ".woff2"}
+FONT_SKIP_DIRS = {"target", "node_modules"}
 SOURCE_SUFFIXES = {".rs", ".c", ".h", ".lua", ".txt", ".tsv"}
 
 # Case-insensitive markers for ported, translated, reimplemented, or derived upstream code/data.
@@ -540,6 +544,35 @@ def check_linked_dep_licences(
     return errors
 
 
+def font_files(root: Path) -> list[PurePosixPath]:
+    found = []
+    for directory, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if f not in FONT_SKIP_DIRS and not f.startswith("."))
+        for name in sorted(files):
+            if Path(name).suffix.lower() in FONT_SUFFIXES:
+                found.append(PurePosixPath(Path(directory, name).relative_to(root).as_posix()))
+    return found
+
+
+def names_font(text: str, path: PurePosixPath) -> bool:
+    return any(f"`{name}`" in text for name in (path, path.parent, f"{path.parent}/"))
+
+
+def check_font_notices(root: Path) -> list[str]:
+    notices_path = root / "THIRD_PARTY_NOTICES.md"
+    notices = notices_path.read_text(encoding="utf-8") if notices_path.is_file() else ""
+    errors = []
+    for path in font_files(root):
+        if not names_font(notices, path):
+            errors.append(f"{path}: no row of THIRD_PARTY_NOTICES.md names this font file or its folder")
+        if path.parts[0] == "crates" and len(path.parts) > 2:
+            notice_path = root / "crates" / path.parts[1] / "NOTICE.md"
+            notice = notice_path.read_text(encoding="utf-8") if notice_path.is_file() else ""
+            if not names_font(notice, PurePosixPath(*path.parts[2:])):
+                errors.append(f"{path}: crates/{path.parts[1]}/NOTICE.md does not name this font file or its folder")
+    return errors
+
+
 def check_notices(root: Path, run_cargo: bool = True) -> tuple[list[str], list[str]]:
     """Check all covered crates. Returns (checked_crates, errors)."""
     covered, errors = crates_from_root_notices(root)
@@ -575,6 +608,7 @@ def check_notices(root: Path, run_cargo: bool = True) -> tuple[list[str], list[s
 
     if run_cargo:
         errors.extend(check_linked_dep_licences(root))
+    errors.extend(check_font_notices(root))
 
     return all_crates, errors
 

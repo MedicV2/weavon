@@ -549,7 +549,7 @@ impl SlideReader<'_, '_> {
                 .to_owned(),
             None => String::new(),
         };
-        let mut text: Vec<(&str, String)> = Vec::new();
+        let mut text: Vec<(&str, Vec<Inline>)> = Vec::new();
         let mut root = None;
         if let Some(list) = doc.root.child(DGM, "ptLst") {
             for pt in list.children_ns(DGM, "pt") {
@@ -560,7 +560,7 @@ impl SlideReader<'_, '_> {
                     "doc" => root = Some(id),
                     "node" => {
                         if let Some(body) = pt.child(DGM, "t") {
-                            let val = body_text(body);
+                            let val = body_words(body);
                             if let Some((_, slot)) = text.iter_mut().find(|(k, _)| *k == id) {
                                 *slot = val;
                             } else {
@@ -603,6 +603,12 @@ impl SlideReader<'_, '_> {
                     continue;
                 }
                 seen.push(id);
+                let words = |id| {
+                    text.iter()
+                        .find(|&&(k, _)| k == id)
+                        .map_or(&[][..], |(_, words)| words.as_slice())
+                };
+                let mut has_children = false;
                 let mut items = Vec::new();
                 if let Some((_, sub_children)) = children.iter().find(|&&(k, _)| k == id) {
                     for &child_id in sub_children {
@@ -610,20 +616,19 @@ impl SlideReader<'_, '_> {
                             continue;
                         }
                         seen.push(child_id);
-                        if let Some((_, val)) = text.iter().find(|&&(k, _)| k == child_id) {
-                            items.push(vec![Block::Plain(vec![Inline::Str(
-                                weavon_core::shared::text_owned(val.clone()),
-                            )])]);
+                        has_children = true;
+                        let item = words(child_id);
+                        if !item.is_empty() {
+                            items.push(vec![Block::Plain(item.to_vec())]);
                         }
                     }
                 }
-                if !self.native && items.is_empty() {
+                let title = words(id);
+                if !self.native && (!has_children || title.is_empty()) {
                     continue;
                 }
-                if let Some((_, title)) = text.iter().find(|&&(k, _)| k == id) {
-                    blocks.push(Block::Para(vec![Inline::Strong(vec![Inline::Str(
-                        weavon_core::shared::text_owned(title.clone()),
-                    )])]));
+                if !title.is_empty() {
+                    blocks.push(Block::Para(vec![Inline::Strong(title.to_vec())]));
                 }
                 if !items.is_empty() {
                     blocks.push(Block::BulletList(items));
@@ -648,18 +653,31 @@ impl SlideReader<'_, '_> {
 }
 
 fn paragraph_text(para: &XmlElement) -> String {
-    para.children_ns(A, "r")
-        .filter_map(|run| run.child(A, "t"))
-        .map(XmlElement::text)
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut text = String::new();
+    for child in para
+        .elements()
+        .filter(|el| el.name.ns.as_deref() == Some(A))
+    {
+        match child.name.local.as_str() {
+            "r" | "fld" => {
+                if let Some(run) = child.child(A, "t") {
+                    text.push_str(&run.text());
+                }
+            }
+            "br" => text.push('\n'),
+            _ => {}
+        }
+    }
+    text
 }
 
-fn body_text(body: &XmlElement) -> String {
-    body.children_ns(A, "p")
+fn body_words(body: &XmlElement) -> Vec<Inline> {
+    let text = body
+        .children_ns(A, "p")
         .map(paragraph_text)
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    weavon_core::shared::ascii_words_to_inlines(&text)
 }
 
 fn cell_span(cell: &XmlElement, name: &str, limit: usize) -> i64 {

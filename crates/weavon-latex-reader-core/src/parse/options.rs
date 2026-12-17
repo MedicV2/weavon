@@ -157,7 +157,8 @@ impl<'a, 'c> Parser<'a, 'c> {
     /// `{` and `}` nest in the option. Its text is a paragraph that ends at a
     /// token that starts no inline, such as a `}` or a blank line. The raw
     /// text holds the option as this parse reads it, with its macros
-    /// expanded.
+    /// expanded. The option is not a group, so a definition in it stays
+    /// after it.
     pub fn bracket_inlines(&mut self) -> R<Option<Vec<Inline>>> {
         let Some(inner_brackets) = self.open_option(&mut |_| {}) else {
             return Ok(None);
@@ -167,12 +168,10 @@ impl<'a, 'c> Parser<'a, 'c> {
             parser.option_text(inner_brackets, &mut |tok| tokens.push(tok));
             tokens
         });
-        let inlines = self.scope(|parser| {
-            parser.with_tokens(tokens, |parser| {
-                let inlines = parser.inlines(Until::Paragraph)?;
-                while parser.bump().is_some() {}
-                Ok(inlines)
-            })
+        let inlines = self.with_tokens(tokens, |parser| {
+            let inlines = parser.inlines(Until::Paragraph)?;
+            while parser.bump().is_some() {}
+            Ok(inlines)
         })?;
         if inner_brackets.is_some() {
             self.bump();

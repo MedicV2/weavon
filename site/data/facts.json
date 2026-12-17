@@ -115,7 +115,7 @@
       "source": "spec/corpus.json"
     },
     "pandocTestSuitePassing": {
-      "value": 2223,
+      "value": 2228,
       "source": "spec/pandoc-testsuite.json"
     },
     "pandocTestSuiteTotal": {
@@ -169,7 +169,7 @@
       "source": "spec/capabilities.json"
     },
     {
-      "claim": "2,223 of 2,231 tests of the Pandoc 3.14 test suite pass. 4 of the 8 failures are regressions against the test suite baseline, and docs/PANDOC_TESTSUITE.md gives the cause of each failure. 1,939 of the 4,170 tests of the tree are Haskell unit tests inside Pandoc, not applicable to a black-box run, and are not counted.",
+      "claim": "2,228 of 2,231 tests of the Pandoc 3.14 test suite pass. 0 of the 3 failures are regressions against the test suite baseline, and docs/PANDOC_TESTSUITE.md gives the cause of each failure. 1,939 of the 4,170 tests of the tree are Haskell unit tests inside Pandoc, not applicable to a black-box run, and are not counted.",
       "source": "spec/pandoc-testsuite.json"
     },
     {

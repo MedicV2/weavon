@@ -486,6 +486,16 @@ impl<'a, 'c> Parser<'a, 'c> {
         result
     }
 
+    /// Runs a rule at the start of a group as if it came before the group,
+    /// so that its local definitions stay after the group ends.
+    pub fn before_group<T>(&mut self, run: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
+        let level = self.group_level;
+        self.group_level = level.saturating_sub(1);
+        let result = run(self);
+        self.group_level = level;
+        result
+    }
+
     pub fn nested<T>(&mut self, run: impl FnOnce(&mut Self) -> R<T>) -> R<T> {
         if self.depth >= self.max_depth {
             return Err(Stop::TooDeep);

@@ -47,8 +47,8 @@ Other options:
   checked". A `--baseline` check then names each of these tests with the
   same reason.
 - `--label NAME` stores the results under the key `NAME` of the `--out` file
-  and keeps the other keys. `spec/pandoc-testsuite.json` has the keys
-  `oracle` and `weavon`.
+  and keeps the other keys. `spec/pandoc-testsuite.json` holds one run of
+  Weavon without a label.
 - `--write-baseline FILE` writes the identifiers of the passing tests.
 - `--timeout SECONDS` sets the time limit for one test (default 60).
 - `--jobs N` sets the number of threads (default 4).
@@ -157,18 +157,13 @@ with the oracle instead.
 | Program | Run | Pass | Fail | Not applicable to a black-box run |
 | --- | ---: | ---: | ---: | ---: |
 | Oracle | 2,231 | 2,217 | 14 | 1,939 |
-| Weavon | 2,231 | 2,223 | 8 | 1,939 |
+| Weavon | 2,231 | 2,228 | 3 | 1,939 |
 
 These tests fail in Weavon:
 
 | Test | Cause |
 | --- | --- |
 | `command/4321d7b6b73130a9`, `command/19156be4be225979`, `command/4dbf9efcffd49b53` | Pandoc's completion scripts are GPL text that Weavon does not copy. |
-| `readers/pptx/b1ab7aa030ba8cf2` | The words of a SmartArt list differ from the oracle. |
-| `command/e45fa89827dfdb80` | Weavon keeps a `<handout>` tag as text. The test is in the baseline, so this is a regression. |
-| `command/73038adc0eec2861` | Weavon loses the text after an optional argument. The test is in the baseline, so this is a regression. |
-| `old/69eb4a2573833a86` | Weavon drops a blank line. The test is in the baseline, so this is a regression. |
-| `old/83ecaccd7fb54a1b` | Weavon escapes `+` and writes one more blank line. The test is in the baseline, so this is a regression. |
 
 `spec/pandoc-testsuite.json` records the totals and the identifiers of the
 passing, failing and excluded tests. `spec/pandoc-testsuite-baseline.json`
@@ -178,12 +173,12 @@ holds the passing identifiers that a run must keep.
 
 | Group | Tests | Run | Pass | Excluded |
 |---|---:|---:|---:|---:|
-| `command` | 1884 | 1884 | 1879 | 0 |
-| `old` | 174 | 174 | 172 | 0 |
+| `command` | 1884 | 1884 | 1881 | 0 |
+| `old` | 174 | 174 | 174 | 0 |
 | `readers/docx` | 105 | 105 | 105 | 0 |
 | `readers/fb2` | 6 | 6 | 6 | 0 |
 | `readers/odt` | 44 | 44 | 44 | 0 |
-| `readers/pptx` | 1 | 1 | 0 | 0 |
+| `readers/pptx` | 1 | 1 | 1 | 0 |
 | `readers/rtf` | 16 | 16 | 16 | 0 |
 | `readers/xlsx` | 1 | 1 | 1 | 0 |
 

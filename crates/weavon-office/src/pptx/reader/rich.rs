@@ -1,10 +1,3 @@
-//! Native-mode text of a slide: run formatting, links, lists and math.
-//!
-//! Compat mode keeps the flat text of <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> (see `paragraph_text` in
-//! the parent module). Native mode reads each run of a paragraph with its
-//! formatting, so that a PPTX file round-trips the inline content that the
-//! writer emits.
-
 use weavon_archive::omml::{M_NS_TRANSITIONAL as MATH, omml_element_to_tex};
 use weavon_archive::xml::XmlElement;
 use weavon_ast::{

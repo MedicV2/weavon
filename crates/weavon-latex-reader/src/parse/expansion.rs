@@ -625,8 +625,20 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let call = self.take_call_origin();
         self.bump();
         self.argument_tokens();
+        // Pandoc keeps the end code of an xparse environment in a macro that
+        // the begin code defines.
+        let end_macro = (definition.signature.is_some() && !self.native_features)
+            .then(|| format!("\\pandocxparseenvend{name}"));
         if !begin {
-            self.push_expansion(&name, depth, &definition.end, &[])?;
+            if let Some(end_macro) = &end_macro {
+                let end = vec![
+                    self.synthetic(Kind::Word, end_macro)?,
+                    self.group_word(false)?,
+                ];
+                self.push_called(&name, depth, end, call.map(|(_, origin, _)| origin))?;
+            } else {
+                self.push_expansion(&name, depth, &definition.end, &[])?;
+            }
             return Ok(true);
         }
         let begin_origin = call.map(|(_, origin, _)| origin);
@@ -656,15 +668,23 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 .pending_origins
                 .last()
                 .map_or(Origin::Included, |&(_, origin)| origin);
+            let rest = limit.saturating_sub(token_cost(&begin));
+            let (mut end, _) = substitute(&definition.end, &arguments, rest)
+                .ok_or_else(|| self.budget_spent(&name))?;
+            let mut open = vec![self.group_word(true)?];
+            if let Some(end_macro) = &end_macro {
+                open.push(self.synthetic(Kind::Word, "\\def")?);
+                open.push(self.synthetic(Kind::Word, end_macro)?);
+                open.push(self.synthetic(Kind::Open, "{")?);
+                open.append(&mut end);
+                open.push(self.synthetic(Kind::Close, "}")?);
+                end.push(self.synthetic(Kind::Word, end_macro)?);
+            }
             if closed {
-                let rest = limit.saturating_sub(token_cost(&begin));
-                let (mut end, _) = substitute(&definition.end, &arguments, rest)
-                    .ok_or_else(|| self.budget_spent(&name))?;
                 end.push(self.group_word(false)?);
                 self.push_called(&name, depth, end, end_origin)?;
             }
             self.push_called(&name, depth, body, Some(body_origin))?;
-            let mut open = vec![self.group_word(true)?];
             open.extend(begin);
             self.push_called(&name, depth, open, begin_origin)?;
             return Ok(true);

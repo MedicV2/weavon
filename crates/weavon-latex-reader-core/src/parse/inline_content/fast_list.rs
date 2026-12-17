@@ -95,7 +95,8 @@ impl<'a, 'c> Parser<'a, 'c> {
             self.bump();
             self.skip_word_spaces();
             self.skip_overlay(false);
-            let _ = self.bracket_inlines()?;
+            // Pandoc keeps no definition from the label of a list item.
+            let _ = self.scope(|parser| parser.bracket_inlines())?;
             self.skip_options()?;
             let content = self.blocks(End::Item(name))?;
             items.push(content);

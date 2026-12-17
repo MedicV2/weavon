@@ -1883,4 +1883,80 @@ mod tests {
             "[ Para\n    [ Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    , Space\n    , Str \"x\"\n    , Space\n    , Str \"a|b\"\n    , Space\n    , Str \"|\"\n    , Span ( \"\" , [] , [] ) [ Str \"L\" ]\n    ]\n]\n",
         );
     }
+
+    #[test]
+    fn a_beamer_mode_name_is_an_overlay() {
+        assert_ok(
+            "latex",
+            "\\begin{itemize}\n\\item<handout> four\n\\item<beamer|handout:0> five\n\\end{itemize}\n",
+            "[ BulletList\n    [ [ Para [ Str \"four\" ] ] , [ Para [ Str \"five\" ] ] ]\n]\n",
+        );
+        for mode in [
+            "beamer",
+            "second",
+            "handout",
+            "trans",
+            "presentation",
+            "article",
+        ] {
+            assert_ok(
+                "latex",
+                &format!("a \\textbf<{mode}>{{x}} b\n"),
+                "[ Para\n    [ Str \"a\" , Space , Strong [ Str \"x\" ] , Space , Str \"b\" ]\n]\n",
+            );
+        }
+        assert_ok(
+            "latex",
+            "a \\textbf<all>{x} b\n",
+            "[ Para\n    [ Str \"a\"\n    , Space\n    , Strong [ Str \"<\" ]\n    , Str \"all>\"\n    , Span ( \"\" , [] , [] ) [ Str \"x\" ]\n    , Space\n    , Str \"b\"\n    ]\n]\n",
+        );
+    }
+
+    #[test]
+    fn a_definition_in_an_option_stays_after_the_option() {
+        assert_ok(
+            "latex",
+            "\\begin{description}\\item[\\def\\x{Y}k] b \\x\\end{description}\\x\n",
+            "[ DefinitionList\n    [ ( [ Str \"k\" ]\n      , [ [ Para [ Str \"b\" , Space , Str \"Y\" ] ] ]\n      )\n    ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\cite[\\def\\x{q}]{a}\\x\n",
+            "[ Para\n    [ Cite\n        [ Citation\n            { citationId = \"a\"\n            , citationPrefix = []\n            , citationSuffix = []\n            , citationMode = NormalCitation\n            , citationNoteNum = 0\n            , citationHash = 0\n            }\n        ]\n        [ RawInline (Format \"latex\") \"\\\\cite[\\\\def\\\\x{q}]{a}\" ]\n    , Str \"q\"\n    ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\begin{proof}[\\def\\x{q}P]a\\end{proof}\\x\n",
+            "[ Div\n    ( \"\" , [ \"proof\" ] , [] )\n    [ Para\n        [ Emph [ Str \"P.\" ] , Space , Str \"a\" , Str \"\\160\\9723\" ]\n    ]\n, Para [ Str \"q\" ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\begin{itemize}\\item[\\def\\x{Y}k] b \\x\\end{itemize}\n",
+            "[ BulletList [ [ Para [ Str \"b\" ] ] ] ]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\newtheorem{theorem}{Theorem}\\begin{theorem}[\\def\\x{q}n]a\\end{theorem}\\x\n",
+            "[ Div\n    ( \"\" , [ \"theorem\" ] , [] )\n    [ Para\n        [ Strong [ Str \"Theorem\" , Space , Str \"1\" ]\n        , Space\n        , Str \"(n).\"\n        , Space\n        , Space\n        , Emph [ Str \"a\" ]\n        ]\n    ]\n, Para [ Str \"q\" ]\n]\n",
+        );
+    }
+
+    #[test]
+    fn a_document_environment_keeps_its_end_code_in_a_macro() {
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{}{[}{]}\\begin{foo}a one\\end{foo}\n",
+            "[ Para\n    [ Span ( \"\" , [] , [] ) [ Str \"[a\" , Space , Str \"one]\" ] ]\n]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{m}{A#1}{B#1}\\begin{foo}{z}x\\def\\pandocxparseenvendfoo{Q}\\end{foo} \\pandocxparseenvendfoo\n",
+            "[ Para [ Span ( \"\" , [] , [] ) [ Str \"AzxQ\" ] ] ]\n",
+        );
+        assert_ok(
+            "latex",
+            "\\NewDocumentEnvironment{foo}{}{A}{B}\\end{foo}\n",
+            "[]\n",
+        );
+    }
 }

@@ -54,12 +54,12 @@
       "total": 109
     },
     "pandocTestSuite": {
-      "passing": 2223,
-      "failing": 8,
+      "passing": 2228,
+      "failing": 3,
       "total": 2231,
       "oracle": "Pandoc 3.14",
-      "regressions": 4,
-      "note": "Of the 8 failures, 4 are regressions against the test suite baseline. The Pandoc test tree has 4,170 tests. 1,939 of them are Haskell unit tests inside Pandoc, which are not applicable to a black-box run, so these numbers do not count them."
+      "regressions": 0,
+      "note": "Of the 3 failures, 0 are regressions against the test suite baseline. The Pandoc test tree has 4,170 tests. 1,939 of them are Haskell unit tests inside Pandoc, which are not applicable to a black-box run, so these numbers do not count them."
     },
     "corpus": {
       "passing": 690,
@@ -123,7 +123,7 @@
           ]
         }
       ],
-      "measured_by": "tools/server/server.py --timeout 30 at 0ce19776, Apple M1 (arm64), 2026-12-15"
+      "measured_by": "tools/server/server.py --timeout 30 at b9af89cf, Apple M5 Max (arm64), 2026-12-17"
     },
     "lua": {
       "equal": 468,

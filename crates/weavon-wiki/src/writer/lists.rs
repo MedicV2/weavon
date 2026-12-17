@@ -175,7 +175,7 @@ impl Writer<'_> {
             let mut first = true;
             // A nested list and a raw code block end the item line themselves.
             let mut item_line_ended = false;
-            for child in item {
+            for (index, child) in item.iter().enumerate() {
                 // Pandoc writes a MediaWiki list that starts an item on the
                 // line of the item marker.
                 let line_start = out.ends_with('\n')
@@ -196,6 +196,7 @@ impl Writer<'_> {
                     item_line_ended = true;
                 } else {
                     item_line_ended = false;
+                    let another_block_follows = index + 1 < item.len();
                     let text = self.block(child, depth)?;
                     if !first && !out.ends_with('\n') {
                         out.push('\n');
@@ -207,7 +208,10 @@ impl Writer<'_> {
                             ": ",
                             text.trim_end_matches('\n'),
                         );
-                    } else if self.wiki == Wiki::Jira && ends_with_display_math(child) {
+                    } else if self.wiki == Wiki::Jira
+                        && ends_with_display_math(child)
+                        && another_block_follows
+                    {
                         out.push_str(&text);
                     } else if self.wiki == Wiki::Jira {
                         out.push_str(self.strip_block_suffix(child, &text));

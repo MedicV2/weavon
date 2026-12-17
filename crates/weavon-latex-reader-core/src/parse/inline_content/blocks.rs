@@ -401,8 +401,17 @@ impl<'a, 'c> Parser<'a, 'c> {
 
     /// A control word may have spaces before the overlay. The overlay holds
     /// only letters, digits, spaces, tabs and the characters `, + - | @ :`,
-    /// and is not empty and not only letters.
+    /// and is not empty. An overlay of only letters must be the name of one
+    /// Beamer mode, such as `handout`.
     pub fn overlay_len(&self, skip: usize, after_word: bool) -> Option<usize> {
+        const MODES: [&str; 6] = [
+            "beamer",
+            "second",
+            "handout",
+            "trans",
+            "presentation",
+            "article",
+        ];
         let mut tokens = self.scan().skip(skip).peekable();
         let mut spaces = 0;
         if after_word {
@@ -413,9 +422,10 @@ impl<'a, 'c> Parser<'a, 'c> {
         tokens.next_if(|tok| tok.kind() == Kind::Other('<'))?;
         let mut inside = 0;
         let mut only_letters = true;
+        let mut mode = false;
         for tok in tokens {
             match tok.kind() {
-                Kind::Other('>') if inside > 0 && !only_letters => {
+                Kind::Other('>') if inside > 0 && (!only_letters || mode && inside == 1) => {
                     return Some(spaces + inside + 2);
                 }
                 Kind::Letters if tok.tag() == KindTag::TextRun => {
@@ -423,8 +433,10 @@ impl<'a, 'c> Parser<'a, 'c> {
                     only_letters = false;
                 }
                 Kind::Letters => {
+                    let text = self.tok_text(tok);
+                    mode = inside == 0 && MODES.contains(&text);
                     inside += 1;
-                    only_letters &= self.tok_text(tok).chars().all(char::is_alphabetic);
+                    only_letters &= text.chars().all(char::is_alphabetic);
                 }
                 Kind::Space => {
                     inside += 1;

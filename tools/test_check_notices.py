@@ -471,6 +471,36 @@ class CheckNoticesTests(unittest.TestCase):
             errors,
         )
 
+    def test_planted_font_without_a_notice_row_fails(self) -> None:
+        root = make_fixture(self.tmp)
+        (root / "assets/fonts").mkdir(parents=True)
+        (root / "assets/fonts/new.woff2").write_bytes(b"wOF2")
+        _, errors = check_notices.check_notices(root, run_cargo=False)
+        self.assertIn(
+            "assets/fonts/new.woff2: no row of THIRD_PARTY_NOTICES.md names this font file or its folder",
+            errors,
+        )
+
+    def test_planted_crate_font_without_a_crate_notice_row_fails(self) -> None:
+        root = make_fixture(self.tmp)
+        fonts = root / "crates/weavon-demo/data/fonts"
+        fonts.mkdir(parents=True)
+        (fonts / "new.ttf").write_bytes(b"\x00\x01\x00\x00")
+        notices = root / "THIRD_PARTY_NOTICES.md"
+        notices.write_text(
+            notices.read_text(encoding="utf-8").replace("`crates/weavon-demo/src/lib.rs`", "`crates/weavon-demo/src/lib.rs`, `crates/weavon-demo/data/fonts/`"),
+            encoding="utf-8",
+        )
+        _, errors = check_notices.check_notices(root, run_cargo=False)
+        self.assertEqual(
+            [e for e in errors if "font" in e],
+            ["crates/weavon-demo/data/fonts/new.ttf: crates/weavon-demo/NOTICE.md does not name this font file or its folder"],
+        )
+        notice = root / "crates/weavon-demo/NOTICE.md"
+        notice.write_text(notice.read_text(encoding="utf-8") + "\nThe font `data/fonts/new.ttf`.\n", encoding="utf-8")
+        _, errors = check_notices.check_notices(root, run_cargo=False)
+        self.assertEqual([e for e in errors if "font" in e], [])
+
 
 if __name__ == "__main__":
     unittest.main()
