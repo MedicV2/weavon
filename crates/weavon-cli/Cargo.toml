@@ -78,6 +78,7 @@ default = ["lua", "server"]
 lua = ["dep:weavon-lua", "weavon-server?/lua"]
 server = ["dep:weavon-server"]
 next = ["weavon/next"]
+pdf-edit = ["weavon-cos/document"]
 
 [dependencies]
 weavon-alloc = { workspace = true }
@@ -88,6 +89,7 @@ weavon = { workspace = true, features = ["reader-pdf"] }
 weavon-archive = { workspace = true }
 weavon-bibtex = { workspace = true }
 weavon-citeproc = { workspace = true }
+weavon-cos = { path = "../weavon-cos", version = "0.3.1", default-features = false }
 weavon-data = { workspace = true }
 weavon-docx = { workspace = true }
 weavon-highlight = { workspace = true }
@@ -114,6 +116,7 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 weavon-buildutil.workspace = true
 
 [dev-dependencies]
+weavon-cos = { workspace = true }
 flate2 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

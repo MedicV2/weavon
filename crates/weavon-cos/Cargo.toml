@@ -9,9 +9,18 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+default = ["document"]
+document = ["dep:weavon-core", "dep:flate2"]
+
 [dependencies]
-weavon-core = { workspace = true }
-flate2 = { workspace = true }
+weavon-core = { workspace = true, optional = true }
+flate2 = { workspace = true, optional = true }
+
+[[test]]
+name = "cos"
+path = "tests/cos/main.rs"
+required-features = ["document"]
 
 [lints]
 workspace = true

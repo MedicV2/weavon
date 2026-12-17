@@ -75,6 +75,13 @@ pub struct PdfString {
 }
 
 impl PdfString {
+    /// Decodes UTF-16BE or UTF-8 if the string starts with the corresponding
+    /// byte order mark. Otherwise, it uses PDFDocEncoding. Invalid characters
+    /// become U+FFFD.
+    pub fn to_text(&self) -> String {
+        crate::text::decode(&self.bytes)
+    }
+
     /// Returns a literal string with these bytes.
     pub fn literal(bytes: impl Into<Vec<u8>>) -> Self {
         PdfString {

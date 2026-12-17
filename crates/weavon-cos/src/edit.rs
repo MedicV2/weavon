@@ -138,7 +138,8 @@ pub enum InfoKey {
 }
 
 impl InfoKey {
-    fn name(self) -> &'static str {
+    /// Returns the key without its leading slash.
+    pub fn name(self) -> &'static str {
         match self {
             InfoKey::Title => "Title",
             InfoKey::Author => "Author",
@@ -313,7 +314,13 @@ pub(crate) fn rotation_of(doc: &CosDoc<'_>, page: &Page) -> Result<Option<Rotati
     })
 }
 
-pub(crate) fn rect_of(doc: &CosDoc<'_>, value: &Object) -> Result<Option<Rect>> {
+/// Resolves the four coordinates of a PDF rectangle.
+/// Returns `None` if the object does not specify a rectangle of positive area.
+///
+/// # Errors
+///
+/// Returns the errors of [`CosDoc::resolve`].
+pub fn rect_of(doc: &CosDoc<'_>, value: &Object) -> Result<Option<Rect>> {
     let Indirect::Object(Object::Array(items)) = doc.resolve(value)? else {
         return Ok(None);
     };

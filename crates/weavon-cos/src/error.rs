@@ -13,7 +13,7 @@ pub enum CosError {
     Io(io::Error),
     /// The bytes do not follow the PDF syntax.
     Malformed {
-        /// The byte offset in the source where the problem starts.
+        /// The byte offset of the problem, or zero if the offset is unknown.
         offset: u64,
         /// What is wrong.
         reason: &'static str,
@@ -24,7 +24,7 @@ pub enum CosError {
     Encrypted,
     /// A stream uses a filter that the crate cannot decode.
     UnsupportedFilter(Name),
-    /// A chain of indirect references comes back to this reference.
+    /// A reference occurs twice in a chain or a tree that requires unique nodes.
     Cycle(ObjRef),
     /// A repair scan made the cross-reference index, or the file does not
     /// end with `startxref`, an offset and `%%EOF`, so an incremental

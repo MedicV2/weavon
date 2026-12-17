@@ -221,13 +221,23 @@ impl<'s> CosDoc<'s> {
     /// [`CosError::Limit`] after [`CosLimits::max_ref_depth`] references,
     /// and the errors of [`CosDoc::get_object`].
     pub fn resolve(&self, object: &Object) -> Result<Indirect> {
-        let mut stack = Vec::new();
-        self.resolve_in(object, &mut stack)
+        Ok(self.resolve_with_holder(object)?.1)
     }
 
-    fn resolve_in(&self, object: &Object, stack: &mut Vec<ObjRef>) -> Result<Indirect> {
+    pub(crate) fn resolve_with_holder(
+        &self,
+        object: &Object,
+    ) -> Result<(Option<ObjRef>, Indirect)> {
+        self.resolve_in(object, &mut Vec::new())
+    }
+
+    fn resolve_in(
+        &self,
+        object: &Object,
+        stack: &mut Vec<ObjRef>,
+    ) -> Result<(Option<ObjRef>, Indirect)> {
         let Object::Ref(mut current) = *object else {
-            return Ok(Indirect::Object(object.clone()));
+            return Ok((None, Indirect::Object(object.clone())));
         };
         let mut seen = Vec::new();
         loop {
@@ -240,7 +250,7 @@ impl<'s> CosDoc<'s> {
             seen.push(current);
             match self.load(current, stack)? {
                 Indirect::Object(Object::Ref(next)) => current = next,
-                found => return Ok(found),
+                found => return Ok((Some(current), found)),
             }
         }
     }
@@ -259,7 +269,7 @@ impl<'s> CosDoc<'s> {
     }
 
     fn decode_in(&self, stream: &StreamRef, stack: &mut Vec<ObjRef>) -> Result<Vec<u8>> {
-        let mut resolve = |object: &Object| match self.resolve_in(object, stack)? {
+        let mut resolve = |object: &Object| match self.resolve_in(object, stack)?.1 {
             Indirect::Object(object) => Ok(object),
             Indirect::Stream(_) => Err(CosError::malformed(
                 stream.data_offset,

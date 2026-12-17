@@ -1,108 +1,110 @@
-//! PDF objects (the COS layer of ISO 32000-1, clause 7), read at random
-//! offsets from a [`ByteSource`](weavon_core::byte_source::ByteSource),
-//! and an append-only incremental writer.
-//!
-//! [`CosDoc::open`] reads the `%PDF-x.y` header, the `startxref` value at
-//! the end of the file, and each cross-reference section on the `/Prev`
-//! chain. A section is a table, a cross-reference stream, or both in a
-//! hybrid file. Then
-//! [`CosDoc::get_object`] reads one object at a time. A read takes a small
-//! window of the source, and a stream stays in the source until
-//! [`CosDoc::decode_stream`] decodes it, so a file of hundreds of megabytes
-//! never needs memory of its size. [`CosLimits`] limits each read of
-//! untrusted bytes, and a cancel token or a deadline can stop a read or a
-//! write.
-//!
-//! [`IncrementalWriter`] copies each byte of the source unchanged and adds
-//! the changed objects after it, as ADR 0008 asks of the `EditOverlay`
-//! storage mode. The bytes that an earlier signature covers do not change.
-//!
-//! ```
-//! use weavon_core::byte_source::SliceSource;
-//! use weavon_cos::{CosDoc, CosLimits, IncrementalWriter, Indirect, Object, ObjRef};
-//!
-//! let pdf = b"%PDF-1.4\n1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n\
-//! 2 0 obj\n<</Type /Pages /Kids [] /Count 0>>\nendobj\n\
-//! xref\n0 3\n0000000000 65535 f\r\n0000000009 00000 n\r\n0000000056 00000 n\r\n\
-//! trailer\n<</Size 3 /Root 1 0 R>>\nstartxref\n106\n%%EOF\n";
-//! let source = SliceSource(&pdf[..]);
-//! let doc = CosDoc::open(&source, CosLimits::default())?;
-//! let catalog = doc.get_object(doc.root().ok_or("no root")?)?;
-//! assert_eq!(catalog.dict().and_then(|dict| dict.get_ref(b"Pages")), Some(ObjRef::new(2, 0)));
-//!
-//! let mut writer = IncrementalWriter::new(&doc)?;
-//! let note = writer.add_object(Object::Int(42));
-//! let mut updated = Vec::new();
-//! writer.write_to(&mut updated)?;
-//! assert!(updated.starts_with(pdf));
-//!
-//! let source = SliceSource(updated);
-//! let doc = CosDoc::open(&source, CosLimits::default())?;
-//! assert_eq!(doc.get_object(note)?, Indirect::Object(Object::Int(42)));
-//! assert_eq!(doc.revisions().len(), 2);
-//! # Ok::<(), Box<dyn std::error::Error>>(())
-//! ```
-
+#![cfg_attr(
+    not(feature = "document"),
+    doc = "Without the `document` feature, only the PDF header version is available."
+)]
+#![cfg_attr(feature = "document", doc = include_str!("document.md"))]
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+mod header;
+pub use header::Version;
+
+#[cfg(feature = "document")]
 mod assemble;
+#[cfg(feature = "document")]
 mod cmap;
+#[cfg(feature = "document")]
 mod content;
+#[cfg(feature = "document")]
 mod cursor;
+#[cfg(feature = "document")]
 mod dests;
+#[cfg(feature = "document")]
 mod doc;
+#[cfg(feature = "document")]
 mod edit;
+#[cfg(feature = "document")]
 mod encoding;
+#[cfg(feature = "document")]
 mod error;
+#[cfg(feature = "document")]
 mod filters;
+#[cfg(feature = "document")]
 mod font;
+#[cfg(feature = "document")]
 mod forms;
+#[cfg(feature = "document")]
 mod geometry;
+#[cfg(feature = "document")]
 mod incremental;
+#[cfg(feature = "document")]
 mod layers;
+#[cfg(feature = "document")]
 mod lexer;
+#[cfg(feature = "document")]
 mod limits;
+#[cfg(feature = "document")]
 mod object;
+#[cfg(feature = "document")]
 mod objstm;
+#[cfg(feature = "document")]
 mod optimize;
+#[cfg(feature = "document")]
 mod outline;
+#[cfg(feature = "document")]
 mod output;
+#[cfg(feature = "document")]
 mod overlay;
+#[cfg(feature = "document")]
 mod page_edit;
+#[cfg(feature = "document")]
 mod page_range;
+#[cfg(feature = "document")]
 mod pages;
+#[cfg(feature = "document")]
 mod parser;
+#[cfg(feature = "document")]
 mod redact;
+#[cfg(feature = "document")]
 mod repair;
+#[cfg(feature = "document")]
 mod rewrite;
+#[cfg(feature = "document")]
 mod serialize;
+#[cfg(feature = "document")]
 mod stamp;
+#[cfg(feature = "document")]
 mod stream;
+#[cfg(feature = "document")]
 mod text;
+#[cfg(feature = "document")]
 mod xref;
 
-pub use assemble::{extract_pages, merge_documents, repair_document};
-pub use doc::CosDoc;
-pub use edit::{InfoKey, Rect, Rotation, Turn, crop_pages, rotate_pages, set_info};
-pub use error::CosError;
-pub use font::StandardFont;
-pub use forms::{
-    FieldKind, FieldValue, FillOptions, FillValue, FormField, Widget, fill_form, list_form_fields,
+#[cfg(feature = "document")]
+pub use {
+    assemble::{extract_pages, merge_documents, repair_document},
+    doc::CosDoc,
+    edit::{InfoKey, Rect, Rotation, Turn, crop_pages, rect_of, rotate_pages, set_info},
+    error::CosError,
+    font::StandardFont,
+    forms::{
+        FieldKind, FieldValue, FillOptions, FillValue, FormField, Widget, fill_form,
+        list_form_fields,
+    },
+    incremental::IncrementalWriter,
+    limits::{CosLimits, Limit},
+    object::{Dict, Indirect, Name, ObjRef, Object, PdfString, StreamRef, StringForm},
+    optimize::{OptimizeOptions, OptimizeStats, optimize_pdf},
+    page_range::{PageRange, PageRangeError},
+    pages::Page,
+    parser::parse_object,
+    redact::{
+        LeakPlace, RedactOptions, RedactStats, RedactTarget, RedactionLeak, RedactionReport,
+        redact_pdf, verify_redaction,
+    },
+    serialize::write_object,
+    stamp::{
+        ImageStamp, Layer, Placement, Stamp, StampContent, StampImage, TextStamp, stamp_pages,
+    },
+    xref::{Revision, XrefEntry, XrefKind},
 };
-pub use incremental::IncrementalWriter;
-pub use limits::{CosLimits, Limit};
-pub use object::{Dict, Indirect, Name, ObjRef, Object, PdfString, StreamRef, StringForm};
-pub use optimize::{OptimizeOptions, OptimizeStats, optimize_pdf};
-pub use page_range::{PageRange, PageRangeError};
-pub use pages::Page;
-pub use parser::parse_object;
-pub use redact::{
-    LeakPlace, RedactOptions, RedactStats, RedactTarget, RedactionLeak, RedactionReport,
-    redact_pdf, verify_redaction,
-};
-pub use serialize::write_object;
-pub use stamp::{
-    ImageStamp, Layer, Placement, Stamp, StampContent, StampImage, TextStamp, stamp_pages,
-};
-pub use xref::{Revision, Version, XrefEntry, XrefKind};

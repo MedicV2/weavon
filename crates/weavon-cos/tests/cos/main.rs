@@ -25,6 +25,7 @@ mod redact;
 mod redact_region;
 mod repair;
 mod stamp;
+mod structure;
 mod syntax;
 mod verify;
 mod xref;

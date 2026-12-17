@@ -24,7 +24,7 @@ fn names_poppler(version: &[u8]) -> bool {
         .contains("poppler")
 }
 
-fn run(tool: &str, args: &[&str], pdf: &[u8]) -> Option<String> {
+pub(crate) fn run(tool: &str, args: &[&str], pdf: &[u8]) -> Option<String> {
     if !is_poppler(tool) {
         return None;
     }

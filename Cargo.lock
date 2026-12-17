@@ -787,6 +787,7 @@ dependencies = [
  "weavon-bibtex",
  "weavon-buildutil",
  "weavon-citeproc",
+ "weavon-cos",
  "weavon-data",
  "weavon-docx",
  "weavon-embed",

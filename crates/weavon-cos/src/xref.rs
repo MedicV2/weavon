@@ -1,8 +1,8 @@
 //! The file header, the cross-reference sections and the `/Prev` chain
 //! (ISO 32000-1, 7.5).
 
+pub(crate) use crate::header::{HEADER_SEARCH_LEN, Version};
 use std::collections::{HashMap, HashSet};
-use std::fmt;
 
 use weavon_core::byte_source::ByteSource;
 
@@ -14,24 +14,8 @@ use crate::object::{Dict, Object};
 use crate::parser::{Parsed, Parser, parse_indirect};
 use crate::stream;
 
-const HEADER_SEARCH_LEN: usize = 1024;
 const STARTXREF_SEARCH_LEN: usize = 1024;
 const OBJECT_NUMBERS: u64 = 1 << 32;
-
-/// The PDF version of the file header, as in `%PDF-1.7`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Version {
-    /// The number before the point.
-    pub major: u8,
-    /// The number after the point.
-    pub minor: u8,
-}
-
-impl fmt::Display for Version {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}.{}", self.major, self.minor)
-    }
-}
 
 /// One entry of the cross-reference index.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,26 +90,8 @@ pub(crate) struct Chain {
 
 pub(crate) fn find_header(src: &dyn ByteSource) -> Result<Version> {
     let head = read_range(src, 0, HEADER_SEARCH_LEN)?;
-    let missing = || CosError::malformed(0, "the first 1024 bytes have no %PDF-x.y header");
-    let at = head
-        .windows(5)
-        .position(|window| window == b"%PDF-")
-        .ok_or_else(missing)?;
-    let rest = &head[at + 5..];
-    let digits = |bytes: &[u8]| -> Option<u8> {
-        let end = bytes
-            .iter()
-            .position(|byte| !byte.is_ascii_digit())
-            .unwrap_or(bytes.len());
-        std::str::from_utf8(&bytes[..end]).ok()?.parse().ok()
-    };
-    let major = digits(rest).ok_or_else(missing)?;
-    let point = rest
-        .iter()
-        .position(|&byte| byte == b'.')
-        .ok_or_else(missing)?;
-    let minor = digits(&rest[point + 1..]).ok_or_else(missing)?;
-    Ok(Version { major, minor })
+    Version::from_header(&head)
+        .ok_or_else(|| CosError::malformed(0, "the first 1024 bytes have no %PDF-x.y header"))
 }
 
 pub(crate) struct Footer {

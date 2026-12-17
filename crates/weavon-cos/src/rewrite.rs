@@ -54,6 +54,7 @@ pub(crate) struct Copier<'a, 's> {
     destinations: Destinations,
     redirects: BTreeMap<(usize, ObjRef), Object>,
     pages: BTreeMap<(usize, ObjRef), Option<ObjRef>>,
+    parent_keys: BTreeMap<(usize, ObjRef), (&'static str, i64)>,
     dropped: BTreeSet<(usize, ObjRef)>,
     copied: BTreeMap<(usize, ObjRef), ObjRef>,
     queue: VecDeque<(Source<'a, 's>, ObjRef, ObjRef)>,
@@ -74,6 +75,7 @@ impl<'a, 's> Copier<'a, 's> {
             destinations,
             redirects: BTreeMap::new(),
             pages: BTreeMap::new(),
+            parent_keys: BTreeMap::new(),
             dropped: BTreeSet::new(),
             copied: BTreeMap::new(),
             queue: VecDeque::new(),
@@ -131,6 +133,47 @@ impl<'a, 's> Copier<'a, 's> {
 
     pub(crate) fn map_page(&mut self, source: Source<'a, 's>, from: ObjRef, to: Option<ObjRef>) {
         self.pages.insert((source.index, from), to);
+    }
+
+    pub(crate) fn selected(&self, source: Source<'a, 's>, page: ObjRef) -> Result<bool> {
+        self.pages
+            .get(&(source.index, page))
+            .map(Option::is_some)
+            .ok_or_else(|| CosError::malformed(0, "a structure element names an unknown page"))
+    }
+
+    pub(crate) fn omitted(&self, source: Source<'a, 's>, annot: ObjRef) -> bool {
+        self.dropped.contains(&(source.index, annot))
+    }
+
+    pub(crate) fn parent_key(
+        &mut self,
+        source: Source<'a, 's>,
+        from: ObjRef,
+        name: &'static str,
+    ) -> Result<i64> {
+        let next = self.parent_keys.len() as i64;
+        let (kind, key) = *self
+            .parent_keys
+            .entry((source.index, from))
+            .or_insert((name, next));
+        if kind != name {
+            return Err(CosError::malformed(
+                0,
+                "an object has both kinds of structure parent",
+            ));
+        }
+        Ok(key)
+    }
+
+    pub(crate) fn set_parent_key(&self, source: Source<'a, 's>, from: ObjRef, dict: &mut Dict) {
+        if self.destinations == Destinations::Rewrite {
+            dict.remove(b"StructParent");
+            dict.remove(b"StructParents");
+            if let Some(&(name, key)) = self.parent_keys.get(&(source.index, from)) {
+                dict.insert(name, Object::Int(key));
+            }
+        }
     }
 
     pub(crate) fn drop_annotation(&mut self, source: Source<'a, 's>, from: ObjRef) {
@@ -304,11 +347,17 @@ impl<'a, 's> Copier<'a, 's> {
                 Unreadable::Error => Some(source.get(from)?),
             };
             let body = match found {
-                Some(Node::Object(object)) if !self.is_annot_of_dropped_page(source, &object) => {
+                Some(Node::Object(mut object))
+                    if !self.is_annot_of_dropped_page(source, &object) =>
+                {
+                    if let Object::Dict(dict) = &mut object {
+                        self.set_parent_key(source, from, dict);
+                    }
                     let object = self.remap(source, &object)?;
                     Body::Object(self.object_bytes(to, &object)?)
                 }
-                Some(Node::Stream(stream)) if !is_file_structure(&stream.dict) => {
+                Some(Node::Stream(mut stream)) if !is_file_structure(&stream.dict) => {
+                    self.set_parent_key(source, from, &mut stream.dict);
                     self.stream_body(source, to, stream)?
                 }
                 _ => Body::Object(self.object_bytes(to, &Object::Null)?),

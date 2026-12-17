@@ -1,3 +1,5 @@
+mod structure;
+
 use std::collections::BTreeSet;
 use std::io::Write;
 
@@ -18,12 +20,15 @@ use crate::xref::Version;
 /// the list. Use it to split a file, to change the order of its pages, or
 /// to delete pages.
 ///
-/// The new file holds only the objects that the selected pages reach, and
-/// the document information dictionary. Each page keeps the `/Resources`,
-/// `/MediaBox`, `/CropBox` and `/Rotate` that it inherits. A reference to
-/// a page that the list does not select becomes `null`. The destination of
-/// each link, `GoTo` action and outline item becomes an explicit
-/// destination to the new page. A link or an outline item loses its
+/// The new file keeps the document information dictionary, `/Lang` and
+/// `/MarkInfo`. For a tagged source, it keeps `/Metadata`, `/ViewerPreferences`
+/// and `/OutputIntents`. The structure tree keeps the logical reading order
+/// of the selected content (ISO 32000-1, 14.7).
+///
+/// Each page keeps the `/Resources`, `/MediaBox`, `/CropBox` and `/Rotate`
+/// that it inherits. A reference to an omitted page becomes `null`.
+/// Each retained link and `GoTo` action gets an explicit destination
+/// to the new page. A link or an outline item loses its
 /// `/Dest`, or its `GoTo` action in `/A`, when the list does not select
 /// the page or the destination is not valid (ISO 32000-1, 12.3.2). An
 /// annotation that only pages outside the list have is left out, also from
@@ -36,11 +41,10 @@ use crate::xref::Version;
 ///
 /// # Errors
 ///
-/// [`CosError::Pages`] when `pages` does not fit the document,
-/// [`CosError::Limit`] when the new file passes
-/// [`CosLimits::max_objects`] or [`CosLimits::max_output_len`] (then no
-/// byte is written), and the errors of [`CosDoc::pages`] and of the
-/// source.
+/// Returns [`CosError::Pages`] for an invalid page list. An invalid structure
+/// tree can cause [`CosError::Malformed`]. A repeated structure element
+/// causes [`CosError::Cycle`]. A tree or output that exceeds [`CosLimits`] causes
+/// [`CosError::Limit`] before any output. Source and output errors propagate.
 pub fn extract_pages(doc: &CosDoc<'_>, pages: &PageRange, out: &mut dyn Write) -> Result<()> {
     let tree = doc.page_tree(doc.limits())?;
     let picked = pages.resolve(tree.pages.len())?;
@@ -53,17 +57,28 @@ pub fn extract_pages(doc: &CosDoc<'_>, pages: &PageRange, out: &mut dyn Write) -
 ///
 /// The objects of each source get new numbers, so two sources can use the
 /// same object numbers. The top-level outline items of the sources follow
-/// one another in the outline of the new file, and so do the form fields
-/// in its `/AcroForm` and the layers in its `/OCProperties`. The document
-/// information dictionary is that of the first source. `limits` applies to
-/// the new file and to the sum of the work for all sources, and the limits
-/// of each source apply to its reads.
+/// one another in the outline of the new file. Each source contributes
+/// the fields in its `/AcroForm` and the layers in its `/OCProperties`.
+///
+/// The structure tree keeps the reading order and language of each source.
+/// The merge assigns new names to conflicting roles and classes and new
+/// IDs to elements with duplicate IDs. It combines `/MarkInfo`, and
+/// `/Marked` is true only when each source has a structure tree and
+/// `/Marked true`. The catalog keeps `/Lang` when each source has the same
+/// `/Lang`. In other cases the `/Lang` of each source goes to its top-level
+/// structure elements that have no `/Lang`. If the first source has a
+/// structure tree, it supplies `/Metadata`, `/ViewerPreferences` and
+/// `/OutputIntents`.
+///
+/// The first source supplies the document information dictionary.
+/// `limits` applies to the new file and the total work for all sources.
+/// The limits of each source apply to its reads.
 ///
 /// # Errors
 ///
-/// [`CosError::Pages`] when the sources have no page, [`CosError::Cycle`]
-/// when an outline item occurs two times in the outline of its file, and
-/// the errors of [`extract_pages`].
+/// Returns [`CosError::Pages`] when the sources have no pages. A repeated
+/// outline item or structure element in one source causes [`CosError::Cycle`].
+/// The other errors of [`extract_pages`] also apply.
 pub fn merge_documents(
     docs: &[&CosDoc<'_>],
     limits: &CosLimits,
@@ -159,6 +174,10 @@ fn assemble(
     if kids.is_empty() {
         return Err(CosError::Pages(PageRangeError::Empty));
     }
+    let mut catalog_dict = Dict::new();
+    catalog_dict.insert("Type", Object::Name(Name::from("Catalog")));
+    catalog_dict.insert("Pages", Object::Ref(pages_root));
+    structure::assemble(&mut copier, &sources, &mut catalog_dict, limits)?;
     let outline = match outlines {
         Outlines::Merge => Outline::plan(&mut copier, &sources, limits)?,
         Outlines::Drop => None,
@@ -166,6 +185,7 @@ fn assemble(
     for &(source, page, to) in &kids {
         let mut dict = page.materialized();
         dict.remove(b"Parent");
+        copier.set_parent_key(source, page.r, &mut dict);
         let mut dict = copier.remap_dict(source, &dict)?;
         dict.insert("Parent", Object::Ref(pages_root));
         copier.put(to, &Object::Dict(dict))?;
@@ -186,9 +206,6 @@ fn assemble(
     };
     let form = acro_form(&mut copier, &sources)?;
     let layers = optional_content(&mut copier, &sources, limits)?;
-    let mut catalog_dict = Dict::new();
-    catalog_dict.insert("Type", Object::Name(Name::from("Catalog")));
-    catalog_dict.insert("Pages", Object::Ref(pages_root));
     if let Some(outline) = outline {
         catalog_dict.insert("Outlines", Object::Ref(outline));
     }

@@ -24,6 +24,7 @@ mod lsp;
 mod mcp;
 mod merge;
 pub(crate) mod output_record;
+mod pdf;
 mod preview;
 pub mod redact;
 mod setup;
@@ -77,6 +78,8 @@ pub enum Subcommand {
     Check,
     /// `weavon trust`: the trust record of a `weavon.yaml` file.
     Trust,
+    /// `weavon pdf` inspects files and edits them with the `pdf-edit` feature.
+    Pdf,
 }
 
 /// The `server` command. The program dispatches it before the other
@@ -85,7 +88,7 @@ pub(crate) const SERVER: (&str, &str) = ("server", "Run the HTTP conversion serv
 
 impl Subcommand {
     /// Each subcommand.
-    pub const ALL: [Subcommand; 21] = [
+    pub const ALL: [Subcommand; 22] = [
         Subcommand::Init,
         Subcommand::Build,
         Subcommand::Watch,
@@ -107,6 +110,7 @@ impl Subcommand {
         Subcommand::Audit,
         Subcommand::Check,
         Subcommand::Trust,
+        Subcommand::Pdf,
     ];
 
     /// Returns the word of the subcommand.
@@ -133,12 +137,16 @@ impl Subcommand {
             Subcommand::Audit => "audit",
             Subcommand::Check => "check",
             Subcommand::Trust => "trust",
+            Subcommand::Pdf => "pdf",
         }
     }
 
     /// Returns the one-line summary of the subcommand for `--help` and the
     /// completion scripts.
     pub fn summary(self) -> &'static str {
+        if self == Self::Pdf {
+            return pdf::SUMMARY;
+        }
         crate::cold_text::get(crate::cold_text::SUBCOMMAND_SUMMARIES)
             .lines()
             .nth(self as usize)
@@ -180,6 +188,7 @@ impl Subcommand {
             Subcommand::Audit => ct::get(ct::USAGE_AUDIT),
             Subcommand::Check => ct::local(ct::LOCAL_USAGE_CHECK),
             Subcommand::Trust => ct::local(ct::LOCAL_USAGE_TRUST),
+            Subcommand::Pdf => pdf::USAGE,
         }
     }
 }
@@ -222,5 +231,6 @@ pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
         Subcommand::Audit => audit::run(arguments),
         Subcommand::Check => check::run(arguments),
         Subcommand::Trust => trust::run(arguments),
+        Subcommand::Pdf => pdf::run(arguments),
     }
 }
