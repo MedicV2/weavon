@@ -1,5 +1,5 @@
 //! Tests of `extract_pdf_pages` for each `/Rotate` value and with a crop box,
-//! and of `copy_pdf_page`.
+//! of `stream_pdf_pages` and its page selection, and of `copy_pdf_page`.
 
 #![cfg(test)]
 
@@ -574,6 +574,8 @@ mod fonts;
 mod limits;
 #[path = "pdf_pages/paint.rs"]
 mod paint;
+#[path = "pdf_pages/source.rs"]
+mod source;
 #[path = "pdf_pages/strokes.rs"]
 mod strokes;
 #[path = "pdf_pages/summary.rs"]

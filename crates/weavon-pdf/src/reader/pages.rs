@@ -1,6 +1,7 @@
 use std::iter::FusedIterator;
 
-use weavon_core::{Context, Diagnostic, Password, Result};
+use weavon_core::byte_source::ByteSource;
+use weavon_core::{Context, Diagnostic, Error, Password, Result};
 use weavon_pages::{
     DocumentSummary, DocumentSummaryBuilder, Page, PageBoxes, PageNumber, Rect, Rotation,
     Transform2D,
@@ -8,7 +9,7 @@ use weavon_pages::{
 
 use super::budget::Budget;
 use super::content::{self, ResourceCache};
-use super::document::{self, Document};
+use super::document::{self, Document, PageNode};
 use crate::{PdfResult, pdf_err};
 
 /// Opens a PDF file to read its positioned pages, one page at a time.
@@ -49,34 +50,66 @@ use crate::{PdfResult, pdf_err};
 /// [`weavon_core::Error::Cancelled`] or [`weavon_core::Error::Timeout`] when
 /// the cancel token or the deadline of `context` stops the reader.
 pub fn extract_pdf_pages<'a>(bytes: &'a [u8], context: &'a Context) -> Result<PdfPages<'a>> {
-    let mut document = Document::open(bytes, context, &Password::default())?;
-    let pages = document.pages()?;
-    Ok(PdfPages {
-        document,
-        pages,
-        next: 0,
-        cache: ResourceCache::default(),
-        budget: Budget::new(context),
-        max_output: usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX),
-        summary: DocumentSummaryBuilder::default(),
-        diagnostics: Vec::new(),
-        done: false,
-    })
+    PdfPages::new(
+        Document::open(bytes, context, &Password::default())?,
+        context,
+    )
 }
 
-/// The pages of a PDF file in order, from [`extract_pdf_pages`].
+/// Opens a PDF file in `source` to read its positioned pages, one page at a
+/// time, as [`extract_pdf_pages`] reads a file in memory.
+///
+/// The reader reads `source` one window at a time and keeps one page at a
+/// time, so it does not hold the file or all of its pages in memory. When
+/// the cross-reference data of the file is broken, the reader holds all of
+/// the file in memory one time to find its objects.
+///
+/// ```
+/// use weavon_core::byte_source::SliceSource;
+/// use weavon_pages::PageNumber;
+///
+/// # fn run(bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+/// let context = weavon_core::Context::pure();
+/// let source = SliceSource(bytes);
+/// let mut pages = weavon_pdf::stream_pdf_pages(&source, &context)?;
+/// let last = PageNumber::new(pages.page_count() as u32).ok_or("no page")?;
+/// pages.select(&[last])?;
+/// for page in pages {
+///     assert_eq!(page?.number, last);
+/// }
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Errors
+///
+/// The errors of [`extract_pdf_pages`], and [`weavon_core::Error::Parse`]
+/// when `source` does not read.
+pub fn stream_pdf_pages<'a>(
+    source: &'a dyn ByteSource,
+    context: &'a Context,
+) -> Result<PdfPages<'a>> {
+    PdfPages::new(
+        Document::open_source(source, context, &Password::default())?,
+        context,
+    )
+}
+
+/// The pages of a PDF file in order, from [`extract_pdf_pages`] or
+/// [`stream_pdf_pages`].
 ///
 /// Each item is one page, or the error that stopped the pages. The pages
 /// stop after an error. Before each page, the iterator checks the cancel
 /// token and the deadline of the [`Context`], so a cancelled conversion
 /// gives [`weavon_core::Error::Cancelled`].
 ///
-/// [`PdfPages::summary`] gives the facts of the pages so far.
-/// [`PdfPages::finish`] reads the remaining pages and gives the facts of all
-/// read pages.
+/// [`PdfPages::select`] chooses the pages to read. [`PdfPages::summary`]
+/// gives the facts of the pages so far. [`PdfPages::finish`] reads the
+/// remaining pages and gives the facts of all read pages.
 pub struct PdfPages<'a> {
     document: Document<'a>,
-    pages: Vec<document::Page>,
+    nodes: Vec<PageNode>,
+    order: Vec<PageNumber>,
     next: usize,
     cache: ResourceCache,
     budget: Budget,
@@ -86,10 +119,49 @@ pub struct PdfPages<'a> {
     done: bool,
 }
 
-impl PdfPages<'_> {
+impl<'a> PdfPages<'a> {
+    fn new(mut document: Document<'a>, context: &'a Context) -> Result<Self> {
+        let nodes = document.page_nodes()?;
+        let order = (1..=nodes.len())
+            .filter_map(|number| u32::try_from(number).ok().and_then(PageNumber::new))
+            .collect();
+        Ok(PdfPages {
+            document,
+            nodes,
+            order,
+            next: 0,
+            cache: ResourceCache::default(),
+            budget: Budget::new(context),
+            max_output: usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX),
+            summary: DocumentSummaryBuilder::default(),
+            diagnostics: Vec::new(),
+            done: false,
+        })
+    }
+
     /// The number of pages of the file.
     pub fn page_count(&self) -> usize {
-        self.pages.len()
+        self.nodes.len()
+    }
+
+    /// Makes the iterator give the pages `numbers`, in this order, in place
+    /// of the pages that it did not give. Each page keeps its number in the
+    /// file, so `select(&[7])` gives one page with the number 7.
+    ///
+    /// # Errors
+    ///
+    /// [`weavon_core::Error::Option`] when a number is above
+    /// [`PdfPages::page_count`].
+    pub fn select(&mut self, numbers: &[PageNumber]) -> Result<()> {
+        let count = self.page_count();
+        if let Some(number) = numbers.iter().find(|number| number.get() as usize > count) {
+            return Err(Error::Option(
+                format!("page {} is above the page count {count}", number.get()).into(),
+            ));
+        }
+        self.order = numbers.to_vec();
+        self.next = 0;
+        Ok(())
     }
 
     /// The facts of the pages that the iterator gave so far, in
@@ -119,13 +191,14 @@ impl PdfPages<'_> {
         Ok(self.summary.finish())
     }
 
-    fn read(&mut self, index: usize, number: PageNumber) -> PdfResult<Page> {
+    fn read(&mut self, number: PageNumber) -> PdfResult<Page> {
         self.document.check_deadline()?;
-        let page = &self.pages[index];
-        let unit = user_unit(&mut self.document, page)?;
-        let boxes = page_boxes(&mut self.document, page, unit)?;
+        let index = number.get() as usize - 1;
+        let page = self.document.page(&self.nodes[index])?;
+        let unit = user_unit(&mut self.document, &page)?;
+        let boxes = page_boxes(&mut self.document, &page, unit)?;
         let (width, height) = boxes.display_size();
-        let no_size = || pdf_err(format!("page {}: the page has no size", index + 1));
+        let no_size = || pdf_err(format!("page {}: the page has no size", number.get()));
         let visible = Rect::new(0.0, 0.0, width, height).ok_or_else(no_size)?;
         let page_to_display = Transform2D::new([unit as f32, 0.0, 0.0, unit as f32, 0.0, 0.0])
             .and_then(|scale| scale.multiply(boxes.pdf_to_display_transform()))
@@ -134,7 +207,7 @@ impl PdfPages<'_> {
             &mut self.document,
             &mut self.cache,
             &mut self.budget,
-            page,
+            &page,
             page_to_display,
             visible,
             self.max_output,
@@ -146,13 +219,14 @@ impl PdfPages<'_> {
             ));
         }
         if self.budget.exhausted {
-            let after = self.pages.len() - index - 1;
+            let after = self.order.len() - self.next;
             self.diagnostics
                 .push(super::document_truncated_warning(index, after));
             self.done = true;
         } else if content.truncated {
             self.diagnostics.push(super::page_truncated_warning(index));
         }
+        self.document.trim_cache();
         let mut out = Page::new(number, boxes);
         out.items = items;
         Ok(out)
@@ -163,14 +237,12 @@ impl Iterator for PdfPages<'_> {
     type Item = Result<Page>;
 
     fn next(&mut self) -> Option<Result<Page>> {
-        let index = self.next;
-        if self.done || index >= self.pages.len() {
+        let Some(&number) = self.order.get(self.next).filter(|_| !self.done) else {
             self.done = true;
             return None;
-        }
-        let number = u32::try_from(index + 1).ok().and_then(PageNumber::new)?;
+        };
         self.next += 1;
-        let page = self.read(index, number).map_err(Into::into);
+        let page = self.read(number).map_err(Into::into);
         match &page {
             Ok(page) => self.summary.observe(page),
             Err(_) => self.done = true,

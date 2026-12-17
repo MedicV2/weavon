@@ -64,7 +64,7 @@ pub use plan::{PDF_ENGINES, PdfPlan, resolve_pdf_plan, validate_pdf_engine};
 pub use reader::{
     PAGE_TRUNCATED_DIAGNOSTIC_CODE, PdfPageFallback, PdfPageInfo, PdfPages,
     SCANNED_PAGE_DIAGNOSTIC_CODE, STREAM_SKIPPED_DIAGNOSTIC_CODE, STRUCTURE_TREE_DIAGNOSTIC_CODE,
-    copy_pdf_page, extract_pdf_pages, read_pdf, read_pdf_with_fallback,
+    copy_pdf_page, extract_pdf_pages, read_pdf, read_pdf_with_fallback, stream_pdf_pages,
 };
 pub use staging::PdfHost;
 
@@ -182,14 +182,6 @@ impl<V> U32Map<V> {
         if let Some(&i) = self.idx.get(&key) {
             self.vals[i].1 = value;
         } else {
-            let i = self.vals.len();
-            self.vals.push((key, value));
-            self.idx.insert(key, i);
-        }
-    }
-
-    pub(crate) fn insert_if_absent(&mut self, key: u32, value: V) {
-        if !self.idx.contains_key(&key) {
             let i = self.vals.len();
             self.vals.push((key, value));
             self.idx.insert(key, i);

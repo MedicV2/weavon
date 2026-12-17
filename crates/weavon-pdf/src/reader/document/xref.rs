@@ -1,5 +1,76 @@
 use super::*;
 
+#[derive(Default)]
+pub(super) struct Entries {
+    dense: Vec<Option<Entry>>,
+    sparse: crate::U32Map<Entry>,
+    len: usize,
+}
+
+impl Entries {
+    pub(super) fn len(&self) -> usize {
+        self.len
+    }
+
+    pub(super) fn get(&self, id: u32) -> Option<Entry> {
+        match self.dense.get(id as usize) {
+            Some(Some(entry)) => Some(*entry),
+            _ => self.sparse.get(&id).copied(),
+        }
+    }
+
+    pub(super) fn insert(&mut self, id: u32, entry: Entry) {
+        let index = id as usize;
+        if let Some(slot @ Some(_)) = self.dense.get_mut(index) {
+            *slot = Some(entry);
+        } else if self.sparse.contains_key(&id) {
+            self.sparse.insert(id, entry);
+        } else {
+            self.len += 1;
+            if index < self.dense.len() {
+                self.dense[index] = Some(entry);
+            } else if index <= dense_limit(self.len) {
+                self.dense.resize(index + 1, None);
+                self.dense[index] = Some(entry);
+            } else {
+                self.sparse.insert(id, entry);
+            }
+        }
+    }
+
+    fn reserve(&mut self, start: u32, count: usize) {
+        let end = (start as usize).saturating_add(count);
+        if end > self.dense.len() && end <= dense_limit(self.len + count) {
+            self.dense.reserve_exact(end - self.dense.len());
+        }
+    }
+
+    pub(super) fn insert_if_absent(&mut self, id: u32, entry: Entry) {
+        if self.get(id).is_none() {
+            self.insert(id, entry);
+        }
+    }
+
+    pub(super) fn clear(&mut self) {
+        *self = Entries::default();
+    }
+
+    pub(super) fn ids(&self) -> Vec<u32> {
+        let mut ids: Vec<u32> = self.sparse.keys().collect();
+        for (id, entry) in (0..=u32::MAX).zip(&self.dense) {
+            if entry.is_some() {
+                ids.push(id);
+            }
+        }
+        ids.sort_cold();
+        ids
+    }
+}
+
+fn dense_limit(entries: usize) -> usize {
+    entries.saturating_mul(2).saturating_add(4096)
+}
+
 pub(super) fn section_of(trailer: Dict) -> Section {
     let offset = |key: &str| {
         trailer
@@ -70,23 +141,22 @@ impl<'a> Document<'a> {
     /// Returns the first `endstream` at or after `start`. Each byte of
     /// the file is searched at most one time, also for many streams with
     /// a wrong `/Length`.
-    pub(super) fn endstream_after(&mut self, start: usize) -> Option<usize> {
+    pub(super) fn endstream_after(&mut self, start: usize) -> Result<Option<usize>> {
         let pos = self.endstreams.partition_point(|&(k, _)| k <= start);
         if let Some(&(_, found)) = pos.checked_sub(1).and_then(|i| self.endstreams.get(i))
             && found.is_none_or(|found| start <= found)
         {
-            return found;
+            return Ok(found);
         }
-        let bytes = self.bytes;
         let later = self.endstreams.get(pos).copied();
         let found = match later {
             // No `endstream` starts in `from..found`, so the search stops
             // before `from`.
             Some((from, found)) => {
-                let end = from.saturating_add(b"endstream".len() - 1).min(bytes.len());
-                find(bytes.get(..end).unwrap_or(bytes), b"endstream", start).or(found)
+                let end = from.saturating_add(b"endstream".len() - 1);
+                self.input.find(b"endstream", start, end)?.or(found)
             }
-            None => find(bytes, b"endstream", start),
+            None => self.input.find(b"endstream", start, usize::MAX)?,
         };
         if let Some(prev) = pos.checked_sub(1).and_then(|i| self.endstreams.get_mut(i))
             && prev.0 == start
@@ -95,7 +165,7 @@ impl<'a> Document<'a> {
         } else {
             self.endstreams.insert(pos, (start, found));
         }
-        found
+        Ok(found)
     }
 
     // Cross-reference data.
@@ -104,14 +174,13 @@ impl<'a> Document<'a> {
     /// broken, so the caller scans the file instead. A cycle and a chain
     /// that is too long are errors.
     pub(super) fn read_xref(&mut self) -> Result<bool> {
-        let tail_start = self.bytes.len().saturating_sub(1024);
-        let Some(position) = rfind(
-            self.bytes.get(tail_start..).unwrap_or_default(),
-            b"startxref",
-        ) else {
+        let tail_start = self.input.len().saturating_sub(1024);
+        let tail = self.input.window(tail_start, 1024)?;
+        let from = tail_start - tail.base;
+        let Some(position) = rfind(tail.get(from..).unwrap_or_default(), b"startxref") else {
             return Ok(false);
         };
-        let mut parser = Parser::new(self.bytes, tail_start + position + 9, 1);
+        let mut parser = Parser::new(&tail, from + position + 9, 1);
         let Ok(Some(Token::Int(start))) = parser.lexer.next() else {
             return Ok(false);
         };
@@ -164,11 +233,29 @@ impl<'a> Document<'a> {
     }
 
     pub(super) fn read_section(&mut self, offset: usize) -> Option<Section> {
-        let mut parser = Parser::new(self.bytes, offset, self.max_depth);
-        parser.lexer.skip_white();
-        if self.bytes.get(parser.lexer.pos..)?.starts_with(b"xref") {
-            parser.lexer.pos += 4;
-            return self.read_table(parser);
+        let mut size = FIRST_WINDOW;
+        loop {
+            let window = self.input.window(offset, size).ok()?;
+            let mut parser = Parser::new(&window, offset.checked_sub(window.base)?, self.max_depth);
+            parser.lexer.skip_white();
+            let start = parser.lexer.pos;
+            let table = window.get(start..)?.starts_with(b"xref");
+            let section = if table {
+                parser.lexer.pos += 4;
+                self.read_table_body(&mut parser)
+            } else {
+                None
+            };
+            let end = parser.lexer.pos;
+            if !window.reaches_end && end + WINDOW_MARGIN > window.len() {
+                size = size.saturating_mul(4);
+                continue;
+            }
+            if !table {
+                break;
+            }
+            self.charge_lexed(start + 4, end).ok()?;
+            return section;
         }
         let Object::Stream(stream) = self.parse_indirect_at(offset, None).ok()? else {
             return None;
@@ -188,14 +275,7 @@ impl<'a> Document<'a> {
         Some(())
     }
 
-    pub(super) fn read_table(&mut self, mut parser: Parser<'a>) -> Option<Section> {
-        let start = parser.lexer.pos;
-        let section = self.read_table_body(&mut parser);
-        self.charge_lexed(start, parser.lexer.pos).ok()?;
-        section
-    }
-
-    pub(super) fn read_table_body(&mut self, parser: &mut Parser<'a>) -> Option<Section> {
+    pub(super) fn read_table_body(&mut self, parser: &mut Parser<'_>) -> Option<Section> {
         loop {
             match parser.lexer.next().ok()?? {
                 Token::Keyword(b"trailer") => {
@@ -211,9 +291,10 @@ impl<'a> Document<'a> {
                     let start = u32::try_from(start).ok()?;
                     let count = usize::try_from(count).ok()?;
                     // Each entry has at least six bytes.
-                    if count > self.bytes.len() / 6 {
+                    if count > self.input.len() / 6 {
                         return None;
                     }
+                    self.entries.reserve(start, count);
                     for index in 0..count {
                         if index % 4096 == 4095 {
                             self.check_deadline().ok()?;
@@ -274,6 +355,8 @@ impl<'a> Document<'a> {
             let (Ok(start), Ok(count)) = (u32::try_from(*start), usize::try_from(*count)) else {
                 break;
             };
+            let rows = data.len().saturating_sub(position) / row;
+            self.entries.reserve(start, count.min(rows));
             for offset in 0..count {
                 let Some(fields) = data.get(position..position + row) else {
                     return Ok(());
@@ -296,7 +379,7 @@ impl<'a> Document<'a> {
                     1 => usize::try_from(be(second)).ok().map(Entry::Offset),
                     2 => u32::try_from(be(second)).ok().map(|stream| Entry::Packed {
                         stream,
-                        index: usize::try_from(be(third)).unwrap_or(usize::MAX),
+                        index: u32::try_from(be(third)).unwrap_or(u32::MAX),
                     }),
                     _ => None,
                 };
@@ -317,7 +400,8 @@ impl<'a> Document<'a> {
         self.cache.clear();
         let mut found: HashMap<u32, usize> = HashMap::new();
         let mut trailer = Dict::new();
-        let bytes = self.bytes;
+        let whole = self.input.window(0, usize::MAX)?;
+        let bytes: &[u8] = &whole;
         let mut position = 0usize;
         let mut scans = 0usize;
         while let Some(at) = find(bytes, b"obj", position) {
@@ -366,8 +450,7 @@ impl<'a> Document<'a> {
         for (id, offset) in found {
             self.entries.insert(id, Entry::Offset(offset));
         }
-        let mut ids: Vec<u32> = self.entries.keys().collect();
-        ids.sort_cold();
+        let ids = self.entries.ids();
         for (count, &id) in ids.iter().enumerate() {
             if count % 256 == 255 {
                 self.check_deadline()?;
@@ -380,6 +463,7 @@ impl<'a> Document<'a> {
                 Some("ObjStm") => {
                     if let Ok(stream) = self.object_stream(id) {
                         for (index, &(packed, _)) in stream.objects.iter().enumerate() {
+                            let index = u32::try_from(index).unwrap_or(u32::MAX);
                             self.entries
                                 .insert_if_absent(packed, Entry::Packed { stream: id, index });
                         }
@@ -396,8 +480,7 @@ impl<'a> Document<'a> {
             }
         }
         if !trailer.contains_key("Root") {
-            let mut ids: Vec<u32> = self.entries.keys().collect();
-            ids.sort_cold();
+            let ids = self.entries.ids();
             for (count, id) in ids.into_iter().enumerate() {
                 if count % 256 == 255 {
                     self.check_deadline()?;
