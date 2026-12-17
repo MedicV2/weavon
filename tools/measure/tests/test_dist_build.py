@@ -77,6 +77,9 @@ class PublishedBuildFlags(unittest.TestCase):
     """The release and benchmark builds pass the size flags of the build that CI measures."""
 
     def published_flags(self, run: str, target: str) -> list[str]:
+        return self.published(run, target)[0]
+
+    def published(self, run: str, target: str) -> tuple[list[str], str]:
         bash = shutil.which("bash")
         self.assertIsNotNone(bash, "bash must be available to run workflow build steps")
         assert bash is not None
@@ -89,10 +92,12 @@ class PublishedBuildFlags(unittest.TestCase):
             stub(gcc_ld, "ld.lld", "exit 0\n")
             sysroot_posix = to_bash_path(folder / "sysroot")
             rustflags_posix = to_bash_path(folder / "rustflags")
+            deployment_posix = to_bash_path(folder / "deployment")
             python_posix = to_bash_path(Path(sys.executable))
             stub(bin_dir, "rustc", f'[ "$1" = -vV ] && echo "host: x86_64-unknown-linux-gnu" || echo "{sysroot_posix}"\n')
             stub(bin_dir, "cargo", (
                 f'printf "%s" "$RUSTFLAGS" > "{rustflags_posix}"\n'
+                f'printf "%s" "${{MACOSX_DEPLOYMENT_TARGET:-}}" > "{deployment_posix}"\n'
                 'mkdir -p "target/$TARGET/dist" && printf "#!/bin/sh\\n" > "target/$TARGET/dist/weavon"\n'
                 'chmod +x "target/$TARGET/dist/weavon"\n'
             ))
@@ -114,7 +119,8 @@ class PublishedBuildFlags(unittest.TestCase):
                         env[key] = os.environ[key]
             done = subprocess.run([bash, "-eo", "pipefail", "-c", run], cwd=folder / "work", env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
-            return SIZE_FLAG.findall((folder / "rustflags").read_text(encoding="utf-8"))
+            flags = SIZE_FLAG.findall((folder / "rustflags").read_text(encoding="utf-8"))
+            return flags, (folder / "deployment").read_text(encoding="utf-8")
 
     def test_each_published_target_gets_the_measured_size_flags(self) -> None:
         for rel in BUILD_STEPS:
@@ -122,6 +128,14 @@ class PublishedBuildFlags(unittest.TestCase):
             for target in targets:
                 with self.subTest(workflow=rel, target=target):
                     self.assertEqual(self.published_flags(run, target), measured_flags(target))
+
+    def test_each_published_target_gets_the_measured_deployment_target(self) -> None:
+        for rel in BUILD_STEPS:
+            run, targets = build_step(rel)
+            for target in targets:
+                with self.subTest(workflow=rel, target=target):
+                    measured = dist_build.build_env(ROOT, target, {}).get("MACOSX_DEPLOYMENT_TARGET", "")
+                    self.assertEqual(self.published(run, target)[1], measured)
 
     def test_the_x86_64_linux_release_turns_on_the_machine_outliner(self) -> None:
         run, _ = build_step(".github/workflows/release.yml")

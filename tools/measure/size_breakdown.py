@@ -10,11 +10,22 @@ file in one category. overhead is the headers and the alignment padding.
 MAP is the linker map of the same build. The tool reads the maps of ld64 and
 ld64.lld (-Wl,-map,MAP), and of GNU ld and ld.lld (-Wl,-Map=MAP). With MAP,
 the report also gives the bytes of the code section for each crate. The crate
-is the crate that defines the function in the mangled symbol name, or else the
-library of the object file. other is code with neither. unattributed is the
-alignment padding between functions, and code that has no symbol in the map.
+of a symbol is the crate in its mangled name. In a v0 name, it is the first
+crate that is not core, alloc or std. So `core::ptr::drop_in_place::<T>`
+counts for the crate of `T`, and a generic function of another crate counts
+for that crate. A symbol with no crate in its name gets the
+library of its object file. other is code with neither. unattributed is the
+alignment padding between symbols, and bytes that have no symbol in the map.
 When the code size in the map is not the code size of the executable, the map
 is of a different build and the tool stops.
+
+With an ld64 map, the report also gives the crates of each code, constant
+and data section, and the largest symbols. Fat LTO puts the code of all
+crates in one object file, so an anonymous constant or a function of the
+machine outliner has no crate in its name or its object file. In an arm64
+program, it gets the crate of most of the symbols that refer to it. These
+are the code that branches to it or computes its address, and the pointers
+of the chained fixups.
 
 The tool reads the file headers itself, so it measures each release target
 on any host. Exit code 2 is an input that the tool cannot read, or a map that
@@ -24,6 +35,7 @@ does not match the executable.
 from __future__ import annotations
 
 import argparse
+import bisect
 import hashlib
 import json
 import re
@@ -31,14 +43,17 @@ import struct
 import sys
 import tarfile
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 CATEGORIES = ("text", "rodata", "data", "unwind", "linkedit", "debug", "overhead")
 EXECUTABLES = ("weavon", "weavon.exe")
 MAX_BYTES = 512 * 1024 * 1024
 CODE_SECTION = {"mach-o": "__TEXT,__text", "elf": ".text", "pe": ".text"}
+SYMBOL_ROWS = 50
 
 
 class BreakdownError(ValueError):
@@ -65,6 +80,8 @@ class Piece:
     size: int
     symbol: str
     source: str
+    section: str
+    address: int = 0
 
 
 @dataclass(frozen=True)
@@ -72,6 +89,7 @@ class LinkerMap:
     format: str
     code_bytes: int
     pieces: tuple[Piece, ...]
+    sections: tuple[tuple[str, int, int], ...] = ()
 
 
 def _unpack(layout: str, data: bytes, offset: int) -> tuple:
@@ -307,23 +325,24 @@ LD64_SYMBOL = re.compile(r"^0x([0-9A-Fa-f]+)\s+0x([0-9A-Fa-f]+)\s+\[\s*(\d+)\]\s
 
 
 def parse_ld64_map(lines: list[str]) -> LinkerMap:
-    part, objects, code, seen, pieces = "", {}, None, set(), []
+    part, objects, sections, seen, pieces = "", {}, [], set(), []
     for line in lines:
         if line in LD64_PARTS:
             part = LD64_PARTS[line]
         elif part == "objects" and (found := LD64_OBJECT.match(line)):
             objects[found.group(1)] = found.group(2)
         elif part == "sections" and (found := LD64_SECTION.match(line)):
-            if (found.group(3), found.group(4)) == ("__TEXT", "__text"):
-                code = (int(found.group(1), 16), int(found.group(2), 16))
-        elif part == "symbols" and code and (found := LD64_SYMBOL.match(line)):
-            address = int(found.group(1), 16)
-            if code[0] <= address < code[0] + code[1] and address not in seen:
+            sections.append((f"{found.group(3)},{found.group(4)}", int(found.group(1), 16), int(found.group(2), 16)))
+        elif part == "symbols" and (found := LD64_SYMBOL.match(line)):
+            address, size = int(found.group(1), 16), int(found.group(2), 16)
+            section = next((name for name, start, length in sections if start <= address < start + length), None)
+            if section and size and address not in seen:
                 seen.add(address)
-                pieces.append(Piece(int(found.group(2), 16), found.group(4), objects.get(found.group(3), "")))
+                pieces.append(Piece(size, found.group(4), objects.get(found.group(3), ""), section, address))
+    code = next((length for name, _, length in sections if name == CODE_SECTION["mach-o"]), None)
     if code is None:
         raise BreakdownError("the linker map has no __TEXT,__text section")
-    return LinkerMap("ld64", code[1], tuple(pieces))
+    return LinkerMap("ld64", code, tuple(pieces), tuple(sections))
 
 
 LLD_INPUT = re.compile(r"^(.*):\((.*)\)$")
@@ -353,7 +372,7 @@ def parse_lld_map(lines: list[str], header: int) -> LinkerMap:
             if output == ".text":
                 found = LLD_INPUT.match(name)
                 source, section = (found.group(1), found.group(2)) if found else (name, "")
-                current = Piece(size, _section_symbol(section), source)
+                current = Piece(size, _section_symbol(section), source, ".text")
                 pieces.append(current)
         elif current is not None and not current.symbol:
             current.symbol = name
@@ -377,7 +396,7 @@ def parse_gnu_map(lines: list[str], start: int) -> LinkerMap:
             if name == ".text":
                 code = size
         elif output == ".text":
-            current = Piece(size, _section_symbol(name), source.strip())
+            current = Piece(size, _section_symbol(name), source.strip(), ".text")
             pieces.append(current)
 
     for line in lines[start:]:
@@ -418,6 +437,7 @@ def parse_map(text: str) -> LinkerMap:
 LEGACY_ROOT = re.compile(r"ZN(\d+)")
 V0_SYMBOL = re.compile(r"R\d*[CNMXYIB]")
 V0_ROOT = re.compile(r"C(?:s[0-9A-Za-z]*_)?(\d+)")
+STANDARD_CRATES = frozenset({"core", "alloc", "std"})
 GENERIC_PATH = re.compile(r"([a-z_][a-z0-9_]*)\.\.")
 DEMANGLED_PATH = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)::")
 RLIB = re.compile(r"lib([A-Za-z0-9_]+)-[0-9a-f]+\.rlib")
@@ -433,9 +453,12 @@ def rust_crate(symbol: str) -> str:
             inner = GENERIC_PATH.search(root)
             return inner.group(1) if inner else ""
         return root
-    if V0_SYMBOL.match(name) and (found := V0_ROOT.search(name)):
-        start = found.end() + name.startswith("_", found.end())
-        return name[start : start + int(found.group(1))]
+    if V0_SYMBOL.match(name):
+        crates = []
+        for found in V0_ROOT.finditer(name):
+            start = found.end() + name.startswith("_", found.end())
+            crates.append(name[start : start + int(found.group(1))])
+        return next((crate for crate in crates if crate not in STANDARD_CRATES), crates[0] if crates else "")
     if found := DEMANGLED_PATH.search(symbol):
         return found.group(1)
     return ""
@@ -448,10 +471,153 @@ def source_crate(source: str) -> str:
     return ""
 
 
-def crate_bytes(linker_map: LinkerMap) -> dict[str, int]:
+def _signed(value: int, bits: int) -> int:
+    return value - (1 << bits) if value >> (bits - 1) else value
+
+
+ADRP = (0x9F000000, 0x90000000)
+ADR = (0x9F000000, 0x10000000)
+BRANCH = (0x7C000000, 0x14000000)
+LOAD_LITERAL = (0x3B000000, 0x18000000)
+ADD_IMMEDIATE = (0xFF800000, 0x91000000)
+LOAD_STORE = (0x3B000000, 0x39000000)
+LOAD_STORE_PAIR = (0x3B800000, 0x29000000)
+
+
+def _is(word: int, form: tuple[int, int]) -> bool:
+    return word & form[0] == form[1]
+
+
+def referenced_addresses(code: bytes, code_address: int) -> Iterator[int]:
+    """ADRP puts the address of a page in a register, and a later ADD, LDR, STR, LDP or STP
+    with that register adds its offset. ADR, a literal LDR, B and BL give the address directly.
+    """
+    pages: dict[int, int] = {}
+    for index, (word,) in enumerate(struct.iter_unpack("<I", code[: len(code) & ~3])):
+        pc = code_address + 4 * index
+        if _is(word, ADRP):
+            pages[word & 31] = (pc & ~0xFFF) + (_signed(word >> 29 & 3 | word >> 3 & 0x1FFFFC, 21) << 12)
+            continue
+        if _is(word, ADR):
+            yield pc + _signed(word >> 29 & 3 | word >> 3 & 0x1FFFFC, 21)
+        elif _is(word, BRANCH):
+            yield pc + 4 * _signed(word & 0x3FFFFFF, 26)
+        elif _is(word, LOAD_LITERAL):
+            yield pc + 4 * _signed(word >> 5 & 0x7FFFF, 19)
+        elif (page := pages.get(word >> 5 & 31)) is not None:
+            if _is(word, ADD_IMMEDIATE):
+                yield page + ((word >> 10 & 0xFFF) << (12 if word >> 22 & 1 else 0))
+            elif _is(word, LOAD_STORE):
+                yield page + ((word >> 10 & 0xFFF) << (4 if word >> 26 & 1 and word >> 23 & 1 else word >> 30))
+            elif _is(word, LOAD_STORE_PAIR):
+                yield page + (_signed(word >> 15 & 0x7F, 7) << (2 + (word >> 30 if word >> 26 & 1 else word >> 31)))
+        pages.pop(word & 31, None)
+
+
+CHAINED_POINTER_FORMATS = {2: False, 6: True}
+
+
+class Pointer(NamedTuple):
+    place: int
+    target: int
+
+
+def chained_pointers(executable: Executable, data: bytes, base: int, file_offset: Callable[[int], int | None]) -> Iterator[Pointer]:
+    fixups = next((s for s in executable.sections if s.name == "__LINKEDIT,chained_fixups"), None)
+    if fixups is None:
+        return
+    (starts,) = _unpack("<I", data, fixups.offset + 4)
+    image = fixups.offset + starts
+    (count,) = _unpack("<I", data, image)
+    for index in range(count):
+        (at,) = _unpack("<I", data, image + 4 + 4 * index)
+        if not at:
+            continue
+        _, page_size, pointer_format, segment, _, pages = _unpack("<IHHQIH", data, image + at)
+        if pointer_format not in CHAINED_POINTER_FORMATS:
+            continue
+        for page in range(pages):
+            (start,) = _unpack("<H", data, image + at + 22 + 2 * page)
+            place = base + segment + page * page_size + start
+            while start != 0xFFFF and (offset := file_offset(place)) is not None:
+                (value,) = _unpack("<Q", data, offset)
+                if not value >> 63:
+                    yield Pointer(place, (value & 0xFFFFFFFFF) + (base if CHAINED_POINTER_FORMATS[pointer_format] else 0))
+                if not value >> 51 & 0xFFF:
+                    break
+                place += 4 * (value >> 51 & 0xFFF)
+
+
+def arm64_piece_references(linker_map: LinkerMap, executable: Executable, data: bytes) -> dict[int, set[int]]:
+    pieces = linker_map.pieces
+    order = sorted(range(len(pieces)), key=lambda i: pieces[i].address)
+    starts = [pieces[i].address for i in order]
+    offsets = {s.name: s.offset for s in executable.sections}
+    places = sorted((start, length, offsets[name]) for name, start, length in linker_map.sections if name in offsets)
+    place_starts = [start for start, _, _ in places]
+
+    def piece_at(address: int) -> int | None:
+        found = bisect.bisect_right(starts, address) - 1
+        if found >= 0 and address < starts[found] + pieces[order[found]].size:
+            return order[found]
+        return None
+
+    def file_offset(address: int) -> int | None:
+        found = bisect.bisect_right(place_starts, address) - 1
+        if found >= 0 and address < places[found][0] + places[found][1]:
+            return places[found][2] + address - places[found][0]
+        return None
+
+    edges: dict[int, set[int]] = defaultdict(set)
+
+    def link(source: int | None, address: int) -> None:
+        target = piece_at(address)
+        if source is not None and target is not None and target != source:
+            edges[source].add(target)
+
+    code = CODE_SECTION["mach-o"]
+    for index, piece in enumerate(pieces):
+        if piece.section == code and (at := file_offset(piece.address)) is not None:
+            for address in referenced_addresses(data[at : at + piece.size], piece.address):
+                link(index, address)
+    base = next(start for name, start, _ in linker_map.sections if name == code) - offsets[code]
+    for place, address in chained_pointers(executable, data, base, file_offset):
+        link(piece_at(place), address)
+    return edges
+
+
+class PieceCrates(NamedTuple):
+    crates: list[str]
+    via: list[int | None]
+
+
+def piece_crates(linker_map: LinkerMap, executable: Executable, data: bytes) -> PieceCrates:
+    crates = [rust_crate(p.symbol) or source_crate(p.source) for p in linker_map.pieces]
+    via: list[int | None] = [None] * len(crates)
+    if linker_map.format == "ld64" and executable.arch == "arm64":
+        edges = arm64_piece_references(linker_map, executable, data)
+        frontier = [index for index, crate in enumerate(crates) if crate]
+        while frontier:
+            votes: dict[int, Counter[str]] = defaultdict(Counter)
+            voters: dict[tuple[int, str], int] = {}
+            for source in frontier:
+                for target in edges.get(source, ()):
+                    if not crates[target]:
+                        votes[target][crates[source]] += 1
+                        voters.setdefault((target, crates[source]), source)
+            frontier = []
+            for target, count in votes.items():
+                crates[target] = min(count, key=lambda crate: (-count[crate], crate))
+                via[target] = voters[(target, crates[target])]
+                frontier.append(target)
+    return PieceCrates([crate or "other" for crate in crates], via)
+
+
+def crate_bytes(linker_map: LinkerMap, crates: list[str], section: str) -> dict[str, int]:
     totals: dict[str, int] = defaultdict(int)
-    for piece in linker_map.pieces:
-        totals[rust_crate(piece.symbol) or source_crate(piece.source) or "other"] += piece.size
+    for piece, crate in zip(linker_map.pieces, crates):
+        if piece.section == section:
+            totals[crate] += piece.size
     return dict(sorted(totals.items(), key=lambda item: (-item[1], item[0])))
 
 
@@ -475,14 +641,34 @@ def build_report(label: str, data: bytes, map_text: str | None = None) -> dict:
                 f"the map gives {code_name} {linker_map.code_bytes:,} B and the executable has {code:,} B. "
                 "The map is of a different build"
             )
-        crates = crate_bytes(linker_map)
+        crates, via = piece_crates(linker_map, executable, data)
+        code_crates = crate_bytes(linker_map, crates, code_name)
         report["map"] = {
             "format": linker_map.format,
             "code_bytes": code,
-            "crates": crates,
-            "unattributed": code - sum(crates.values()),
+            "crates": code_crates,
+            "unattributed": code - sum(code_crates.values()),
         }
+        if linker_map.sections:
+            report["map"] |= section_report(linker_map, executable, crates, via)
     return report
+
+
+def section_report(linker_map: LinkerMap, executable: Executable, crates: list[str], via: list[int | None]) -> dict:
+    sizes = {s.name: s.size for s in executable.sections if s.category in ("text", "rodata", "data")}
+    sections = {}
+    for name, _, _ in linker_map.sections:
+        if name in sizes:
+            totals = crate_bytes(linker_map, crates, name)
+            sections[name] = {"bytes": sizes[name], "crates": totals, "unattributed": sizes[name] - sum(totals.values())}
+    pieces = linker_map.pieces
+    largest = sorted((i for i, p in enumerate(pieces) if p.section in sections), key=lambda i: (-pieces[i].size, pieces[i].address))
+    symbols = [
+        {"symbol": pieces[i].symbol, "section": pieces[i].section, "bytes": pieces[i].size, "crate": crates[i],
+         "via": "" if via[i] is None else pieces[via[i]].symbol}
+        for i in largest[:SYMBOL_ROWS]
+    ]
+    return {"sections": sections, "symbols": symbols}
 
 
 def share(part: int, whole: int) -> str:
@@ -501,12 +687,33 @@ def render(report: dict) -> str:
         lines.append(f"{category:<12}{size:>14,}{share(size, total):>9}")
     lines += ["", f"{'section':<36}{'category':<10}{'bytes':>14}"]
     lines += [f"{s['name']:<36}{s['category']:<10}{s['bytes']:>14,}" for s in report["sections"]]
-    if "map" in report:
+    if "map" in report and "sections" in report["map"]:
+        lines += ["", *render_sections(report["map"])]
+    elif "map" in report:
         code = report["map"]["code_bytes"]
         rows = [*report["map"]["crates"].items(), ("unattributed", report["map"]["unattributed"])]
         lines += ["", f"{'crate (' + report['map']['format'] + ' map)':<36}{'bytes':>14}{'of code':>9}"]
         lines += [f"{crate:<36}{size:>14,}{share(size, code):>9}" for crate, size in rows]
     return "\n".join(lines)
+
+
+def render_sections(linker_map: dict) -> list[str]:
+    sections = linker_map["sections"]
+    totals: Counter[str] = Counter()
+    for section in sections.values():
+        totals.update(section["crates"])
+        totals["unattributed"] += section["unattributed"]
+    short = Counter(name.split(",")[1] for name in sections)
+    headers = [name if short[name.split(",")[1]] > 1 else name.split(",")[1] for name in sections]
+    widths = [max(14, len(header) + 2) for header in headers]
+    lines = [f"{'crate (' + linker_map['format'] + ' map)':<36}" + "".join(f"{h:>{w}}" for h, w in zip(headers, widths)) + f"{'total':>14}"]
+    for crate, total in sorted(totals.items(), key=lambda item: (-item[1], item[0])):
+        cells = (s["unattributed"] if crate == "unattributed" else s["crates"].get(crate, 0) for s in sections.values())
+        lines.append(f"{crate:<36}" + "".join(f"{cell:>{w},}" for cell, w in zip(cells, widths)) + f"{total:>14,}")
+    lines += ["", f"{'bytes':>10}  {'section':<22}{'crate':<28}symbol"]
+    lines += [f"{s['bytes']:>10,}  {s['section']:<22}{s['crate']:<28}{s['symbol']}" + (f" (via {s['via']})" if s["via"] else "")
+              for s in linker_map["symbols"]]
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:

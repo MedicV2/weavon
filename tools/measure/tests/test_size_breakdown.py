@@ -333,7 +333,8 @@ class Crates(unittest.TestCase):
             return report(f.write("weavon", binary), "--map", f.write("weavon.map", linker_map))["map"]
 
     def test_an_ld64_map_gives_the_code_bytes_of_each_crate(self):
-        self.assertEqual(self.crates(MACHO, LD64_MAP), {
+        code = {k: v for k, v in self.crates(MACHO, LD64_MAP).items() if k in ("format", "code_bytes", "crates", "unattributed")}
+        self.assertEqual(code, {
             "format": "ld64", "code_bytes": 1000,
             "crates": {"weavon_core": 400, "core": 300, "mlua_sys": 200}, "unattributed": 100,
         })
@@ -361,6 +362,11 @@ class Crates(unittest.TestCase):
         text = LD64_MAP.split("# Symbols:")[0] + "# Symbols:\n" + line
         self.assertEqual(self.crates(MACHO, text)["crates"], {"__rustc": 1000})
 
+    def test_a_generic_function_counts_for_the_crate_of_its_type_arguments(self):
+        line = "0x100001000\t0x000003E8\t[  1] __RINvNtCs1_4core3ptr9drop_glueNtCs2_10weavon_ast4NodeEB4_\n"
+        text = LD64_MAP.split("# Symbols:")[0] + "# Symbols:\n" + line
+        self.assertEqual(self.crates(MACHO, text)["crates"], {"weavon_ast": 1000})
+
     def test_a_demangled_symbol_gives_the_crate_of_its_path(self):
         text = "\n".join(lld_map(1000).splitlines()[:4] + [
             lld_row(0x201000, 1000, 1, "/t/lto.o:(.text)"),
@@ -383,6 +389,98 @@ class Crates(unittest.TestCase):
         self.assertIn("not an ld64, ld.lld or GNU ld map", unknown.stderr)
         self.assertEqual(no_code.returncode, 2)
         self.assertIn("no __TEXT,__text section", no_code.stderr)
+
+
+def adrp(rd: int, pc: int, target: int) -> int:
+    pages = (target >> 12) - (pc >> 12)
+    return 0x90000000 | (pages & 3) << 29 | (pages >> 2 & 0x7FFFF) << 5 | rd
+
+
+def adr(rd: int, pc: int, target: int) -> int:
+    delta = target - pc
+    return 0x10000000 | (delta & 3) << 29 | (delta >> 2 & 0x7FFFF) << 5 | rd
+
+
+def add(rd: int, rn: int, offset: int) -> int:
+    return 0x91000000 | offset << 10 | rn << 5 | rd
+
+
+def ldr(rt: int, rn: int, offset: int) -> int:
+    return 0xF9400000 | offset // 8 << 10 | rn << 5 | rt
+
+
+def bl(pc: int, target: int) -> int:
+    return 0x94000000 | (target - pc) // 4 & 0x3FFFFFF
+
+
+NOP, RET = 0xD503201F, 0xD65F03C0
+BASE = 0x100000000
+PDF, CORE, OUTLINED = BASE + 0x1000, BASE + 0x1010, BASE + 0x1030
+UNUSED, PDF_TABLE, CORE_TEXT, CORE_LIST, CORE_POINTERS = BASE + 0x2000, BASE + 0x2010, BASE + 0x2020, BASE + 0x2030, BASE + 0x3000
+
+
+def fat_lto_program() -> bytes:
+    data = bytearray(macho(
+        {"__TEXT": [("__text", 0x1000, 0x40, CODE), ("__const", 0x2000, 0x40, 0)], "__DATA_CONST": [("__const", 0x3000, 0x10, 0)]},
+        [linkedit(0x80000034, 0x4000, 0x40)],
+        0x4040,
+    ))
+    code = [
+        adrp(8, PDF, PDF_TABLE), add(8, 8, PDF_TABLE & 0xFFF), bl(PDF + 8, OUTLINED), RET,
+        adr(0, CORE, CORE_TEXT), adrp(9, CORE + 4, CORE_POINTERS), ldr(1, 9, 8), NOP, NOP, NOP, NOP, RET,
+        NOP, NOP, NOP, RET,
+    ]
+    data[0x1000:0x1040] = struct.pack("<16I", *code)
+    data[0x3008:0x3010] = struct.pack("<Q", CORE_LIST - BASE)
+    data[0x4004:0x4008] = struct.pack("<I", 0x20)
+    data[0x4020:0x402C] = struct.pack("<3I", 2, 0, 12)
+    data[0x402C:0x4044 - 2] = struct.pack("<IHHQIHH", 24, 0x4000, 6, 0x3000, 0, 1, 8)
+    return bytes(data)
+
+
+FAT_LTO_MAP = f"""# Path: weavon
+# Arch: arm64
+# Object files:
+[  0] linker synthesized
+[  1] /t/weavon.weavon.0-cgu.0.rcgu.o
+# Sections:
+# Address\tSize    \tSegment\tSection
+0x100001000\t0x00000040\t__TEXT\t__text
+0x100002000\t0x00000040\t__TEXT\t__const
+0x100003000\t0x00000010\t__DATA_CONST\t__const
+# Symbols:
+# Address\tSize    \tFile  Name
+0x{PDF:X}\t0x00000010\t[  1] __RNvCs1_10weavon_pdf6render
+0x{CORE:X}\t0x00000020\t[  1] __RNvCs2_11weavon_core5parse
+0x{OUTLINED:X}\t0x00000010\t[  1] _OUTLINED_FUNCTION_0
+0x{UNUSED:X}\t0x00000010\t[  1] l_anon.0
+0x{PDF_TABLE:X}\t0x00000010\t[  1] l_anon.1
+0x{CORE_TEXT:X}\t0x00000010\t[  1] l_anon.2
+0x{CORE_LIST:X}\t0x00000010\t[  1] l_anon.3
+0x{CORE_POINTERS:X}\t0x00000010\t[  1] l_anon.4
+"""
+
+
+class References(unittest.TestCase):
+    def report(self) -> dict:
+        with Files() as f:
+            return report(f.write("weavon", fat_lto_program()), "--map", f.write("weavon.map", FAT_LTO_MAP))["map"]
+
+    def test_code_and_pointers_give_the_crate_of_each_anonymous_piece(self):
+        sections = self.report()["sections"]
+        self.assertEqual({name: s["crates"] for name, s in sections.items()}, {
+            "__TEXT,__text": {"weavon_core": 32, "weavon_pdf": 32},
+            "__TEXT,__const": {"weavon_core": 32, "other": 16, "weavon_pdf": 16},
+            "__DATA_CONST,__const": {"weavon_core": 16},
+        })
+        self.assertEqual([s["unattributed"] for s in sections.values()], [0, 0, 0])
+
+    def test_each_large_symbol_names_the_symbol_that_gave_its_crate(self):
+        via = {s["symbol"]: (s["crate"], s["via"]) for s in self.report()["symbols"]}
+        self.assertEqual(via["_OUTLINED_FUNCTION_0"], ("weavon_pdf", "__RNvCs1_10weavon_pdf6render"))
+        self.assertEqual(via["l_anon.3"], ("weavon_core", "l_anon.4"))
+        self.assertEqual(via["l_anon.0"], ("other", ""))
+        self.assertEqual(via["__RNvCs2_11weavon_core5parse"], ("weavon_core", ""))
 
 
 if __name__ == "__main__":

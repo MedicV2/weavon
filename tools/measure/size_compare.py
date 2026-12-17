@@ -100,7 +100,7 @@ def build(root: Path, ref: str, commit: str, target: str, features: str) -> dict
     binary = paths.cargo_target_dir(root=root) / target / "dist" / ("weavon.exe" if "-windows-" in target else "weavon")
     if not binary.is_file():
         raise CompareError(f"the release build of {ref} wrote no {binary}")
-    return {"ref": ref, "commit": commit, "features": built, "bytes": size_ledger.stripped_codesigned_size(binary)}
+    return {"ref": ref, "commit": commit, "features": built, "bytes": binary.stat().st_size}
 
 
 def main(argv: list[str] | None = None) -> int:

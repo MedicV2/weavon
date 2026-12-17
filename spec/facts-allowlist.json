@@ -5215,18 +5215,6 @@
       "reason": "site or measurement test assertion or fixture"
     },
     {
-      "path": "tools/measure/size_ledger.py",
-      "text": "\"\"\"Measures stripped size (and 16 KiB codesign on macOS) on a temp copy.\"\"\"",
-      "class": "not-a-fact",
-      "reason": "site or measurement test assertion or fixture"
-    },
-    {
-      "path": "tools/measure/size_ledger.py",
-      "text": "Measures the exact stripped binary size (with Apple Silicon 16 KiB ad-hoc",
-      "class": "not-a-fact",
-      "reason": "site or measurement test assertion or fixture"
-    },
-    {
       "path": "tools/measure/suites/custom.py",
       "text": "raise measure.ToolError(\"custom: the report needs the same 400 trees for all ten writers\")",
       "class": "not-a-fact",

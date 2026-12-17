@@ -35,6 +35,9 @@ SIZE_STEPS = (
 )
 
 
+DEPLOYMENT_TARGETS = {"aarch64-apple-darwin": "12.0", "x86_64-apple-darwin": "13.0"}
+
+
 def steps_for(target: str) -> list[SizeStep]:
     return [step for step in SIZE_STEPS if target.startswith(step.prefix)]
 
@@ -59,6 +62,8 @@ def host_triple() -> str | None:
 def build_env(root: Path, target: str, environ: Mapping[str, str], without: str | None = None) -> dict[str, str]:
     """The variables of the dist build of `target` on this host, as release.yml sets them."""
     env = {"WEAVON_ZOPFLI": "1"}
+    if target in DEPLOYMENT_TARGETS:
+        env["MACOSX_DEPLOYMENT_TARGET"] = DEPLOYMENT_TARGETS[target]
     flags = [environ.get("RUSTFLAGS", "")]
     host = host_triple()
     if host and "-unknown-linux-" in target:
@@ -74,10 +79,19 @@ def build_env(root: Path, target: str, environ: Mapping[str, str], without: str 
     return env
 
 
-def cargo_command(target: str | None) -> list[str]:
-    """The dist build of the weavon program; without `target`, for the host into target/dist."""
+def cargo_command(target: str | None, features: str = "default", link_map: Path | None = None) -> list[str]:
+    """The dist build of the weavon program; without `target`, for the host into target/dist.
+
+    `cargo rustc` gives the linker map flag to the link of the weavon program
+    only, so cargo does not rebuild the other crates.
+    """
     selected = ["--target", target] if target else []
-    return ["cargo", "build", "--locked", "--profile", "dist", *selected, "-p", "weavon-cli", "--bin", "weavon"]
+    chosen = [] if features == "default" else ["--features", features]
+    build = ["--locked", "--profile", "dist", *selected, "-p", "weavon-cli", "--bin", "weavon", *chosen]
+    if link_map is None:
+        return ["cargo", "build", *build]
+    flag = f"-Wl,-map,{link_map}" if "-apple-" in (target or host_triple() or "") else f"-Wl,-Map={link_map}"
+    return ["cargo", "rustc", *build, "--", "-C", f"link-arg={flag}"]
 
 
 def main() -> int:
