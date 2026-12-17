@@ -70,7 +70,7 @@ enum CellOutput {
         traceback: Vec<String>,
     },
     ExecuteResult {
-        execution_count: i64,
+        execution_count: Option<i64>,
         metadata: Map,
         data: Map,
     },
@@ -381,7 +381,10 @@ impl BoundedWriter {
                 self.begin_field(&mut first, "output_type")?;
                 self.write_string("execute_result")?;
                 self.begin_field(&mut first, "execution_count")?;
-                self.write_i64(*execution_count)?;
+                match execution_count {
+                    Some(value) => self.write_i64(*value)?,
+                    None => self.push_str("null")?,
+                }
                 self.begin_field(&mut first, "metadata")?;
                 self.write_map(metadata)?;
                 self.begin_field(&mut first, "data")?;
@@ -801,7 +804,13 @@ impl NotebookWriter<'_> {
         let data = finish_map(data);
         Ok(Some(if execute {
             CellOutput::ExecuteResult {
-                execution_count: count(attr).unwrap_or_default(),
+                execution_count: if self.context.compat_mode().is_native()
+                    && attr.get("execution_count") == Some("null")
+                {
+                    None
+                } else {
+                    Some(count(attr).unwrap_or_default())
+                },
                 metadata,
                 data,
             }

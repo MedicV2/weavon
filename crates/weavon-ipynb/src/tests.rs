@@ -505,6 +505,56 @@ fn markdown_cells_keep_internal_line_breaks_and_trim_the_end() {
 }
 
 #[test]
+fn native_keeps_null_execute_result_counts() {
+    let source = r#"{"nbformat":4,"nbformat_minor":5,"metadata":{},"cells":[
+        {"id":"count","cell_type":"code","metadata":{},"source":"17 + 24",
+         "execution_count":null,"outputs":[
+          {"output_type":"execute_result","execution_count":null,"metadata":{},
+           "data":{"text/plain":"41"}},
+          {"output_type":"execute_result","execution_count":7,"metadata":{},
+           "data":{"text/plain":"42"}}
+        ]}
+    ]}"#;
+    assert!(read(source, &mut Context::pure()).is_err());
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    for invalid in [
+        source.replace(r#""execution_count":7,"#, ""),
+        source.replace(r#""execution_count":7"#, r#""execution_count":"7""#),
+    ] {
+        assert!(read(&invalid, &mut context).is_err());
+    }
+    let doc = read(source, &mut context).unwrap();
+    let rendered = write(&doc, &mut context).unwrap();
+    let json = parse_value(&rendered, 128).unwrap();
+    let cell = json.root().lookup("cells").unwrap().items().next().unwrap();
+    let outputs = cell.lookup("outputs").unwrap();
+    let mut outputs = outputs.items();
+    let first = outputs.next().unwrap();
+    assert!(matches!(
+        first.lookup("execution_count").unwrap().kind(),
+        JsonKind::Null
+    ));
+    assert_eq!(
+        first
+            .lookup("data")
+            .unwrap()
+            .lookup("text/plain")
+            .unwrap()
+            .items()
+            .next()
+            .unwrap()
+            .as_str(),
+        Some("41")
+    );
+    let second = outputs.next().unwrap();
+    assert!(matches!(
+        second.lookup("execution_count").unwrap().kind(),
+        JsonKind::Number("7")
+    ));
+}
+
+#[test]
 fn writer_keeps_base64_images_and_traceback_lines() {
     let source = r#"{"nbformat":4,"cells":[{"cell_type":"code","metadata":{},"source":"","outputs":[
        {"output_type":"display_data","metadata":{},"data":{"image/png":"YQ==","image/svg+xml":"<svg/>"}},
