@@ -489,6 +489,39 @@ mod tests {
     }
 
     #[test]
+    fn native_list_headers_do_not_count_and_items_can_restart_numbering() -> Result<()> {
+        let styles = r#"<text:list-style style:name="Steps"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/></text:list-style>"#;
+        let body = r#"
+          <text:list text:style-name="Steps" xml:id="steps">
+            <text:list-header><text:p>Setup</text:p></text:list-header>
+            <text:list-item><text:p>Check</text:p></text:list-item>
+            <text:list-item text:start-value="5"><text:p>Resume</text:p></text:list-item>
+            <text:list-item><text:p>Record</text:p></text:list-item>
+          </text:list>
+          <text:p>Next page</text:p>
+          <text:list text:style-name="Steps" text:continue-list="steps">
+            <text:list-item><text:p>Finish</text:p></text:list-item>
+          </text:list>"#;
+        let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+        let doc = flat(styles, body, &mut context)?;
+        let [
+            Block::Para(header),
+            Block::OrderedList(first),
+            Block::OrderedList(restart),
+            Block::Para(_),
+            Block::OrderedList(continued),
+        ] = doc.blocks.as_slice()
+        else {
+            panic!("expected unnumbered header and three numbered lists");
+        };
+        assert_eq!(header, &[Inline::Str("Setup".into())]);
+        assert_eq!((first.0.start, first.1.len()), (1, 1));
+        assert_eq!((restart.0.start, restart.1.len()), (5, 2));
+        assert_eq!((continued.0.start, continued.1.len()), (7, 1));
+        Ok(())
+    }
+
+    #[test]
     fn code_keeps_the_plain_text_of_its_inlines() -> Result<()> {
         let styles = r#"<style:style style:name="Preformatted_20_Text" style:family="paragraph"/><style:style style:name="Source_20_Text" style:family="text"/>"#;
         let body = r#"<text:p text:style-name="Preformatted_20_Text">a<text:tab/>b<text:line-break/>c  <text:s text:c="2"/>d</text:p><text:p>e <text:span text:style-name="Source_20_Text">f<text:line-break/>g</text:span></text:p>"#;

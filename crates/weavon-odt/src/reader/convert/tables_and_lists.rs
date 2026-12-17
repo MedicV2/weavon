@@ -1,8 +1,8 @@
 use crate::CrateResult as Result;
 use weavon_archive::xml::XmlElement;
 use weavon_ast::{
-    Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, ListAttributes, ListNumberDelim,
-    ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead,
+    Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, ListAttributes, Row, Table,
+    TableBody, TableFoot, TableHead,
 };
 use weavon_core::Error;
 
@@ -17,7 +17,7 @@ impl<'a, 'b> Converter<'a, 'b> {
         inherited_style: Option<&str>,
         level: usize,
         depth: usize,
-    ) -> Result<Block> {
+    ) -> Result<Vec<Block>> {
         self.check_depth(depth)?;
         let style_name = el.attr(TEXT, "style-name").or(inherited_style);
         let xml_id = el.attr(XML, "id");
@@ -25,65 +25,81 @@ impl<'a, 'b> Converter<'a, 'b> {
             .attr(TEXT, "continue-numbering")
             .is_some_and(|v| v.eq_ignore_ascii_case("true"));
         let continue_list = el.attr(TEXT, "continue-list");
-
         let level_kind = style_name.and_then(|sn| self.styles.list_level(sn, level));
-
-        let mut items: Vec<Vec<Block>> = Vec::new();
-        // Pandoc ignores `text:start-value` on a list item.
+        let native = self.context.compat_mode().is_native();
+        let numbered = matches!(level_kind, Some(ListLevelKind::Number { .. }));
+        let mut blocks = Vec::new();
+        let mut items = Vec::new();
         for child in el.elements() {
-            if is_el(child, TEXT, "list-item") || is_el(child, TEXT, "list-header") {
-                let item_blocks = self.convert_list_item(child, style_name, level, depth + 1)?;
-                items.push(item_blocks);
+            let header = is_el(child, TEXT, "list-header");
+            if !header && !is_el(child, TEXT, "list-item") {
+                continue;
             }
+            let item = self.convert_list_item(child, style_name, level, depth + 1)?;
+            if native && header {
+                blocks.extend(item.into_iter().map(|block| match block {
+                    Block::Plain(inlines) => Block::Para(inlines),
+                    other => other,
+                }));
+                continue;
+            }
+            // Pandoc ignores `text:start-value` on a list item.
+            let reset = if native && numbered {
+                child
+                    .attr(TEXT, "start-value")
+                    .and_then(weavon_data::parse_i64)
+                    .filter(|value| *value >= 0)
+            } else {
+                None
+            };
+            items.push((reset, item));
         }
 
-        let item_count = i64::try_from(items.len()).unwrap_or(0);
-
-        match level_kind {
-            Some(ListLevelKind::Bullet) => Ok(Block::BulletList(items)),
+        if matches!(level_kind, Some(ListLevelKind::Bullet)) {
+            if !items.is_empty() || blocks.is_empty() {
+                blocks.push(Block::BulletList(
+                    items.into_iter().map(|(_, item)| item).collect(),
+                ));
+            }
+            return Ok(blocks);
+        }
+        let mut attributes = match level_kind {
             Some(ListLevelKind::Number {
-                start: style_start,
+                start,
                 style,
                 delim,
-            }) => {
-                let start = self.resolve_list_start(
-                    style_start,
-                    style_name,
-                    level,
-                    continue_numbering,
-                    continue_list,
-                );
-                let next_num = start.saturating_add(item_count);
-                self.record_list_next(style_name, xml_id, level, next_num);
-                Ok(Block::ordered_list(
-                    ListAttributes {
-                        start,
-                        style,
-                        delim,
-                    },
-                    items,
-                ))
+            }) => ListAttributes {
+                start,
+                style,
+                delim,
+            },
+            _ => ListAttributes::default(),
+        };
+        attributes.start = self.resolve_list_start(
+            attributes.start,
+            style_name,
+            level,
+            continue_numbering,
+            continue_list,
+        );
+        let mut next = attributes.start;
+        let mut run = Vec::new();
+        for (reset, item) in items {
+            if let Some(start) = reset.filter(|start| *start != next) {
+                if !run.is_empty() {
+                    blocks.push(Block::ordered_list(attributes, std::mem::take(&mut run)));
+                }
+                attributes.start = start;
+                next = start;
             }
-            None => {
-                let start = self.resolve_list_start(
-                    1,
-                    style_name,
-                    level,
-                    continue_numbering,
-                    continue_list,
-                );
-                let next_num = start.saturating_add(item_count);
-                self.record_list_next(style_name, xml_id, level, next_num);
-                Ok(Block::ordered_list(
-                    ListAttributes {
-                        start,
-                        style: ListNumberStyle::DefaultStyle,
-                        delim: ListNumberDelim::DefaultDelim,
-                    },
-                    items,
-                ))
-            }
+            run.push(item);
+            next = next.saturating_add(1);
         }
+        if !run.is_empty() || blocks.is_empty() {
+            blocks.push(Block::ordered_list(attributes, run));
+        }
+        self.record_list_next(style_name, xml_id, level, next);
+        Ok(blocks)
     }
 
     fn record_list_next(
@@ -165,7 +181,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             }
             if is_el(child, TEXT, "list") {
                 let nested = self.convert_list(child, inherited_style, level + 1, depth + 1)?;
-                raw_blocks.push(RawBlock::Block(nested));
+                raw_blocks.extend(nested.into_iter().map(RawBlock::Block));
             } else {
                 self.convert_block_element(child, depth + 1, &mut raw_blocks)?;
             }
