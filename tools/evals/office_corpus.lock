@@ -1,0 +1,26 @@
+{
+  "cases": 1000,
+  "corpus_sha256": "0a75003f5d8c288de95eece877b9038ab6ed0326a00802e6a2f88e03077f28c3",
+  "gate": "office",
+  "ops": {
+    "docx.insert_paragraph": 50,
+    "docx.insert_table_row": 50,
+    "docx.replace_text": 250,
+    "pptx.insert_chart.area": 5,
+    "pptx.insert_chart.bar": 5,
+    "pptx.insert_chart.line": 5,
+    "pptx.insert_chart.pie": 5,
+    "pptx.insert_chart.scatter": 5,
+    "pptx.insert_slide": 50,
+    "pptx.replace_text": 250,
+    "xlsx.insert_chart.area": 5,
+    "xlsx.insert_chart.bar": 5,
+    "xlsx.insert_chart.line": 5,
+    "xlsx.insert_chart.pie": 5,
+    "xlsx.insert_chart.scatter": 5,
+    "xlsx.insert_row": 50,
+    "xlsx.replace_text": 125,
+    "xlsx.set_cell": 125
+  },
+  "schema_version": 1
+}

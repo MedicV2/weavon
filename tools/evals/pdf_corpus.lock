@@ -1,0 +1,18 @@
+{
+  "cases": 500,
+  "corpus_sha256": "fac318605394cfa095ea281a0c5d4f14782120667f0dbf115649349e2de38695",
+  "gate": "pdf",
+  "ops": {
+    "crop": 50,
+    "extract": 50,
+    "fill": 50,
+    "flatten": 50,
+    "merge": 50,
+    "optimize": 50,
+    "redact": 50,
+    "reorder": 50,
+    "rotate": 50,
+    "stamp": 50
+  },
+  "schema_version": 1
+}

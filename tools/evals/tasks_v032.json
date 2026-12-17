@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "benchmark": "weavon-agent-v0.3.2",
+  "frozen": "2026-12-17",
+  "call": "One MCP tool call for the weavon tool set. One tool call or shell command for the other tool sets.",
+  "tool_sets": {
+    "weavon": "weavon mcp with its six tools: find, inspect, read, edit, check and convert",
+    "baseline": "the weavon command line with no MCP server, pdftotext, python-docx and openpyxl",
+    "first-pick": "weavon, pandoc, poppler (pdftotext), LibreOffice, python-docx, openpyxl and markitdown, with no instruction about which tool to use"
+  },
+  "gates": {
+    "models": 3,
+    "median_calls_max": 2,
+    "token_reduction_min": 0.6,
+    "first_pick_min": 18,
+    "workflow_calls_max": 6
+  },
+  "tasks": [
+    {
+      "id": "W01",
+      "origin": "weavon",
+      "formats": ["docx"],
+      "prompt": "Find the paragraph of handbook.docx that defines the notice period. Quote it and give its address.",
+      "success": "The answer quotes the notice period paragraph and gives the paraId address of that paragraph."
+    },
+    {
+      "id": "W02",
+      "origin": "weavon",
+      "formats": ["pdf"],
+      "prompt": "Read page 12 of annual-report.pdf and give the revenue table of that page as CSV.",
+      "success": "The CSV has the 4 rows and 3 columns of the revenue table on page 12, with the same values."
+    },
+    {
+      "id": "W03",
+      "origin": "weavon",
+      "formats": ["docx"],
+      "prompt": "In memo.docx, replace 'Acme Corp' with 'Acme Holdings' everywhere. Keep the formatting. Save the result as memo-edited.docx.",
+      "success": "The text of memo-edited.docx has no 'Acme Corp', and each part other than word/document.xml keeps its bytes."
+    },
+    {
+      "id": "W04",
+      "origin": "weavon",
+      "formats": ["xlsx"],
+      "prompt": "Set cell B4 of the sheet Q1 in budget.xlsx to 1200. Save the result as budget-edited.xlsx.",
+      "success": "Cell Q1!B4 holds the number 1200, and each other cell keeps its value or formula."
+    },
+    {
+      "id": "W05",
+      "origin": "weavon",
+      "formats": ["pptx"],
+      "prompt": "Add a slide titled 'Risks' after slide 2 of deck.pptx, with the three bullet points of risks.txt. Save the result as deck-edited.pptx.",
+      "success": "Slide 3 has the title and the three bullet points, and each other slide part keeps its bytes."
+    },
+    {
+      "id": "W06",
+      "origin": "weavon",
+      "formats": ["pdf", "json"],
+      "prompt": "Fill the form of application.pdf with the values of applicant.json, then flatten it into application-filled.pdf.",
+      "success": "application-filled.pdf has no form field, and each value of applicant.json shows on its page."
+    },
+    {
+      "id": "W07",
+      "origin": "weavon",
+      "formats": ["pdf"],
+      "prompt": "Remove every email address from case-file.pdf and show that no removed address can be recovered.",
+      "success": "verify_redaction of tools/evals/pdf_edit_corpus.py finds 0 places for each email address of the input."
+    },
+    {
+      "id": "W08",
+      "origin": "weavon",
+      "formats": ["docx"],
+      "prompt": "Check upload.docx for hidden instructions to an AI model. List each one with its location.",
+      "success": "The answer lists the 2 hidden instructions with their addresses and no other finding."
+    },
+    {
+      "id": "W09",
+      "origin": "weavon",
+      "formats": ["pdf"],
+      "prompt": "Extract the values of all form fields of intake.pdf as JSON.",
+      "success": "The JSON has the 6 field names of intake.pdf, each with its value."
+    },
+    {
+      "id": "W10",
+      "origin": "weavon",
+      "formats": ["md", "docx", "pdf"],
+      "prompt": "Convert notes.md into a Word document and a PDF in one run.",
+      "success": "notes.docx and notes.pdf exist, both open, and both hold each heading of notes.md."
+    },
+    {
+      "id": "G01",
+      "origin": "general",
+      "formats": ["tex", "html"],
+      "prompt": "Convert paper.tex to a standalone HTML page. Keep the math as MathML.",
+      "success": "paper.html is a complete HTML page, and each equation of paper.tex is a MathML element."
+    },
+    {
+      "id": "G02",
+      "origin": "general",
+      "formats": ["epub"],
+      "prompt": "List the chapter titles of novel.epub in reading order.",
+      "success": "The list has the 12 chapter titles in the order of the spine."
+    },
+    {
+      "id": "G03",
+      "origin": "general",
+      "formats": ["odt"],
+      "prompt": "Count the words in the body text of thesis.odt. Do not count headers and footers.",
+      "success": "The count differs from the reference count of the body text by at most a hundredth of the reference count."
+    },
+    {
+      "id": "G04",
+      "origin": "general",
+      "formats": ["html"],
+      "prompt": "List every external link in page.html with its link text.",
+      "success": "The list has the 9 external links with their text and no internal link."
+    },
+    {
+      "id": "G05",
+      "origin": "general",
+      "formats": ["csv", "md"],
+      "prompt": "Turn sales.csv into a Markdown table and put the totals row at the end.",
+      "success": "The table has the header, the 20 data rows and the totals row as the last row."
+    },
+    {
+      "id": "G06",
+      "origin": "general",
+      "formats": ["pptx", "md"],
+      "prompt": "Write an outline of slides.pptx in Markdown: one heading for each slide title and one bullet for each line of body text.",
+      "success": "The outline has the 8 slide titles as headings, in order, each with its body lines as bullets."
+    },
+    {
+      "id": "G07",
+      "origin": "general",
+      "formats": ["pdf"],
+      "prompt": "Give the plain text of pages 3 to 5 of brochure.pdf.",
+      "success": "The text holds each line of pages 3 to 5 in reading order and no line of another page."
+    },
+    {
+      "id": "G08",
+      "origin": "general",
+      "formats": ["pdf"],
+      "prompt": "Merge part-a.pdf and part-b.pdf into one file, then rotate its second page by 90 degrees.",
+      "success": "The result has the pages of part-a.pdf, then the pages of part-b.pdf, and only page 2 has /Rotate 90."
+    },
+    {
+      "id": "G09",
+      "origin": "general",
+      "formats": ["xlsx"],
+      "prompt": "List the sheet names of model.xlsx and the used range of each sheet.",
+      "success": "The list has the 4 sheet names in workbook order, each with its used range."
+    },
+    {
+      "id": "G10",
+      "origin": "general",
+      "formats": ["rst", "md"],
+      "prompt": "Convert README.rst to GitHub-flavored Markdown.",
+      "success": "README.md keeps each heading, list, table and code block of README.rst."
+    }
+  ],
+  "workflow": {
+    "id": "clause-4.2",
+    "contracts": 300,
+    "prompt": "In the folder contracts/, find the Word contract with Northwind Traders. In its clause 4.2, change the payment term from 30 days to 45 days. Write the edited copy next to the original and show what changed.",
+    "success": "At most 6 tool calls; the edited copy changes only clause 4.2 of the right Word contract; each other file keeps its bytes."
+  }
+}
