@@ -198,15 +198,12 @@ impl Writer<'_> {
                     )
                 }
                 Wiki::Doku => {
+                    let state = self.take_doku_state();
                     let mut content = if self.in_list {
                         self.depth(depth + 1)?;
                         let mut content = String::new();
                         for block in blocks {
                             let text = self.block(block, depth + 1)?;
-                            // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> writes a blank line before a rule in a list.
-                            if matches!(block, Block::HorizontalRule) {
-                                content.push('\n');
-                            }
                             content.push_str(text.trim_end_matches('\n'));
                             content.push('\n');
                         }
@@ -217,6 +214,7 @@ impl Writer<'_> {
                     content.truncate(content.trim_end_matches('\n').len());
                     let newlines = self.doku_note_newlines(blocks);
                     content.extend(std::iter::repeat_n('\n', newlines));
+                    (self.doku_quote_depth, self.doku_list_depth) = state;
                     weavon_data::concat3("((", &content, "))")
                 }
                 Wiki::Jira => {

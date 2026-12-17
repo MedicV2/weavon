@@ -332,10 +332,16 @@ fn list_stays_tight_when_content_follows_a_nested_list() -> Result<()> {
         ("- a\n  - b\n  c\n\n  e\n- d", true),
         ("- a\n  - b\n  c\n- d\n\n- e", true),
         ("- a\n  - b\n\n  c\n\n- d", true),
+        ("1. a\n   - b\n   c\n2. d", false),
+        ("1) a\n   1. x\n   c\n2) d", false),
+        ("1. a\n   - b\n   c\n\n   e\n2. d", true),
+        ("1. a\n   - b\n   c\n2. d\n\n3. e", true),
     ] {
         let doc = read(input, &mut Context::pure())?;
-        let Some(Block::BulletList(items)) = doc.blocks.first() else {
-            return Err(Error::App(format!("Expected a list for {input:?}.").into()));
+        let items = match doc.blocks.first() {
+            Some(Block::BulletList(items)) => items,
+            Some(Block::OrderedList(list)) => &list.1,
+            _ => return Err(Error::App(format!("Expected a list for {input:?}.").into())),
         };
         let paragraphs = items
             .iter()
@@ -544,6 +550,8 @@ fn checkbox_without_text_keeps_a_space() -> Result<()> {
         ("- [X]\n- d", "\u{2612}"),
         ("- [-]\n- d", "\u{2610}"),
         ("1. [ ]\n2. d", "\u{2610}"),
+        ("1. [X]\n2. d", "\u{2612}"),
+        ("1) [-]\n2) d", "\u{2610}"),
         ("- [ ]\n  : x\n- d", "\u{2610}"),
     ] {
         let doc = read(input, &mut Context::pure())?;

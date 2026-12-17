@@ -170,8 +170,10 @@ impl Writer<'_> {
                     break;
                 }
                 let previous = std::mem::replace(&mut self.in_doku_cell, !self.in_list);
+                let state = self.take_doku_state();
                 let text = self.blocks(&cell.content, depth);
                 self.in_doku_cell = previous;
+                (self.doku_quote_depth, self.doku_list_depth) = state;
                 let text = text?;
                 let body = if matches!(self.wiki, Wiki::Doku | Wiki::Jira) {
                     if let Some(last) = cell.content.last() {

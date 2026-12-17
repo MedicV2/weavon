@@ -1,6 +1,7 @@
 use crate::CrateResult as Result;
 use weavon_ast::{Block, Inline, ListAttributes, MathType};
 
+use super::doku_lists::DokuList;
 use super::{Writer, ensure_newline, html_attr, media_blank_gap};
 use crate::Wiki;
 
@@ -24,28 +25,18 @@ impl Writer<'_> {
             out.push('\n');
             return Ok(out);
         }
-        let indent = self.doku_list_indent();
+        if self.wiki == Wiki::Doku {
+            let mut out = self.doku_list(DokuList::Definitions(terms), depth)?;
+            out.push('\n');
+            return Ok(out);
+        }
         let mut out = String::new();
         for (term, definitions) in terms {
             let term = self.inlines(term, depth)?;
             let mut rendered = Vec::new();
-            if self.wiki == Wiki::Doku && definitions.iter().any(|body| doku_wrap_item(body)) {
-                weavon_data::push_slices(&mut out, &[indent, "* **", &term, "** <WRAP>\n"]);
-                for block in definitions.iter().flatten() {
-                    if let Some(list) = WikiList::from_block(block) {
-                        let nested = weavon_data::concat2(indent, "  ");
-                        out.push_str(&self.list(list, &nested, depth + 1)?);
-                    } else {
-                        let text = self.block(block, depth)?;
-                        out.push_str(&doku_item_block(block, text));
-                    }
-                }
-                out.push_str("</WRAP>\n");
-                continue;
-            }
             for body in definitions {
                 let text = self.definition_body(body, depth)?;
-                let trimmed = if matches!(self.wiki, Wiki::Doku | Wiki::Jira) {
+                let trimmed = if self.wiki == Wiki::Jira {
                     text.strip_suffix('\n').unwrap_or(&text)
                 } else {
                     text.trim_end_matches('\n')
@@ -53,12 +44,6 @@ impl Writer<'_> {
                 rendered.push(trimmed.to_owned());
             }
             match self.wiki {
-                Wiki::Doku => {
-                    weavon_data::push_slices(
-                        &mut out,
-                        &[indent, "* **", &term, "** ", &(rendered.join("; ")), "\n"],
-                    );
-                }
                 Wiki::Jira => {
                     weavon_data::push_slices(
                         &mut out,
@@ -140,43 +125,34 @@ impl Writer<'_> {
             }
             return Ok(text);
         }
-        let nested = if self.wiki == Wiki::Doku {
-            weavon_data::concat2(self.doku_list_indent(), "  ")
-        } else {
-            "*".to_owned()
-        };
         let mut text = String::new();
         for block in blocks {
             if let Some(list) = WikiList::from_block(block) {
-                text.push_str(&self.list(list, &nested, depth + 1)?);
+                text.push_str(&self.list(list, "*", depth + 1)?);
             } else {
                 let rendered = self.block(block, depth)?;
-                if self.wiki == Wiki::Doku {
-                    text.push_str(&doku_item_block(block, rendered));
-                } else {
-                    let stripped = self.strip_block_suffix(block, &rendered);
-                    text.push_str(stripped);
-                    text.push('\n');
-                }
+                text.push_str(self.strip_block_suffix(block, &rendered));
+                text.push('\n');
             }
         }
         Ok(text)
     }
 
     pub(super) fn list_block(&mut self, list: WikiList<'_>, depth: usize) -> Result<String> {
-        let indent = if self.wiki == Wiki::Doku {
-            self.doku_list_indent()
+        let mut output = if self.wiki == Wiki::Doku {
+            let ordered = list.ordered.is_some();
+            let items = list.items;
+            self.doku_list(DokuList::Items { ordered, items }, depth)?
         } else {
-            ""
+            let previous = std::mem::replace(&mut self.in_list, true);
+            let result = if self.wiki == Wiki::Media && list.needs_html() {
+                self.html_list(list, depth)
+            } else {
+                self.list(list, "", depth)
+            };
+            self.in_list = previous;
+            result?
         };
-        let previous = std::mem::replace(&mut self.in_list, true);
-        let result = if self.wiki == Wiki::Media && list.needs_html() {
-            self.html_list(list, depth)
-        } else {
-            self.list(list, indent, depth)
-        };
-        self.in_list = previous;
-        let mut output = result?;
         if !output.is_empty()
             && (matches!(self.wiki, Wiki::Doku | Wiki::Jira) || !output.ends_with("\n\n"))
         {
@@ -185,58 +161,18 @@ impl Writer<'_> {
         Ok(output)
     }
 
-    /// Returns the indent of a top-level DokuWiki list item. Pandoc removes
-    /// one level of indent from lists in a table cell that is not in a list.
-    fn doku_list_indent(&self) -> &'static str {
-        if self.in_doku_cell && !self.in_list {
-            ""
-        } else {
-            "  "
-        }
-    }
-
-    /// Renders `list`. For DokuWiki, `prefix` is the full indent of the items.
     fn list(&mut self, list: WikiList<'_>, prefix: &str, depth: usize) -> Result<String> {
         self.depth(depth)?;
         let ordered = list.ordered.is_some();
         let items = list.items;
-        let marker = match (self.wiki, ordered) {
-            (Wiki::Doku, true) => "-",
-            (_, true) => "#",
-            _ => "*",
-        };
-        let (line_prefix, nested_prefix) = if self.wiki == Wiki::Doku {
-            (
-                weavon_data::concat3(prefix, marker, " "),
-                weavon_data::concat2(prefix, "  "),
-            )
-        } else {
-            (
-                weavon_data::concat3(prefix, marker, " "),
-                weavon_data::concat2(prefix, marker),
-            )
-        };
+        let marker = if ordered { "#" } else { "*" };
+        let line_prefix = weavon_data::concat3(prefix, marker, " ");
+        let nested_prefix = weavon_data::concat2(prefix, marker);
         let mut out = String::new();
         for item in items {
             let start = out.len();
             out.push_str(&line_prefix);
             let mut first = true;
-            if self.wiki == Wiki::Doku && doku_wrap_item(item) {
-                out.push_str("<WRAP>\n");
-                for child in item {
-                    if let Some(list) = WikiList::from_block(child) {
-                        out.push_str(&self.list(list, &nested_prefix, depth + 1)?);
-                    } else {
-                        if matches!(child, Block::HorizontalRule) {
-                            out.push('\n');
-                        }
-                        let text = self.block(child, depth)?;
-                        out.push_str(&doku_item_block(child, text));
-                    }
-                }
-                out.push_str("</WRAP>\n");
-                continue;
-            }
             // A nested list and a raw code block end the item line themselves.
             let mut item_line_ended = false;
             for child in item {
@@ -261,16 +197,10 @@ impl Writer<'_> {
                 } else {
                     item_line_ended = false;
                     let text = self.block(child, depth)?;
-                    if !first && self.wiki != Wiki::Doku && !out.ends_with('\n') {
+                    if !first && !out.ends_with('\n') {
                         out.push('\n');
                     }
-                    if self.wiki == Wiki::Doku && !first && matches!(child, Block::CodeBlock(_)) {
-                        if ordered && !out.ends_with('\n') {
-                            out.push('\n');
-                        }
-                        out.push_str(&text);
-                        item_line_ended = true;
-                    } else if self.wiki == Wiki::Media && !first {
+                    if self.wiki == Wiki::Media && !first {
                         weavon_data::push3(
                             &mut out,
                             &nested_prefix,
@@ -279,7 +209,7 @@ impl Writer<'_> {
                         );
                     } else if self.wiki == Wiki::Jira && ends_with_display_math(child) {
                         out.push_str(&text);
-                    } else if matches!(self.wiki, Wiki::Doku | Wiki::Jira) {
+                    } else if self.wiki == Wiki::Jira {
                         out.push_str(self.strip_block_suffix(child, &text));
                     } else {
                         out.push_str(text.trim_end_matches('\n'));
@@ -290,9 +220,7 @@ impl Writer<'_> {
             if self.wiki == Wiki::Media && out.len() == start + line_prefix.len() {
                 out.pop();
             }
-            if (!item_line_ended && matches!(self.wiki, Wiki::Doku | Wiki::Jira))
-                || !out.ends_with('\n')
-            {
+            if (!item_line_ended && self.wiki == Wiki::Jira) || !out.ends_with('\n') {
                 out.push('\n');
             }
         }
@@ -495,41 +423,6 @@ impl<'a> WikiList<'a> {
         false
     }
 }
-fn doku_wrap_item(blocks: &[Block]) -> bool {
-    match blocks {
-        [] | [Block::Plain(_) | Block::Para(_), Block::CodeBlock(..)] => false,
-        [Block::Plain(_) | Block::Para(_), rest @ ..] => rest
-            .iter()
-            .any(|block| WikiList::from_block(block).is_none()),
-        _ => true,
-    }
-}
-
-fn doku_item_block(block: &Block, text: String) -> String {
-    if matches!(block, Block::RawBlock(_)) && !text.is_empty() {
-        text
-    } else if matches!(
-        block,
-        Block::CodeBlock(..) | Block::Table(_) | Block::HorizontalRule
-    ) {
-        ensure_newline(text)
-    } else if matches!(
-        block,
-        Block::Plain(_) | Block::Para(_) | Block::LineBlock(_)
-    ) {
-        let stripped = match block {
-            Block::Plain(_) => text.strip_suffix('\n').unwrap_or(&text),
-            _ => text
-                .strip_suffix("\n\n")
-                .or_else(|| text.strip_suffix('\n'))
-                .unwrap_or(&text),
-        };
-        weavon_data::concat2(stripped, "\n")
-    } else {
-        ensure_newline(text.trim_end_matches('\n').into())
-    }
-}
-
 pub(super) fn ends_with_display_math(mut block: &Block) -> bool {
     while let Some(WikiList { items, .. }) = WikiList::from_block(block) {
         let Some(last) = items.last().and_then(|item| item.last()) else {

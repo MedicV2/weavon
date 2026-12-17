@@ -1,3 +1,4 @@
+mod doku_lists;
 mod inlines;
 mod lists;
 mod tables;
@@ -36,6 +37,8 @@ pub(crate) fn write(
         in_link: false,
         in_list: false,
         in_doku_cell: false,
+        doku_quote_depth: 0,
+        doku_list_depth: 0,
         in_figure: false,
         media_trim_start: true,
         media_trim_end: true,
@@ -169,6 +172,8 @@ struct Writer<'a> {
     in_link: bool,
     in_list: bool,
     in_doku_cell: bool,
+    doku_quote_depth: usize,
+    doku_list_depth: usize,
     in_figure: bool,
     media_trim_start: bool,
     media_trim_end: bool,
@@ -256,10 +261,6 @@ impl Writer<'_> {
                 continue;
             }
             skipped_raw = false;
-            if matches!(block, Block::HorizontalRule) && !out.is_empty() && self.wiki == Wiki::Doku
-            {
-                out.push('\n');
-            }
             out.push_str(&text);
         }
         Ok((out, ending))
@@ -283,6 +284,20 @@ impl Writer<'_> {
     }
 
     fn block(&mut self, block: &Block, depth: usize) -> Result<String> {
+        let text = self.render_block(block, depth)?;
+        // Pandoc writes quote marks before these blocks only.
+        if self.doku_quote_depth > 0
+            && matches!(
+                block,
+                Block::Para(_) | Block::LineBlock(_) | Block::CodeBlock(_)
+            )
+        {
+            return Ok(weavon_data::concat2(&self.doku_quote_mark(), &text));
+        }
+        Ok(text)
+    }
+
+    fn render_block(&mut self, block: &Block, depth: usize) -> Result<String> {
         Ok(match block {
             Block::Plain(items) | Block::Para(items) => {
                 let nowiki = self.wiki == Wiki::Media
@@ -294,7 +309,7 @@ impl Writer<'_> {
                 if nowiki {
                     body.insert_str(0, "<nowiki></nowiki>");
                 }
-                if !body.is_empty() {
+                if !body.is_empty() || self.wiki == Wiki::Doku && matches!(block, Block::Para(_)) {
                     let end = if matches!(block, Block::Plain(_)) && self.wiki != Wiki::Jira
                         || self.in_list && self.wiki == Wiki::Jira
                     {
@@ -314,7 +329,7 @@ impl Writer<'_> {
             }
             Block::Header(b) => {
                 let (level, attr, items) = &**b;
-                let body = self.inlines(items, depth)?;
+                let body = self.inlines_with_edges(items, depth, true, true)?;
                 let count = match self.wiki {
                     Wiki::Doku => 7i64.saturating_sub(*level),
                     _ => *level,
@@ -380,7 +395,8 @@ impl Writer<'_> {
             Block::HorizontalRule => match self.wiki {
                 Wiki::Media => "-----\n\n".into(),
                 Wiki::Jira => "----\n".into(),
-                _ => "----\n\n".into(),
+                Wiki::Doku => "\n----\n\n".into(),
+                Wiki::Creole => "----\n\n".into(),
             },
             Block::CodeBlock(b) => {
                 let (attr, code) = &**b;
@@ -605,6 +621,23 @@ impl Writer<'_> {
         }
     }
 
+    /// Pandoc writes a table cell and a note without the quote marks and the
+    /// list indent around them.
+    fn take_doku_state(&mut self) -> (usize, usize) {
+        (
+            std::mem::take(&mut self.doku_quote_depth),
+            std::mem::take(&mut self.doku_list_depth),
+        )
+    }
+
+    fn doku_quote_mark(&self) -> String {
+        if self.doku_quote_depth == 0 {
+            String::new()
+        } else {
+            weavon_data::concat2(&">".repeat(self.doku_quote_depth), " ")
+        }
+    }
+
     fn quote(&mut self, blocks: &[Block], depth: usize) -> Result<String> {
         self.depth(depth)?;
         if self.wiki == Wiki::Jira
@@ -612,9 +645,13 @@ impl Writer<'_> {
         {
             return Ok(weavon_data::concat3("bq. ", text, "\n"));
         }
-        let content = if self.wiki == Wiki::Doku {
-            String::new()
-        } else if self.wiki == Wiki::Media {
+        if self.wiki == Wiki::Doku {
+            self.doku_quote_depth += 1;
+            let content = self.blocks(blocks, depth);
+            self.doku_quote_depth -= 1;
+            return content;
+        }
+        let content = if self.wiki == Wiki::Media {
             let mut out = String::new();
             let mut previous = None;
             for (index, block) in blocks.iter().enumerate() {
@@ -657,41 +694,7 @@ impl Writer<'_> {
                 weavon_data::concat3("{quote}\n", body, "{quote}\n")
             }
             Wiki::Jira => weavon_data::concat3("{quote}\n", body, "\n{quote}\n"),
-            Wiki::Doku => {
-                let mut out = String::new();
-                for block in blocks {
-                    let content = self.block(block, depth)?;
-                    match block {
-                        Block::Plain(_) | Block::RawBlock(_) => out.push_str(&content),
-                        Block::CodeBlock(_) => {
-                            out.push_str("> ");
-                            out.push_str(&content);
-                        }
-                        Block::BlockQuote(_) => {
-                            for line in content.split_inclusive('\n') {
-                                if line.starts_with('>') {
-                                    out.push('>');
-                                }
-                                out.push_str(line);
-                            }
-                        }
-                        Block::Para(_) if !content.is_empty() => {
-                            out.push_str("> ");
-                            out.push_str(&content);
-                        }
-                        _ => {
-                            for line in content.split_inclusive('\n') {
-                                if line != "\n" {
-                                    out.push_str("> ");
-                                }
-                                out.push_str(line);
-                            }
-                        }
-                    }
-                }
-                out
-            }
-            Wiki::Creole => content,
+            Wiki::Doku | Wiki::Creole => content,
         })
     }
 

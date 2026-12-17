@@ -62,7 +62,7 @@ impl Renderer<'_> {
         list: ListDepth,
         table: usize,
     ) -> Doc {
-        let body = self.guard_ordered(place, inlines, self.paragraph(inlines, table > 0));
+        let body = self.guard_paragraph(place, inlines, self.paragraph(inlines, table > 0));
         if list.ordered + list.bullet + list.definition > 0
             && matches!(inlines, [Inline::Math(MathType::DisplayMath, _)])
         {
@@ -75,17 +75,23 @@ impl Renderer<'_> {
     /// Puts `{empty}` before a paragraph whose text starts like an ordered
     /// list item. Compat mode escapes a `Para` as Pandoc does. Native mode
     /// also escapes a `Plain` block on its own lines, and any text that
-    /// Asciidoctor reads as a list, such as `A. x` or `- x`.
-    fn guard_ordered(&self, place: Place, inlines: &[Inline], body: Doc) -> Doc {
+    /// Asciidoctor reads as a list, such as `A. x` or `- x`. Both modes
+    /// escape a `Para` that starts with `[` and ends with `]`, which
+    /// Asciidoctor reads as a block attribute line.
+    fn guard_paragraph(&self, place: Place, inlines: &[Inline], body: Doc) -> Doc {
         let native = self.options.native_features;
         let escapes = match place {
             Place::Para => true,
             Place::Plain => native,
             Place::Inline => false,
         };
-        if escapes && may_start_ordered(inlines) && {
+        let ordered = escapes && may_start_ordered(inlines);
+        let str_escapes_bracket = matches!(inlines.first(), Some(Inline::Str(_)));
+        let may_be_bracketed = place == Place::Para && !str_escapes_bracket;
+        if (ordered || may_be_bracketed) && {
             let text = body.render(None);
-            starts_ordered(&text) || native && asciidoctor_list(&text)
+            ordered && (starts_ordered(&text) || native && asciidoctor_list(&text))
+                || may_be_bracketed && text.starts_with('[') && text.ends_with(']')
         } {
             hcat([literal("{empty}"), body])
         } else {
@@ -128,7 +134,7 @@ impl Renderer<'_> {
                     ])),
                 ])
             }
-            Block::HorizontalRule => literal("'''''"),
+            Block::HorizontalRule => hcat([blankline(), literal("'''''")]),
             Block::RawBlock(b) if b.0.0.eq_ignore_ascii_case(FormatId::Asciidoc.as_str()) => {
                 let (_, value) = &**b;
                 literal(value)
@@ -145,7 +151,6 @@ impl Renderer<'_> {
                 let listing = !classes.is_empty() || attr.has_class("numberLines");
                 let marker = if listing { "----" } else { "...." };
                 let mut output = String::new();
-                let code = code.strip_suffix('\n').unwrap_or(code);
                 if listing {
                     let numbers = if attr.has_class("numberLines") {
                         "%linesnum"
@@ -159,7 +164,12 @@ impl Renderer<'_> {
                     };
                     output.push_str(&weavon_data::concat4("[source", numbers, &languages, "]\n"));
                 }
-                output.push_str(&weavon_data::concat5(marker, "\n", code, "\n", marker));
+                weavon_data::push2(&mut output, marker, "\n");
+                if !code.is_empty() {
+                    let code = code.strip_suffix('\n').unwrap_or(code);
+                    weavon_data::push2(&mut output, code, "\n");
+                }
+                output.push_str(marker);
                 literal(output)
             }
             Block::BlockQuote(blocks) => {
@@ -418,7 +428,7 @@ impl Renderer<'_> {
         for (index, block) in blocks.iter().enumerate() {
             let opens = written == 0 && opens_item(block);
             let block_doc = match block {
-                Block::Plain(inlines) | Block::Para(inlines) if opens => self.guard_ordered(
+                Block::Plain(inlines) | Block::Para(inlines) if opens => self.guard_paragraph(
                     if matches!(block, Block::Para(_)) {
                         Place::Para
                     } else {
@@ -483,7 +493,7 @@ impl Renderer<'_> {
                 {
                     hcat([cr(), block_doc])
                 }
-                Block::HorizontalRule => hcat([cr(), literal("+"), blankline(), block_doc]),
+                Block::HorizontalRule => hcat([cr(), literal("+"), block_doc]),
                 Block::Plain(_) | Block::Para(_) => hcat([cr(), literal("+"), cr(), block_doc]),
                 // Asciidoctor prints a second `+` before a paragraph as text, so
                 // native mode adds a blank line.
