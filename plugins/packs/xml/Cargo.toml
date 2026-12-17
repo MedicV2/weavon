@@ -1,0 +1,27 @@
+[package]
+name = "weavon-plugin-xml"
+description = "Weavon plugin that reads DITA, S1000D, Akoma Ntoso, XBRL, and Inline XBRL documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "xml"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+weavon-plugin-sdk = { workspace = true }
+weavon-plugin-kit = { workspace = true }
+weavon-archive = { workspace = true }
+weavon-ast = { workspace = true }
+
+[dev-dependencies]
+weavon-plugin-kit = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true

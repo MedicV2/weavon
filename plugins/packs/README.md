@@ -5,9 +5,12 @@ This folder is a Cargo workspace for the plugin modules of ADR 0013 ([`docs/adr/
 | Path | Content |
 | --- | --- |
 | `weavon-plugin-sdk/` | Safe wrappers of the plugin interface, and a runner for host tests |
+| `weavon-plugin-kit/` | The output, XML, ZIP, and markup parts that the plugins share, and the helpers of their tests |
 | `mail/` | The mail plugin, its `plugin.json` descriptor, and its tests |
 | `iwork/` | The iWork plugin, its `plugin.json` descriptor, and its tests |
 | `ebooks/` | The ebooks plugin, its `plugin.json` descriptor, and its tests |
+| `exports/` | The exports plugin, its `plugin.json` descriptor, and its tests |
+| `xml/` | The xml plugin, its `plugin.json` descriptor, and its tests |
 | `deny.toml` | The licence policy of the plugin dependencies |
 
 ## Build and test
@@ -18,18 +21,22 @@ Install the target once with `rustup target add wasm32-unknown-unknown`. Then ru
 cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-mail
 cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-iwork
 cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-ebooks
+cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-exports
+cargo build --manifest-path plugins/packs/Cargo.toml --target wasm32-unknown-unknown --release -p weavon-plugin-xml
 cargo test --manifest-path plugins/packs/Cargo.toml
 ```
 
 The `plugin-packs` job of CI runs `python3 -B scripts/gate.py --profile plugin-packs`. It checks the format, builds each module for `wasm32-unknown-unknown`, and runs clippy on the host and on `wasm32-unknown-unknown`, rustdoc, and the tests. The `cargo-deny` check of the gate also reads `deny.toml` of this folder.
 
-The modules are `mail.wasm`, `iwork.wasm`, and `ebooks.wasm` in `plugins/packs/target/wasm32-unknown-unknown/release/`, the files that the `plugin.json` descriptors name. The tests in `mail/tests/wasm.rs`, `iwork/tests/wasm.rs`, and `ebooks/tests/wasm.rs` build the release module and run it in `weavon_wasm_filter` with `PluginLimits::restricted()`. The other tests run the plugin on the host through `weavon_plugin_sdk::run_on_bytes`.
+The modules are `mail.wasm`, `iwork.wasm`, `ebooks.wasm`, `exports.wasm`, and `xml.wasm` in `plugins/packs/target/wasm32-unknown-unknown/release/`, the files that the `plugin.json` descriptors name. The tests in `tests/wasm.rs` of each plugin build the release module and run it in `weavon_wasm_filter` with `PluginLimits::restricted()`. The other tests run the plugin on the host through `weavon_plugin_sdk::run_on_bytes`.
 
 ## Write a plugin
 
 1. Make a `cdylib` crate with `#![forbid(unsafe_code)]`.
 2. Write an entry function of type `weavon_plugin_sdk::Entry`. It reads the input through `Input` and writes Pandoc JSON through `Output`.
 3. Export the entry with `weavon_plugin_sdk::export_plugin!(entry)`.
+
+The crate `weavon-plugin-kit` has a Pandoc JSON writer, bounded XML and ZIP readers, and a converter from XML elements to Pandoc blocks. Its feature `testing` adds the helpers that run a release module in `weavon_wasm_filter`.
 
 Only `weavon-plugin-sdk/src/abi.rs` has unsafe code. It declares the three host functions and is compiled only for WebAssembly. The status of `weavon_plugin_run` is 0 for success, or the status of the `Failure` of the entry.
 
@@ -142,3 +149,11 @@ The fuel of a run grows in proportion to the object count of the package and the
 ## The ebooks plugin
 
 The plugin reads Kindle books (MOBI, KF8 or AZW3, and PalmDOC), comic book archives (CBZ), XPS and OpenXPS documents, and Final Draft screenplays (FDX). [`ebooks/README.md`](ebooks/README.md) gives its formats, caps, and fuel.
+
+## The exports plugin
+
+The plugin reads Evernote exports (ENEX), Slack workspace exports, and Discord data packages. [`exports/README.md`](exports/README.md) gives its formats, caps, and fuel.
+
+## The xml plugin
+
+The plugin reads DITA, S1000D, Akoma Ntoso, XBRL, and Inline XBRL documents. [`xml/README.md`](xml/README.md) gives its formats, caps, and fuel.

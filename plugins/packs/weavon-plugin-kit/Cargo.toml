@@ -1,0 +1,25 @@
+[package]
+name = "weavon-plugin-kit"
+description = "Output, XML, ZIP, and markup parts that the Weavon plugins share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+weavon-plugin-sdk = { workspace = true }
+weavon-archive = { workspace = true }
+weavon-ast = { workspace = true }
+flate2 = { workspace = true }
+weavon-core = { workspace = true, optional = true }
+weavon-wasm-filter = { workspace = true, optional = true }
+
+[features]
+testing = ["dep:weavon-core", "dep:weavon-wasm-filter"]
+
+[lints]
+workspace = true

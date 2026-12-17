@@ -1,13 +1,35 @@
+//! A ZIP archive (PKWARE APPNOTE) that reads each entry at its offset.
+
 use flate2::{Crc, Decompress, FlushDecompress, Status};
 use weavon_plugin_sdk::{Failure, Input, MAX_READ};
 
 use crate::charset::cp437;
-use crate::{
-    MAX_DIRECTORY_BYTES, MAX_ENTRIES, MAX_ENTRY_BYTES, MAX_INFLATED_BYTES, MAX_RATIO, read,
-    read_failure,
-};
+use crate::{read, read_failure};
 
-pub(crate) const LOCAL: &[u8; 4] = b"PK\x03\x04";
+/// The signature of a local file header, the first bytes of a ZIP archive.
+pub const LOCAL: &[u8; 4] = b"PK\x03\x04";
+
+/// The compression ratio cap applies only to an entry with a decompressed
+/// size, in bytes, larger than this value.
+pub const RATIO_MIN_BYTES: u64 = 1 << 20;
+
+/// The caps of an [`Archive`]. An archive or an entry that passes a cap
+/// ends with [`Failure::Limit`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// The largest number of entries.
+    pub entries: usize,
+    /// The largest central directory, in bytes.
+    pub directory_bytes: u64,
+    /// The largest entry, in bytes, before and after decompression.
+    pub entry_bytes: u64,
+    /// The largest sum, in bytes, of the decompressed entries that the
+    /// plugin reads.
+    pub inflated_bytes: u64,
+    /// The largest compression ratio of an entry. See [`RATIO_MIN_BYTES`].
+    pub ratio: u64,
+}
+
 const CENTRAL: [u8; 4] = *b"PK\x01\x02";
 const END: [u8; 4] = *b"PK\x05\x06";
 const ZIP64_END: [u8; 4] = *b"PK\x06\x06";
@@ -25,7 +47,6 @@ const ENCRYPTED: u16 = 1;
 const UTF8_NAME: u16 = 1 << 11;
 const STORED: u16 = 0;
 const DEFLATED: u16 = 8;
-const RATIO_MIN_BYTES: u64 = 1 << 20;
 
 struct Record<'b> {
     bytes: &'b [u8],
@@ -73,7 +94,7 @@ struct Directory {
     end_records: u64,
 }
 
-fn directory(input: &Input) -> Result<Directory, Failure> {
+fn directory(input: &Input, limits: &Limits) -> Result<Directory, Failure> {
     let len = input.len();
     let tail_len = len.min((END_LEN + MAX_COMMENT) as u64);
     let tail_start = len - tail_len;
@@ -109,7 +130,7 @@ fn directory(input: &Input) -> Result<Directory, Failure> {
             end_records: end_offset,
         }
     };
-    if directory.count > MAX_ENTRIES as u64 || directory.size > MAX_DIRECTORY_BYTES {
+    if directory.count > limits.entries as u64 || directory.size > limits.directory_bytes {
         return Err(Failure::Limit);
     }
     if directory
@@ -196,14 +217,17 @@ impl Location {
     }
 }
 
-pub(crate) struct Entry {
-    pub(crate) name: String,
+/// An entry of the central directory.
+pub struct Entry {
+    /// The name of the entry.
+    pub name: String,
     raw_name: Vec<u8>,
     location: Location,
 }
 
 impl Entry {
-    pub(crate) fn is_encrypted(&self) -> bool {
+    /// Tells whether the entry is encrypted.
+    pub fn is_encrypted(&self) -> bool {
         self.location.flags & ENCRYPTED != 0
     }
 }
@@ -280,42 +304,68 @@ fn entries(directory: &[u8], count: u64) -> Result<Vec<Entry>, Failure> {
     Ok(entries)
 }
 
-pub(crate) struct Archive<'i> {
+/// A ZIP archive that reads its central directory once and each entry at
+/// its offset, so its memory does not depend on the size of the archive.
+pub struct Archive<'i> {
     input: &'i Input,
+    limits: Limits,
     entries: Vec<Entry>,
     data_end: u64,
     inflated: u64,
 }
 
 impl<'i> Archive<'i> {
-    pub(crate) fn open(input: &'i Input) -> Result<Self, Failure> {
+    /// Reads the central directory of `input`.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::UnknownFormat`] when the input does not start with
+    /// [`LOCAL`], [`Failure::Limit`] when the directory passes a cap of
+    /// `limits`, and [`Failure::Malformed`] for a directory that breaks the
+    /// format.
+    pub fn open(input: &'i Input, limits: Limits) -> Result<Self, Failure> {
         let mut magic = [0; 4];
         match input.read_exact_at(0, &mut magic) {
             Ok(()) if magic == *LOCAL => {}
             Ok(()) => return Err(Failure::UnknownFormat),
             Err(error) => return Err(read_failure(error)),
         }
-        let directory = directory(input)?;
-        let bytes = read(input, directory.offset, directory.size, MAX_DIRECTORY_BYTES)?;
+        let directory = directory(input, &limits)?;
+        let bytes = read(
+            input,
+            directory.offset,
+            directory.size,
+            limits.directory_bytes,
+        )?;
         Ok(Archive {
             input,
+            limits,
             entries: entries(&bytes, directory.count)?,
             data_end: directory.offset,
             inflated: 0,
         })
     }
 
-    pub(crate) fn entries(&self) -> &[Entry] {
+    /// The entries, in the order of the central directory.
+    pub fn entries(&self) -> &[Entry] {
         &self.entries
     }
 
-    pub(crate) fn find(&self, name: &str) -> Option<usize> {
+    /// The index of the entry `name`, with no regard to ASCII case.
+    pub fn find(&self, name: &str) -> Option<usize> {
         self.entries
             .iter()
             .position(|entry| entry.name.eq_ignore_ascii_case(name))
     }
 
-    pub(crate) fn read(&mut self, index: usize, cap: u64) -> Result<Vec<u8>, Failure> {
+    /// Reads and checks the entry at `index`, at most `cap` bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Encrypted`] for an encrypted entry, [`Failure::Limit`]
+    /// when the entry passes `cap` or a cap of the archive, and
+    /// [`Failure::Malformed`] for an entry that breaks the format.
+    pub fn read(&mut self, index: usize, cap: u64) -> Result<Vec<u8>, Failure> {
         let entry = self.entries.get(index).ok_or(Failure::Malformed)?;
         let location = entry.location;
         if entry.is_encrypted() {
@@ -325,12 +375,12 @@ impl<'i> Archive<'i> {
             return Err(Failure::Malformed);
         }
         let cap = cap
-            .min(MAX_ENTRY_BYTES)
-            .min(MAX_INFLATED_BYTES.saturating_sub(self.inflated));
+            .min(self.limits.entry_bytes)
+            .min(self.limits.inflated_bytes.saturating_sub(self.inflated));
         let ratio = location.size.div_ceil(location.compressed.max(1));
         if location.size > cap
-            || location.compressed > MAX_ENTRY_BYTES
-            || (location.size > RATIO_MIN_BYTES && ratio > MAX_RATIO)
+            || location.compressed > self.limits.entry_bytes
+            || (location.size > RATIO_MIN_BYTES && ratio > self.limits.ratio)
         {
             return Err(Failure::Limit);
         }

@@ -19,9 +19,10 @@ weavon-plugin-sdk = { workspace = true }
 weavon-archive = { workspace = true }
 weavon-ast = { workspace = true }
 weavon-core = { workspace = true }
-flate2 = { workspace = true }
+weavon-plugin-kit = { workspace = true }
 
 [dev-dependencies]
+flate2 = { workspace = true }
 weavon-wasm-filter = { workspace = true }
 
 [lints]

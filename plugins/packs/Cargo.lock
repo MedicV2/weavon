@@ -401,12 +401,35 @@ dependencies = [
  "weavon-archive",
  "weavon-ast",
  "weavon-core",
+ "weavon-plugin-kit",
  "weavon-plugin-sdk",
  "weavon-wasm-filter",
 ]
 
 [[package]]
+name = "weavon-plugin-exports"
+version = "0.1.0"
+dependencies = [
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-plugin-kit",
+ "weavon-plugin-sdk",
+]
+
+[[package]]
 name = "weavon-plugin-iwork"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-core",
+ "weavon-plugin-sdk",
+ "weavon-wasm-filter",
+]
+
+[[package]]
+name = "weavon-plugin-kit"
 version = "0.1.0"
 dependencies = [
  "flate2",
@@ -431,6 +454,16 @@ dependencies = [
 [[package]]
 name = "weavon-plugin-sdk"
 version = "0.1.0"
+
+[[package]]
+name = "weavon-plugin-xml"
+version = "0.1.0"
+dependencies = [
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-plugin-kit",
+ "weavon-plugin-sdk",
+]
 
 [[package]]
 name = "weavon-scene"

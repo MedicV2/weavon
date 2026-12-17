@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["weavon-plugin-sdk", "mail", "iwork", "ebooks"]
+members = ["weavon-plugin-sdk", "weavon-plugin-kit", "mail", "iwork", "ebooks", "exports", "xml"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ publish = false
 
 [workspace.dependencies]
 weavon-plugin-sdk = { path = "weavon-plugin-sdk" }
+weavon-plugin-kit = { path = "weavon-plugin-kit" }
 weavon-archive = { path = "../../crates/weavon-archive" }
 weavon-ast = { path = "../../crates/weavon-ast" }
 weavon-core = { path = "../../crates/weavon-core" }

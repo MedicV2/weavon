@@ -1,0 +1,11 @@
+{
+  "abi": "weavon-plugin-1",
+  "output": "pandoc-json",
+  "formats": [
+    {"name": "dita", "extensions": ["dita", "ditamap"], "module": "xml.wasm"},
+    {"name": "s1000d", "extensions": [], "module": "xml.wasm"},
+    {"name": "akoma-ntoso", "extensions": ["akn"], "module": "xml.wasm"},
+    {"name": "xbrl", "extensions": ["xbrl"], "module": "xml.wasm"},
+    {"name": "ixbrl", "extensions": [], "module": "xml.wasm"}
+  ]
+}

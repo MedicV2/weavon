@@ -3,10 +3,10 @@ use std::ops::Range;
 
 use weavon_archive::xml::{XmlElement, XmlNode};
 use weavon_ast::{Attr, Block, Inline, Meta, MetaValue, Target};
+use weavon_plugin_kit::zip::Archive;
 use weavon_plugin_sdk::{Failure, Output};
 
 use crate::render::{DocumentWriter, insert_values, is_space, meta_text, push_words, trim_end};
-use crate::zip::Archive;
 use crate::{MAX_GLYPH_RUNS, MAX_INLINES, MAX_PAGES, MAX_XML_BYTES, xml};
 
 const NAMESPACES: [&str; 2] = [

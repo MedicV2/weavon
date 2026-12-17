@@ -2,10 +2,10 @@ use std::cmp::Ordering;
 
 use weavon_archive::xml::XmlElement;
 use weavon_ast::{Attr, Block, Caption, Inline, Meta, MetaValue, Target};
+use weavon_plugin_kit::zip::{Archive, Entry};
 use weavon_plugin_sdk::{Failure, Output};
 
 use crate::render::{DocumentWriter, insert_values, meta_text, words};
-use crate::zip::{Archive, Entry};
 use crate::{MAX_XML_BYTES, xml};
 
 const COMIC_INFO: &str = "comicinfo.xml";

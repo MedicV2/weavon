@@ -1,0 +1,9 @@
+{
+  "abi": "weavon-plugin-1",
+  "output": "pandoc-json",
+  "formats": [
+    {"name": "enex", "extensions": ["enex"], "module": "exports.wasm"},
+    {"name": "slack", "extensions": [], "module": "exports.wasm"},
+    {"name": "discord", "extensions": [], "module": "exports.wasm"}
+  ]
+}

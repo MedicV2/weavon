@@ -24,11 +24,9 @@ mod palm;
 mod render;
 mod xml;
 mod xps;
-mod zip;
 
+use weavon_plugin_kit::zip::{self, Archive};
 use weavon_plugin_sdk::{Error, Failure, Input, Output};
-
-use zip::Archive;
 
 /// The size in bytes of the largest input that the plugin reads.
 pub const MAX_INPUT_BYTES: u64 = 4 << 30;
@@ -44,6 +42,13 @@ const MAX_DIRECTORY_BYTES: u64 = 4 << 20;
 const MAX_ENTRY_BYTES: u64 = 8 << 20;
 const MAX_INFLATED_BYTES: u64 = 64 << 20;
 const MAX_RATIO: u64 = 100;
+const ZIP: zip::Limits = zip::Limits {
+    entries: MAX_ENTRIES,
+    directory_bytes: MAX_DIRECTORY_BYTES,
+    entry_bytes: MAX_ENTRY_BYTES,
+    inflated_bytes: MAX_INFLATED_BYTES,
+    ratio: MAX_RATIO,
+};
 const MAX_XML_BYTES: u64 = 4 << 20;
 const MAX_PAGES: usize = 10_000;
 const MAX_GLYPH_RUNS: usize = 100_000;
@@ -189,7 +194,7 @@ pub fn convert(input: &Input, output: &mut Output, format: Option<Format>) -> Re
         Family::Kindle => mobi::write(input, output),
         Family::Screenplay => fdx::write(input, output),
         Family::Zip(package) => {
-            let mut archive = Archive::open(input)?;
+            let mut archive = Archive::open(input, ZIP)?;
             let package = match package {
                 Some(package) => package,
                 None if xps::is_package(&mut archive)? => Package::Xps,
