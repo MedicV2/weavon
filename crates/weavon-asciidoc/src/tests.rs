@@ -36,6 +36,44 @@ fn headings_and_forward_links() -> weavon_core::Result<()> {
 }
 
 #[test]
+fn block_image_keeps_its_anchor() -> weavon_core::Result<()> {
+    for mode in [
+        weavon_core::CompatMode::Native,
+        weavon_core::CompatMode::Pandoc3_14,
+    ] {
+        let mut context = Context::pure();
+        context.set_compat_mode(mode);
+        let doc = read(
+            "See <<kit,kit diagram>>.\n\n.The pieces\n[[kit]]\nimage::kit.png[Parts]\n",
+            &mut context,
+        )?;
+        let [Block::Para(_), Block::Div(figure)] = doc.blocks.as_slice() else {
+            panic!("Missing anchored figure wrapper");
+        };
+        assert_eq!(figure.0.id, "kit");
+        assert!(matches!(figure.1.as_slice(), [Block::Figure(_)]));
+    }
+    Ok(())
+}
+
+#[test]
+fn native_block_image_keeps_its_anchor_label() -> weavon_core::Result<()> {
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read(
+        "<<kit>>\n\n[[kit,Diagram]]\nimage::kit.png[Parts]\n",
+        &mut context,
+    )?;
+    let [Block::Para(inlines), Block::Div(figure)] = doc.blocks.as_slice() else {
+        panic!("Missing anchored figure");
+    };
+    assert_eq!(figure.0.id, "kit");
+    assert!(matches!(inlines.as_slice(), [Inline::Link(link)]
+        if link.1 == [Inline::Str("Diagram".into())] && link.2.url == "#kit"));
+    Ok(())
+}
+
+#[test]
 fn literal_attribute_value() -> weavon_core::Result<()> {
     let doc = read(
         ":value: a *b*\n:reference: {value}\n\n{value}\n\n{reference}",

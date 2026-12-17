@@ -229,6 +229,23 @@ impl State<'_> {
             for field in named {
                 attributes.parse(field);
             }
+            if attributes.attr.id.is_empty()
+                && let Some(anchor) = attributes.anchor
+            {
+                let (id, label) = anchor
+                    .split_once(',')
+                    .map_or((anchor, None), |(id, label)| (id, Some(label)));
+                if !id.is_empty()
+                    && !id.contains(char::is_whitespace)
+                    && (label.is_none() || self.context.compat_mode().is_native())
+                {
+                    attributes.attr.id = weavon_core::shared::text_from(id);
+                    if let Some(label) = label {
+                        let label = self.inlines(label.trim(), depth + 1)?;
+                        self.define_label(id, label);
+                    }
+                }
+            }
             attributes.attr.attributes.sort_cold();
             attributes.title = None;
             output.extend(self.with_title(attributes, vec![figure], depth)?);
