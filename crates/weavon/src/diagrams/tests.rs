@@ -4,6 +4,7 @@ use weavon_core::{Context, PureHost};
 use super::svg::{FONT_SIZE, LINE_HEIGHT, text_width};
 use super::*;
 
+mod config_cases;
 mod dot_cases;
 mod gantt_cases;
 mod span_cases;

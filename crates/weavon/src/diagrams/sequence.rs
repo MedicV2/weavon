@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use weavon_ast::SortCold as _;
 
+use super::config::MermaidConfig;
 use super::graph::{Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label, one_line};
 use super::svg::{Anchor, LINE_HEIGHT, Marker, Stroke, Svg, label_lines, label_size, text_width};
 use super::theme::Theme;
@@ -122,6 +123,7 @@ impl Diagram {
 /// nested at most 16 deep.
 pub(crate) fn render_sequence(
     body: &[(usize, &str)],
+    config: &MermaidConfig,
     limits: Limits,
     ids: &str,
     theme: &Theme,
@@ -134,7 +136,10 @@ pub(crate) fn render_sequence(
         events: Vec::new(),
         max_nodes: limits.max_nodes,
     };
-    let mut autonumber: Option<Numbering> = None;
+    let mut autonumber: Option<Numbering> = config
+        .boolean("sequence.showSequenceNumbers")
+        .unwrap_or(false)
+        .then_some(Numbering { next: 1, step: 1 });
     let mut paused: Option<Numbering> = None;
     let mut frames = 0usize;
     // `true` for a frame, `false` for a `box` that `end` also closes.
@@ -284,7 +289,12 @@ pub(crate) fn render_sequence(
             Event::Activate(_) | Event::Deactivate(_) | Event::BoxEnd | Event::FrameEnd => {}
         }
     }
-    layout(&diagram, ids, theme)
+    layout(
+        &diagram,
+        config.boolean("sequence.mirrorActors").unwrap_or(true),
+        ids,
+        theme,
+    )
 }
 
 fn parse_note(diagram: &mut Diagram, rest: &str) -> crate::StrResult<Event> {
@@ -390,7 +400,12 @@ const TOP: f64 = 0.0;
 const MIN_GAP: f64 = 60.0;
 const SELF_WIDTH: f64 = 36.0;
 
-fn layout(diagram: &Diagram, ids: &str, theme: &Theme) -> crate::StrResult<String> {
+fn layout(
+    diagram: &Diagram,
+    mirror_actors: bool,
+    ids: &str,
+    theme: &Theme,
+) -> crate::StrResult<String> {
     let Columns { widths, xs } = column_positions(diagram);
     let mut svg = Svg::new(ids, *theme);
     let PlacedEvents {
@@ -461,9 +476,10 @@ fn layout(diagram: &Diagram, ids: &str, theme: &Theme) -> crate::StrResult<Strin
             false,
         );
     }
-    // Participant boxes at the top and the bottom.
+    // Participant boxes at the top and, unless the source turns them off,
+    // at the bottom.
     for ((participant, &x), &w) in diagram.participants.iter().zip(&xs).zip(&widths) {
-        for top in [TOP, bottom] {
+        for &top in [TOP, bottom].iter().take(if mirror_actors { 2 } else { 1 }) {
             draw_participant(&mut svg, participant, x, top, w);
         }
     }

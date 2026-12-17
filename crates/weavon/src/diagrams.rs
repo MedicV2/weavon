@@ -24,6 +24,7 @@
 pub(crate) use weavon_core::shared::words_to_inlines as words;
 
 mod class;
+mod config;
 mod d2;
 mod dot;
 mod er;
@@ -49,7 +50,7 @@ use weavon_core::{ByteSpan, Context, Diagnostic, FileId, FormatId, MediaItem, Re
 
 /// The version of the renderers. A change of the output changes this value,
 /// so old cache files do not match.
-pub const RENDERER_VERSION: &str = "weavon-diagrams-24";
+pub const RENDERER_VERSION: &str = "weavon-diagrams-25";
 
 /// The code block classes that name a diagram language.
 const CLASSES: &str = "mermaid dot graphviz d2 pikchr";
@@ -191,9 +192,15 @@ fn render_mermaid(
     source: &str,
     limits: graph::Limits,
     ids: &str,
-    theme: &theme::Theme,
+    default_theme: &theme::Theme,
 ) -> crate::StrResult<String> {
     let source = source::MermaidSource::parse(source)?;
+    // The `theme` setting of the source wins over the theme of the language.
+    let theme = source
+        .config
+        .text("theme")
+        .and_then(theme::Theme::mermaid)
+        .unwrap_or(*default_theme);
     let keyword = source
         .header
         .split(|c: char| c.is_whitespace() || c == ';')
@@ -203,13 +210,19 @@ fn render_mermaid(
         "flowchart" | "graph" | "flowchart-elk" => {
             let graph =
                 mermaid::parse_flowchart(source.header_line, source.header, &source.body, limits)?;
-            graph::render(&graph, "Flowchart", ids, theme)
+            graph::render(&graph, "Flowchart", ids, &theme)
         }
-        "sequenceDiagram" => sequence::render_sequence(&source.body, limits, ids, theme),
-        "erDiagram" => er::render_er(&source.body, limits, ids, theme),
-        "classDiagram" | "classDiagram-v2" => class::render_class(&source.body, limits, ids, theme),
-        "stateDiagram" | "stateDiagram-v2" => state::render_state(&source.body, limits, ids, theme),
-        "gantt" => gantt::render_gantt(&source.body, limits, ids, theme),
+        "sequenceDiagram" => {
+            sequence::render_sequence(&source.body, &source.config, limits, ids, &theme)
+        }
+        "erDiagram" => er::render_er(&source.body, limits, ids, &theme),
+        "classDiagram" | "classDiagram-v2" => {
+            class::render_class(&source.body, limits, ids, &theme)
+        }
+        "stateDiagram" | "stateDiagram-v2" => {
+            state::render_state(&source.body, limits, ids, &theme)
+        }
+        "gantt" => gantt::render_gantt(&source.body, limits, ids, &theme),
         other => Err(format!("the Mermaid diagram type '{other}' is not supported").into()),
     }
 }
