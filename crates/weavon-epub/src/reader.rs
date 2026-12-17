@@ -153,6 +153,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
     let chapter_ids = native.then(|| native_chapter_ids(dir, &spine));
     let basenames: Vec<_> = spine
         .iter()
+        .filter(|(_, itemref)| is_linear(itemref))
         .map(|(item, _)| path::basename(item.href).replace(' ', "%20"))
         .collect();
     let mut media = Media {

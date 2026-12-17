@@ -901,3 +901,27 @@ fn percent_encoded_embedded_image_survives_epub_round_trip() {
         Some(png)
     );
 }
+
+#[test]
+fn compat_links_to_nonlinear_spine_items_are_not_document_anchors() {
+    let package = OPF.replace(
+        r#"<itemref idref="two"/>"#,
+        r#"<itemref idref="two" linear="no"/>"#,
+    );
+    let bytes = fixture(
+        &package,
+        r##"<p id="local"><a href="../two.xhtml">Supplement</a> <a href="../two.xhtml#answer">Answer</a> <a href="#local">Here</a></p>"##,
+        r#"<h1 id="answer">Answer key</h1>"#,
+    );
+    let doc = read(&bytes, &mut Context::pure()).unwrap();
+    let mut urls = Vec::new();
+    weavon_ast::walk::query_inlines(&doc.blocks, |inline| {
+        if let Inline::Link(link) = inline {
+            urls.push(link.2.url.clone());
+        }
+    });
+    assert_eq!(
+        urls,
+        ["../two.xhtml", "two.xhtml_answer", "#one.xhtml_local"]
+    );
+}
