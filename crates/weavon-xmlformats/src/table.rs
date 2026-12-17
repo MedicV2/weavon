@@ -199,6 +199,80 @@ pub(crate) fn read<'a>(
     Ok(Block::Table(Box::new(table)))
 }
 
+pub(crate) fn read_fb2<'a>(
+    state: &mut Read<'a, '_>,
+    el: &'a XmlElement,
+    level: i64,
+    depth: usize,
+) -> Result<Block> {
+    let rows: Vec<_> = rows(el).collect();
+    let limit = state.context.limits.max_table_cells;
+    let max_cols = state.table_cells_left / rows.len().max(1);
+    let mut occupied = Vec::new();
+    for (r, row) in rows.iter().enumerate() {
+        let mut col = 0;
+        for cell in cells(row) {
+            while occupied.get(col).is_some_and(|end| *end > r) {
+                col += 1;
+            }
+            let end = col.saturating_add(cell_span(cell, "colspan"));
+            if end > max_cols {
+                return Err(limit_error("Document table cell count", limit).into());
+            }
+            if occupied.len() < end {
+                occupied.resize(end, 0);
+            }
+            occupied[col..end].fill(r.saturating_add(cell_span(cell, "rowspan")));
+            col = end;
+        }
+    }
+    let cols = occupied.len();
+    let grid = check_grid(rows.len(), cols, limit)?;
+    state.table_cells_left = state
+        .table_cells_left
+        .checked_sub(grid)
+        .ok_or_else(|| limit_error("Document table cell count", limit))?;
+
+    let head = rows
+        .iter()
+        .take_while(|row| {
+            cells(row).next().is_some()
+                && cells(row).all(|cell| name(cell) == "th" && cell_span(cell, "rowspan") == 1)
+        })
+        .count();
+    let (head, body) = rows.split_at(head);
+    let mut table = Table {
+        attr: id(el),
+        col_specs: vec![ColSpec::default(); cols],
+        ..Table::default()
+    };
+    table.head.rows = convert_rows(state, head, cols, false, &[], level, depth)?;
+    if !body.is_empty() {
+        let row_head_columns = body
+            .iter()
+            .map(|row| {
+                cells(row)
+                    .take_while(|cell| name(cell) == "th" && cell_span(cell, "rowspan") == 1)
+                    .fold(0usize, |count, cell| {
+                        count.saturating_add(cell_span(cell, "colspan"))
+                    })
+            })
+            .min()
+            .unwrap_or(0)
+            .min(cols);
+        table.bodies.push(TableBody {
+            row_head_columns: row_head_columns as i64,
+            body: convert_rows(state, body, cols, false, &[], level, depth)?,
+            ..TableBody::default()
+        });
+    }
+    Ok(Block::Table(Box::new(table)))
+}
+
+fn cell_span(cell: &XmlElement, attr_name: &str) -> usize {
+    attr(cell, attr_name).parse().unwrap_or(1).max(1)
+}
+
 fn convert_rows<'a>(
     state: &mut Read<'a, '_>,
     rows: &[&'a XmlElement],
@@ -235,8 +309,8 @@ fn convert_rows<'a>(
                     colspan = end.saturating_sub(start).saturating_add(1);
                 }
             } else if !docbook && !cal {
-                rowspan = attr(cell, "rowspan").parse().unwrap_or(1).max(1);
-                colspan = attr(cell, "colspan").parse().unwrap_or(1).max(1);
+                rowspan = cell_span(cell, "rowspan");
+                colspan = cell_span(cell, "colspan");
             }
             rowspan = rowspan.min(rows.len() - r);
             colspan = colspan.min(cols - col);

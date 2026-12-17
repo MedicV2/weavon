@@ -56,6 +56,9 @@ impl<'a> Read<'a, '_> {
             }
             "empty-line" => Block::HorizontalRule,
             "image" => Block::Para(vec![image(el, true)]),
+            "table" if self.context.compat_mode().is_native() => {
+                crate::table::read_fb2(self, el, level, depth)?
+            }
             "binary" | "table" => return Ok(()),
             _ => {
                 self.context
