@@ -1,19 +1,25 @@
-//! The standard security handler of encrypted PDF files (ISO 32000-1,
-//! 7.6.3). Revisions 2 to 4 use RC4 with keys of 40 to 128 bits, and
-//! revision 4 also uses AES-128.
+//! The standard security handler of encrypted PDF files (ISO 32000-2,
+//! 7.6.4). Revisions 2 to 4 use RC4 with keys of 40 to 128 bits, revision
+//! 4 also uses AES-128, and revisions 5 and 6 use AES-256.
 
 mod crypto;
+mod saslprep;
 
 use std::fmt;
 use std::rc::Rc;
 
-use weavon_core::shared::md5_parts;
+use weavon_core::pack::{sha384, sha512};
+use weavon_core::shared::{md5_parts, sha256, sha256_parts};
 use weavon_core::{Context, Password};
 
 use self::crypto::{Aes, Decryption, Rc4};
 use super::encoding::pdf_doc;
 use super::parser::{Dict, Object, parse_error};
 use crate::{BoxError, PdfResult as Result};
+
+/// The most bytes of UTF-8 that revisions 5 and 6 take from a password
+/// (ISO 32000-2, 7.6.4.3.3, Algorithm 2.A).
+const PASSWORD_LIMIT: usize = 127;
 
 /// The padding of a password of revisions 2 to 4 (ISO 32000-1, 7.6.3.3,
 /// Algorithm 2).
@@ -28,12 +34,13 @@ enum Method {
     Identity,
     Rc4,
     Aes,
+    Aes256,
 }
 
 /// The cipher and the key of the strings or the stream data of one object.
 pub(crate) enum Cipher {
     Rc4(Vec<u8>),
-    Aes([u8; 16]),
+    Aes(Vec<u8>),
 }
 
 /// The bytes that a cipher decrypts between two checks of the deadline.
@@ -75,6 +82,7 @@ pub(crate) struct Decryptor {
     streams: Method,
     embedded_files: Method,
     crypt_filters: Rc<Dict>,
+    aes256: bool,
     encrypt_metadata: bool,
     encrypt_object: Option<u32>,
 }
@@ -99,8 +107,9 @@ fn object_error(id: u32, what: &str) -> BoxError {
     parse_error(format!("object {id} has {what}"))
 }
 
-/// Returns the cipher of the crypt filter `name` of `/CF`.
-fn method(crypt_filters: &Dict, name: &str) -> Result<Method> {
+/// `/AESV3` takes the AES-256 key of `/V 5`, and `/V2` and `/AESV2` take
+/// the key of an earlier `/V` (ISO 32000-2, Tables 20 and 25).
+fn crypt_filter_method(crypt_filters: &Dict, name: &str, aes256: bool) -> Result<Method> {
     if name == "Identity" {
         return Ok(Method::Identity);
     }
@@ -108,15 +117,17 @@ fn method(crypt_filters: &Dict, name: &str) -> Result<Method> {
         .get(name)
         .and_then(Object::as_dict)
         .ok_or_else(not_valid)?;
-    match filter
+    let cfm = filter
         .get("CFM")
         .and_then(Object::as_name)
-        .unwrap_or("None")
-    {
-        "None" => Ok(Method::Identity),
-        "V2" => Ok(Method::Rc4),
-        "AESV2" => Ok(Method::Aes),
-        other => Err(unsupported("the crypt filter method /", &other)),
+        .unwrap_or("None");
+    match (cfm, aes256) {
+        ("None", _) => Ok(Method::Identity),
+        ("V2", false) => Ok(Method::Rc4),
+        ("AESV2", false) => Ok(Method::Aes),
+        ("AESV3", true) => Ok(Method::Aes256),
+        ("V2" | "AESV2" | "AESV3", _) => Err(not_valid()),
+        (other, _) => Err(unsupported("the crypt filter method /", &other)),
     }
 }
 
@@ -129,6 +140,7 @@ impl Decryptor {
         file_id: &[u8],
         encrypt_object: Option<u32>,
         password: &Password,
+        context: &Context,
     ) -> Result<Self> {
         let int = |key| dict.get(key).and_then(Object::as_i64);
         let string = |key| dict.get(key).and_then(Object::as_bytes).unwrap_or_default();
@@ -140,13 +152,13 @@ impl Decryptor {
             ));
         }
         let revision = int("R").unwrap_or(0);
-        match revision {
-            2..=4 => {}
-            5 | 6 => return Err(unsupported("AES-256 encryption of revision ", &revision)),
-            _ => return Err(unsupported("/R ", &revision)),
+        if !(2..=6).contains(&revision) {
+            return Err(unsupported("/R ", &revision));
         }
         let version = int("V").unwrap_or(0);
-        if (version == 4) != (revision == 4) {
+        // ISO 32000-2, Table 21, pairs /V 4 with /R 4 and /V 5 with /R 6. The
+        // deprecated /R 5 of Adobe Extension Level 3 also goes with /V 5.
+        if (version == 4) != (revision == 4) || (version == 5) != (revision >= 5) {
             return Err(not_valid());
         }
         let encrypt_metadata = !matches!(dict.get("EncryptMetadata"), Some(Object::Bool(false)));
@@ -155,11 +167,12 @@ impl Decryptor {
             .and_then(Object::shared_dict)
             .cloned()
             .unwrap_or_default();
+        let aes256 = version == 5;
         let (strings, streams, embedded_files) = match version {
             1 | 2 => (Method::Rc4, Method::Rc4, Method::Rc4),
-            4 => {
+            4 | 5 => {
                 let named = |key, default| match dict.get(key).and_then(Object::as_name) {
-                    Some(name) => method(&crypt_filters, name),
+                    Some(name) => crypt_filter_method(&crypt_filters, name, aes256),
                     None => Ok(default),
                 };
                 let streams = named("StmF", Method::Identity)?;
@@ -171,31 +184,70 @@ impl Decryptor {
             }
             _ => return Err(unsupported("/V ", &version)),
         };
-        // ISO 32000-1, 7.6.3.3, Algorithm 2, step f, and Table 20.
-        let key_length = match (version, revision, int("Length")) {
-            (4, ..) => 16,
-            (1, ..) | (_, 2, _) | (_, _, None) => 5,
-            (.., Some(bits)) if (40..=128).contains(&bits) && bits % 8 == 0 => bits as usize / 8,
-            (.., bits) => return Err(unsupported("the key /Length ", &bits.unwrap_or(0))),
-        };
         let (owner, user) = (string("O"), string("U"));
-        let (Some(owner), Some(user), Some(permissions)) =
-            (owner.first_chunk(), user.first_chunk(), int("P"))
-        else {
-            return Err(not_valid());
-        };
-        let check = Md5Check {
-            revision,
-            key_length,
-            owner,
-            user,
-            permissions: (permissions as i32).to_le_bytes(),
-            file_id,
-            encrypt_metadata,
-        };
+        let permissions = (int("P").ok_or_else(not_valid)? as i32).to_le_bytes();
         let given = password.as_bytes();
-        let other = pdf_doc_password(given).filter(|other| other != given);
-        let key = check.key(given).or_else(|| check.key(&other?));
+        let key = if revision >= 5 {
+            let (Some(owner), Some(user), Some(owner_key), Some(user_key), Some(perms)) = (
+                owner.first_chunk(),
+                user.first_chunk(),
+                string("OE").first_chunk(),
+                string("UE").first_chunk(),
+                string("Perms").first_chunk::<16>(),
+            ) else {
+                return Err(not_valid());
+            };
+            let check = ShaCheck {
+                revision,
+                owner,
+                user,
+                owner_key,
+                user_key,
+                context,
+            };
+            let first = &given[..given.len().min(PASSWORD_LIMIT)];
+            let mut key = check.key(first)?;
+            if key.is_none()
+                && let Some(other) =
+                    saslprep::map_and_normalize(given).filter(|other| other != first)
+            {
+                key = check.key(&other)?;
+            }
+            if let Some(key) = &key {
+                // ISO 32000-2, 7.6.4.4.12, Algorithm 13.
+                let mut perms = *perms;
+                Aes::new(key).cbc_decrypt(&mut [0; 16], std::slice::from_mut(&mut perms));
+                let metadata = if encrypt_metadata { b'T' } else { b'F' };
+                if perms[..4] != permissions || perms[8..12] != [metadata, b'a', b'd', b'b'] {
+                    return Err(not_valid());
+                }
+            }
+            key.map(Vec::from)
+        } else {
+            // ISO 32000-1, 7.6.3.3, Algorithm 2, step f, and Table 20.
+            let key_length = match (version, revision, int("Length")) {
+                (4, ..) => 16,
+                (1, ..) | (_, 2, _) | (_, _, None) => 5,
+                (.., Some(bits)) if (40..=128).contains(&bits) && bits % 8 == 0 => {
+                    bits as usize / 8
+                }
+                (.., bits) => return Err(unsupported("the key /Length ", &bits.unwrap_or(0))),
+            };
+            let (Some(owner), Some(user)) = (owner.first_chunk(), user.first_chunk()) else {
+                return Err(not_valid());
+            };
+            let check = Md5Check {
+                revision,
+                key_length,
+                owner,
+                user,
+                permissions,
+                file_id,
+                encrypt_metadata,
+            };
+            let other = pdf_doc_password(given).filter(|other| other != given);
+            check.key(given).or_else(|| check.key(&other?))
+        };
         let Some(key) = key else {
             return Err(parse_error(if given.is_empty() {
                 "the file is encrypted and needs a password"
@@ -209,6 +261,7 @@ impl Decryptor {
             streams,
             embedded_files,
             crypt_filters,
+            aes256,
             encrypt_metadata,
             encrypt_object,
         })
@@ -244,25 +297,26 @@ impl Decryptor {
         let method = match (kind, crypt) {
             (Some("XRef"), _) => return Ok(None),
             (Some("Metadata"), _) if !self.encrypt_metadata => return Ok(None),
-            (_, Some(name)) => method(&self.crypt_filters, name)?,
+            (_, Some(name)) => crypt_filter_method(&self.crypt_filters, name, self.aes256)?,
             (Some("EmbeddedFile"), None) => self.embedded_files,
             _ => self.streams,
         };
         Ok(self.cipher(method, id, generation))
     }
 
-    /// Returns the cipher of the data of object `id` (ISO 32000-1, 7.6.2,
-    /// Algorithm 1).
+    /// Returns the cipher of the data of object `id` (ISO 32000-2, 7.6.3,
+    /// Algorithms 1 and 1.A).
     fn cipher(&self, method: Method, id: u32, generation: u16) -> Option<Cipher> {
         let salt: &[u8] = match method {
             Method::Identity => return None,
+            Method::Aes256 => return Some(Cipher::Aes(self.key.clone())),
             Method::Rc4 => b"",
             Method::Aes => b"sAlT",
         };
         let id = &id.to_le_bytes()[..3];
         let hash = md5_parts(&[&self.key, id, &generation.to_le_bytes(), salt]);
         Some(match method {
-            Method::Aes => Cipher::Aes(hash),
+            Method::Aes => Cipher::Aes(hash.to_vec()),
             _ => Cipher::Rc4(hash[..(self.key.len() + 5).min(16)].to_vec()),
         })
     }
@@ -382,6 +436,73 @@ impl Md5Check<'_> {
     }
 }
 
+struct ShaCheck<'a> {
+    revision: i64,
+    owner: &'a [u8; 48],
+    user: &'a [u8; 48],
+    owner_key: &'a [u8; 32],
+    user_key: &'a [u8; 32],
+    context: &'a Context,
+}
+
+impl ShaCheck<'_> {
+    /// Returns the file key when `password` is the user password or the
+    /// owner password (ISO 32000-2, 7.6.4.3.3, Algorithm 2.A). Each of
+    /// `/U` and `/O` holds a hash, a validation salt and a key salt, and the
+    /// owner hashes also take `/U`.
+    fn key(&self, password: &[u8]) -> Result<Option<[u8; 32]>> {
+        for (check, data, encrypted) in [
+            (self.user, &[][..], self.user_key),
+            (self.owner, &self.user[..], self.owner_key),
+        ] {
+            let (hash, salts) = check.split_at(32);
+            if self.hash(password, &salts[..8], data)? == hash {
+                let mut key = *encrypted;
+                Aes::new(&self.hash(password, &salts[8..], data)?)
+                    .cbc_decrypt(&mut [0; 16], key.as_chunks_mut().0);
+                return Ok(Some(key));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Returns the SHA-256 hash of revision 5, or the hash of revision 6
+    /// (ISO 32000-2, 7.6.4.3.4, Algorithm 2.B).
+    fn hash(&self, password: &[u8], salt: &[u8], data: &[u8]) -> Result<Vec<u8>> {
+        let mut hash = sha256_parts(&[password, salt, data]).to_vec();
+        let mut encrypted = Vec::new();
+        let mut round = 0;
+        while self.revision == 6
+            && (round < 64 || encrypted.last().map_or(0, |&byte| u32::from(byte)) + 32 > round)
+        {
+            self.context.check_deadline()?;
+            encrypted.clear();
+            for _ in 0..64 {
+                encrypted.extend_from_slice(password);
+                encrypted.extend_from_slice(&hash);
+                encrypted.extend_from_slice(data);
+            }
+            let mut blocks = [[0u8; 16]; 2];
+            for (block, part) in blocks.iter_mut().zip(hash.as_chunks().0) {
+                *block = *part;
+            }
+            let [key, mut chain] = blocks;
+            Aes::new(&key).cbc_encrypt(&mut chain, encrypted.as_chunks_mut().0);
+            let first = encrypted
+                .first_chunk()
+                .map_or(0, |&bytes| u128::from_be_bytes(bytes));
+            hash = match first % 3 {
+                0 => sha256(&encrypted).to_vec(),
+                1 => sha384(&encrypted).to_vec(),
+                _ => sha512(&encrypted).to_vec(),
+            };
+            round += 1;
+        }
+        hash.truncate(32);
+        Ok(hash)
+    }
+}
+
 /// Returns the first 32 characters of a UTF-8 password in PDFDocEncoding,
 /// which revisions 2 to 4 take (ISO 32000-1, 7.6.3.3, Algorithm 2), or
 /// `None` when a character is not in PDFDocEncoding.
@@ -397,6 +518,7 @@ fn pdf_doc_password(given: &[u8]) -> Option<Vec<u8>> {
 mod tests {
     use weavon_core::{CancelToken, Context, Error, Password};
 
+    use super::ShaCheck;
     use crate::reader::document::Document;
     use crate::reader::parser::Object;
 
@@ -438,17 +560,51 @@ mod tests {
     }
 
     #[test]
+    fn a_cancelled_context_stops_the_revision_6_hash() {
+        let token = CancelToken::new();
+        let mut context = Context::pure();
+        context.set_cancel_token(Some(token.clone()));
+        token.cancel();
+        for revision in [5, 6] {
+            let check = ShaCheck {
+                revision,
+                owner: &[0; 48],
+                user: &[0; 48],
+                owner_key: &[0; 32],
+                user_key: &[0; 32],
+                context: &context,
+            };
+            let key = check.key(b"password").map_err(|error| *error.0);
+            match revision {
+                5 => assert!(matches!(key, Ok(None)), "{key:?}"),
+                _ => assert!(matches!(key, Err(Error::Cancelled)), "{key:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn metadata_stays_clear_when_encrypt_metadata_is_false() {
-        let bytes = include_bytes!("../../tests/fixtures/encrypted/aes-128.pdf");
-        let context = Context::pure();
-        let password = Password::new("aes128");
-        let mut document = Document::open(bytes, &context, &password).expect("open");
-        let catalog = document.catalog().expect("catalog");
-        let Ok(Object::Stream(stream)) = document.lookup(&catalog, "Metadata") else {
-            panic!("the file has no metadata stream");
-        };
-        let xml = document.decode_strict(&stream).expect("decode");
-        let xml = String::from_utf8_lossy(&xml);
-        assert!(xml.contains("<dc:title>Clear metadata</dc:title>"), "{xml}");
+        let files: [(&[u8], &str); 2] = [
+            (
+                include_bytes!("../../tests/fixtures/encrypted/aes-128.pdf"),
+                "aes128",
+            ),
+            (
+                include_bytes!("../../tests/fixtures/encrypted/aes-256-r6-objects.pdf"),
+                "",
+            ),
+        ];
+        for (bytes, password) in files {
+            let context = Context::pure();
+            let password = Password::new(password);
+            let mut document = Document::open(bytes, &context, &password).expect("open");
+            let catalog = document.catalog().expect("catalog");
+            let Ok(Object::Stream(stream)) = document.lookup(&catalog, "Metadata") else {
+                panic!("the file has no metadata stream");
+            };
+            let xml = document.decode_strict(&stream).expect("decode");
+            let xml = String::from_utf8_lossy(&xml);
+            assert!(xml.contains("<dc:title>Clear metadata</dc:title>"), "{xml}");
+        }
     }
 }

@@ -94,32 +94,78 @@ fn password_env_takes_a_password_in_pdfdocencoding() {
 }
 
 #[test]
+fn password_opens_an_aes_256_file() {
+    let run = convert("aes-256-r6.pdf", &["--password", "r6-owner"], &[]);
+    assert_text(&run, "Weavon reads the AES-256 revision 6 text.");
+    let env = [("WEAVON_TEST_PASSWORD", "r5-user")];
+    let run = convert(
+        "aes-256-r5.pdf",
+        &["--password-env", "WEAVON_TEST_PASSWORD"],
+        &env,
+    );
+    assert_text(&run, "Weavon reads the AES-256 revision 5 text.");
+}
+
+#[test]
+fn password_env_takes_a_password_that_saslprep_normalizes() {
+    let env = [(
+        "WEAVON_TEST_PASSWORD",
+        "\u{fb01}\u{a0}U\u{308}ni\u{308}code",
+    )];
+    let run = convert(
+        "aes-256-r6-saslprep.pdf",
+        &["--password-env", "WEAVON_TEST_PASSWORD"],
+        &env,
+    );
+    assert_text(&run, "A SASLprep password opens this file.");
+}
+
+#[test]
 fn a_missing_or_wrong_password_exits_64_and_does_not_show_the_password() {
-    let run = convert("aes-128.pdf", &[], &[]);
+    for file in ["aes-128.pdf", "aes-256-r6.pdf"] {
+        let run = convert(file, &[], &[]);
+        assert_eq!(run.code, 64, "{file}");
+        assert_eq!(run.stdout, "");
+        assert!(
+            run.stderr
+                .contains("the file is encrypted and needs a password"),
+            "{}",
+            run.stderr
+        );
+        let env = [("WEAVON_TEST_PASSWORD", SECRET)];
+        for options in [
+            &["--password", SECRET][..],
+            &["--password-env=WEAVON_TEST_PASSWORD"],
+        ] {
+            let run = convert(file, options, &env);
+            assert_eq!(run.code, 64, "{file} {options:?}");
+            assert_eq!(run.stdout, "");
+            assert!(
+                run.stderr
+                    .contains("the password does not open the encrypted file"),
+                "{}",
+                run.stderr
+            );
+            assert!(!run.stderr.contains(SECRET), "{}", run.stderr);
+        }
+    }
+}
+
+#[test]
+fn perms_that_do_not_match_exit_64() {
+    let run = convert(
+        "aes-256-r6-bad-perms.pdf",
+        &["--password", "perms-user"],
+        &[],
+    );
     assert_eq!(run.code, 64);
     assert_eq!(run.stdout, "");
     assert!(
         run.stderr
-            .contains("the file is encrypted and needs a password"),
+            .contains("the encryption dictionary of the file is not valid"),
         "{}",
         run.stderr
     );
-    let env = [("WEAVON_TEST_PASSWORD", SECRET)];
-    for options in [
-        &["--password", SECRET][..],
-        &["--password-env=WEAVON_TEST_PASSWORD"],
-    ] {
-        let run = convert("aes-128.pdf", options, &env);
-        assert_eq!(run.code, 64, "{options:?}");
-        assert_eq!(run.stdout, "");
-        assert!(
-            run.stderr
-                .contains("the password does not open the encrypted file"),
-            "{}",
-            run.stderr
-        );
-        assert!(!run.stderr.contains(SECRET), "{}", run.stderr);
-    }
 }
 
 #[test]

@@ -84,7 +84,7 @@ the repository; the behaviour was found with the oracle.
 | HTML entity table | `commonmark` 0.3.1 of `commonmark-hs` | BSD-3-Clause | Data | `crates/weavon-core/src/shared/tables.rs` | ADR 7 |
 | ASCII table of CommonMark identifiers | `commonmark-extensions` 0.2.7.3 | BSD-3-Clause | Data | same file | ADR 7 |
 | Emoji tables | `emojis` 0.1.5; GitHub `gemoji` data | BSD-3-Clause; MIT | Data | same file; `crates/weavon-layout-core/src/tables.rs` | ADR 7 |
-| Character classes, decompositions, NFC tables, NFKC_Casefold table | Unicode Character Database 15.1.0, 16.0.0, 18.0.0 | Unicode-3.0 | Generated tables | `crates/weavon-core/src/shared/`, `crates/weavon-ast/src/json/categories.rs`, `crates/weavon-ast-core/src/ucd.rs`, `crates/weavon-ast-core/src/case_fold.rs`, `crates/weavon-index/src/fold_table.rs` | ADR 7 |
+| Character classes, decompositions, NFC tables, NFKC_Casefold table, compatibility decompositions | Unicode Character Database 15.1.0, 16.0.0, 18.0.0 | Unicode-3.0 | Generated tables | `crates/weavon-core/src/shared/`, `crates/weavon-ast/src/json/categories.rs`, `crates/weavon-ast-core/src/ucd.rs`, `crates/weavon-ast-core/src/case_fold.rs`, `crates/weavon-index/src/fold_table.rs`, `crates/weavon-pdf/src/reader/decrypt/compat.bin` | ADR 7 |
 | JSON error texts | `aeson` 2.2 | BSD-3-Clause | Observed | `crates/weavon-ast/src/json/` | none (no reuse) |
 | Layout rules of the native writer | `pretty-show` 1.10, `pretty` 1.1.3 | MIT; BSD-3-Clause | Observed | `crates/weavon-native` | none (no reuse) |
 | Default abbreviation list | none: 76 entries found with 3,926,072 oracle probes | not applicable | Observed | `crates/weavon-core/src/shared/` | none (no reuse) |

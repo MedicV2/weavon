@@ -55,7 +55,7 @@ pub use index::{IndexPackEntry, PackIndex, RootKeyRing, SigningKeyInfo};
 pub use install::{InstallOutcome, PackStore, StagedPack, install_pack};
 pub use manifest::{PERMITTED_LICENCES, PackFileEntry, PackManifest};
 pub use plugin_descriptor::{PluginDescriptor, PluginFormat};
-pub use sha512::{Sha512Hasher, sha512};
+pub use sha512::{Sha512Hasher, sha384, sha512};
 pub use wvpk::{PackBuilder, VerifiedPack, verify_pack};
 
 /// The domain tag of a pack signature, by rule 4. The signed message is

@@ -12,7 +12,7 @@ struct Locked {
     title: &'static str,
 }
 
-const LOCKED: [Locked; 6] = [
+const LOCKED: [Locked; 8] = [
     Locked {
         name: "rc4-40.pdf",
         user: "user40",
@@ -56,6 +56,20 @@ const LOCKED: [Locked; 6] = [
                The identity crypt filter keeps this text clear.\n\
                The named crypt filter runs before Flate.\n",
         title: "AES 128",
+    },
+    Locked {
+        name: "aes-256-r5.pdf",
+        user: "r5-user",
+        owner: "r5-owner",
+        text: "Weavon reads the AES-256 revision 5 text.\n",
+        title: "AES 256 R5",
+    },
+    Locked {
+        name: "aes-256-r6.pdf",
+        user: "r6-user",
+        owner: "r6-owner",
+        text: "Weavon reads the AES-256 revision 6 text.\n",
+        title: "AES 256 R6",
     },
 ];
 
@@ -105,6 +119,62 @@ fn pdf_decrypt_opens_a_file_with_only_an_owner_password() {
         "Weavon opens the owner only file.\n",
         "Owner only",
     );
+}
+
+#[test]
+fn pdf_decrypt_opens_an_aes_256_file_with_only_an_owner_password() {
+    assert_reads(
+        "aes-256-r6-objects.pdf",
+        None,
+        "Weavon reads the AES-256 text in an object stream.\n\
+         The identity crypt filter keeps this text clear.\n\
+         The named crypt filter runs before Flate.\n",
+        "AES 256 objects",
+    );
+}
+
+#[test]
+fn pdf_decrypt_takes_a_revision_6_password_after_saslprep() {
+    let name = "aes-256-r6-saslprep.pdf";
+    let text = "A SASLprep password opens this file.\n";
+    let owner = "\u{f6}".repeat(70);
+    for password in [
+        "\u{fb01}\u{a0}U\u{308}ni\u{308}code",
+        "fi \u{dc}n\u{ef}code",
+        "\u{fb01}\u{3000}\u{dc}\u{ad}n\u{ef}code",
+        &owner,
+        &owner[..126],
+    ] {
+        assert_reads(name, Some(password), text, "AES 256 SASLprep");
+    }
+    let message = parse_error(name, Some(&owner[..124]));
+    assert!(message.contains("does not open"), "{message}");
+}
+
+#[test]
+fn pdf_decrypt_refuses_perms_that_do_not_match_the_dictionary() {
+    let bytes = fixture("aes-256-r6-bad-perms.pdf");
+    let mut permissions = fixture("aes-256-r6.pdf");
+    let at = permissions
+        .windows(6)
+        .position(|window| window == b"/P -4 ")
+        .expect("the /P entry");
+    permissions[at + 4] = b'8';
+    for (pdf, password) in [
+        (bytes.clone(), "perms-user"),
+        (bytes, "perms-owner"),
+        (permissions, "r6-user"),
+    ] {
+        let mut context = Context::pure();
+        let message = match read_pdf(&pdf, &with_password(Some(password)), &mut context) {
+            Err(error @ Error::Parse(_)) => error.to_string(),
+            other => panic!("{password}: expected a parse error, got {other:?}"),
+        };
+        assert_eq!(
+            message, "PDF: the encryption dictionary of the file is not valid",
+            "{password}"
+        );
+    }
 }
 
 #[test]
@@ -241,17 +311,20 @@ fn pdf_decrypt_audit_reports_a_jpeg_that_does_not_decrypt() {
             ),
             &[0u8; 17],
         );
-        let pdf = owner_only_aes("/Resources << /XObject << /Im1 4 0 R >> >>", &[image]);
+        let name = b"/DCTDecode".to_vec();
+        let pdf = owner_only_aes("/Resources << /XObject << /Im1 4 0 R >> >>", &[image, name]);
         extract_pdf_audit_surface(&pdf).expect("audit the file")
     };
     let clear = audit("/Filter [/Crypt /DCTDecode] /DecodeParms [<< /Name /Identity >> null]");
     assert_eq!(clear.embedded_jpegs.len(), 1);
     assert_eq!(clear.embedded_jpegs[0].1, [0u8; 17]);
     assert_eq!(clear.incomplete_reasons, Vec::<String>::new());
-    let bad = audit("/Filter /DCTDecode");
-    assert!(bad.embedded_jpegs.is_empty());
-    let reasons = bad.incomplete_reasons.join("\n");
-    assert!(reasons.contains("Im1"), "{reasons}");
+    for filter in ["/Filter /DCTDecode", "/Filter [5 0 R]"] {
+        let bad = audit(filter);
+        assert!(bad.embedded_jpegs.is_empty(), "{filter}");
+        let reasons = bad.incomplete_reasons.join("\n");
+        assert!(reasons.contains("Im1"), "{filter}: {reasons:?}");
+    }
 }
 
 #[test]
@@ -289,12 +362,34 @@ fn pdf_decrypt_refuses_a_security_handler_that_is_not_standard() {
 #[test]
 fn pdf_decrypt_refuses_an_encryption_dictionary_that_is_not_valid() {
     let o = "00".repeat(32);
+    let zeros = |count: usize| "00".repeat(count);
+    let aes_256 = |o: usize, u: usize, oe: usize, ue: usize, perms: usize| {
+        format!(
+            "/V 5 /R 6 /O <{}> /U <{}> /OE <{}> /UE <{}> /Perms <{}>",
+            zeros(o),
+            zeros(u),
+            zeros(oe),
+            zeros(ue),
+            zeros(perms)
+        )
+    };
     for entries in [
         format!("/V 2 /R 4 /O <{o}> /U <{o}>"),
         format!("/V 4 /R 2 /O <{o}> /U <{o}>"),
         format!("/V 4 /R 3 /O <{o}> /U <{o}>"),
         format!("/V 1 /R 3 /O <{}> /U <{o}>", "00".repeat(31)),
         format!("/V 1 /R 3 /O <{o}> /U <{}>", "00".repeat(31)),
+        format!("/V 5 /R 4 /O <{o}> /U <{o}>"),
+        format!("/V 4 /R 6 /O <{o}> /U <{o}>"),
+        format!("/V 4 /R 4 /O <{o}> /U <{o}> /CF << /StdCF << /CFM /AESV3 >> >> /StmF /StdCF"),
+        aes_256(48, 48, 32, 32, 16) + " /CF << /StdCF << /CFM /AESV2 >> >> /StrF /StdCF",
+        aes_256(48, 48, 32, 32, 16) + " /CF << /StdCF << /CFM /V2 >> >> /EFF /StdCF",
+        aes_256(48, 48, 32, 32, 16).replace("/V 5", "/V 2"),
+        aes_256(47, 48, 32, 32, 16),
+        aes_256(48, 47, 32, 32, 16),
+        aes_256(48, 48, 31, 32, 16),
+        aes_256(48, 48, 32, 31, 16),
+        aes_256(48, 48, 32, 32, 15),
     ] {
         let pdf = classic_pdf(
             &[
@@ -330,36 +425,20 @@ fn pdf_decrypt_reads_empty_aes_data_and_skips_a_partial_block() {
 }
 
 #[test]
-fn pdf_decrypt_refuses_the_aes_256_revisions_5_and_6() {
-    for revision in [5, 6] {
-        let encrypt = format!(
-            "<< /Filter /Standard /V 5 /R {revision} /Length 256 /P -4 \
-             /CF << /StdCF << /CFM /AESV3 /Length 32 >> >> /StmF /StdCF /StrF /StdCF \
-             /O <{zeros}> /U <{zeros}> /OE <{zeros}> /UE <{zeros}> /Perms <{zeros}> >>",
-            zeros = "00".repeat(48),
-        );
-        let pdf = classic_pdf(
-            &[
-                b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
-                b"<< /Type /Pages /Kids [] /Count 0 >>".to_vec(),
-                encrypt.into_bytes(),
-            ],
-            "/Root 1 0 R /Encrypt 3 0 R /ID [<00> <00>]",
-        );
-        let mut context = Context::pure();
-        let options = with_password(Some("any"));
-        let message = match read_pdf(&pdf, &options, &mut context) {
-            Err(error @ Error::Parse(_)) => error.to_string(),
-            other => panic!("revision {revision}: expected a parse error, got {other:?}"),
-        };
-        assert_eq!(
-            message,
-            format!(
-                "PDF: the file uses AES-256 encryption of revision {revision}, \
-                 which the reader does not support"
-            )
-        );
-    }
+fn pdf_decrypt_refuses_a_revision_after_6() {
+    let pdf = classic_pdf(
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [] /Count 0 >>".to_vec(),
+            b"<< /Filter /Standard /V 5 /R 7 /P -4 >>".to_vec(),
+        ],
+        "/Root 1 0 R /Encrypt 3 0 R /ID [<00> <00>]",
+    );
+    let message = read_error(&pdf);
+    assert!(
+        message.contains("the file uses /R 7, which the reader does not support"),
+        "{message}"
+    );
 }
 
 /// The text of crypt-filters.pdf. `tools/encrypted_fixtures.py check`

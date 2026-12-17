@@ -1,5 +1,5 @@
 //! The ciphers of the standard security handler. They are RC4, and AES-128
-//! (FIPS 197) in CBC mode.
+//! and AES-256 (FIPS 197) in CBC mode.
 
 /// The AES S-box (FIPS 197, 5.1.1).
 const SBOX: [u8; 256] = [
@@ -103,6 +103,13 @@ fn shifted(index: usize) -> usize {
     row + 4 * ((column + row) % 4)
 }
 
+fn shift_rows(block: &mut [u8; 16]) {
+    let old = *block;
+    for (index, byte) in block.iter_mut().enumerate() {
+        *byte = old[shifted(index)];
+    }
+}
+
 fn inv_shift_rows(block: &mut [u8; 16]) {
     let old = *block;
     for (index, &byte) in old.iter().enumerate() {
@@ -116,50 +123,78 @@ fn add_round_key(block: &mut [u8; 16], key: &[u8; 16]) {
     }
 }
 
-/// An AES-128 key schedule (FIPS 197, 5.2).
+/// The number of rounds of AES-128 and of AES-256 (FIPS 197, 5).
+#[derive(Clone, Copy)]
+enum Rounds {
+    Aes128 = 10,
+    Aes256 = 14,
+}
+
+/// An AES-128 or AES-256 key schedule (FIPS 197, 5.2).
 pub(super) struct Aes {
-    round_keys: [[u8; 16]; 11],
-    inverse_sbox: [u8; 256],
+    round_keys: [[u8; 16]; 15],
+    rounds: Rounds,
 }
 
 impl Aes {
-    pub(super) fn new(key: &[u8; 16]) -> Self {
-        let mut round_keys = [[0u8; 16]; 11];
-        let mut previous = *key;
-        round_keys[0] = previous;
+    pub(super) fn new(key: &[u8]) -> Self {
+        let rounds = if key.len() == 32 {
+            Rounds::Aes256
+        } else {
+            Rounds::Aes128
+        };
+        let length = rounds as usize - 6;
+        let mut round_keys = [[0u8; 16]; 15];
+        let words = round_keys.as_flattened_mut().as_chunks_mut::<4>().0;
+        for (word, part) in words.iter_mut().zip(key.as_chunks().0) {
+            *word = *part;
+        }
         let mut round_constant = 1u8;
-        for round in &mut round_keys[1..] {
-            let mut word = [previous[13], previous[14], previous[15], previous[12]];
-            for byte in &mut word {
+        for i in length..words.len() {
+            let mut word = words[i - 1];
+            let first = i % length == 0;
+            if first {
+                word.rotate_left(1);
+            }
+            if first || (length > 6 && i % length == 4) {
+                word = word.map(|byte| SBOX[usize::from(byte)]);
+            }
+            if first {
+                word[0] ^= round_constant;
+                round_constant = xtime(round_constant);
+            }
+            for (byte, earlier) in word.iter_mut().zip(words[i - length]) {
+                *byte ^= earlier;
+            }
+            words[i] = word;
+        }
+        Self { round_keys, rounds }
+    }
+
+    /// Encrypts one block (FIPS 197, 5.1).
+    fn encrypt(&self, block: &mut [u8; 16]) {
+        let rounds = self.rounds as usize;
+        for round in 0..rounds {
+            add_round_key(block, &self.round_keys[round]);
+            for byte in block.iter_mut() {
                 *byte = SBOX[usize::from(*byte)];
             }
-            word[0] ^= round_constant;
-            round_constant = xtime(round_constant);
-            for column in previous.as_chunks_mut::<4>().0 {
-                for i in 0..4 {
-                    column[i] ^= word[i];
-                }
-                word = *column;
+            shift_rows(block);
+            if round + 1 < rounds {
+                mix_columns(block);
             }
-            *round = previous;
         }
-        let mut inverse_sbox = [0u8; 256];
-        for (index, &byte) in SBOX.iter().enumerate() {
-            inverse_sbox[usize::from(byte)] = index as u8;
-        }
-        Self {
-            round_keys,
-            inverse_sbox,
-        }
+        add_round_key(block, &self.round_keys[rounds]);
     }
 
     /// Decrypts one block (FIPS 197, 5.3).
-    fn decrypt(&self, block: &mut [u8; 16]) {
-        add_round_key(block, &self.round_keys[10]);
-        for round in (0..10).rev() {
+    fn decrypt(&self, block: &mut [u8; 16], inverse_sbox: &[u8; 256]) {
+        let rounds = self.rounds as usize;
+        add_round_key(block, &self.round_keys[rounds]);
+        for round in (0..rounds).rev() {
             inv_shift_rows(block);
             for byte in block.iter_mut() {
-                *byte = self.inverse_sbox[usize::from(*byte)];
+                *byte = inverse_sbox[usize::from(*byte)];
             }
             add_round_key(block, &self.round_keys[round]);
             if round > 0 {
@@ -169,16 +204,26 @@ impl Aes {
         }
     }
 
+    pub(super) fn cbc_encrypt(&self, chain: &mut [u8; 16], blocks: &mut [[u8; 16]]) {
+        for block in blocks {
+            add_round_key(block, chain);
+            self.encrypt(block);
+            *chain = *block;
+        }
+    }
+
     /// Decrypts `blocks` in CBC mode in place. `chain` is the initialization
     /// vector, and then the last cipher block, so that the next call
     /// continues the chain.
     pub(super) fn cbc_decrypt(&self, chain: &mut [u8; 16], blocks: &mut [[u8; 16]]) {
+        let mut inverse_sbox = [0u8; 256];
+        for (index, &byte) in SBOX.iter().enumerate() {
+            inverse_sbox[usize::from(byte)] = index as u8;
+        }
         for block in blocks {
             let cipher = *block;
-            self.decrypt(block);
-            for (byte, chain) in block.iter_mut().zip(*chain) {
-                *byte ^= chain;
-            }
+            self.decrypt(block, &inverse_sbox);
+            add_round_key(block, chain);
             *chain = cipher;
         }
     }
@@ -225,42 +270,73 @@ mod tests {
         assert_eq!(rc4(b"Key", &secret), b"Plaintext");
     }
 
-    #[test]
-    fn aes_decrypts_the_fips_197_example_ciphertexts() {
-        for (key, plain, cipher) in [
-            (
-                "000102030405060708090a0b0c0d0e0f",
-                "00112233445566778899aabbccddeeff",
-                "69c4e0d86a7b0430d8cdb78070b4c55a",
-            ),
-            (
-                "2b7e151628aed2a6abf7158809cf4f3c",
-                "3243f6a8885a308d313198a2e0370734",
-                "3925841d02dc09fbdc118597196a0b32",
-            ),
-        ] {
-            let mut block = unhex(cipher);
-            Aes::new(&unhex(key)).decrypt(&mut block);
-            assert_eq!(hex(&block), plain, "{key}");
+    /// The examples of FIPS 197, Appendices B and C.
+    const FIPS_197: [(&str, &str, &str); 3] = [
+        (
+            "000102030405060708090a0b0c0d0e0f",
+            "00112233445566778899aabbccddeeff",
+            "69c4e0d86a7b0430d8cdb78070b4c55a",
+        ),
+        (
+            "2b7e151628aed2a6abf7158809cf4f3c",
+            "3243f6a8885a308d313198a2e0370734",
+            "3925841d02dc09fbdc118597196a0b32",
+        ),
+        (
+            "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+            "00112233445566778899aabbccddeeff",
+            "8ea2b7ca516745bfeafc49904b496089",
+        ),
+    ];
+
+    fn aes(key: &str) -> Aes {
+        match key.len() {
+            32 => Aes::new(&unhex::<16>(key)),
+            _ => Aes::new(&unhex::<32>(key)),
         }
     }
 
     #[test]
-    fn aes_cbc_decrypts_the_sp_800_38a_example_ciphertext() {
-        let aes = Aes::new(&unhex("2b7e151628aed2a6abf7158809cf4f3c"));
-        let cipher: [u8; 64] = unhex(
-            "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2\
-             73bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7",
-        );
-        let mut plain = cipher;
-        let (first, second) = plain.as_chunks_mut().0.split_at_mut(1);
-        let mut chain = unhex("000102030405060708090a0b0c0d0e0f");
-        aes.cbc_decrypt(&mut chain, first);
-        aes.cbc_decrypt(&mut chain, second);
-        assert_eq!(
-            hex(&plain),
+    fn aes_encrypts_and_decrypts_the_fips_197_examples() {
+        for (key, plain, cipher) in FIPS_197 {
+            let aes = aes(key);
+            let mut block = [unhex(plain)];
+            aes.cbc_encrypt(&mut [0; 16], &mut block);
+            assert_eq!(hex(&block[0]), cipher, "{key}");
+            aes.cbc_decrypt(&mut [0; 16], &mut block);
+            assert_eq!(hex(&block[0]), plain, "{key}");
+        }
+    }
+
+    /// The CBC examples of NIST SP 800-38A, F.2.1 and F.2.5.
+    #[test]
+    fn aes_cbc_gives_the_sp_800_38a_examples() {
+        let plain: [u8; 64] = unhex(
             "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51\
-             30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710"
+             30c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710",
         );
+        for (key, cipher) in [
+            (
+                "2b7e151628aed2a6abf7158809cf4f3c",
+                "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2\
+                 73bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7",
+            ),
+            (
+                "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+                "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d\
+                 39f23369a9d9bacfa530e26304231461b2eb05e2c39be9fcda6c19078c6a9d1b",
+            ),
+        ] {
+            let aes = aes(key);
+            let iv = unhex("000102030405060708090a0b0c0d0e0f");
+            let mut data = plain;
+            aes.cbc_encrypt(&mut iv.clone(), data.as_chunks_mut().0);
+            assert_eq!(hex(&data), cipher, "{key}");
+            let (first, second) = data.as_chunks_mut().0.split_at_mut(1);
+            let mut chain = iv;
+            aes.cbc_decrypt(&mut chain, first);
+            aes.cbc_decrypt(&mut chain, second);
+            assert_eq!(data, plain, "{key}");
+        }
     }
 }

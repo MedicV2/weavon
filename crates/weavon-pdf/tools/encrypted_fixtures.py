@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Writes and checks the encrypted PDF files of the PDF decryption tests.
 
-The files use the standard security handler of ISO 32000-1, 7.6.3.
-Revisions 2 and 3 use RC4 with 40 and 128 bit keys, and revision 4 uses
-AES-128.
+The files use the standard security handler of ISO 32000-2, 7.6.4.
+Revisions 2 and 3 use RC4 with 40 and 128 bit keys, revision 4 uses
+AES-128, and revisions 5 and 6 use AES-256.
 
-The script takes MD5 from hashlib and AES from the openssl command, so it
-shares no code with the Rust reader. A fixed seed for each file makes the
-output the same on each run.
+The script takes MD5 and SHA-2 from hashlib, NFKC from unicodedata, and AES
+from the openssl command, so it shares no code with the Rust reader. A
+fixed seed for each file makes the output the same on each run.
 
 `write` writes the files to tests/fixtures/encrypted. `check` opens each
 file with Poppler (pdfinfo and pdftotext) and compares the text with the
@@ -20,6 +20,13 @@ the same encrypted bytes and no `/Crypt` filter, where `/StmF` selects the
 crypt filter. Poppler reads the control file, so it shows that the key of
 the stream is the key of its crypt filter.
 
+Poppler 26.08 does not apply SASLprep to a password of revisions 5 and 6,
+so `check` gives it the SASLprep form. Poppler also cuts a password to 32
+bytes, so it does not open a file of revision 6 with a longer password.
+`check` reports each such password as a skip. Poppler does not check
+/Perms, so it opens aes-256-r6-bad-perms.pdf, which shows that only /Perms
+is not valid in that file.
+
 Usage:
     python3 crates/weavon-pdf/tools/encrypted_fixtures.py write
     python3 crates/weavon-pdf/tools/encrypted_fixtures.py check
@@ -31,6 +38,7 @@ import random
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import zlib
 from collections import namedtuple
 
@@ -41,6 +49,7 @@ PRINT = 1 << 2
 COPY = 1 << 4
 ALL = -4
 RESTRICTED = ALL & ~(PRINT | COPY)
+POPPLER_PASSWORD_LIMIT = 32
 
 
 def openssl(args, data):
@@ -52,6 +61,10 @@ def openssl(args, data):
 def aes_cbc(key, iv, data, pad=True):
     args = [f"-aes-{len(key) * 8}-cbc", "-K", key.hex(), "-iv", iv.hex(), "-nosalt"]
     return openssl(args if pad else [*args, "-nopad"], data)
+
+
+def aes_ecb(key, data):
+    return openssl([f"-aes-{len(key) * 8}-ecb", "-K", key.hex(), "-nopad"], data)
 
 
 def rc4(key, data):
@@ -119,6 +132,62 @@ class Legacy:
         return digest[: min(len(self.key) + 5, 16)]
 
 
+# RFC 3454, B.1 and C.1.2. B.1 and C.1.2 both hold the zero width space, and
+# SPACES omits it.
+NOTHING = set("\u00ad\u034f\u1806\u180b\u180c\u180d\u200b\u200c\u200d\u2060\ufeff") | {
+    chr(code) for code in range(0xFE00, 0xFE10)
+}
+SPACES = set("\u00a0\u1680\u202f\u205f\u3000") | {chr(code) for code in range(0x2000, 0x200B)}
+
+
+def map_and_normalize(text):
+    """Returns the password bytes of revisions 5 and 6 (ISO 32000-2,
+    7.6.4.3.3, Algorithm 2.A)."""
+    mapped = "".join(" " if c in SPACES else c for c in text if c not in NOTHING)
+    return unicodedata.normalize("NFKC", mapped).encode()[:127].decode(errors="ignore").encode()
+
+
+def hash_2b(password, salt, data, revision):
+    """Returns the hash of revision 5 (SHA-256) or of revision 6 (ISO 32000-2,
+    7.6.4.3.4, Algorithm 2.B)."""
+    k = hashlib.sha256(password + salt + data).digest()
+    if revision == 5:
+        return k, False
+    rounds = 0
+    while True:
+        e = aes_cbc(k[:16], k[16:32], (password + k + data) * 64, pad=False)
+        k = (hashlib.sha256, hashlib.sha384, hashlib.sha512)[int.from_bytes(e[:16], "big") % 3](e).digest()
+        rounds += 1
+        if rounds >= 64 and e[-1] <= rounds - 32:
+            return k[:32], e[-1] == rounds - 32
+
+
+class Modern:
+    """Revisions 5 and 6 (ISO 32000-2, 7.6.4.4, Algorithms 8 to 10)."""
+
+    def __init__(self, revision, user, owner, permissions, rng, encrypt_metadata=True, last_byte_at_limit=False, perms_encrypt_metadata=None):
+        self.revision = revision
+        self.encrypt_metadata = encrypt_metadata
+        self.key = rng.randbytes(32)
+        while True:
+            user_salt = rng.randbytes(8)
+            check, at_limit = hash_2b(user, user_salt, b"", revision)
+            if at_limit or not last_byte_at_limit:
+                break
+        key_salt = rng.randbytes(8)
+        self.u = check + user_salt + key_salt
+        self.ue = aes_cbc(hash_2b(user, key_salt, b"", revision)[0], bytes(16), self.key, pad=False)
+        owner_salt, owner_key_salt = rng.randbytes(8), rng.randbytes(8)
+        self.o = hash_2b(owner, owner_salt, self.u, revision)[0] + owner_salt + owner_key_salt
+        self.oe = aes_cbc(hash_2b(owner, owner_key_salt, self.u, revision)[0], bytes(16), self.key, pad=False)
+        metadata = encrypt_metadata if perms_encrypt_metadata is None else perms_encrypt_metadata
+        perms = permissions.to_bytes(4, "little", signed=True) + b"\xff" * 4 + (b"T" if metadata else b"F") + b"adb"
+        self.perms = aes_ecb(self.key, perms + rng.randbytes(4))
+
+    def object_key(self, number, aes):
+        return self.key
+
+
 def hexstring(data):
     return b"<" + data.hex().encode() + b">"
 
@@ -132,7 +201,7 @@ class Builder:
     def encrypt(self, number, data, method=None):
         """Encrypts with the default method of the file, or with `method`,
         the /CFM value of a crypt filter that the object names."""
-        aes = self.aes if method is None else method == b"AESV2"
+        aes = self.aes if method is None else method in (b"AESV2", b"AESV3")
         key = self.handler.object_key(number, aes)
         if not aes:
             return rc4(key, data)
@@ -179,14 +248,17 @@ def content(lines):
 
 def encrypt_dict(handler, version, length, permissions, method=None, encrypt_metadata=True, stated_length_bits=None):
     out = b"<< /Filter /Standard /V %d /R %d /P %d" % (version, handler.revision, permissions)
-    if version == 2 or version == 4:
+    if version in (2, 4, 5):
         out += b" /Length %d" % (stated_length_bits or length * 8)
     if method:
-        out += b" /CF << /StdCF << /CFM /" + method + b" /AuthEvent /DocOpen /Length 16 >> >>"
+        out += b" /CF << /StdCF << /CFM /" + method + b" /AuthEvent /DocOpen /Length %d >> >>" % length
         out += b" /StmF /StdCF /StrF /StdCF"
     if not encrypt_metadata:
         out += b" /EncryptMetadata false"
     out += b" /O " + hexstring(handler.o) + b" /U " + hexstring(handler.u)
+    if version == 5:
+        out += b" /OE " + hexstring(handler.oe) + b" /UE " + hexstring(handler.ue)
+        out += b" /Perms " + hexstring(handler.perms)
     return out + b" >>"
 
 
@@ -194,7 +266,7 @@ FONT = b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiE
 
 
 def with_xref_table(handler, version, length, permissions, method, title, lines, rng, stated_length_bits=None):
-    aes = method == b"AESV2"
+    aes = method in (b"AESV2", b"AESV3")
     pdf = Builder(handler, aes, rng)
     pdf.dict(1, b"<< /Type /Catalog /Pages 2 0 R >>")
     pdf.dict(2, b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
@@ -308,7 +380,7 @@ def crypt_filters(handler, rng):
 XMP = b'<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><dc:title>Clear metadata</dc:title></x:xmpmeta><?xpacket end="r"?>'
 
 
-def with_object_stream(handler, permissions, title, rng):
+def with_object_stream(handler, permissions, title, line, rng, version=4, length=16, method=b"AESV2"):
     pdf = Builder(handler, True, rng)
     inner = {
         1: b"<< /Type /Catalog /Pages 2 0 R /Metadata 7 0 R >>",
@@ -324,13 +396,13 @@ def with_object_stream(handler, permissions, title, rng):
         head += b"%d %d " % (number, len(body))
         body += text + b"\n"
     pdf.stream(10, b"/Type /ObjStm /N %d /First %d" % (len(inner), len(head)), head + body)
-    pdf.stream(5, b"", content(["Weavon reads the AES-128 text in an object stream."]))
+    pdf.stream(5, b"", content([line]))
     pdf.stream(7, b"/Type /Metadata /Subtype /XML", XMP, encrypt=False)
     identity = b"BT /F1 12 Tf 72 600 Td (The identity crypt filter keeps this text clear.) Tj ET"
     pdf.stream(8, b"/Filter /Crypt /DecodeParms << /Name /Identity >>", identity, encrypt=False)
     named = zlib.compress(b"BT /F1 12 Tf 72 560 Td (The named crypt filter runs before Flate.) Tj ET")
     pdf.stream(9, b"/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /StdCF >> null]", named)
-    pdf.dict(11, encrypt_dict(handler, 4, 16, permissions, b"AESV2", encrypt_metadata=False))
+    pdf.dict(11, encrypt_dict(handler, version, length, permissions, method, encrypt_metadata=False))
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = {}
     for number in sorted(pdf.objects):
@@ -418,6 +490,23 @@ FIXTURES = {
         tuple(line for *_, method, line in CRYPT_STREAMS if method),
     ),
     "aes-128-bad-padding.pdf": Fixture("", "owner-bad", ["The valid stream survives."], "AES"),
+    "aes-256-r5.pdf": Fixture("r5-user", "r5-owner", ["Weavon reads the AES-256 revision 5 text."], "AES-256"),
+    "aes-256-r6.pdf": Fixture("r6-user", "r6-owner", ["Weavon reads the AES-256 revision 6 text."], "AES-256"),
+    "aes-256-r6-objects.pdf": Fixture(
+        "",
+        "r6-owner-only",
+        [
+            "Weavon reads the AES-256 text in an object stream.",
+            "The identity crypt filter keeps this text clear.",
+            "The named crypt filter runs before Flate.",
+        ],
+        "AES-256",
+        ("The named crypt filter runs before Flate.",),
+    ),
+    "aes-256-r6-saslprep.pdf": Fixture(
+        "\ufb01\u00a0U\u0308ni\u0308code", "\u00f6" * 70, ["A SASLprep password opens this file."], "AES-256"
+    ),
+    "aes-256-r6-bad-perms.pdf": Fixture("perms-user", "perms-owner", ["The permissions do not match."], "AES-256"),
 }
 
 
@@ -449,12 +538,28 @@ def build():
     files[name] = with_xref_table(handler, 4, 16, ALL, b"AESV2", "AES V4", lines(name), rng(name), stated_length_bits=40)
     name = "aes-128.pdf"
     handler = Legacy(4, 16, b"aes128", b"owner-aes128", ALL, encrypt_metadata=False)
-    files[name] = with_object_stream(handler, ALL, "AES 128", rng(name))
+    files[name] = with_object_stream(handler, ALL, "AES 128", lines(name)[0], rng(name))
     name = "aes-128-bad-padding.pdf"
     handler = Legacy(4, 16, b"", b"owner-bad", ALL)
     files[name] = bad_padding(handler, ALL, rng(name))
     name = "crypt-filters.pdf"
     files[name], _ = crypt_filters(CRYPT_HANDLER, rng(name))
+    for name, revision, title, options in [
+        ("aes-256-r5.pdf", 5, "AES 256 R5", {}),
+        ("aes-256-r6.pdf", 6, "AES 256 R6", {"last_byte_at_limit": True}),
+        ("aes-256-r6-saslprep.pdf", 6, "AES 256 SASLprep", {}),
+        ("aes-256-r6-bad-perms.pdf", 6, "Bad Perms", {"perms_encrypt_metadata": False}),
+    ]:
+        user, owner = (map_and_normalize(password) for password in FIXTURES[name][:2])
+        seeded = rng(name)
+        handler = Modern(revision, user, owner, ALL, seeded, **options)
+        files[name] = with_xref_table(handler, 5, 32, ALL, b"AESV3", title, lines(name), seeded)
+    name = "aes-256-r6-objects.pdf"
+    seeded = rng(name)
+    handler = Modern(6, b"", b"r6-owner-only", RESTRICTED, seeded, encrypt_metadata=False)
+    files[name] = with_object_stream(
+        handler, RESTRICTED, "AES 256 objects", lines(name)[0], seeded, version=5, length=32, method=b"AESV3"
+    )
     return files
 
 
@@ -485,11 +590,16 @@ def check():
             failures += not ok
     for name, (user, owner, lines, algorithm, named) in FIXTURES.items():
         lines = [line for line in lines if line not in named]
+        if algorithm == "AES-256":
+            user, owner = map_and_normalize(user), map_and_normalize(owner)
         path = OUT / name
         info = subprocess.run(["pdfinfo", "-upw", user, str(path)], capture_output=True, text=True)
         encrypted = next((line for line in info.stdout.splitlines() if line.startswith("Encrypted:")), "")
         ok = f"algorithm:{algorithm})" in encrypted
         for flag, password in (("-upw", user), ("-opw", owner)):
+            if len(password) > POPPLER_PASSWORD_LIMIT:
+                print(f"skip {name} {flag}: the password has more than {POPPLER_PASSWORD_LIMIT} bytes")
+                continue
             code, text = poppler_text(path, flag, password)
             ok = ok and code == 0 and all(words(line) in text for line in lines)
         if user:

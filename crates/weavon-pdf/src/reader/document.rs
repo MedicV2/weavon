@@ -166,7 +166,7 @@ impl<'a> Document<'a> {
                 None => Object::Null,
             };
             let id = id.as_bytes().unwrap_or_default();
-            document.crypt = Some(Decryptor::new(&dict, id, reference, password)?);
+            document.crypt = Some(Decryptor::new(&dict, id, reference, password, context)?);
             document.cache.clear();
             document.object_streams.clear();
         }
@@ -567,6 +567,9 @@ impl<'a> Document<'a> {
             parms,
             crypt,
         } = self.stream_filters(&stream.dict)?;
+        if filters.is_empty() && stream.data.len() > self.decode_budget {
+            return Err(limit_error());
+        }
         let Some(raw) = self.decrypted(stream, crypt.as_deref())? else {
             return Ok(Err("the encrypted stream data is not valid".into()));
         };
@@ -829,5 +832,29 @@ impl<'a> Document<'a> {
             }
         }
         Ok(Some(out))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use weavon_core::{Context, Password};
+
+    use super::Document;
+    use crate::reader::parser::Object;
+
+    #[test]
+    fn a_spent_decode_budget_stops_an_encrypted_stream_before_it_decrypts() {
+        let bytes = include_bytes!("../../tests/fixtures/encrypted/aes-128-bad-padding.pdf");
+        let context = Context::pure();
+        let mut document = Document::open(bytes, &context, &Password::default()).expect("open");
+        let Ok(Object::Stream(stream)) = document.get(10) else {
+            panic!("object 10 is not a stream");
+        };
+        document.decode_budget = 0;
+        let error = match document.decode_stream(&stream) {
+            Err(error) => error.to_string(),
+            other => panic!("expected the limit error, got {other:?}"),
+        };
+        assert!(error.contains("decodes to more than"), "{error}");
     }
 }

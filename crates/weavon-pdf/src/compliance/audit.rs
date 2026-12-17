@@ -272,9 +272,9 @@ pub(super) fn audit_resources_recursive(
                     Some("Image") => {
                         let is_dct = match doc.lookup(&stream.dict, "Filter") {
                             Ok(Object::Name(f)) => f.as_ref() == "DCTDecode",
-                            Ok(Object::Array(arr)) => {
-                                arr.iter().any(|f| f.as_name() == Some("DCTDecode"))
-                            }
+                            Ok(Object::Array(arr)) => arr.iter().any(|f| {
+                                matches!(doc.resolve(f), Ok(Object::Name(name)) if &*name == "DCTDecode")
+                            }),
                             _ => false,
                         };
                         if is_dct {
