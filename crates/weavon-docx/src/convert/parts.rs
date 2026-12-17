@@ -669,8 +669,14 @@ impl<'a, 'b> Converter<'a, 'b> {
                 .and_then(|d| d.elements().find(|&c| ns.is_a(c, "hlinkClick")))
                 .and_then(|h| ns.r_attr(h, "id"));
 
+            let [svg, fallback] = find_blip_rids(container, ns);
+            let rids = if self.context.compat_mode().is_native() {
+                [svg, fallback]
+            } else {
+                [svg.or(fallback), None]
+            };
             let mut image = None;
-            for rid in find_blip_rids(container, ns).into_iter().flatten() {
+            for rid in rids.into_iter().flatten() {
                 image = self.load_image(
                     rid,
                     scope,
