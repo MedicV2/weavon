@@ -427,7 +427,8 @@ impl<'a, 'b> Converter<'a, 'b> {
             full_alt.clone()
         };
 
-        let image = Inline::image(img_attr, full_alt, img_target);
+        let alt = self.image_description(inner_frame).unwrap_or(full_alt);
+        let image = Inline::image(img_attr, alt, img_target);
         Ok(Some(Block::figure(
             Attr::default(),
             Caption {

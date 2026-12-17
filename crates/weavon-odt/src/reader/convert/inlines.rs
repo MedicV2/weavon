@@ -295,7 +295,8 @@ impl<'a, 'b> Converter<'a, 'b> {
         if let Some(img) = frame.child(DRAW, "image")
             && let Some((attr, target)) = self.extract_frame_image(frame, img)?
         {
-            out.push(Inline::image(attr, Vec::new(), target));
+            let alt = self.image_description(frame).unwrap_or_default();
+            out.push(Inline::image(attr, alt, target));
             return Ok(());
         }
 
@@ -353,6 +354,20 @@ impl<'a, 'b> Converter<'a, 'b> {
         } else {
             Ok(FrameFormula::Fallback)
         }
+    }
+
+    pub(super) fn image_description(&self, frame: &XmlElement) -> Option<Vec<Inline>> {
+        if !self.context.compat_mode().is_native() {
+            return None;
+        }
+        let description = frame.child(SVG, "desc")?.all_text();
+        let description = description.trim();
+        if description.is_empty() {
+            return None;
+        }
+        let mut alt = Vec::new();
+        push_prose_text(description, &mut alt);
+        Some(alt)
     }
 
     pub(super) fn extract_frame_image(
