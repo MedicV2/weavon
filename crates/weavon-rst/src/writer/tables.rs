@@ -1,7 +1,7 @@
 use crate::CrateResult as Result;
 use weavon_ast::SortCold as _;
 use weavon_ast::{Block, ColWidth, Row, Table};
-use weavon_core::Error;
+use weavon_core::{Error, WrapOption};
 use weavon_layout::{Doc, hang, literal, nest, real_length, vcat};
 
 use super::Writer;
@@ -152,9 +152,14 @@ impl Writer<'_> {
             }
         }
         let mut min_widths = vec![1; cols];
+        let unwrapped = self.options.wrap_text == WrapOption::WrapNone;
         for cell in &cells {
             let span = cell.end - cell.start;
-            let min_width = cell.doc.min_offset();
+            let min_width = if unwrapped {
+                cell.doc.offset()
+            } else {
+                cell.doc.min_offset()
+            };
             let needed = min_width
                 .saturating_sub(span.saturating_sub(1) * 3)
                 .div_ceil(span);

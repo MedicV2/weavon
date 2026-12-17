@@ -1,3 +1,11 @@
+mod code;
+mod date;
+mod emphasis;
+mod links;
+mod roles;
+mod separators;
+mod tables;
+
 use std::sync::{Arc, Mutex};
 
 use weavon_ast::{Attr, Block, ColWidth, Inline, Meta, MetaValue, Pandoc, Target, Text};

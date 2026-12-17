@@ -2,14 +2,14 @@ use crate::CrateResult as Result;
 use weavon_ast::{Attr, Block, Inline, MetaValue, Pandoc};
 use weavon_layout::{Doc, hcat, literal, vcat};
 
-use super::{Write, container, meta_items, tagged};
-use weavon_core::shared::{is_haskell_alphanum, stringify_meta};
+use super::{Write, container, is_letter, meta_items, tagged};
+use weavon_core::shared::stringify_meta;
 use weavon_templates::{Context, Val};
 
 pub(super) fn xml_id(id: &str) -> String {
     let mut output = String::new();
     for (index, ch) in id.chars().enumerate() {
-        let letter = is_haskell_alphanum(ch) && !ch.is_numeric();
+        let letter = is_letter(ch);
         let continuation = ch.is_ascii_digit()
             || matches!(ch, '.' | '-' | '\u{00B7}' | '\u{0300}'..='\u{036F}' | '\u{203F}'..='\u{2040}');
         let valid = letter || ch == '_' || index > 0 && continuation;
@@ -124,6 +124,7 @@ impl Write<'_> {
     pub(super) fn jats_section(
         &mut self,
         a: &Attr,
+        unnumbered: bool,
         title: &[Inline],
         children: &[Block],
         nesting: usize,
@@ -139,7 +140,7 @@ impl Write<'_> {
             *heading = title;
             return Ok(Doc::default());
         }
-        let label = if self.opts.number_sections && !a.has_class("unnumbered") {
+        let label = if self.opts.number_sections && !unnumbered {
             a.get("number")
                 .map_or_else(Doc::default, |number| tagged("label", "", self.esc(number)))
         } else {

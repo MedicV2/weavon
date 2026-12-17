@@ -1,4 +1,5 @@
 mod blocks;
+mod date;
 mod directives;
 mod inlines;
 mod postprocess;

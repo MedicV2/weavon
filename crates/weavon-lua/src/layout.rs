@@ -403,7 +403,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                 };
                 match name {
                     "cblock" | "lblock" | "rblock" => {
-                        let width = magnitude(call, 1, "width")?;
+                        let width = bounded_number(call.integral(1, "width")?);
                         let limit = render_limit(cx.lua);
                         let built = match name {
                             "cblock" => layout::cblock_limited(width, doc, limit),
@@ -441,18 +441,8 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                         return Ok(push::text(cx.lua, &text)?);
                     }
                     "update_column" => {
-                        let column = call.integral(1, "i")?;
-                        let limit = render_limit(cx.lua);
-                        if column < 0
-                            && let Some(text) = doc.render_limited(limit)
-                            && !text.contains('\n')
-                            && *doc == layout::literal(text)
-                        {
-                            return Ok(Value::Integer(column.saturating_add(doc.offset() as i64)));
-                        }
-                        return Ok(Value::Integer(
-                            doc.update_column(bounded_number(column)) as i64
-                        ));
+                        let column = call.integral(1, "i")? as isize;
+                        return Ok(Value::Integer(doc.update_column_signed(column) as i64));
                     }
                     _ => unreachable!(),
                 }
@@ -542,6 +532,77 @@ mod tests {
                 acc = acc .. layout.literal(line)
             end
             assert(#layout.render(acc) == 15000)
+            "#,
+        )
+        .exec()
+    }
+
+    /// I-LAYOUT-04 and I-LAYOUT-05. Expected values from `pandoc.layout` in
+    /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+    #[test]
+    fn columns_wrap_and_wide_blocks_have_no_padding() -> mlua::Result<()> {
+        let lua = Lua::new();
+        lua.set_app_data(LiveBytes {
+            used: Rc::default(),
+            limit: 256 << 10,
+        });
+        crate::module::install(&lua, 128)?;
+        lua.load(
+            r#"
+            local L, M, N = pandoc.layout, math.maxinteger, math.mininteger
+            local wide = L.lblock(L.literal(''), M)
+            local two = wide .. wide .. L.literal('c')
+            local cases = {
+              {L.offset(wide), M},
+              {L.update_column(two, 0), -1},
+              {L.offset(two), 0},
+              {L.min_offset(two), 0},
+              {L.height(two), 1},
+              {L.update_column(L.literal('abc'), M), N + 2},
+              {L.update_column(L.literal('abc'), -10), -7},
+              {L.update_column(L.nest(L.literal('abc'), 2), -10), 5},
+              {L.offset(L.rblock(L.literal('a'), M)), M},
+              {L.update_column(L.rblock(L.literal('a'), M), 0), M},
+              {L.update_column(L.cblock(L.literal('ab'), M), 5), N + 4},
+              {#L.render(L.rblock(L.literal('a'), 100000)), 100000},
+              {L.render(L.rblock(L.literal('a'), -3)), 'a'},
+            }
+            for index, case in ipairs(cases) do
+              assert(case[1] == case[2], index .. ': ' .. tostring(case[1]))
+            end
+            "#,
+        )
+        .exec()
+    }
+
+    /// I-LAYOUT-01 and I-LAYOUT-02. The module of
+    /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> has no `link`
+    /// function and no wide context, so an ambiguous character has width 1
+    /// also after East Asian text. Expected values from that module.
+    #[test]
+    fn the_module_has_the_functions_and_widths_of_pandoc() -> mlua::Result<()> {
+        let lua = Lua::new();
+        crate::module::install(&lua, 128)?;
+        lua.load(
+            r#"
+            local L = pandoc.layout
+            local names = {}
+            for name in pairs(L) do names[#names + 1] = name end
+            table.sort(names)
+            local expected = 'after_break before_non_blank bg blankline blanklines bold braces brackets '
+              .. 'cblock chomp concat cr double_quotes empty fg flush hang height inside '
+              .. 'is_empty italic lblock literal min_offset nest nestle nowrap offset parens '
+              .. 'prefixed quotes rblock real_length render space strikeout underlined '
+              .. 'update_column vfill'
+            assert(table.concat(names, ' ') == expected, table.concat(names, ' '))
+            local widths = {
+              ['±'] = 1, ['中±'] = 3, ['±中'] = 3, ['あ±'] = 3, ['αβγ'] = 3,
+              ['中αβγ'] = 5, ['中→'] = 3, ['中①'] = 3, ['中…'] = 3, ['ｱ±'] = 2,
+            }
+            for text, width in pairs(widths) do
+              assert(L.real_length(text) == width, text)
+              assert(L.offset(L.literal(text)) == width, text)
+            end
             "#,
         )
         .exec()

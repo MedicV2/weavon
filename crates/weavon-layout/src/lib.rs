@@ -35,6 +35,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+mod debug;
 mod operations;
 #[cfg(test)]
 mod oracle_tests;
@@ -69,7 +70,7 @@ pub use width::{
     real_length_narrow_context, real_length_narrow_context_no_shortcut,
 };
 
-use render::Line;
+use render::{BlockLine, Line};
 use style::StyleReq;
 use text::NodeText;
 use width::str_length;
@@ -201,7 +202,7 @@ enum Node {
     /// Text without newlines, with its width.
     Text(isize, NodeText),
     /// A block with a width and its lines.
-    Block(isize, Vec<Line>),
+    Block(isize, Vec<BlockLine>),
     /// A border that expands to the height of the adjacent blocks.
     VFill(isize, String),
     /// Content with each line prefixed by the text.
@@ -267,16 +268,6 @@ impl<'a> Shell<'a> {
             Shell::Styled(style) => Node::Styled(*style, inner),
             Shell::Linked(target) => Node::Linked(target.clone(), inner),
         })
-    }
-
-    fn debug_parts(self) -> (&'static str, Option<&'a dyn std::fmt::Debug>) {
-        match self {
-            Shell::Prefixed(prefix) => ("Prefixed(", Some(prefix)),
-            Shell::BeforeNonBlank => ("BeforeNonBlank(", None),
-            Shell::Flush => ("Flush(", None),
-            Shell::Styled(style) => ("Styled(", Some(style)),
-            Shell::Linked(target) => ("Linked(", Some(target)),
-        }
     }
 }
 
@@ -412,104 +403,6 @@ impl PartialEq for Doc {
             }
         }
         true
-    }
-}
-
-/// Gives the text that `#[derive(Debug)]` gives for the flat list of items
-/// of a concatenation, `Doc(Concat([Doc(..), ..]))`, in both the plain and
-/// the alternate form, without recursion.
-impl std::fmt::Debug for Doc {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        enum Out<'a> {
-            Doc(&'a Doc),
-            Value(&'a dyn std::fmt::Debug),
-            Open(&'static str),
-            Close(&'static str),
-            Start,
-            End { last: bool },
-        }
-        let alternate = f.alternate();
-        let mut depth = 0usize;
-        let mut work = vec![Out::Doc(self)];
-        while let Some(out) = work.pop() {
-            steps::count(1);
-            match out {
-                Out::Doc(doc) => {
-                    let mut plan = vec![Out::Open("Doc("), Out::Start];
-                    match &doc.0 {
-                        Node::Concat(..) => {
-                            plan.extend([Out::Open("Concat("), Out::Start, Out::Open("[")]);
-                            let all = items(doc);
-                            let count = all.len();
-                            for (index, item) in all.into_iter().enumerate() {
-                                let last = index + 1 == count;
-                                plan.extend([Out::Start, Out::Doc(item), Out::End { last }]);
-                            }
-                            plan.extend([Out::Close("]"), Out::End { last: true }]);
-                            plan.push(Out::Close(")"));
-                        }
-                        node => {
-                            if let Some((shell, inner)) = Shell::of(node) {
-                                let (name, value) = shell.debug_parts();
-                                plan.extend([Out::Open(name), Out::Start]);
-                                if let Some(value) = value {
-                                    plan.extend([
-                                        Out::Value(value),
-                                        Out::End { last: false },
-                                        Out::Start,
-                                    ]);
-                                }
-                                plan.extend([
-                                    Out::Doc(inner),
-                                    Out::End { last: true },
-                                    Out::Close(")"),
-                                ]);
-                            } else {
-                                plan.push(Out::Value(node));
-                            }
-                        }
-                    }
-                    plan.extend([Out::End { last: true }, Out::Close(")")]);
-                    work.extend(plan.into_iter().rev());
-                }
-                Out::Value(value) => {
-                    if alternate {
-                        let text = format!("{value:#?}");
-                        let indent = format!("\n{}", "    ".repeat(depth));
-                        f.write_str(&text.replace('\n', &indent))?;
-                    } else {
-                        write!(f, "{value:?}")?;
-                    }
-                }
-                Out::Open(name) => {
-                    f.write_str(name)?;
-                    depth += 1;
-                    if alternate {
-                        f.write_str("\n")?;
-                    }
-                }
-                Out::Close(bracket) => {
-                    depth -= 1;
-                    if alternate {
-                        f.write_str(&"    ".repeat(depth))?;
-                    }
-                    f.write_str(bracket)?;
-                }
-                Out::Start => {
-                    if alternate {
-                        f.write_str(&"    ".repeat(depth))?;
-                    }
-                }
-                Out::End { last } => {
-                    if alternate {
-                        f.write_str(",\n")?;
-                    } else if !last {
-                        f.write_str(", ")?;
-                    }
-                }
-            }
-        }
-        Ok(())
     }
 }
 

@@ -3,8 +3,8 @@ use std::borrow::Cow;
 use weavon_layout_core::Stop;
 
 use super::{
-    Color, Doc, Line, Node, NodeText, Shell, Stream, StyleReq, item_count, rebuild, render, steps,
-    str_length, style,
+    BlockLine, Color, Doc, Line, Node, NodeText, Shell, Stream, StyleReq, item_count, rebuild,
+    render, steps, str_length,
 };
 
 pub(super) fn to_isize(n: usize) -> isize {
@@ -171,14 +171,14 @@ impl Doc {
                 }
                 Node::Block(_, lines) => lines
                     .iter()
-                    .flatten()
+                    .flat_map(|line| &line.line)
                     .fold(0usize, |bytes, attr| {
                         bytes
                             .saturating_add(std::mem::size_of::<render::Attr>())
                             .saturating_add(attr.text.capacity())
                             .saturating_add(attr.link.as_ref().map_or(0, String::capacity))
                     })
-                    .saturating_add(lines.len().saturating_mul(std::mem::size_of::<Line>())),
+                    .saturating_add(lines.len().saturating_mul(std::mem::size_of::<BlockLine>())),
                 _ => 0,
             };
             total = total.saturating_add(bytes);
@@ -207,9 +207,23 @@ impl Doc {
     }
 
     /// Returns the column after the last character of the document when
-    /// the document starts at column `column` and is not wrapped.
+    /// the document starts at column `column` and is not wrapped. It is the
+    /// column of [`Doc::update_column_signed`], or 0 when that is negative.
     pub fn update_column(&self, column: usize) -> usize {
-        to_usize(get_offset(&|_| false, (0, to_isize(column)), self).1)
+        to_usize(self.update_column_signed(to_isize(column)))
+    }
+
+    /// Like [`Doc::update_column`] with signed columns. The column wraps
+    /// as a Haskell `Int` does, so it can be negative, as in Pandoc.
+    ///
+    /// ```
+    /// use weavon_layout::literal;
+    ///
+    /// assert_eq!(literal("abc").update_column_signed(-10), -7);
+    /// assert_eq!(literal("a").update_column_signed(isize::MAX), isize::MIN);
+    /// ```
+    pub fn update_column_signed(&self, column: isize) -> isize {
+        get_offset(&|_| false, (0, column), self).1
     }
 
     /// Returns the number of lines of the document rendered without
@@ -241,13 +255,16 @@ impl Doc {
                 *width,
                 lines
                     .iter()
-                    .map(|line| {
-                        line.iter()
+                    .map(|line| BlockLine {
+                        spaces: line.spaces,
+                        line: line
+                            .line
+                            .iter()
                             .map(|attr| render::Attr {
                                 text: f(&attr.text),
                                 ..attr.clone()
                             })
-                            .collect()
+                            .collect(),
                     })
                     .collect(),
             ),
@@ -796,12 +813,13 @@ pub fn double_quotes(doc: Doc) -> Doc {
     inside(char('"'), char('"'), doc)
 }
 
-/// Wraps `doc` at `width`, or at width 1 when `width` is 0. The alignment
-/// uses the requested width, as in `doclayout`.
+/// Wraps `doc` at `width`, or at width 1 when `width` is 0. `align` gives
+/// the number of spaces before a line from the requested width, as in
+/// `doclayout`.
 fn block(
     width: usize,
     doc: &Doc,
-    align: fn(isize, Line) -> Line,
+    align: fn(isize, &Line) -> isize,
     max_bytes: Option<usize>,
 ) -> Option<Doc> {
     let requested = to_isize(width);
@@ -813,74 +831,62 @@ fn block(
     let (output, max_lines) = match max_bytes {
         Some(limit) => {
             let output = render::prerender_limited(doc, Some(wrap), limit)?;
-            let line_cost = width
-                .saturating_add(std::mem::size_of::<Line>() + std::mem::size_of::<render::Attr>());
+            let line_cost = std::mem::size_of::<BlockLine>() + std::mem::size_of::<render::Attr>();
             (output, limit / line_cost)
         }
         None => (render::prerender(doc, Some(wrap)), usize::MAX),
     };
     let lines = render::chop(wrap, output, max_lines)?
         .into_iter()
-        .map(|line| align(requested, line))
+        .map(|line| BlockLine {
+            spaces: align(requested, &line).max(0),
+            line,
+        })
         .collect();
     Some(Doc(Node::Block(wrap, lines)))
 }
 
-fn pad_left(count: isize, line: Line) -> Line {
-    if count <= 0 {
-        return line;
-    }
-    let mut out = Vec::with_capacity(line.len() + 1);
-    out.push(render::Attr {
-        link: None,
-        font: style::Font::default(),
-        text: " ".repeat(count.unsigned_abs()),
-    });
-    out.extend(line);
-    out
-}
-
 /// A block of width `width` with the content of `doc`, aligned to the left.
 /// The content is wrapped at the width, and longer words are split. The
-/// width must be a real column width, because the block pads its lines
-/// with spaces to that width.
+/// block keeps the number of spaces that pad each line, and the layout
+/// writes them only when it renders the block.
 pub fn lblock(width: usize, doc: Doc) -> Doc {
-    block(width, &doc, |_, line| line, None).unwrap_or_default()
+    block(width, &doc, align_left, None).unwrap_or_default()
 }
 
-/// A block like [`lblock`], with the content aligned to the right. The
-/// width must be a real column width.
+/// A block like [`lblock`], with the content aligned to the right.
 pub fn rblock(width: usize, doc: Doc) -> Doc {
     block(width, &doc, align_right, None).unwrap_or_default()
 }
 
-/// A block like [`lblock`], with the content centered. The width must be a real column width.
+/// A block like [`lblock`], with the content centered.
 pub fn cblock(width: usize, doc: Doc) -> Doc {
     block(width, &doc, align_center, None).unwrap_or_default()
 }
 
-fn align_right(width: isize, line: Line) -> Line {
-    pad_left(width.wrapping_sub(render::line_length(&line)), line)
+fn align_left(_: isize, _: &Line) -> isize {
+    0
 }
 
-fn align_center(width: isize, line: Line) -> Line {
-    pad_left(
-        width.wrapping_sub(render::line_length(&line)).div_euclid(2),
-        line,
-    )
+fn align_right(width: isize, line: &Line) -> isize {
+    width.wrapping_sub(render::line_length(line))
 }
 
-/// Builds a left-aligned block under a layout and padding byte limit.
+fn align_center(width: isize, line: &Line) -> isize {
+    align_right(width, line).div_euclid(2)
+}
+
+/// Builds a left-aligned block under a layout byte limit.
 pub fn lblock_limited(width: usize, doc: &Doc, max_bytes: usize) -> Option<Doc> {
-    block(width, doc, |_, line| line, Some(max_bytes))
+    block(width, doc, align_left, Some(max_bytes))
 }
 
-/// Builds a right-aligned block under a layout and padding byte limit.
+/// Builds a right-aligned block under a layout byte limit.
 pub fn rblock_limited(width: usize, doc: &Doc, max_bytes: usize) -> Option<Doc> {
     block(width, doc, align_right, Some(max_bytes))
 }
 
-/// Builds a centered block under a layout and padding byte limit.
+/// Builds a centered block under a layout byte limit.
 pub fn cblock_limited(width: usize, doc: &Doc, max_bytes: usize) -> Option<Doc> {
     block(width, doc, align_center, Some(max_bytes))
 }

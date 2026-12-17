@@ -3,9 +3,9 @@ use std::borrow::Cow;
 use weavon_ast::{Attr, Format, Inline, MathType, QuoteType, Target};
 use weavon_core::shared::stringify;
 use weavon_core::{Extension, FormatId, LogMessage, WrapOption};
-use weavon_layout::{Doc, blankline, cr, hcat, literal, nest, space, vcat};
+use weavon_layout::{Doc, blankline, cr, hcat, literal, nest, space, split_edges, vcat};
 
-use super::{Image, Writer};
+use super::{Image, Style, Writer};
 
 /// The characters that [`escape`] can put a backslash before, other than the
 /// backslash.
@@ -146,6 +146,13 @@ impl Writer<'_> {
         self.inline_sequence(ils.iter(), depth)
     }
 
+    fn styled_inlines(&mut self, style: Style, ils: &[Inline], depth: usize) -> Result<Doc> {
+        let outer = std::mem::replace(&mut self.style, style);
+        let body = self.inlines(ils, depth);
+        self.style = outer;
+        body
+    }
+
     fn inline_sequence<'i>(
         &mut self,
         ils: impl IntoIterator<Item = &'i Inline>,
@@ -206,9 +213,13 @@ impl Writer<'_> {
             | Inline::Strikeout(ils)
             | Inline::Subscript(ils)
             | Inline::Superscript(ils)
-                if self.in_citation || self.in_style =>
+                if self.in_citation || self.style != Style::Marked =>
             {
-                self.inlines(ils, depth)?
+                let style = match self.style {
+                    Style::Marked => Style::Marked,
+                    Style::Unmarked | Style::TextOnly => Style::TextOnly,
+                };
+                self.styled_inlines(style, ils, depth)?
             }
             Inline::Emph(ils) => self.styled(ils, depth, "*", true)?,
             Inline::Underline(ils) => self.styled(ils, depth, "*", false)?,
@@ -220,13 +231,7 @@ impl Writer<'_> {
                 wrap(":mark:`", self.inlines(&b.1, depth)?, "`")
             }
             Inline::SmallCaps(ils) => self.inlines(ils, depth)?,
-            Inline::Span(b) => {
-                let (_, ils) = &**b;
-                let was_in_style = std::mem::replace(&mut self.in_style, false);
-                let body = self.inlines(ils, depth);
-                self.in_style = was_in_style;
-                body?
-            }
+            Inline::Span(b) => self.styled_inlines(Style::Marked, &b.1, depth)?,
             Inline::Cite(b) => {
                 let (_, ils) = &**b;
                 let was_in_citation = std::mem::replace(&mut self.in_citation, true);
@@ -242,10 +247,7 @@ impl Writer<'_> {
                     (QuoteType::SingleQuote, false) => ("‘", "’"),
                     (QuoteType::DoubleQuote, false) => ("“", "”"),
                 };
-                let was_in_style = std::mem::replace(&mut self.in_style, false);
-                let body = self.inlines(ils, depth);
-                self.in_style = was_in_style;
-                wrap(start, body?, end)
+                wrap(start, self.styled_inlines(Style::Marked, ils, depth)?, end)
             }
             Inline::Code(b) => {
                 let (attr, text) = &**b;
@@ -253,14 +255,10 @@ impl Writer<'_> {
                     .get("role")
                     .filter(|_| attr.has_class("interpreted-text"))
                 {
-                    literal(crate::concat_slices(&[
-                        ":",
-                        role,
-                        ":`",
-                        &(text.replace('`', "\\`")),
-                        "`",
-                    ]))
-                } else if text.contains('`') {
+                    return Ok(literal(crate::concat_slices(&[":", role, ":`", text, "`"])));
+                }
+                let text = text.trim_matches([' ', '\t', '\n', '\r']);
+                if text.contains('`') {
                     literal(crate::concat_slices(&[":literal:`", &escape(text), "`"]))
                 } else {
                     literal(crate::concat_slices(&["``", text, "``"]))
@@ -292,18 +290,15 @@ impl Writer<'_> {
                 let (_, label, target) = &**b;
                 if let [Inline::Image(b)] = label.as_slice() {
                     let (a, alt, image) = &**b;
-                    self.image(a, alt, image, Some(&target.url))
+                    self.image(a, alt, image, Some(&target.url), depth)?
                 } else {
                     self.link(label, target, depth)?
                 }
             }
-            Inline::Image(b) if self.in_style => {
-                let (_, label, _) = &**b;
-                self.inlines(label, depth)?
-            }
+            Inline::Image(b) if self.style == Style::TextOnly => self.inlines(&b.1, depth)?,
             Inline::Image(b) => {
                 let (a, label, target) = &**b;
-                self.image(a, label, target, None)
+                self.image(a, label, target, None, depth)?
             }
             Inline::Note(blocks) => {
                 let number = self.notes.len() + 1;
@@ -407,10 +402,7 @@ impl Writer<'_> {
                         && !trail_soft
                         && ends(&body_slice[body_slice.len() - 1])
                             .is_none_or(|c| !(c.is_whitespace() || "-:/<([{\"'".contains(c)));
-                    let was_in_style = std::mem::replace(&mut self.in_style, true);
-                    let rendered = self.inlines(body_slice, depth);
-                    self.in_style = was_in_style;
-                    let mut inner = rendered?;
+                    let mut inner = self.styled_inlines(Style::TextOnly, body_slice, depth)?;
                     if inner_lead_esc {
                         inner = literal("\\ ") + inner;
                     }
@@ -450,16 +442,10 @@ impl Writer<'_> {
     fn link(&mut self, label: &[Inline], target: &Target, depth: usize) -> Result<Doc> {
         self.check_depth(depth)?;
         let plain = stringify(label);
-        let text = hcat(plain.split_inclusive(' ').map(|part| {
-            if let Some(word) = part.strip_suffix(' ') {
-                literal(word) + space()
-            } else {
-                literal(part)
-            }
-        }));
+        let (_, text, _) = split_edges(self.styled_inlines(Style::Unmarked, label, depth)?);
         let url = &target.url;
-        if plain == *url || url.strip_prefix("mailto:") == Some(&plain) {
-            return Ok(literal(plain));
+        if let Some(text) = super::uri::bare_link(label, url) {
+            return Ok(literal(text));
         }
         if self.options.reference_links
             && !plain.is_empty()
@@ -471,22 +457,35 @@ impl Writer<'_> {
         {
             if !self.link_urls.iter().any(|(k, _)| k == plain.as_str()) {
                 self.link_urls.push((plain.into_string(), url.to_string()));
-                self.links.push(
-                    literal(".. _") + text.clone() + literal(crate::concat_slices(&[": ", url])),
-                );
+                let name = if text.render(None).contains(':') {
+                    wrap("`", text.clone(), "`")
+                } else {
+                    text.clone()
+                };
+                self.links
+                    .push(literal(".. _") + name + literal(crate::concat_slices(&[": ", url])));
             }
             return Ok(wrap("`", text, "`_"));
         }
         Ok(wrap("`", text, &crate::concat_slices(&[" <", url, ">`__"])))
     }
 
-    fn image(&mut self, a: &Attr, label: &[Inline], target: &Target, link: Option<&str>) -> Doc {
+    fn image(
+        &mut self,
+        a: &Attr,
+        label: &[Inline],
+        target: &Target,
+        link: Option<&str>,
+        depth: usize,
+    ) -> Result<Doc> {
         let image = Image {
             attr: a.clone(),
             url: target.url.to_string(),
             target: link.map(str::to_owned),
         };
-        let mut name = stringify(label);
+        let slot = self.images.len();
+        let (_, mut text, _) = split_edges(self.styled_inlines(Style::TextOnly, label, depth)?);
+        let mut name = text.render(None);
         let generated = name.is_empty()
             || self
                 .image_ids
@@ -495,10 +494,8 @@ impl Writer<'_> {
                 .is_some_and(|(_, old)| *old != image);
         if generated {
             self.image_number += 1;
-            name = weavon_core::shared::text_owned(crate::concat_slices(&[
-                "image",
-                &crate::usize_str(self.image_number),
-            ]));
+            name = crate::concat_slices(&["image", &crate::usize_str(self.image_number)]);
+            text = literal(name.as_str());
         }
         if generated || !self.image_ids.iter().any(|(k, _)| k == name.as_str()) {
             let definition = literal(crate::concat_slices(&[
@@ -508,15 +505,17 @@ impl Writer<'_> {
                 &target.url,
             ]));
             let (options, open) = image_options(a, None, None, link);
-            self.images.push(definition.above(vcat(options)));
-            self.last_image_open = open;
+            if slot == self.images.len() {
+                self.last_image_open = open;
+            }
+            self.images.insert(slot, definition.above(vcat(options)));
             if let Some((_, slot)) = self.image_ids.iter_mut().find(|(k, _)| k == name.as_str()) {
                 *slot = image;
             } else {
-                self.image_ids.push((name.to_string(), image));
+                self.image_ids.push((name, image));
             }
         }
-        wrap("|", literal(name), "|")
+        Ok(wrap("|", text, "|"))
     }
 }
 

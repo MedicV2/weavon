@@ -3,7 +3,7 @@
 
 use weavon_layout_core::Stop;
 
-use super::{Line, line_starts_blank, stopped, text_starts_blank};
+use super::{BlockLine, Line, line_starts_blank, stopped, text_starts_blank};
 use crate::style::StyleReq;
 use crate::width::str_length;
 use crate::{Doc, Node};
@@ -16,7 +16,7 @@ const _: () = assert!(std::mem::size_of::<Flat<'static>>() <= 32);
 #[derive(Debug, Clone)]
 pub(super) enum Flat<'a> {
     Text(isize, &'a str),
-    Block(isize, &'a [Line]),
+    Block(isize, &'a [BlockLine]),
     VFill(isize, &'a str),
     // The boxes keep an item at 32 bytes; the layout engine moves many items.
     Cooked(isize, Box<Line>),
@@ -72,7 +72,10 @@ impl<'a> Flat<'a> {
                 Flat::Text(_, text) => text_starts_blank(text),
                 Flat::Cooked(_, line) => line_starts_blank(line),
                 Flat::Block(width, lines) => {
-                    *width > 0 && lines.iter().all(|l| line_starts_blank(l))
+                    *width > 0
+                        && lines
+                            .iter()
+                            .all(|line| line.spaces > 0 || line_starts_blank(&line.line))
                 }
                 Flat::VFill(width, text) => *width > 0 && text_starts_blank(text),
                 Flat::Prefixed(prefixed) => match prefixed.1.first() {

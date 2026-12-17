@@ -52,12 +52,12 @@ pub(crate) enum StyleReq {
 /// The font of a run of output text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Font {
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strikeout: bool,
-    foreground: Option<Color>,
-    background: Option<Color>,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) underline: bool,
+    pub(crate) strikeout: bool,
+    pub(crate) foreground: Option<Color>,
+    pub(crate) background: Option<Color>,
 }
 
 impl Font {

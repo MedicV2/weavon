@@ -1166,6 +1166,147 @@ fn prefixes_ids_and_numbers_jats_sections() {
     }
 }
 
+/// The output of <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> for
+/// `--id-prefix='p<&>"-' --number-sections`.
+#[test]
+fn escapes_prefixed_ids_and_reads_unnumbered_from_the_heading() {
+    let attr = |id: &str, classes: &[&str]| {
+        Attr::new(id, classes.iter().map(|c| (*c).into()).collect(), vec![])
+    };
+    let header = |level, a, text: &str| Block::header(level, a, vec![Inline::Str(text.into())]);
+    let doc = Pandoc {
+        blocks: vec![
+            header(1, attr("1h&x", &[]), "H"),
+            Block::Para(vec![
+                Inline::span(attr("x&y", &[]), vec![Inline::Str("s".into())]),
+                Inline::link(
+                    Attr::default(),
+                    vec![Inline::Str("l".into())],
+                    Target::new("#1h&x", ""),
+                ),
+            ]),
+            header(2, attr("b", &["z"]), "B"),
+            header(2, attr("c", &["z", "unnumbered"]), "C"),
+            Block::div(
+                attr("dv", &["section", "unnumbered"]),
+                vec![header(1, attr("", &["y"]), "D")],
+            ),
+            Block::div(
+                attr("ev", &["section"]),
+                vec![header(1, attr("", &["unnumbered"]), "E")],
+            ),
+        ],
+        ..Pandoc::default()
+    };
+    let jats = r#"<sec id="p&lt;&amp;&gt;&quot;-U0031hU0026x">
+  <label>1</label>
+  <title>H</title>
+  <p><styled-content id="p&lt;&amp;&gt;&quot;-xU0026y">s</styled-content><xref alt="l" rid="p&lt;&amp;&gt;&quot;-U0031hU0026x">l</xref></p>
+  <sec id="p&lt;&amp;&gt;&quot;-b">
+    <label>1.1</label>
+    <title>B</title>
+  </sec>
+  <sec id="p&lt;&amp;&gt;&quot;-c">
+    <title>C</title>
+  </sec>
+</sec>
+<sec id="p&lt;&amp;&gt;&quot;-dv">
+  <label>2</label>
+  <title>D</title>
+</sec>
+<sec id="p&lt;&amp;&gt;&quot;-ev">
+  <title>E</title>
+</sec>"#;
+    let docbook4 = r#"<sect1 id="p&lt;&amp;&gt;&quot;-id_1h&amp;x">
+  <title>H</title>
+  <para>
+    <anchor id="p&lt;&amp;&gt;&quot;-x&amp;y" />s<link linkend="p&lt;&amp;&gt;&quot;-id_1h&amp;x">l</link>
+  </para>
+  <sect2 id="p&lt;&amp;&gt;&quot;-b">
+    <title>B</title>
+    <para>
+    </para>
+  </sect2>
+  <sect2 id="p&lt;&amp;&gt;&quot;-c" role="unnumbered">
+    <title>C</title>
+    <para>
+    </para>
+  </sect2>
+</sect1>
+<sect1 id="p&lt;&amp;&gt;&quot;-dv">
+  <title>D</title>
+  <para>
+  </para>
+</sect1>
+<sect1 id="p&lt;&amp;&gt;&quot;-ev" role="unnumbered">
+  <title>E</title>
+  <para>
+  </para>
+</sect1>"#;
+    let ns = r#"xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink""#;
+    let docbook5 = format!(
+        r#"<section {ns} xml:id="p&lt;&amp;&gt;&quot;-id_1h&amp;x">
+  <title>H</title>
+  <para>
+    <anchor xml:id="p&lt;&amp;&gt;&quot;-x&amp;y" />s<link linkend="p&lt;&amp;&gt;&quot;-id_1h&amp;x">l</link>
+  </para>
+  <section xml:id="p&lt;&amp;&gt;&quot;-b">
+    <title>B</title>
+    <para>
+    </para>
+  </section>
+  <section xml:id="p&lt;&amp;&gt;&quot;-c" role="unnumbered">
+    <title>C</title>
+    <para>
+    </para>
+  </section>
+</section>
+<section {ns} xml:id="p&lt;&amp;&gt;&quot;-dv">
+  <title>D</title>
+  <para>
+  </para>
+</section>
+<section {ns} xml:id="p&lt;&amp;&gt;&quot;-ev" role="unnumbered">
+  <title>E</title>
+  <para>
+  </para>
+</section>"#
+    );
+    let tei = r##"<div type="level1" xml:id="p&lt;&amp;&gt;&quot;-id_1h&amp;x">
+  <head>H</head>
+  <p>s<ref target="#p&lt;&amp;&gt;&quot;-id_1h&amp;x">l</ref></p>
+  <div type="level2" xml:id="p&lt;&amp;&gt;&quot;-b">
+    <head>B</head>
+    <p></p>
+  </div>
+  <div type="level2" xml:id="p&lt;&amp;&gt;&quot;-c">
+    <head>C</head>
+    <p></p>
+  </div>
+</div>
+<div type="level1" xml:id="p&lt;&amp;&gt;&quot;-dv">
+  <head>D</head>
+  <p></p>
+</div>
+<div type="level1" xml:id="p&lt;&amp;&gt;&quot;-ev">
+  <head>E</head>
+  <p></p>
+</div>"##;
+    let mut options = WriterOptions::default();
+    options.identifier_prefix = "p<&>\"-".into();
+    options.number_sections = true;
+    for (format, expected) in [
+        ("jats_archiving", jats),
+        ("jats_articleauthoring", jats),
+        ("jats_publishing", jats),
+        ("docbook4", docbook4),
+        ("docbook5", &docbook5),
+        ("tei", tei),
+    ] {
+        assert_eq!(write_with(format, &doc, &options), expected, "{format}");
+    }
+}
+
 #[test]
 fn jats_places_bibliography_title_and_reference_fields_in_back() {
     let text = |value: &str| MetaValue::MetaString(value.into());

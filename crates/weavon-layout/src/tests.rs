@@ -248,7 +248,7 @@ fn limited_wrapping_counts_each_repeated_indent() {
 #[test]
 fn limited_block_counts_line_attributes() {
     let doc = literal("ab");
-    let limit = 2 * (1 + std::mem::size_of::<Line>() + std::mem::size_of::<render::Attr>());
+    let limit = 2 * (std::mem::size_of::<BlockLine>() + std::mem::size_of::<render::Attr>());
     assert!(lblock_limited(1, &doc, limit - 1).is_none());
     assert_eq!(lblock_limited(1, &doc, limit).unwrap().render(None), "a\nb");
 }
@@ -430,19 +430,46 @@ fn offset_ignores_before_non_blank_at_end_of_nested_content() {
     assert_eq!((flushed.offset(), flushed.update_column(0)), (2, 2));
 }
 
-/// I-LAYOUT-04: Pandoc gives -1 for this column, and the `usize`
-/// result is 0. The other queries are equal to Pandoc.
+/// I-LAYOUT-04. Expected values from `pandoc.layout` in
+/// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 #[test]
-fn negative_column_after_overflow_becomes_zero() {
+fn columns_wrap_as_in_pandoc() {
     let max = isize::MAX.unsigned_abs();
     let doc = lblock(max, literal("")) + lblock(max, literal("")) + literal("c");
     let queries = (
         doc.offset(),
         doc.min_offset(),
         doc.height(),
+        doc.update_column_signed(0),
         doc.update_column(0),
     );
-    assert_eq!(queries, (0, 0, 1, 0));
+    assert_eq!(queries, (0, 0, 1, -1, 0));
+    assert_eq!(
+        literal("abc").update_column_signed(isize::MAX),
+        isize::MIN + 2
+    );
+    assert_eq!(literal("abc").update_column_signed(-10), -7);
+    assert_eq!(nest(2, literal("abc")).update_column_signed(-10), 5);
+    assert_eq!(
+        cblock(max, literal("ab")).update_column_signed(5),
+        isize::MIN + 4
+    );
+    assert_eq!(rblock(usize::MAX, literal("a")).offset(), max);
+}
+
+/// I-LAYOUT-05. Rendered lengths from `pandoc.layout` in
+/// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+#[test]
+fn blocks_pad_their_lines_when_rendered() {
+    let wide = 100_000;
+    for (doc, spaces) in [
+        (rblock(wide, literal("a")), wide - 1),
+        (cblock(wide, literal("a")), (wide - 1) / 2),
+    ] {
+        assert!(doc.estimated_size() < 1_000, "{}", doc.estimated_size());
+        assert_eq!(doc.render(None), format!("{}a", " ".repeat(spaces)));
+        assert_eq!(doc.offset(), wide);
+    }
 }
 
 /// Expected values from `pandoc.layout` in <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
@@ -669,6 +696,93 @@ fn debug_text_matches_main() {
     assert_eq!(
         format!("{:#?}", (a() + b()) + c()),
         format!("{:#?}", a() + (b() + c()))
+    );
+}
+
+struct Derived<'a>(&'a Doc);
+
+struct Concat<'a>(Vec<Derived<'a>>);
+
+struct Shelled<'a>(&'static str, Option<&'a dyn std::fmt::Debug>, Derived<'a>);
+
+impl std::fmt::Debug for Derived<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut doc = f.debug_tuple("Doc");
+        match &self.0.0 {
+            Node::Concat(..) => {
+                doc.field(&Concat(items(self.0).into_iter().map(Derived).collect()))
+            }
+            Node::Prefixed(prefix, inner) => {
+                doc.field(&Shelled("Prefixed", Some(prefix), Derived(inner)))
+            }
+            Node::BeforeNonBlank(_, inner) => {
+                doc.field(&Shelled("BeforeNonBlank", None, Derived(inner)))
+            }
+            Node::Flush(_, inner) => doc.field(&Shelled("Flush", None, Derived(inner))),
+            Node::Styled(style, inner) => {
+                doc.field(&Shelled("Styled", Some(style), Derived(inner)))
+            }
+            Node::Linked(target, inner) => {
+                doc.field(&Shelled("Linked", Some(target), Derived(inner)))
+            }
+            node => doc.field(node),
+        };
+        doc.finish()
+    }
+}
+
+impl std::fmt::Debug for Concat<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Concat").field(&self.0).finish()
+    }
+}
+
+impl std::fmt::Debug for Shelled<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut shell = f.debug_tuple(self.0);
+        if let Some(value) = self.1 {
+            shell.field(value);
+        }
+        shell.field(&self.2).finish()
+    }
+}
+
+/// I-LAYOUT-06.
+#[test]
+fn debug_text_keeps_the_flags_of_the_caller() {
+    assert_eq!(format!("{:+?}", blanklines(0)), "Doc(BlankLines(+0))");
+    assert_eq!(format!("{:x?}", blanklines(10)), "Doc(BlankLines(a))");
+    assert_eq!(format!("{:3?}", literal("a")), "Doc(Text(  1, \"a\"))");
+    let docs = [
+        empty(),
+        literal("a\nb") + space() + cr() + blankline(),
+        blanklines(10) + after_break(".") + vfill("|"),
+        char('é') + text("t"),
+        lblock(3, bold(literal("a")) + link("t", literal("b"))),
+        rblock(4, fg(Color::Red, literal("ab"))),
+        cblock(5, literal("a") + cr() + bg(Color::Blue, literal("b"))) + lblock(0, empty()),
+        prefixed("> ", literal("q") + cr() + nest(2, literal("r"))),
+        before_non_blank(literal("x")) + flush(literal("a") + literal("b")),
+        bold(literal("b")) + fg(Color::Red, italic(literal("i") + space())),
+        link("t", empty()) + link("u", underlined(strikeout(literal("v")))),
+    ];
+    macro_rules! same {
+        ($($spec:literal),*) => {
+            for doc in &docs {
+                $(assert_eq!(format!($spec, doc), format!($spec, Derived(doc)), "{}", $spec);)*
+            }
+        };
+    }
+    same!(
+        "{:?}",
+        "{:#?}",
+        "{:+?}",
+        "{:x?}",
+        "{:#X?}",
+        "{:5?}",
+        "{:*^7?}",
+        "{:+#08x?}",
+        "{:.1?}"
     );
 }
 

@@ -36,6 +36,12 @@ impl Attr {
 /// One output line of a block.
 pub(crate) type Line = Vec<Attr>;
 
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct BlockLine {
+    pub(crate) spaces: isize,
+    pub(crate) line: Line,
+}
+
 pub(crate) fn line_length(line: &[Attr]) -> isize {
     chars_length(line.iter().flat_map(|attr| attr.text.chars()))
 }
@@ -428,17 +434,19 @@ impl<'a> State<'a> {
                         let missing = height.saturating_sub(lines.len());
                         let width = usize::try_from(*columns).unwrap_or(0);
                         let pad = |n| if padding { n } else { 0 };
-                        lines
-                            .iter()
-                            .fold(pad(width.saturating_mul(missing)), |total, line| {
+                        lines.iter().fold(
+                            pad(width.saturating_mul(missing)),
+                            |total, BlockLine { spaces: left, line }| {
+                                let length = left.wrapping_add(line_length(line));
                                 let spaces =
-                                    usize::try_from(columns.wrapping_sub(line_length(line)))
-                                        .unwrap_or(0);
-                                line.iter()
-                                    .fold(total.saturating_add(pad(spaces)), |total, attr| {
-                                        total.saturating_add(attr.text.len())
-                                    })
-                            })
+                                    usize::try_from(columns.wrapping_sub(length)).unwrap_or(0);
+                                let left = usize::try_from(*left).unwrap_or(0);
+                                line.iter().fold(
+                                    total.saturating_add(left).saturating_add(pad(spaces)),
+                                    |total, attr| total.saturating_add(attr.text.len()),
+                                )
+                            },
+                        )
                     }
                     Flat::VFill(width, text) => {
                         let spaces = if padding {
@@ -460,7 +468,22 @@ impl<'a> State<'a> {
             match b {
                 Flat::Block(width, lines) => (
                     *width,
-                    lines.iter().map(|l| (line_length(l), l.clone())).collect(),
+                    lines
+                        .iter()
+                        .map(
+                            |BlockLine {
+                                 spaces: left,
+                                 line: text,
+                             }| {
+                                let mut line = Vec::with_capacity(text.len() + 1);
+                                if *left > 0 {
+                                    line.push(spaces(*left));
+                                }
+                                line.extend_from_slice(text);
+                                (line_length(&line), line)
+                            },
+                        )
+                        .collect(),
                 ),
                 Flat::VFill(width, text) => {
                     let attr = Attr {

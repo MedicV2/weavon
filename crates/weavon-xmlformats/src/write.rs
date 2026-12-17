@@ -196,6 +196,11 @@ struct Write<'a> {
     fb2_upper: bool,
 }
 
+/// The `isLetter` function of GHC.
+fn is_letter(ch: char) -> bool {
+    weavon_core::shared::is_haskell_alphanum(ch) && !ch.is_numeric()
+}
+
 fn escape(value: &str, fb2: bool) -> String {
     if fb2 {
         return escape_html(value, Quotes::Both);
@@ -284,15 +289,15 @@ impl Write<'_> {
     }
 
     fn prefixed_id(&self, id: &str) -> String {
-        let id = if self.fb() {
+        let prefix = &self.opts.identifier_prefix;
+        if self.fb() {
             id.to_owned()
+        } else if self.dialect.jats() {
+            weavon_data::concat2(prefix, &jats::xml_id(id))
+        } else if id.chars().next().is_none_or(is_letter) {
+            weavon_data::concat2(prefix, id)
         } else {
-            weavon_data::concat2(&(self.opts.identifier_prefix), id)
-        };
-        if self.dialect.jats() {
-            jats::xml_id(&id)
-        } else {
-            id
+            weavon_data::concat3(prefix, "id_", id)
         }
     }
 
@@ -358,16 +363,15 @@ impl Write<'_> {
                 }
             }
             Block::Header(b) => {
-                let (level, a, title) = &**b;
-                self.section(*level, a, title, &[], level.unsigned_abs() as usize)?
+                let heading = &**b;
+                self.section(&heading.1, heading, &[], heading.0.unsigned_abs() as usize)?
             }
             Block::Div(b) => {
                 let (a, children) = &**b;
                 if a.has_class("section")
                     && let Some((Block::Header(b), rest)) = children.split_first()
                 {
-                    let (heading, _, title) = &**b;
-                    return self.section(*heading, a, title, rest, level);
+                    return self.section(a, b, rest, level);
                 }
                 if docbook
                     && let Some(kind) = a.classes.iter().find(|class| {
@@ -500,14 +504,16 @@ impl Write<'_> {
 
     fn section(
         &mut self,
-        level: i64,
         a: &Attr,
-        title: &[Inline],
+        (level, heading, title): &(i64, Attr, Vec<Inline>),
         children: &[Block],
         nesting: usize,
     ) -> Result<Doc> {
+        let level = *level;
+        let unnumbered = heading.has_class("unnumbered");
         if self.dialect.jats() {
-            return (self.jats_section(a, title, children, nesting)).map_err(Into::into);
+            return (self.jats_section(a, unnumbered, title, children, nesting))
+                .map_err(Into::into);
         }
         let docbook = self.dialect.docbook();
         let division = self.opts.top_level_division;
@@ -518,16 +524,8 @@ impl Write<'_> {
         };
         let section = level.saturating_sub(offset);
         let mut attrs = self.id(&a.id);
-        if docbook && !a.classes.is_empty() {
-            let roles = a
-                .classes
-                .iter()
-                .filter(|class| *class != "section")
-                .cloned()
-                .collect::<Vec<_>>();
-            if !roles.is_empty() {
-                attrs.push_str(&self.attr("role", &roles.join(" ")));
-            }
+        if docbook && unnumbered {
+            attrs.push_str(" role=\"unnumbered\"");
         }
         let tag = match self.dialect {
             Dialect::Fb2 => {
