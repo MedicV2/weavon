@@ -58,6 +58,9 @@ pub enum Failure {
     Input = 4,
     /// A write of the output failed.
     Output = 5,
+    /// The input is encrypted, for example with DRM, and the plugin has no
+    /// key.
+    Encrypted = 6,
 }
 
 impl Failure {

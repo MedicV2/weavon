@@ -394,6 +394,18 @@ name = "weavon-layout-core"
 version = "0.3.1"
 
 [[package]]
+name = "weavon-plugin-ebooks"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "weavon-archive",
+ "weavon-ast",
+ "weavon-core",
+ "weavon-plugin-sdk",
+ "weavon-wasm-filter",
+]
+
+[[package]]
 name = "weavon-plugin-iwork"
 version = "0.1.0"
 dependencies = [

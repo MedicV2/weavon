@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["weavon-plugin-sdk", "mail", "iwork"]
+members = ["weavon-plugin-sdk", "mail", "iwork", "ebooks"]
 
 [workspace.package]
 version = "0.1.0"
@@ -48,3 +48,6 @@ codegen-units = 1
 debug = false
 strip = true
 panic = "abort"
+
+[profile.release.package.weavon-plugin-ebooks]
+opt-level = 3

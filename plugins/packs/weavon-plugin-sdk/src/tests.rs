@@ -79,9 +79,10 @@ fn a_failed_entry_gives_its_status_and_drops_the_unsent_buffer() {
         Failure::Limit,
         Failure::Input,
         Failure::Output,
+        Failure::Encrypted,
     ]
     .map(Failure::status);
-    assert_eq!(codes, [1, 2, 3, 4, 5]);
+    assert_eq!(codes, [1, 2, 3, 4, 5, 6]);
 }
 
 #[test]

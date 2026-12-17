@@ -1,0 +1,13 @@
+{
+  "abi": "weavon-plugin-1",
+  "output": "pandoc-json",
+  "formats": [
+    {"name": "mobi", "extensions": ["mobi", "prc", "azw"], "module": "ebooks.wasm"},
+    {"name": "azw3", "extensions": ["azw3"], "module": "ebooks.wasm"},
+    {"name": "kf8", "extensions": ["kf8"], "module": "ebooks.wasm"},
+    {"name": "cbz", "extensions": ["cbz"], "module": "ebooks.wasm"},
+    {"name": "xps", "extensions": ["xps"], "module": "ebooks.wasm"},
+    {"name": "oxps", "extensions": ["oxps"], "module": "ebooks.wasm"},
+    {"name": "fdx", "extensions": ["fdx"], "module": "ebooks.wasm"}
+  ]
+}
