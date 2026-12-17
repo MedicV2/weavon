@@ -4,6 +4,7 @@ use std::hint::black_box;
 use super::PackError;
 use super::field::Fe;
 use super::sha512::Sha512Hasher;
+use crate::revision::Sha256Digest;
 
 /// The length of a seed, the secret key of RFC 8032, in bytes.
 pub const SEED_LEN: usize = 32;
@@ -300,14 +301,6 @@ fn same_bytes(a: &[u8; 32], b: &[u8; 32]) -> bool {
     a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
-fn hex_digit(digit: u8) -> Option<u8> {
-    match digit {
-        b'0'..=b'9' => Some(digit - b'0'),
-        b'a'..=b'f' => Some(digit - b'a' + 10),
-        _ => None,
-    }
-}
-
 /// An Ed25519 public key, the encoding of a point.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PublicKey([u8; 32]);
@@ -323,15 +316,8 @@ impl PublicKey {
     /// Returns the key of 64 lowercase hexadecimal digits, the form of
     /// `index.json`, or `None` for each other text.
     pub fn from_hex(text: &str) -> Option<PublicKey> {
-        let digits = text.as_bytes();
-        if digits.len() != 64 {
-            return None;
-        }
-        let mut bytes = [0u8; 32];
-        for (byte, &[high, low]) in bytes.iter_mut().zip(digits.as_chunks::<2>().0) {
-            *byte = hex_digit(high)? << 4 | hex_digit(low)?;
-        }
-        Some(PublicKey(bytes))
+        let digits: Sha256Digest = text.parse().ok()?;
+        Some(PublicKey(*digits.as_bytes()))
     }
 
     /// Returns `true` when the key is a point of the curve that is not of
@@ -381,8 +367,9 @@ impl PublicKey {
         if !is_canonical_scalar(&s_bytes) {
             return Err(PackError::BadSignature);
         }
-        let a = Point::decode(&self.0).ok_or(PackError::BadSignature)?;
-        let r = Point::decode(&r_bytes).ok_or(PackError::BadSignature)?;
+        let (Some(a), Some(r)) = (Point::decode(&self.0), Point::decode(&r_bytes)) else {
+            return Err(PackError::BadSignature);
+        };
         if a.has_small_order() || r.has_small_order() {
             return Err(PackError::BadSignature);
         }

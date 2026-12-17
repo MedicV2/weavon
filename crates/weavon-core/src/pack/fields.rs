@@ -12,6 +12,12 @@ pub(super) fn parse(bytes: &[u8], max_values: usize) -> Result<JsonTape<'_>, Str
     JsonTape::parse_with_max_values(bytes, max_values).map_err(|error| error.to_string())
 }
 
+#[cold]
+#[inline(never)]
+pub(super) fn invalid(field: &str, value: &str, rule: &str) -> String {
+    format!("The {field} {value:?} {rule}")
+}
+
 pub(super) fn first_repeat(mut items: Vec<&str>) -> Option<&str> {
     items.sort_cold();
     items
@@ -30,8 +36,13 @@ impl<'t> Object<'t> {
         if value.kind() != JsonKind::Object {
             return Err(format!("{what} is not a JSON object."));
         }
-        let entries: Vec<_> = value.entries().collect();
-        if let Some(key) = first_repeat(entries.iter().map(|(key, _)| *key).collect()) {
+        let mut entries = Vec::new();
+        let mut keys = Vec::new();
+        for (key, value) in value.entries() {
+            entries.push((key, value));
+            keys.push(key);
+        }
+        if let Some(key) = first_repeat(keys) {
             return Err(format!("{what} has the key {key:?} two times."));
         }
         Ok(Object { what, entries })

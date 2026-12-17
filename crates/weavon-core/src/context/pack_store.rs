@@ -81,7 +81,52 @@ impl FsPackStore {
         let folder = Folder::open(&self.dir)?;
         let _lock = folder.lock()?;
         let kept = read_kept_index(&folder, limits)?;
-        let previous = match kept.as_deref() {
+        let accepted = self.check_against_kept(kept.as_deref(), roots, index, signature, limits)?;
+        let signed = [signature, index].concat();
+        if kept.as_deref() != Some(signed.as_slice()) {
+            folder.remove(KEPT_INDEX_TMP)?;
+            let mut file = folder.create(KEPT_INDEX_TMP)?;
+            let written = file.write_all(&signed).and_then(|()| file.sync_all());
+            drop(file);
+            written
+                .and_then(|()| folder.rename(KEPT_INDEX_TMP, KEPT_INDEX))
+                .inspect_err(|_| {
+                    let _ = folder.remove(KEPT_INDEX_TMP);
+                })?;
+        }
+        Ok(accepted)
+    }
+
+    /// Checks `index` and `signature` as [`FsPackStore::accept_index`] does,
+    /// and keeps nothing. The call takes no lock and makes, writes, or
+    /// deletes no file or folder. A missing folder has no kept index.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`FsPackStore::accept_index`].
+    pub fn check_index(
+        &self,
+        roots: &RootKeyRing,
+        index: &[u8],
+        signature: &[u8],
+        limits: &PackLimits,
+    ) -> Result<PackIndex, PackError> {
+        let kept = match self.folder()? {
+            Some(folder) => read_kept_index(&folder, limits)?,
+            None => None,
+        };
+        self.check_against_kept(kept.as_deref(), roots, index, signature, limits)
+    }
+
+    fn check_against_kept(
+        &self,
+        kept: Option<&[u8]>,
+        roots: &RootKeyRing,
+        index: &[u8],
+        signature: &[u8],
+        limits: &PackLimits,
+    ) -> Result<PackIndex, PackError> {
+        let previous = match kept {
             Some(kept) => {
                 let (kept_signature, kept_index) = kept.split_at(SIGNATURE_LEN.min(kept.len()));
                 let checked =
@@ -111,18 +156,6 @@ impl FsPackStore {
                 "It has the sequence {sequence} of the kept index {}, and different bytes.",
                 self.dir.join(KEPT_INDEX).display()
             )));
-        }
-        let signed = [signature, index].concat();
-        if kept.as_deref() != Some(signed.as_slice()) {
-            folder.remove(KEPT_INDEX_TMP)?;
-            let mut file = folder.create(KEPT_INDEX_TMP)?;
-            let written = file.write_all(&signed).and_then(|()| file.sync_all());
-            drop(file);
-            written
-                .and_then(|()| folder.rename(KEPT_INDEX_TMP, KEPT_INDEX))
-                .inspect_err(|_| {
-                    let _ = folder.remove(KEPT_INDEX_TMP);
-                })?;
         }
         Ok(accepted)
     }
@@ -544,6 +577,54 @@ mod tests {
             first.kept_bytes()
         );
         assert_eq!(first.accept(&store).unwrap(), 2);
+        assert_eq!(file_names(&dir), INDEX_FILES);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_check_refuses_what_an_accept_refuses_and_keeps_nothing() {
+        let dir = temp_dir("check");
+        let store = FsPackStore::new(&dir);
+        let pack = data_pack("fonts", &[("a.txt", b"alpha")]);
+        let (one, two, three) = (
+            SignedIndex::new(1, &[]),
+            SignedIndex::new(2, &[]),
+            SignedIndex::new(3, &[]),
+        );
+        let other_two = SignedIndex::new(2, &[("fonts", &pack)]);
+        let check = |signed: &SignedIndex| {
+            store
+                .check_index(
+                    &roots(),
+                    &signed.index,
+                    &signed.signature,
+                    &PackLimits::default(),
+                )
+                .map(|index| index.sequence)
+        };
+
+        assert_eq!(check(&two).unwrap(), 2);
+        assert!(!dir.exists());
+        assert_eq!(two.accept(&store).unwrap(), 2);
+        let error = check(&one).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                PackError::RollbackDetected {
+                    previous: 2,
+                    received: 1
+                }
+            ),
+            "{error:?}"
+        );
+        let error = check(&other_two).unwrap_err();
+        assert!(matches!(error, PackError::InvalidIndex(_)), "{error:?}");
+        assert_eq!(check(&two).unwrap(), 2);
+        assert_eq!(check(&three).unwrap(), 3);
+        assert_eq!(
+            std::fs::read(dir.join("index.signed")).unwrap(),
+            two.kept_bytes()
+        );
         assert_eq!(file_names(&dir), INDEX_FILES);
         std::fs::remove_dir_all(&dir).unwrap();
     }

@@ -1,7 +1,7 @@
 use weavon_ast::json::JsonValue;
 
 use super::ed25519::{PublicKey, Signature, SigningKey};
-use super::fields::{self, Object, first_repeat};
+use super::fields::{self, Object, first_repeat, invalid};
 use super::{INDEX_DOMAIN, PackError, PackKind, PackLimits, PackName};
 use crate::revision::Sha256Digest;
 
@@ -171,30 +171,41 @@ impl PackIndex {
     fn parse(bytes: &[u8]) -> Result<PackIndex, String> {
         let tape = fields::parse(bytes, bytes.len().max(1))?;
         let object = Object::new(tape.root(), "The index")?;
-        let keys = object
-            .array("keys")?
-            .map(parse_key)
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(key_id) = first_repeat(keys.iter().map(|key| key.key_id.as_str()).collect()) {
-            return Err(format!("The key_id {key_id:?} occurs two times."));
+        let mut keys = Vec::new();
+        let mut key_ids = Vec::new();
+        for item in object.array("keys")? {
+            let (key_id, key) = parse_key(item)?;
+            key_ids.push(key_id);
+            keys.push(key);
         }
-        let packs = object
-            .array("packs")?
-            .map(parse_pack)
-            .collect::<Result<Vec<_>, _>>()?;
-        if let Some(name) = first_repeat(packs.iter().map(|pack| pack.name.as_str()).collect()) {
-            return Err(format!("The pack name {name:?} occurs two times."));
+        if let Some(key_id) = first_repeat(key_ids) {
+            return Err(invalid("key_id", key_id, "occurs two times."));
         }
-        let revoked_keys = object
-            .array("revoked_keys")?
-            .map(|item| item.as_str().map(str::to_owned))
-            .collect::<Option<_>>()
-            .ok_or("Each item of revoked_keys must be a string.")?;
-        let revoked_packs = object
-            .array("revoked_packs")?
-            .map(|item| item.as_str().and_then(|text| text.parse().ok()))
-            .collect::<Option<_>>()
-            .ok_or("Each item of revoked_packs must be 64 lowercase hexadecimal digits.")?;
+        let mut packs = Vec::new();
+        let mut names = Vec::new();
+        for item in object.array("packs")? {
+            let (name, pack) = parse_pack(item)?;
+            names.push(name);
+            packs.push(pack);
+        }
+        if let Some(name) = first_repeat(names) {
+            return Err(invalid("pack name", name, "occurs two times."));
+        }
+        let mut revoked_keys = Vec::new();
+        for item in object.array("revoked_keys")? {
+            let key_id = item
+                .as_str()
+                .ok_or("Each item of revoked_keys must be a string.")?;
+            revoked_keys.push(key_id.to_owned());
+        }
+        let mut revoked_packs = Vec::new();
+        for item in object.array("revoked_packs")? {
+            let digest = item
+                .as_str()
+                .and_then(|text| text.parse().ok())
+                .ok_or("Each item of revoked_packs must be 64 lowercase hexadecimal digits.")?;
+            revoked_packs.push(digest);
+        }
         Ok(PackIndex {
             sequence: object.u64("sequence")?,
             keys,
@@ -205,48 +216,66 @@ impl PackIndex {
     }
 }
 
-fn parse_key(value: JsonValue<'_>) -> Result<SigningKeyInfo, String> {
+fn parse_key(value: JsonValue<'_>) -> Result<(&str, SigningKeyInfo), String> {
     let object = Object::new(value, "A key of the index")?;
     let public_key = object.str("public_key")?;
     let valid_from = object.str("valid_from")?;
     if !is_date(valid_from) {
-        return Err(format!(
-            "The valid_from {valid_from:?} is not a date YYYY-MM-DD."
+        return Err(invalid(
+            "valid_from",
+            valid_from,
+            "is not a date YYYY-MM-DD.",
         ));
     }
     let key = PublicKey::from_hex(public_key).ok_or_else(|| {
-        format!("The public_key {public_key:?} is not 64 lowercase hexadecimal digits.")
+        invalid(
+            "public_key",
+            public_key,
+            "is not 64 lowercase hexadecimal digits.",
+        )
     })?;
     if !key.is_valid() {
-        return Err(format!(
-            "The public_key {public_key:?} is not a point of the curve, or is a point of small order."
+        return Err(invalid(
+            "public_key",
+            public_key,
+            "is not a point of the curve, or is a point of small order.",
         ));
     }
-    Ok(SigningKeyInfo {
-        key_id: object.non_empty_str("key_id")?.to_owned(),
+    let key_id = object.non_empty_str("key_id")?;
+    let info = SigningKeyInfo {
+        key_id: key_id.to_owned(),
         public_key: key,
         valid_from: valid_from.to_owned(),
-    })
+    };
+    Ok((key_id, info))
 }
 
-fn parse_pack(value: JsonValue<'_>) -> Result<IndexPackEntry, String> {
+fn parse_pack(value: JsonValue<'_>) -> Result<(&str, IndexPackEntry), String> {
     let object = Object::new(value, "A pack of the index")?;
     let kind = object.str("kind")?;
     let url = object.str("url")?;
     if !is_https_url(url) {
-        return Err(format!(
-            "The url {url:?} is not an https:// URL with no white space or control character."
+        return Err(invalid(
+            "url",
+            url,
+            "is not an https:// URL with no white space or control character.",
         ));
     }
-    Ok(IndexPackEntry {
-        name: PackName::new(object.str("name")?).map_err(|error| error.to_string())?,
-        version: object.non_empty_str("version")?.to_owned(),
-        kind: PackKind::parse(kind)
-            .ok_or_else(|| format!("The kind {kind:?} is not data, wasm or executable."))?,
+    let name = object.str("name")?;
+    let version = object.non_empty_str("version")?;
+    let kind = PackKind::parse(kind)
+        .ok_or_else(|| invalid("kind", kind, "is not data, wasm or executable."))?;
+    let size = object.u64("size")?;
+    let sha256 = object.sha256("sha256")?;
+    let entry = IndexPackEntry {
+        name: PackName::new(name).map_err(|_| invalid("pack name", name, "is not valid."))?,
+        version: version.to_owned(),
+        kind,
         url: url.to_owned(),
-        size: object.u64("size")?,
-        sha256: object.sha256("sha256")?,
-    })
+        size,
+        sha256,
+    };
+    Ok((name, entry))
 }
 
 fn is_https_url(url: &str) -> bool {
@@ -256,27 +285,30 @@ fn is_https_url(url: &str) -> bool {
 }
 
 fn is_date(text: &str) -> bool {
-    let shape = text.len() == 10
-        && text.bytes().enumerate().all(|(at, byte)| match at {
-            4 | 7 => byte == b'-',
-            _ => byte.is_ascii_digit(),
-        });
-    if !shape {
+    if text.len() != 10 {
         return false;
     }
-    let number = |range: std::ops::Range<usize>| {
-        text.get(range)
-            .and_then(|part| part.parse::<u32>().ok())
-            .unwrap_or(0)
-    };
-    let (year, month, day) = (number(0..4), number(5..7), number(8..10));
+    let mut parts = [0u32; 3];
+    let mut part = 0;
+    for (at, byte) in text.bytes().enumerate() {
+        if at == 4 || at == 7 {
+            if byte != b'-' {
+                return false;
+            }
+            part += 1;
+        } else if byte.is_ascii_digit() {
+            parts[part] = parts[part] * 10 + u32::from(byte - b'0');
+        } else {
+            return false;
+        }
+    }
+    let [year, month, day] = parts;
     let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     let last_day = match month {
-        2 if leap => 29,
-        2 => 28,
+        2 => 28 + u32::from(leap),
         4 | 6 | 9 | 11 => 30,
         1..=12 => 31,
         _ => 0,
     };
-    (1..=last_day).contains(&day)
+    day.wrapping_sub(1) < last_day
 }
