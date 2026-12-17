@@ -545,3 +545,101 @@ fn a_merge_keeps_the_language_of_each_source() {
         b"en"
     );
 }
+
+#[test]
+fn a_role_map_entry_of_one_source_does_not_change_the_roles_of_another_source() {
+    let mapped = || {
+        let mut pdf = tagged("en", "TD", "Start");
+        pdf.object(8, &root("/Para /TD /Link /Span", "Start"));
+        pdf
+    };
+    let plain = || tagged("fr", "TH", "End");
+    for (pdfs, at) in [([mapped(), plain()], 0), ([plain(), mapped()], 1)] {
+        let source = SliceSource(merge(pdfs));
+        let doc = CosDoc::open(&source, no_repair()).unwrap();
+        let roles = dict(&doc, struct_root(&doc).get(b"RoleMap").unwrap());
+        let role = |tag: &Object| {
+            let mut role = dict(&doc, tag).get_name(b"S").unwrap().clone();
+            for _ in 0..=roles.len() {
+                match roles.get_name(role.as_bytes()) {
+                    Some(next) => role = next.clone(),
+                    None => break,
+                }
+            }
+            String::from_utf8(role.as_bytes().to_vec()).unwrap()
+        };
+        let parts = parts(&doc);
+        let resolved = |part: &Dict| children(part).iter().map(role).collect::<Vec<_>>();
+        assert_eq!(resolved(&parts[at]), ["Span", "TD"]);
+        assert_eq!(resolved(&parts[1 - at]), ["Link", "TH"]);
+    }
+}
+
+#[test]
+fn a_class_map_entry_of_one_source_does_not_style_an_element_of_another_source() {
+    let unmapped = || {
+        let mut pdf = tagged("en", "TD", "Start");
+        let roles = root("/Para /TD", "Start").replace("<</Style", "<</Other");
+        pdf.object(8, &roles);
+        pdf
+    };
+    let mapped = || tagged("fr", "TH", "End");
+    for (pdfs, at) in [([unmapped(), mapped()], 0), ([mapped(), unmapped()], 1)] {
+        let source = SliceSource(merge(pdfs));
+        let doc = CosDoc::open(&source, no_repair()).unwrap();
+        let classes = dict(&doc, struct_root(&doc).get(b"ClassMap").unwrap());
+        let align = |part: &Dict| {
+            let tag = dict(&doc, &children(part)[1]);
+            let class = tag.get(b"C").unwrap().as_array().unwrap()[0]
+                .as_name()
+                .unwrap()
+                .clone();
+            classes.get(class.as_bytes()).map(|style| {
+                let align = dict(&doc, style).get_name(b"TextAlign").unwrap().clone();
+                String::from_utf8(align.as_bytes().to_vec()).unwrap()
+            })
+        };
+        let parts = parts(&doc);
+        assert_eq!(align(&parts[at]), None);
+        assert_eq!(align(&parts[1 - at]).as_deref(), Some("End"));
+    }
+}
+
+#[test]
+fn the_namespaces_list_each_namespace_that_a_role_map_reaches() {
+    let mut pdf = tagged("en", "TD", "Start");
+    pdf.object(8, &root("/Para /TD", "Start").replace("/K 9 0 R", "/K 9 0 R /Namespaces [20 0 R 21 0 R 22 0 R 23 0 R]"))
+        .object(9, "<</Type /StructElem /S /Document /P 8 0 R /NS 21 0 R /K [10 0 R 11 0 R]>>")
+        .object(10, "<</Type /StructElem /P 9 0 R /S /Link /NS 21 0 R /Pg 3 0 R /ID (a) /K [0 <</Type /OBJR /Obj 12 0 R>>]>>")
+        .object(11, "<</Type /StructElem /P 9 0 R /S /Para /NS 21 0 R /C [/Style 1] /A <</O /Table /Headers [(a)]>> /ID (b) /K <</Type /MCR /Pg 4 0 R /MCID 1>>>>")
+        .object(20, "<</Type /Namespace /NS (http://iso.org/pdf2/ssn)>>")
+        .object(21, "<</Type /Namespace /NS (https://example.org/a) /RoleMapNS 26 0 R>>")
+        .object(22, "<</Type /Namespace /NS (https://example.org/b) /RoleMapNS <</Note [/P 20 0 R] /Back [/Para 21 0 R]>>>>")
+        .object(23, "<</Type /Namespace /NS (https://example.org/unused)>>")
+        .object(25, "7")
+        .object(26, "<</Para [/Note 22 0 R] /Bad [/X 25 0 R] /Std /P>>");
+    let source = SliceSource(merge([pdf, tagged("fr", "TH", "End")]));
+    let doc = CosDoc::open(&source, no_repair()).unwrap();
+    let namespaces = struct_root(&doc);
+    let namespaces = namespaces.get(b"Namespaces").unwrap().as_array().unwrap();
+    let mut uris = namespaces
+        .iter()
+        .map(|ns| {
+            dict(&doc, ns)
+                .get(b"NS")
+                .unwrap()
+                .as_string()
+                .unwrap()
+                .to_text()
+        })
+        .collect::<Vec<_>>();
+    uris.sort();
+    assert_eq!(
+        uris,
+        [
+            "http://iso.org/pdf2/ssn",
+            "https://example.org/a",
+            "https://example.org/b"
+        ]
+    );
+}

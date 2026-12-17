@@ -60,6 +60,17 @@ pub struct Widget {
     pub state: Option<String>,
 }
 
+/// A value that a field takes: an option of a choice field, or an on state
+/// of a check box or a radio group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldOption {
+    /// The value that [`fill_form`] takes and that `/V` holds.
+    pub value: String,
+    /// The text that a viewer shows for an option of a choice field, when it
+    /// differs from the value (ISO 32000-1, Table 231).
+    pub label: Option<String>,
+}
+
 /// A terminal form field, which is a field whose kids are widgets.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FormField {
@@ -73,9 +84,15 @@ pub struct FormField {
     /// The values that [`fill_form`] takes for the field. These are the
     /// options of a choice field, or the on states of a check box or a radio
     /// group.
-    pub options: Vec<String>,
+    pub options: Vec<FieldOption>,
     /// The widgets of the field.
     pub widgets: Vec<Widget>,
+    /// The field takes no change from a user (`/Ff` bit 1, ISO 32000-1,
+    /// Table 221). [`fill_form`] still sets it.
+    pub read_only: bool,
+    /// The field must have a value when the form is submitted (`/Ff` bit 2,
+    /// ISO 32000-1, Table 221).
+    pub required: bool,
 }
 
 /// Returns each terminal field of the interactive form of `doc`, in the
@@ -113,13 +130,19 @@ pub fn list_form_fields(doc: &CosDoc<'_>) -> Result<Vec<FormField>> {
         let options = match field.kind {
             FieldKind::Choice => choice_options(&overlay, field)?
                 .into_iter()
-                .map(|option| option.export)
+                .map(|option| FieldOption {
+                    label: (option.display != option.export).then_some(option.display),
+                    value: option.export,
+                })
                 .collect(),
             FieldKind::Checkbox | FieldKind::Radio => {
                 let mut states: Vec<String> =
                     widgets.iter().filter_map(|w| w.state.clone()).collect();
                 states.dedup();
                 states
+                    .into_iter()
+                    .map(|value| FieldOption { value, label: None })
+                    .collect()
             }
             _ => Vec::new(),
         };
@@ -129,6 +152,8 @@ pub fn list_form_fields(doc: &CosDoc<'_>) -> Result<Vec<FormField>> {
             value: field_value(&overlay, field)?,
             options,
             widgets,
+            read_only: field.flag(1),
+            required: field.flag(2),
         });
     }
     Ok(out)

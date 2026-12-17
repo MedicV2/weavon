@@ -144,6 +144,10 @@ fn field<'a>(fields: &'a [FormField], name: &str) -> &'a FormField {
     fields.iter().find(|field| field.name == name).unwrap()
 }
 
+fn values(field: &FormField) -> Vec<&str> {
+    field.options.iter().map(|o| o.value.as_str()).collect()
+}
+
 fn fill(base: &[u8], values: &[(&str, FillValue)], options: &FillOptions) -> Vec<u8> {
     let source = SliceSource(base);
     let doc = CosDoc::open(&source, no_repair()).unwrap();
@@ -234,15 +238,43 @@ fn the_list_has_each_terminal_field_with_its_type_value_options_page_and_rect() 
     let agree = field(&fields, "agree");
     assert_eq!(agree.kind, FieldKind::Checkbox);
     assert_eq!(agree.value, Some(FieldValue::State("Off".to_owned())));
-    assert_eq!(agree.options, ["Yes"]);
+    assert_eq!(values(agree), ["Yes"]);
     let color = field(&fields, "color");
     assert_eq!(color.kind, FieldKind::Radio);
-    assert_eq!(color.options, ["Red", "Blue"]);
+    assert_eq!(values(color), ["Red", "Blue"]);
     assert_eq!(color.widgets.len(), 2);
     assert_eq!(field(&fields, "size").kind, FieldKind::Choice);
-    assert_eq!(field(&fields, "size").options, ["S", "M", "L"]);
+    let size = field(&fields, "size");
+    assert_eq!(values(size), ["S", "M", "L"]);
+    let labels: Vec<_> = size.options.iter().map(|o| o.label.as_deref()).collect();
+    assert_eq!(labels, [None, None, Some("Large")]);
+    assert!(agree.options.iter().all(|o| o.label.is_none()));
     assert_eq!(field(&fields, "sig").kind, FieldKind::Signature);
     assert_eq!(field(&fields, "sig").value, Some(FieldValue::Signed));
+}
+
+#[test]
+fn the_list_reads_the_read_only_and_required_flags_and_their_inheritance() {
+    let plain = fields(&form_pdf(&[]));
+    assert!(
+        plain
+            .iter()
+            .all(|field| !field.read_only && !field.required)
+    );
+    let flagged = fields(&form_pdf(&[
+        ("/T (name)", "/T (name) /Ff 1"),
+        ("/Ff 131072", "/Ff 131074"),
+        ("<</T (address)", "<</T (address) /Ff 1"),
+        ("/Parent 16 0 R /Ff 4096", "/Parent 16 0 R"),
+    ]));
+    let flags = |name| {
+        let field = field(&flagged, name);
+        (field.read_only, field.required)
+    };
+    assert_eq!(flags("name"), (true, false));
+    assert_eq!(flags("size"), (false, true));
+    assert_eq!(flags("address.city"), (true, false));
+    assert_eq!(flags("agree"), (false, false));
 }
 
 #[test]
@@ -422,7 +454,7 @@ fn a_fill_refuses_a_value_that_the_field_cannot_take() {
 #[test]
 fn a_check_box_with_no_appearance_gets_a_check_mark_for_yes() {
     let base = form_pdf(&[("/AP <</N <</Yes 40 0 R /Off 41 0 R>>>>", "")]);
-    assert_eq!(field(&fields(&base), "agree").options, Vec::<String>::new());
+    assert!(field(&fields(&base), "agree").options.is_empty());
     let out = fill(
         &base,
         &[("agree", FillValue::Checked(true))],
@@ -433,7 +465,7 @@ fn a_check_box_with_no_appearance_gets_a_check_mark_for_yes() {
         field(&filled, "agree").value,
         Some(FieldValue::State("Yes".to_owned()))
     );
-    assert_eq!(field(&filled, "agree").options, ["Yes"]);
+    assert_eq!(values(field(&filled, "agree")), ["Yes"]);
     let out = fill(
         &out,
         &[("agree", FillValue::Checked(false))],

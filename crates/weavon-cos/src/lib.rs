@@ -88,7 +88,7 @@ pub use {
     error::CosError,
     font::StandardFont,
     forms::{
-        FieldKind, FieldValue, FillOptions, FillValue, FormField, Widget, fill_form,
+        FieldKind, FieldOption, FieldValue, FillOptions, FillValue, FormField, Widget, fill_form,
         list_form_fields,
     },
     incremental::IncrementalWriter,
