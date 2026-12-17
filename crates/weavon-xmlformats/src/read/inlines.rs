@@ -144,6 +144,8 @@ impl<'a> Read<'a, '_> {
             | "disp-formula" | "math" | "alternatives" => {
                 if let Some(math) = self.math(el) {
                     math
+                } else if let Some(image) = self.inline_formula_image(el, depth)? {
+                    image
                 } else {
                     return Ok(());
                 }
@@ -237,6 +239,27 @@ impl<'a> Read<'a, '_> {
         };
         append(out, [item]);
         Ok(())
+    }
+
+    fn inline_formula_image(&mut self, el: &'a Element, depth: usize) -> Result<Option<Inline>> {
+        if !self.dialect.jats()
+            || name(el) != "inline-formula"
+            || !self.context.compat_mode().is_native()
+        {
+            return Ok(None);
+        }
+        let graphic = el
+            .children_local("inline-graphic")
+            .chain(
+                el.child_local("alternatives")
+                    .into_iter()
+                    .flat_map(|alt| alt.children_local("inline-graphic")),
+            )
+            .find(|graphic| !attr(graphic, "href").is_empty());
+        match graphic {
+            Some(graphic) => self.image(graphic, depth),
+            None => Ok(None),
+        }
     }
 
     pub(super) fn math(&self, el: &Element) -> Option<Inline> {
