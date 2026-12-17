@@ -31,17 +31,18 @@ pub(super) struct RichText<'a> {
 
 /// The formatting of one run.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Style {
+struct Style<'a> {
     bold: bool,
     italic: bool,
     underline: bool,
     strike: bool,
     code: bool,
     baseline: i8,
+    language: Option<&'a str>,
 }
 
-enum Piece {
-    Text(Style, String),
+enum Piece<'a> {
+    Text(Style<'a>, String),
     Break,
     Math(MathType, Text),
 }
@@ -196,7 +197,7 @@ impl RichText<'_> {
         build_inlines(pieces, self.native)
     }
 
-    fn math(&self, element: &XmlElement, pieces: &mut Vec<(Option<(Text, Text)>, Piece)>) {
+    fn math(&self, element: &XmlElement, pieces: &mut Vec<(Option<(Text, Text)>, Piece<'_>)>) {
         if element.name.ns.as_deref() != Some(MATH) {
             return;
         }
@@ -341,7 +342,7 @@ pub(super) fn chosen_shapes(element: &XmlElement) -> Option<&XmlElement> {
         .flatten()
 }
 
-fn style(props: &XmlElement, native: bool) -> Style {
+fn style(props: &XmlElement, native: bool) -> Style<'_> {
     let on = |name| matches!(props.attr_unqualified(name), Some("1" | "true"));
     let typeface = props
         .child(A, "latin")
@@ -363,6 +364,9 @@ fn style(props: &XmlElement, native: bool) -> Style {
             .is_some_and(|value| value != "noStrike"),
         code: is_monospace(typeface),
         baseline: baseline.signum() as i8,
+        language: props
+            .attr_unqualified("lang")
+            .filter(|lang| native && !lang.is_empty()),
     }
 }
 
@@ -376,7 +380,24 @@ fn is_monospace(typeface: &str) -> bool {
 
 /// Groups the pieces of a paragraph into inlines: runs with one link become
 /// one `Link`, and adjacent runs with one style become one formatted span.
-fn build_inlines(pieces: Vec<(Option<(Text, Text)>, Piece)>, native: bool) -> Vec<Inline> {
+fn build_inlines(mut pieces: Vec<(Option<(Text, Text)>, Piece<'_>)>, native: bool) -> Vec<Inline> {
+    if native {
+        // Keep explicit changes, but do not wrap every default language run.
+        let mut languages = pieces.iter().filter_map(|(_, piece)| match piece {
+            Piece::Text(style, text) if !text.trim_matches(is_space).is_empty() => style.language,
+            _ => None,
+        });
+        let mixed = languages
+            .next()
+            .is_some_and(|first| languages.any(|lang| !first.eq_ignore_ascii_case(lang)));
+        if !mixed {
+            for (_, piece) in &mut pieces {
+                if let Piece::Text(style, _) = piece {
+                    style.language = None;
+                }
+            }
+        }
+    }
     let mut output = Vec::new();
     let mut pieces = pieces.into_iter().peekable();
     while let Some((link, piece)) = pieces.next() {
@@ -408,7 +429,7 @@ fn build_inlines(pieces: Vec<(Option<(Text, Text)>, Piece)>, native: bool) -> Ve
     normalize_spaces(output, native)
 }
 
-fn styled_inlines(pieces: Vec<Piece>) -> Vec<Inline> {
+fn styled_inlines(pieces: Vec<Piece<'_>>) -> Vec<Inline> {
     let mut output = Vec::new();
     let mut pieces = pieces.into_iter().peekable();
     while let Some(piece) = pieces.next() {
@@ -430,7 +451,7 @@ fn styled_inlines(pieces: Vec<Piece>) -> Vec<Inline> {
 
 /// Returns the inlines of the text of one run with its formatting. The
 /// spaces at the two ends stay outside the formatting.
-fn format_text(style: &Style, text: &str) -> Vec<Inline> {
+fn format_text(style: &Style<'_>, text: &str) -> Vec<Inline> {
     if *style == Style::default() {
         return words(text);
     }
@@ -464,6 +485,10 @@ fn format_text(style: &Style, text: &str) -> Vec<Inline> {
             1 => inner = vec![Inline::Superscript(inner)],
             -1 => inner = vec![Inline::Subscript(inner)],
             _ => {}
+        }
+        if let Some(language) = style.language {
+            let attr = Attr::new("", vec![], vec![("lang".into(), language.into())]);
+            inner = vec![Inline::span(attr, inner)];
         }
         output.extend(inner);
     }
