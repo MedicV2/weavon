@@ -28,6 +28,8 @@ const MAX_PARTIAL_NESTING: usize = 50;
 /// template, preventing exponential blowup in branching self-referential partials.
 const MAX_PARTIAL_LOADS: usize = 10_000;
 
+const MAX_OPEN_NESTS: usize = 1_000;
+
 const RESERVED: [&str; 8] = [
     "if", "else", "endif", "elseif", "for", "endfor", "sep", "it",
 ];
@@ -48,6 +50,7 @@ struct UserState {
     inside_directive: bool,
 }
 
+#[derive(Clone)]
 struct Snapshot {
     input: Rc<[char]>,
     idx: usize,
@@ -197,6 +200,7 @@ struct Parser<'a> {
     fatal: Option<Fatal>,
     depth: usize,
     max_depth: usize,
+    open_nests: usize,
     /// Parsed partials that did not load another partial.
     partials: Vec<PartialEntry>,
     partial_loads: usize,
@@ -212,6 +216,7 @@ struct PartialKey {
     text: String,
     nesting: usize,
     depth: usize,
+    open_nests: usize,
     breaking_spaces: bool,
     inside_directive: bool,
 }
@@ -246,6 +251,7 @@ pub(crate) fn compile(
         fatal: None,
         depth: 0,
         max_depth,
+        open_nests: 0,
         partials: Vec::new(),
         partial_loads: 0,
         names: vec![path.to_owned()],

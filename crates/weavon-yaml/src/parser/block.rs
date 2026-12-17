@@ -220,9 +220,6 @@ impl Parser<'_, '_> {
             return Err(self.error(at, "expected an alias name after '*'"));
         }
         let target = self.anchors.get(name).copied();
-        if let Some(count) = target.and_then(|id| self.references.get_mut(id)) {
-            *count += 1;
-        }
         Ok(RawKind::Alias {
             name: name.to_string(),
             target,

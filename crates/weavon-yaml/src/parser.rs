@@ -11,6 +11,7 @@ mod scalar;
 
 use std::collections::HashMap;
 
+pub(crate) use properties::full_tag_size;
 use properties::{Handles, directives, first_content};
 
 use crate::error::{LineIndex, YamlError};
@@ -42,8 +43,7 @@ pub(crate) enum RawKind {
 /// One document of the stream.
 pub(crate) struct RawDocument {
     pub(crate) root: Raw,
-    /// The number of aliases that refer to each anchor.
-    pub(crate) references: Vec<usize>,
+    pub(crate) anchor_name_lengths: Vec<usize>,
 }
 
 type Result<T> = std::result::Result<T, YamlError>;
@@ -83,7 +83,7 @@ pub(crate) fn parse(text: &str, lines: &LineIndex<'_>, limits: Limits) -> Result
         if let Some(root) = root {
             documents.push(RawDocument {
                 root,
-                references: std::mem::take(&mut parser.references),
+                anchor_name_lengths: std::mem::take(&mut parser.anchor_name_lengths),
             });
         }
         match next {
@@ -255,8 +255,7 @@ struct Parser<'a, 'b> {
     pos: usize,
     max_depth: usize,
     anchors: HashMap<String, usize>,
-    /// The number of aliases that refer to each anchor.
-    references: Vec<usize>,
+    anchor_name_lengths: Vec<usize>,
     path: Vec<Segment>,
     /// The properties in front of a node, for its first key when the node is
     /// a block mapping.
@@ -289,7 +288,7 @@ impl<'a, 'b> Parser<'a, 'b> {
             pos,
             max_depth: limits.max_depth,
             anchors: HashMap::new(),
-            references: Vec::new(),
+            anchor_name_lengths: Vec::new(),
             path: Vec::new(),
             key_props: None,
             flow: FlowState::default(),

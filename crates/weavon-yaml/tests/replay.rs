@@ -259,6 +259,37 @@ fn a_fixture_without_exact_data_fails() {
     assert!(check(&case("a: b*\n...\n")).is_some());
 }
 
+/// Texts of metadata files changed at or after the end marker `...`. Pandoc
+/// takes the values of the first document and checks the syntax of the
+/// rest, so the comparison must fail exactly when the oracle result of the
+/// changed text differs from the result of its fixture (I-YAML-22).
+#[test]
+fn a_change_after_an_end_marker_fails_only_with_another_oracle_result() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/replay.json");
+    let data = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let cases: Vec<Json> = serde_json::from_str(&data).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let fixture = |text: &str| {
+        cases
+            .iter()
+            .find(|c| c["entrance"] == "file" && c["yaml"] == text)
+            .cloned()
+            .unwrap_or_else(|| panic!("no fixture {text:?}"))
+    };
+    let changes = [
+        ("a: b\n...\n", "a: y\n...\n", false),
+        ("a: b\n...\n", "a: b\n...\nz: [\n", false),
+        ("a: b\n...\n", "a: b\n...\nc: d\n", true),
+        ("a: b\n...\n---\nc: d\n", "a: b\n...\n---\nc: [\n", false),
+        ("a: b\n...\n---\nc: d\n", "a: b\n...\n---\nc: e\n", true),
+        ("m:\n  a: |\n...\nz: 1\n", "m:\n  a: |\n...\nz: 7\n", true),
+    ];
+    for (from, text, same) in changes {
+        let mut case = fixture(from);
+        case["yaml"] = Json::from(text);
+        assert_eq!(check(&case).is_none(), same, "{text:?} from {from:?}");
+    }
+}
+
 /// The number of changed texts whose result differs from the oracle
 /// (I-YAML-12).
 const CHANGED_PARSER_DIFFERENCES: usize = 355;

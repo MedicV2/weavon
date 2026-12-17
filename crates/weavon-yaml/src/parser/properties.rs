@@ -172,6 +172,20 @@ fn decode_tag(text: &str) -> Option<std::result::Result<String, ()>> {
     Some(String::from_utf8(bytes).map_err(|_| ()))
 }
 
+/// The number of characters of the full form of a short tag. The tag `!`
+/// of a non-specific node has no characters.
+pub(crate) fn full_tag_size(short: &str) -> usize {
+    if short == "!" {
+        0
+    } else if let Some(full) = short.strip_prefix("!<").and_then(|t| t.strip_suffix('>')) {
+        full.chars().count()
+    } else if let Some(name) = short.strip_prefix("!!") {
+        CORE_PREFIX.len() + name.chars().count()
+    } else {
+        short.chars().count()
+    }
+}
+
 /// Writes a full tag in its short form: `!!name` for the core schema, `!name`
 /// for a local tag, else `!<uri>`. A local tag that starts with `!!` keeps
 /// the verbatim form `!<!!name>`, so that it is not a core tag.
@@ -229,8 +243,8 @@ impl<'a, 'b> Parser<'a, 'b> {
                         };
                         return Err(self.error(at, "expected an anchor name after '&'"));
                     }
-                    let id = self.references.len();
-                    self.references.push(0);
+                    let id = self.anchor_name_lengths.len();
+                    self.anchor_name_lengths.push(name.chars().count());
                     self.anchors.insert(name.to_string(), id);
                     props.anchor = Some((name.to_string(), id));
                 }

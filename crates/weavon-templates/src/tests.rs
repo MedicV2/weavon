@@ -459,11 +459,7 @@ fn default_depth_fits_a_small_stack() {
 fn excess_depth_gives_too_deep_on_a_small_stack() {
     on_small_stack(|| {
         for depth in [128, 10_000, 100_000] {
-            for (open, close) in [
-                ("$if(x)$", "$endif$"),
-                ("$for(x)$", "$endfor$"),
-                ("$^$", ""),
-            ] {
+            for (open, close) in [("$if(x)$", "$endif$"), ("$for(x)$", "$endfor$")] {
                 let source = nested(open, close, depth);
                 assert_eq!(
                     compile(&source),
@@ -471,6 +467,10 @@ fn excess_depth_gives_too_deep_on_a_small_stack() {
                     "{open} {depth}"
                 );
             }
+        }
+        for depth in [1_001, 10_000, 100_000] {
+            let source = nested("$^$", "", depth);
+            assert_eq!(compile(&source), Err(CompileError::TooDeep), "$^$ {depth}");
         }
         for depth in [10_000, 100_000] {
             let cases = [
@@ -496,6 +496,43 @@ fn excess_depth_gives_too_deep_on_a_small_stack() {
             compile_with("main.txt", "$p()$", &partials),
             Err(CompileError::TooDeep)
         );
+    });
+}
+
+/// A `$^$` takes the rest of the template, so a template with a `$^$` on
+/// each of 500 lines nests 500 templates (I-TPL-03). The expected texts are
+/// the output of the oracle.
+#[test]
+fn a_chain_of_500_nested_lines_renders_like_pandoc_on_a_small_stack() {
+    on_small_stack(|| {
+        let mut ctx = Context::new();
+        ctx.insert("x", "yes");
+        ctx.insert("ml", "a\nb");
+        let lines = |line: &dyn Fn(&str) -> String| {
+            (0..500).map(|k| line(&" ".repeat(k))).collect::<String>()
+        };
+        let blank_lines = lines(&|_| "a\nb\n\n".into());
+        let cases = [
+            (lines(&|_| "$^$$x$\n".into()), lines(&|_| "yes\n".into())),
+            (
+                lines(&|pad| format!("{pad}$^$$ml$\n")),
+                lines(&|pad| format!("{pad}a\n{pad}b\n")),
+            ),
+            (
+                lines(&|pad| format!("{pad}- $^$$ml$\n")),
+                lines(&|pad| format!("{pad}- a\n{pad}  b\n")),
+            ),
+            (
+                lines(&|_| "$^$$ml$\n\n".into()),
+                blank_lines[..blank_lines.len() - 1].to_owned(),
+            ),
+        ];
+        for (source, expected) in cases {
+            let template = compile_with("main.txt", &source, &BTreeMap::new());
+            let out = template.map(|t| t.render(&ctx).render(Some(72)));
+            assert!(out == Ok(expected), "{:?}", &source[..20]);
+        }
+        assert!(compile(&nested("$^$", "", 1_000)).is_ok());
     });
 }
 

@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use crate::error::{LineIndex, YamlError};
-use crate::parser::{Raw, RawDocument, RawKind, Segment, quote_key, with_path};
+use crate::parser::{Raw, RawDocument, RawKind, Segment, full_tag_size, quote_key, with_path};
 use crate::resolve::{Value, resolve};
 use crate::{Kind, Limits, Mark, Node, Style};
 
@@ -66,8 +66,7 @@ pub(crate) fn compose(
     lines: &LineIndex<'_>,
     limits: Limits,
 ) -> Result<Node> {
-    // The oracle does not count the root node.
-    let own = own_size(&document.root).saturating_sub(1);
+    let own = own_size(&document.root, &document.anchor_name_lengths);
     let mut composer = Composer {
         lines,
         limits,
@@ -79,24 +78,33 @@ pub(crate) fn compose(
     };
     composer
         .anchors
-        .resize_with(document.references.len(), || None);
+        .resize_with(document.anchor_name_lengths.len(), || None);
     let root = composer.walk(document.root, 0, false)?.used;
     Ok(composer.build(root, None))
 }
 
-/// The size of a node in the text: one for each node and alias, and one for
-/// each character of a scalar or an alias name.
-fn own_size(raw: &Raw) -> usize {
-    match &raw.kind {
-        RawKind::Scalar { text, .. } => text.chars().count().saturating_add(1),
-        RawKind::Alias { name, .. } => name.chars().count().saturating_add(1),
-        RawKind::Sequence(items) => items
-            .iter()
-            .fold(1, |sum: usize, item| sum.saturating_add(own_size(item))),
-        RawKind::Mapping(entries) => entries.iter().fold(1, |sum: usize, (k, v)| {
-            sum.saturating_add(own_size(k)).saturating_add(own_size(v))
+/// The size of a node in the text, as the oracle counts it. It is one for
+/// each node and alias, and one for each character of a scalar, an anchor
+/// name and a full tag.
+fn own_size(raw: &Raw, anchor_name_lengths: &[usize]) -> usize {
+    let tag = raw.tag.as_deref().map_or(0, full_tag_size);
+    let properties = raw
+        .anchors
+        .iter()
+        .filter_map(|id| anchor_name_lengths.get(*id))
+        .fold(tag, |sum, size| sum.saturating_add(*size));
+    let content = match &raw.kind {
+        RawKind::Scalar { text, .. } => text.chars().count(),
+        RawKind::Alias { .. } => 0,
+        RawKind::Sequence(items) => items.iter().fold(0, |sum: usize, item| {
+            sum.saturating_add(own_size(item, anchor_name_lengths))
         }),
-    }
+        RawKind::Mapping(entries) => entries.iter().fold(0, |sum: usize, (k, v)| {
+            sum.saturating_add(own_size(k, anchor_name_lengths))
+                .saturating_add(own_size(v, anchor_name_lengths))
+        }),
+    };
+    properties.saturating_add(content).saturating_add(1)
 }
 
 /// The identity of a key at the YAML level: its type and its value.

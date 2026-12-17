@@ -953,6 +953,59 @@ mod tests {
         assert_eq!((deepest, deepest_pairs), (8, 4));
     }
 
+    /// Four times the digits give less than 12 times the steps, where the
+    /// conversion one digit at a time gives 16 times (I-YAML-07).
+    #[test]
+    fn a_long_hexadecimal_or_octal_number_converts_in_less_than_quadratic_work() {
+        let digits = |n: usize, radix: u32| -> String {
+            let mut x: u32 = 1;
+            std::iter::repeat_with(|| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                char::from_digit((x >> 16) % radix, radix)
+            })
+            .flatten()
+            .take(n)
+            .collect()
+        };
+        let scientific = |digits: &str, radix: u32| -> String {
+            let mut limbs: Vec<u64> = Vec::new();
+            for d in digits.chars() {
+                let mut carry = u64::from(d.to_digit(radix).unwrap_or(0));
+                for limb in &mut limbs {
+                    let v = *limb * u64::from(radix) + carry;
+                    *limb = v % 1_000_000_000;
+                    carry = v / 1_000_000_000;
+                }
+                if carry > 0 {
+                    limbs.push(carry);
+                }
+            }
+            let mut decimal = limbs.last().map(u64::to_string).unwrap_or_default();
+            for limb in limbs.iter().rev().skip(1) {
+                decimal.push_str(&format!("{limb:09}"));
+            }
+            let (first, rest) = decimal.split_at(1);
+            let rest = rest.trim_end_matches('0');
+            let rest = if rest.is_empty() { "0" } else { rest };
+            format!("{first}.{rest}e{}", decimal.len() - 1)
+        };
+        for (prefix, radix) in [("0x", 16), ("0o", 8)] {
+            let steps = |n: usize| {
+                let text = digits(n, radix);
+                steps::take();
+                let value = value_of(&format!("a: {prefix}1{text}\n"));
+                let steps = steps::take();
+                assert_eq!(
+                    value,
+                    Ok(Value::Float(scientific(&format!("1{text}"), radix)))
+                );
+                steps
+            };
+            let (small, large) = (steps(4_999), steps(19_999));
+            assert!(large < small * 12, "{prefix}: {small} and {large} steps");
+        }
+    }
+
     /// The work of the crate grows linearly: four times the input gives at
     /// most 4.5 times the steps. Run with `--nocapture` to see the counts.
     #[test]

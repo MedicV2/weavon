@@ -244,11 +244,15 @@ impl Template {
     /// does the same for `source` and in `load`. The crate removes one
     /// final newline of a partial.
     ///
-    /// `max_depth` limits the nesting of directives (`if`, `elseif`, `for`,
-    /// `$^$` and partials). A deeper template gives
+    /// `max_depth` limits the nesting of directives (`if`, `elseif`, `for`
+    /// and partials). A deeper template gives
     /// [`CompileError::TooDeep`]. Compilation needs about 10 KB of stack for
     /// each level in a debug build, so the depth 128 runs on a thread with
     /// a 2 MB stack. Rendering, cloning and dropping need less.
+    ///
+    /// A `$^$` takes the rest of the template, so a `$^$` on each line nests
+    /// one template in the next. These templates use no more stack, and at
+    /// most 1000 of them can be open at one time.
     pub fn compile<E>(
         path: &str,
         source: &str,

@@ -3247,18 +3247,6 @@
       "reason": "code comment describing format spec, buffer size, limit, or algorithm constant"
     },
     {
-      "path": "crates/weavon-yaml/src/resolve.rs",
-      "text": "/// (957 KB) take 4.5 s of wall time in a debug build on a loaded machine.",
-      "class": "not-a-fact",
-      "reason": "code comment describing format spec, buffer size, limit, or algorithm constant"
-    },
-    {
-      "path": "crates/weavon-yaml/src/resolve.rs",
-      "text": "/// number of 19999 hexadecimal digits takes 0.036 s and 49 such numbers",
-      "class": "not-a-fact",
-      "reason": "code comment describing format spec, buffer size, limit, or algorithm constant"
-    },
-    {
       "path": "crates/weavon/src/cache/persistent.rs",
       "text": "/// Largest decompressed payload accepted from a cache file (64 MiB), guarding",
       "class": "not-a-fact",

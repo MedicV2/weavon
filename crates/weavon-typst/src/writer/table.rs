@@ -151,7 +151,7 @@ impl Renderer<'_> {
                     }
                 }
                 let mut body = if let [Block::Plain(xs)] = cell.content.as_slice() {
-                    self.inline_run(xs, depth, false)?
+                    self.inlines(xs, depth)?
                 } else {
                     self.cell_blocks(&cell.content, depth)?
                 };

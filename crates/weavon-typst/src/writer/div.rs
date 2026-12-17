@@ -10,9 +10,7 @@ impl Renderer<'_> {
         {
             self.csl = attr.clone();
         }
-        if let [Block::Header(header), ..] = blocks
-            && header.1.id.is_empty()
-        {
+        if is_section(blocks) {
             let mut blocks = blocks.to_vec();
             if let Some(Block::Header(header)) = blocks.first_mut() {
                 header.1.id = attr.id.clone();
@@ -59,4 +57,9 @@ impl Renderer<'_> {
             },
         ))
     }
+}
+
+/// True for the blocks of a div that Pandoc writes as a section.
+pub(super) fn is_section(blocks: &[Block]) -> bool {
+    matches!(blocks, [Block::Header(header), ..] if header.1.id.is_empty())
 }

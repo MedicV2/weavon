@@ -1,11 +1,12 @@
 mod div;
+mod escape;
 mod highlight;
 mod table;
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 
 use crate::CrateResult as Result;
+use escape::{Start, markup};
 use weavon_ast::*;
 use weavon_core::Term;
 use weavon_core::shared::{meta_context::meta_to_context, stringify, stringify_meta};
@@ -14,7 +15,7 @@ use weavon_core::{
     WriterOptions,
 };
 use weavon_layout::{
-    Doc, Parts, Stream, after_break, blankline, cr, empty, hang, hcat, literal, nest, nowrap, space,
+    Doc, Parts, Stream, blankline, cr, empty, hang, hcat, literal, nest, nowrap, space,
 };
 use weavon_templates::Val;
 
@@ -188,10 +189,7 @@ pub(super) fn write(
 /// Where an inline is in its list.
 #[derive(Clone, Copy)]
 struct Position {
-    /// True for the first inline of a list that starts a line.
-    line_start: bool,
-    /// True for the first inline of a list.
-    first: bool,
+    start: Option<Start>,
     /// True when the inline before it is not a space or a line break.
     attached: bool,
 }
@@ -215,7 +213,15 @@ impl Renderer<'_> {
     /// heading without a label, and a blank line after a block that is not
     /// inline text, raw Typst, a div or a heading.
     fn cell_blocks(&mut self, blocks: &[Block], depth: usize) -> Result<Doc> {
-        let (body, last) = self.block_layout(blocks, depth)?;
+        let (body, mut last) = self.block_layout(blocks, depth)?;
+        // A section ends like its last block, unless that block is the
+        // heading that takes the label of the div.
+        while let Some(Block::Div(b)) = last
+            && div::is_section(&b.1)
+            && (b.0.id.is_empty() || b.1.len() > 1)
+        {
+            last = b.1.last();
+        }
         Ok(match last {
             None | Some(Block::Plain(_) | Block::RawBlock(..) | Block::Div(..)) => body,
             Some(Block::Header(b)) if block_label(&b.1).is_empty() => hcat([body, cr()]),
@@ -249,7 +255,7 @@ impl Renderer<'_> {
             if rendered.is_empty() {
                 if matches!(block, Block::Para(_)) {
                     gap = true;
-                    previous = previous.or(Some(block));
+                    previous = Some(block);
                 }
                 continue;
             }
@@ -282,10 +288,13 @@ impl Renderer<'_> {
             Block::LineBlock(lines) => {
                 let mut docs = Vec::new();
                 for (index, line) in lines.iter().enumerate() {
-                    if index != 0 {
+                    let start = if index == 0 {
+                        Start::Markup
+                    } else {
                         docs.extend([space(), literal("\\"), space()]);
-                    }
-                    docs.push(self.inlines(line, depth)?);
+                        Start::LineBlockBreak
+                    };
+                    docs.push(self.inline_run(line, depth, start)?);
                 }
                 hcat(docs)
             }
@@ -378,20 +387,11 @@ impl Renderer<'_> {
                 }
             }
             Block::DefinitionList(items) => {
+                let loose = !tight(items.iter().flat_map(|(_, d)| d));
                 let mut docs = Vec::new();
                 for (term, definitions) in items {
                     if !docs.is_empty() {
-                        docs.push(
-                            if definitions
-                                .iter()
-                                .flatten()
-                                .any(|b| matches!(b, Block::Para(_)))
-                            {
-                                blankline()
-                            } else {
-                                cr()
-                            },
-                        );
+                        docs.push(if loose { blankline() } else { cr() });
                     }
                     let term = self.inlines(term, depth)?;
                     let mut bodies = Vec::with_capacity(definitions.len());
@@ -452,9 +452,7 @@ impl Renderer<'_> {
     }
 
     fn list(&mut self, marker: &str, items: &[Vec<Block>], depth: usize) -> Result<Doc> {
-        let loose = items
-            .iter()
-            .any(|item| matches!(item.first(), Some(Block::Para(_))));
+        let loose = !tight(items);
         let mut docs = Vec::new();
         for item in items {
             if !docs.is_empty() {
@@ -471,10 +469,10 @@ impl Renderer<'_> {
     }
 
     fn inlines(&mut self, inlines: &[Inline], depth: usize) -> Result<Doc> {
-        self.inline_run(inlines, depth, true)
+        self.inline_run(inlines, depth, Start::Markup)
     }
 
-    fn inline_run(&mut self, inlines: &[Inline], depth: usize, start: bool) -> Result<Doc> {
+    fn inline_run(&mut self, inlines: &[Inline], depth: usize, start: Start) -> Result<Doc> {
         check_depth(depth)?;
         let mut docs = Vec::with_capacity(inlines.len());
         for (index, inline) in inlines.iter().enumerate() {
@@ -495,8 +493,7 @@ impl Renderer<'_> {
                         )
                     });
                     let position = Position {
-                        line_start: start && index == 0,
-                        first: index == 0,
+                        start: (index == 0).then_some(start),
                         attached,
                     };
                     self.inline(inline, position, depth - 1)?
@@ -507,16 +504,12 @@ impl Renderer<'_> {
     }
 
     fn inline(&mut self, inline: &Inline, position: Position, depth: usize) -> Result<Doc> {
-        let Position {
-            line_start,
-            first,
-            attached,
-        } = position;
+        let Position { start, attached } = position;
         let smart = self.options.extensions.contains(Extension::Smart);
         let mut mark = |name, body: &[Inline]| -> Result<Doc> {
             Ok(surround(
                 weavon_data::concat3("#", name, "["),
-                self.inlines(body, depth)?,
+                self.inline_run(body, depth, Start::Mark)?,
                 "]",
             ))
         };
@@ -529,7 +522,7 @@ impl Renderer<'_> {
             Inline::Subscript(xs) => mark("sub", xs)?,
             Inline::SmallCaps(xs) => mark("smallcaps", xs)?,
             Inline::Str(text) => {
-                let doc = markup(text, smart, line_start);
+                let doc = markup(text, smart, start);
                 if attached && text.starts_with('(') {
                     literal("\\") + doc
                 } else {
@@ -571,11 +564,7 @@ impl Renderer<'_> {
                     } else {
                         "$"
                     };
-                    markup(
-                        &weavon_data::concat3(marker, tex, marker),
-                        smart,
-                        line_start,
-                    )
+                    markup(&weavon_data::concat3(marker, tex, marker), smart, start)
                 }
             },
             Inline::Link(b) => {
@@ -593,7 +582,7 @@ impl Renderer<'_> {
             Inline::Note(blocks) => surround("#footnote[", self.blocks(blocks, depth)?, "]"),
             Inline::Span(b) => {
                 let (attr, inlines) = &**b;
-                self.span(attr, inlines, first, depth)?
+                self.span(attr, inlines, start, depth)?
             }
             Inline::Cite(b) if self.options.extensions.contains(Extension::Citations) => {
                 let (citations, _) = &**b;
@@ -601,7 +590,7 @@ impl Renderer<'_> {
             }
             Inline::Cite(b) => {
                 let (_, inlines) = &**b;
-                self.inlines(inlines, depth)?
+                self.inline_run(inlines, depth, Start::through(start))?
             }
         })
     }
@@ -630,12 +619,13 @@ impl Renderer<'_> {
         )
     }
 
-    /// Writes a span. `first` is true when the span is the first inline of its list.
-    fn span(&mut self, attr: &Attr, inlines: &[Inline], first: bool, depth: usize) -> Result<Doc> {
-        let mut body = self.inlines(inlines, depth)?;
-        if attr.has_class("mark") {
-            body = surround("#highlight[", body, "]");
-        }
+    fn span(
+        &mut self,
+        attr: &Attr,
+        inlines: &[Inline],
+        start: Option<Start>,
+        depth: usize,
+    ) -> Result<Doc> {
         let (params, rules) = properties(attr, attr.get("lang"), self.native);
         let text_params = rules
             .strip_prefix("#set text(")
@@ -648,12 +638,22 @@ impl Renderer<'_> {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(", ");
+        let mark = attr.has_class("mark");
+        let inner = if attr.id.is_empty() && !mark && args.is_empty() {
+            Start::through(start)
+        } else {
+            Start::Markup
+        };
+        let mut body = self.inline_run(inlines, depth, inner)?;
+        if mark {
+            body = surround("#highlight[", body, "]");
+        }
         if !args.is_empty() {
             body = surround(weavon_data::concat3("#text(", &args, ")["), body, "]");
         }
         Ok(if attr.id.is_empty() {
             body
-        } else if first || self.options.native_features {
+        } else if start.is_some() || self.options.native_features {
             // A zero-width space keeps the label on the span and not on the
             // element before it. <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> writes it only for the first
             // inline of a list.
@@ -740,6 +740,21 @@ fn fragment_has_line(block: &Block) -> bool {
     }
 }
 
+/// Pandoc writes a list without blank lines when each item is empty or
+/// starts with text or with such a list.
+fn tight<'a>(items: impl IntoIterator<Item = &'a Vec<Block>>) -> bool {
+    let mut pending: Vec<&Vec<Block>> = items.into_iter().collect();
+    while let Some(item) = pending.pop() {
+        match item.first() {
+            None | Some(Block::Plain(_)) => {}
+            Some(Block::BulletList(items)) => pending.extend(items),
+            Some(Block::OrderedList(b)) => pending.extend(&b.1),
+            Some(_) => return false,
+        }
+    }
+    true
+}
+
 fn check_depth(depth: usize) -> Result<()> {
     if depth == 0 {
         Err(crate::BoxError::from(Error::App(
@@ -793,58 +808,6 @@ fn quoted(text: &str) -> String {
         &(text.replace('\\', "\\\\").replace('"', "\\\"")),
         "\"",
     )
-}
-
-fn markup(text: &str, smart: bool, line_start: bool) -> Doc {
-    let end_number = text.bytes().take_while(u8::is_ascii_digit).count();
-    let starts_list_number = end_number > 0
-        && (weavon_core::shared::str_from(text, end_number).starts_with(". ")
-            || weavon_core::shared::str_from(text, end_number) == ".");
-    let mut out: Option<String> = None;
-    let mut previous = None;
-    for (index, c) in text.char_indices() {
-        let replacement = match c {
-            '’' if smart => Some("'"),
-            '–' if smart => Some("--"),
-            '—' if smart => Some("---"),
-            '\u{a0}' => Some("~"),
-            _ => None,
-        };
-        let backslash = replacement.is_none()
-            && ("#$*<>@[\\]_`~".contains(c)
-                || smart && (c == '"' || c == '\'' || c == '-' && previous == Some('-'))
-                || c == '.'
-                    && (smart && previous == Some('.') || previous.is_none() && text.len() > 1)
-                || smart && c == '?' && previous == Some('-')
-                || c == '/' && previous == Some('/'));
-        if replacement.is_some() || backslash {
-            let out = out.get_or_insert_with(|| {
-                let mut out = String::with_capacity(text.len());
-                out.push_str(&text[..index]);
-                out
-            });
-            match replacement {
-                Some(replacement) => out.push_str(replacement),
-                None => {
-                    out.push('\\');
-                    out.push(c);
-                }
-            }
-        } else if let Some(out) = &mut out {
-            out.push(c);
-        }
-        previous = Some(c);
-    }
-    let out = out.map_or(Cow::Borrowed(text), Cow::Owned);
-    let start = text.chars().next();
-    let escape_after_break = starts_list_number || start.is_some_and(|c| "+-/=".contains(c));
-    if start == Some(';') || line_start && (escape_after_break || start == Some('(')) {
-        literal(weavon_data::concat2("\\", &out))
-    } else if escape_after_break {
-        hcat([after_break("\\"), literal(out)])
-    } else {
-        literal(out)
-    }
 }
 
 fn typst_direction(value: &str) -> Option<&'static str> {

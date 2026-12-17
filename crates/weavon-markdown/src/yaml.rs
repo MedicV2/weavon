@@ -787,7 +787,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "I-MD-53: weavon-yaml counts one more for a metadata block"]
     fn alias_limit_is_the_document_size_when_that_is_larger() {
         let text = format!("a: &a {}\nb: [*a, *a, *a]\n", "x".repeat(100_000));
         let error = parse(&text).err().unwrap_or_default();
