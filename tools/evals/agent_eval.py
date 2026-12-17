@@ -6,9 +6,10 @@ and each run log must name that SHA-256. A run log is JSON Lines. Its first
 line is {"kind": "run", "manifest_sha256": ...}. Each later line has a
 `kind`, a `model`, a `tool_set` and a `task`:
 
-    call    one tool call; `program` is the program or MCP server, `tool` its tool
+    call    one tool call; `program` is the program or MCP server, `tool` its
+            tool, and an optional `exit_code` is 0 for a call that worked
     usage   `input_tokens` and `output_tokens` of one model turn
-    result  `success`, true or false, from the success rule of the task
+    result  `success`, true or false, as the agent reports it
 
 M11b passes for a model when it does each task with the weavon tool set,
 with a median of at most `median_calls_max` calls and a token reduction of
@@ -17,30 +18,39 @@ the tasks whose first call of the first-pick tool set goes to weavon.
 Fewer than 3 models, or a missing run, makes a verdict inconclusive, never
 a pass.
 
+`generate` writes the input files of each task. `verify` checks the files
+and the answers of one run against the answer keys and the budgets, and
+does not trust the `result` records. `run-weavon` does each task with the
+real weavon program through a scripted agent.
+
 usage: agent_eval.py manifest [--write-lock]
+       agent_eval.py generate FIXTURES
+       agent_eval.py verify FIXTURES RUN [--json FILE] [--verified-log FILE]
+       agent_eval.py run-weavon FIXTURES RUN [--weavon PROGRAM] [--tool-set weavon|baseline]
        agent_eval.py score LOG... [--json FILE] [--markdown FILE]
-       agent_eval.py contracts OUT
-       agent_eval.py workflow CORPUS AFTER LOG
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import statistics
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+import agent_fixtures as fx
+import agent_runner
+import agent_verify
 import office_text as text
 import ooxml as o
+from agent_fixtures import WORKFLOW
 from corpus import sha256_hex, write_atomic, write_json
-from pdf_edit_corpus import PRODUCERS, Draft, write_draft
 
 HERE = Path(__file__).resolve().parent
 MANIFEST = HERE / "tasks_v032.json"
 LOCK = HERE / "tasks_v032.lock"
-WORKFLOW = "clause-4.2"
 TOOL_SETS = ("weavon", "baseline", "first-pick")
 EVENT_FIELDS = {
     "call": {"program": str, "tool": str},
@@ -72,6 +82,7 @@ class Run:
     calls: list[tuple[str, str]] = field(default_factory=list)
     tokens: int = 0
     turns: int = 0
+    failed_calls: int = 0
     success: bool | None = None
 
 
@@ -104,7 +115,11 @@ def parse_log(lines: list[str], source: str, digest: str, runs: Runs) -> None:
             raise LogError(f"{source}:{number}: unknown tool set {event['tool_set']!r}")
         run = runs.setdefault((event["model"], event["tool_set"], event["task"]), Run())
         if kind == "call":
+            exit_code = event.get("exit_code", 0)
+            if not isinstance(exit_code, int) or isinstance(exit_code, bool):
+                raise LogError(f"{source}:{number}: call needs exit_code as int")
             run.calls.append((event["program"], event["tool"]))
+            run.failed_calls += exit_code != 0
         elif kind == "usage":
             run.tokens += event["input_tokens"] + event["output_tokens"]
             run.turns += 1
@@ -206,50 +221,8 @@ def markdown_table(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-FIRST_NAMES = ("Bluewater", "Cedar", "Copper", "Dovetail", "Elm", "Fairfield", "Granite", "Harbor", "Ironwood", "Juniper", "Kestrel", "Lakeside", "Maple", "Oakridge", "Pinecrest")
-SECOND_NAMES = ("Foods", "Logistics", "Metals", "Textiles", "Systems", "Supplies", "Labs", "Freight", "Energy", "Paper", "Tools", "Glass", "Optics", "Farms", "Motors", "Plastics", "Media", "Chemicals", "Marine", "Mills")
-TARGET_PARTY = "Northwind Traders"
-TARGET, DISTRACTOR = 117, 230
-
-
-def contract_lines(party: str) -> list[str]:
-    return [
-        f"Supply agreement between Corpus Buyer Ltd and {party}",
-        "1.1 Scope. The supplier delivers the goods of schedule A.",
-        "2.1 Term. This agreement runs for two years from the start date.",
-        "3.1 Delivery. The supplier delivers each order within 30 days of the order date.",
-        "4.1 Price. The prices are in schedule B.",
-        "4.2 Payment. The buyer pays each invoice within 30 days of receipt.",
-        "5.1 Warranty. The supplier repairs each defect found within 12 months.",
-        "7.1 Notices. A notice about clause 4.2 goes to the finance contact.",
-    ]
-
-
-def build_contracts() -> tuple[dict[str, bytes], dict]:
-    files: dict[str, bytes] = {}
-    spec: dict = {}
-    for index in range(300):
-        party = TARGET_PARTY if index in (TARGET, DISTRACTOR) else f"{FIRST_NAMES[index % 15]} {SECOND_NAMES[index // 15]}"
-        lines = contract_lines(party)
-        if index % 3 == 2:
-            name = f"contracts/contract-{index + 1:03d}.pdf"
-            files[name] = write_draft(Draft(PRODUCERS[index % len(PRODUCERS)], [lines]))
-            continue
-        name = f"contracts/contract-{index + 1:03d}.docx"
-        ids = [f"{0x10000000 + 16 * index + k:08X}" for k in range(len(lines))]
-        body = "".join(o.w_paragraph(pid, o.w_run(line)) for pid, line in zip(ids, lines))
-        files[name] = o.write_package(o.docx_package(f"Contract {index + 1:03d}", body))
-        if index == TARGET:
-            spec = {"target": name, "locator": ids[5], "old": "30 days of receipt", "new": "45 days of receipt", "text": lines[5].replace("30 days", "45 days")}
-    spec["files"] = {name: sha256_hex(data) for name, data in files.items()}
-    return files, spec
-
-
 def write_contracts(out: Path) -> None:
-    files, spec = build_contracts()
-    for name, data in files.items():
-        write_atomic(out / name, data)
-    write_json(out / "workflow.json", spec)
+    fx.write_job(out, WORKFLOW, fx.build_workflow())
 
 
 def workflow_faults(corpus: Path, after: Path, log: Path, digest: str, max_calls: int) -> list[str]:
@@ -279,19 +252,90 @@ def workflow_faults(corpus: Path, after: Path, log: Path, digest: str, max_calls
     return faults
 
 
+def call_faults(run: Run, gates: dict) -> list[str]:
+    return [f"{len(run.calls)} tool calls, the limit is {gates['task_calls_max']}"] if len(run.calls) > gates["task_calls_max"] else []
+
+
+def token_faults(run: Run, gates: dict) -> list[str]:
+    return [f"{run.tokens} tokens, the limit is {gates['task_tokens_max']}"] if run.tokens > gates["task_tokens_max"] else []
+
+
+def frozen_fixtures(manifest: dict, fixtures: Path) -> dict[str, fx.Fixture]:
+    built = fx.build_all()
+    record = fx.manifest(built)
+    digest = fx.manifest_digest(record)
+    if digest != manifest["fixtures_sha256"]:
+        raise LogError(f"the generator gives the fixtures SHA-256 {digest}, but {MANIFEST.name} freezes {manifest['fixtures_sha256']}")
+    faults = fx.changed_inputs(fixtures, record)
+    if faults:
+        raise LogError(f"{fixtures} does not hold the generated fixtures: {faults[0]}")
+    return built
+
+
+def verify_run(manifest: dict, digest: str, fixtures: Path, run: Path) -> dict:
+    built = frozen_fixtures(manifest, fixtures)
+    log = run / "run.jsonl"
+    runs = read_logs([log], digest)
+    pairs = sorted({(model, tool_set) for model, tool_set, _ in runs})
+    if len(pairs) != 1:
+        raise LogError(f"{log}: verify reads the runs of one model with one tool set, the log has {pairs or 'none'}")
+    model, tool_set = pairs[0]
+    gates = manifest["gates"]
+    tasks = {}
+    for job, fixture in built.items():
+        found = runs.get((model, tool_set, job))
+        faults = [] if found is not None else ["the log has no run of this job"]
+        used = found or Run()
+        if job == WORKFLOW:
+            faults += workflow_faults(fixtures / WORKFLOW, run / WORKFLOW, log, digest, gates["workflow_calls_max"])
+        else:
+            answer = run / "answers" / f"{job}.md"
+            faults += agent_verify.task_faults(job, fixture, run / job, answer.read_text(encoding="utf-8") if answer.is_file() else None)
+        faults += token_faults(used, gates) + ([] if job == WORKFLOW else call_faults(used, gates))
+        tasks[job] = {
+            "verdict": "fail" if faults else "pass", "faults": faults, "calls": len(used.calls),
+            "failed_calls": used.failed_calls, "tokens": used.tokens, "reported": used.success,
+        }
+    return {
+        "schema_version": 1, "model": model, "tool_set": tool_set, "manifest_sha256": digest, "fixtures_sha256": manifest["fixtures_sha256"],
+        "passed": sum(task["verdict"] == "pass" for task in tasks.values()), "tasks": tasks,
+    }
+
+
+def verified_log(lines: list[str], report: dict) -> list[str]:
+    kept = [line for line in lines if line.strip() and json.loads(line).get("kind") != "result"]
+    base = {"model": report["model"], "tool_set": report["tool_set"]}
+    return kept + [json.dumps({"kind": "result", **base, "task": job, "success": task["verdict"] == "pass"}) for job, task in report["tasks"].items()]
+
+
+def report_lines(report: dict) -> list[str]:
+    lines = []
+    for job, task in report["tasks"].items():
+        claim = " (the log reports success)" if task["reported"] and task["faults"] else ""
+        lines.append(f"{job} {task['verdict']}{claim}, {task['calls']} calls, {task['tokens']} tokens" + "".join(f"\n  {fault}" for fault in task["faults"]))
+    lines.append(f"verify: {report['passed']} of {len(report['tasks'])} jobs pass ({report['model']}, tool set {report['tool_set']})")
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="agent_eval.py", description="The agent benchmark and the clause 4.2 job.")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("manifest", help="compare tasks_v032.json with tasks_v032.lock").add_argument("--write-lock", action="store_true")
+    sub.add_parser("generate", help="write the input files of the 20 tasks and the clause 4.2 job").add_argument("fixtures", type=Path)
+    checking = sub.add_parser("verify", help="check the files, the answers and the budgets of one run")
+    checking.add_argument("fixtures", type=Path)
+    checking.add_argument("run", type=Path)
+    checking.add_argument("--json", type=Path)
+    checking.add_argument("--verified-log", type=Path)
+    runner = sub.add_parser("run-weavon", help="do each job with the real weavon program")
+    runner.add_argument("fixtures", type=Path)
+    runner.add_argument("run", type=Path)
+    runner.add_argument("--weavon", type=Path, default=shutil.which("weavon"))
+    runner.add_argument("--tool-set", choices=list(agent_runner.PLANS), default="weavon")
     scoring = sub.add_parser("score", help="score run logs")
     scoring.add_argument("logs", type=Path, nargs="+")
     scoring.add_argument("--json", type=Path)
     scoring.add_argument("--markdown", type=Path)
-    sub.add_parser("contracts", help="write the 300 contracts of the clause 4.2 job").add_argument("out", type=Path)
-    job = sub.add_parser("workflow", help="check one run of the clause 4.2 job")
-    job.add_argument("corpus", type=Path)
-    job.add_argument("after", type=Path)
-    job.add_argument("log", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "manifest":
@@ -302,20 +346,39 @@ def main(argv: list[str] | None = None) -> int:
         faults = check_manifest()
         print("\n".join(faults) or f"agent_eval: {MANIFEST.name} matches {LOCK.name} ({manifest_digest()})")
         return 1 if faults else 0
-    if args.command == "contracts":
-        write_contracts(args.out)
-        print(f"agent_eval: wrote 300 contracts and workflow.json to {args.out}")
-        return 0
     faults = check_manifest()
     if faults:
         print("\n".join(faults))
         return 1
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     try:
-        if args.command == "workflow":
-            faults = workflow_faults(args.corpus, args.after, args.log, manifest_digest(), manifest["gates"]["workflow_calls_max"])
-            print("\n".join(faults) + ("\n" if faults else "") + f"workflow {WORKFLOW}: {'fail' if faults else 'pass'}")
-            return 1 if faults else 0
+        if args.command == "generate":
+            record = fx.write_fixtures(args.fixtures, fx.build_all())
+            digest = fx.manifest_digest(record)
+            print(f"agent_eval: wrote {len(record['inputs'])} input files of {len(fx.BUILDERS)} jobs to {args.fixtures}, fixtures SHA-256 {digest}")
+            if digest != manifest["fixtures_sha256"]:
+                print(f"agent_eval: {MANIFEST.name} freezes the fixtures SHA-256 {manifest['fixtures_sha256']}")
+                return 1
+            return 0
+        if args.command == "run-weavon":
+            if args.weavon is None or not args.weavon.is_file():
+                print("agent_eval: name the weavon program with --weavon")
+                return 2
+            frozen_fixtures(manifest, args.fixtures)
+            summary = agent_runner.run_all(args.weavon.resolve(), args.fixtures, args.run, args.tool_set, manifest_digest())
+            for job, note, calls in summary:
+                print(f"{job} {calls} calls, {note}")
+            print(f"run-weavon: wrote {args.run / 'run.jsonl'}; check it with `agent_eval.py verify {args.fixtures} {args.run}`")
+            return 0
+        if args.command == "verify":
+            report = verify_run(manifest, manifest_digest(), args.fixtures, args.run)
+            if args.json:
+                write_json(args.json, report)
+            if args.verified_log:
+                lines = (args.run / "run.jsonl").read_text(encoding="utf-8").splitlines()
+                write_atomic(args.verified_log, ("\n".join(verified_log(lines, report)) + "\n").encode())
+            print("\n".join(report_lines(report)))
+            return 0 if report["passed"] == len(report["tasks"]) else 1
         report = score(manifest, manifest_digest(), read_logs(args.logs, manifest_digest()))
     except LogError as error:
         print(f"agent_eval: {error}")

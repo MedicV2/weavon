@@ -13,8 +13,12 @@
     "median_calls_max": 2,
     "token_reduction_min": 0.6,
     "first_pick_min": 18,
-    "workflow_calls_max": 6
+    "workflow_calls_max": 6,
+    "task_calls_max": 6,
+    "task_tokens_max": 200000
   },
+  "fixtures": "agent_eval.py generate writes the input files. Each run starts from a copy of FIXTURES/TASK in RUN/TASK, and the final answer of the agent goes to RUN/answers/TASK.md.",
+  "fixtures_sha256": "dcf5cd67bb20840ae993cd933b72b3da0d4ab0e692e014d89e3246f33df3747a",
   "tasks": [
     {
       "id": "W01",
