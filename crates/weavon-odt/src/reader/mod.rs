@@ -294,6 +294,25 @@ mod tests {
     }
 
     #[test]
+    fn ruby_keeps_the_base_word_separate_from_its_reading() -> Result<()> {
+        let body = "<text:p><text:ruby><text:ruby-base>東京</text:ruby-base>\
+                    <text:ruby-text>とうきょう</text:ruby-text></text:ruby>駅</text:p>";
+        let mut context = Context::pure();
+        for (mode, expected) in [
+            (weavon_core::CompatMode::Pandoc3_14, "東京駅"),
+            (weavon_core::CompatMode::Native, "東京(とうきょう)駅"),
+        ] {
+            context.set_compat_mode(mode);
+            let doc = flat("", body, &mut context)?;
+            let [Block::Para(inlines)] = doc.blocks.as_slice() else {
+                return Err(Error::App("Expected a paragraph.".into()).into());
+            };
+            assert_eq!(weavon_core::shared::stringify(inlines), expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn paragraph_styles_keep_hidden_text_and_inherit_quote_and_code() -> Result<()> {
         let styles = r#"
 <style:style style:name="Hidden" style:family="paragraph"><style:text-properties text:display="none"/></style:style>
