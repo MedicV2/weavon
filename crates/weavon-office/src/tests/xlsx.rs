@@ -307,3 +307,58 @@ fn xlsx_native_reads_booleans_and_integral_numbers() {
     let compat = read("xlsx", &bytes, &mut Context::pure()).unwrap();
     assert_eq!(first_row(&compat), expected);
 }
+
+#[test]
+fn xlsx_elapsed_formats_do_not_wrap_at_one_day() {
+    let bytes = xlsx_with_styles(
+        concat!(
+            r#"<c r="A1" s="1"><v>1.25</v></c>"#,
+            r#"<c r="B1" s="2"><v>1.25</v></c>"#,
+            r#"<c r="C1" s="3"><v>1.25</v></c>"#,
+            r#"<c r="D1" s="4"><v>1.25</v></c>"#,
+            r#"<c r="E1" s="5"><v>1.25</v></c>"#,
+            r#"<c r="F1" s="6"><v>1.25</v></c>"#,
+            r#"<c r="G1" s="7"><v>1.25</v></c>"#,
+            r#"<c r="H1" s="8"><v>1.25</v></c>"#,
+        ),
+        "",
+        "worksheets/sheet.xml",
+        concat!(
+            r#"<numFmts><numFmt numFmtId="164" formatCode="[h]:mm"/>"#,
+            r#"<numFmt numFmtId="165" formatCode="[m]:ss"/>"#,
+            r#"<numFmt numFmtId="166" formatCode="[mm]:ss"/>"#,
+            r#"<numFmt numFmtId="167" formatCode="[ss]"/></numFmts>"#,
+            r#"<cellXfs><xf/><xf numFmtId="46"/><xf numFmtId="164"/>"#,
+            r#"<xf numFmtId="21"/><xf numFmtId="165"/><xf numFmtId="166"/>"#,
+            r#"<xf numFmtId="167"/><xf numFmtId="45"/><xf numFmtId="47"/></cellXfs>"#,
+        ),
+    );
+    let doc = read("xlsx", &bytes, &mut native()).unwrap();
+    assert_eq!(
+        first_row(&doc),
+        [
+            plain(&["30:00:00"]),
+            plain(&["30:00"]),
+            plain(&["06:00:00"]),
+            plain(&["1800:00"]),
+            plain(&["1800:00"]),
+            plain(&["108000"]),
+            plain(&["06:00:00"]),
+            plain(&["06:00:00"]),
+        ]
+    );
+    let doc = read("xlsx", &bytes, &mut Context::pure()).unwrap();
+    assert_eq!(
+        first_row(&doc),
+        [
+            plain(&["1.25"]),
+            plain(&["1.25"]),
+            plain(&["06:00:00"]),
+            plain(&["1.25"]),
+            plain(&["1.25"]),
+            plain(&["1.25"]),
+            plain(&["06:00:00"]),
+            plain(&["06:00:00"]),
+        ]
+    );
+}

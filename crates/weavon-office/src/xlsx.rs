@@ -183,6 +183,7 @@ fn read_xlsx_inner(bytes: &[u8], context: &mut Context, tables: Tables) -> Resul
                 &strings,
                 &styles,
                 date1904,
+                context.compat_mode().is_native(),
                 &mut remaining_cells,
                 &mut remaining_text,
             )?
@@ -327,6 +328,7 @@ fn sheet_table(
     strings: &[SharedText],
     styles: &[Font],
     date1904: bool,
+    native: bool,
     remaining_cells: &mut usize,
     remaining_text: &mut u64,
 ) -> Result<Option<Block>> {
@@ -378,7 +380,7 @@ fn sheet_table(
             Some("b") => bool_inlines(&value),
             None | Some("n") => {
                 if let Some(number) = read_double(&value) {
-                    if let Some(dt) = format_excel_date_time(number, num_fmt, date1904) {
+                    if let Some(dt) = format_excel_date_time(number, num_fmt, date1904, native) {
                         text_inlines(&dt)
                     } else {
                         vec![Inline::Str(weavon_core::shared::text_owned(
