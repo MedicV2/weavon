@@ -118,7 +118,8 @@ pub(crate) fn read_fodt(
             ),
         )));
     }
-    if doc.root.child(OFFICE, "styles").is_none()
+    if !context.compat_mode().is_native()
+        && doc.root.child(OFFICE, "styles").is_none()
         && doc.root.child(OFFICE, "automatic-styles").is_none()
     {
         return Err(crate::BoxError::from(crate::parse_err(
@@ -604,6 +605,30 @@ mod tests {
                 Block::code_block(Default::default(), "a b c  d".into()),
                 Block::Para(vec![Inline::Str("e".into()), Inline::Space, code("f g")]),
             ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn native_flat_odt_accepts_a_document_without_styles() -> Result<()> {
+        let input = Sources::from_text(
+            r#"<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+                    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+                    office:mimetype="application/vnd.oasis.opendocument.text" office:version="1.3">
+               <office:body><office:text><text:p>Checked.</text:p></office:text></office:body>
+               </office:document>"#,
+        );
+        let options = ReaderOptions::default();
+        let mut context = Context::pure();
+        assert!(
+            matches!(read_fodt(&input, &options, &mut context).map_err(Error::from),
+            Err(Error::Parse(message)) if message == "Could not read styles")
+        );
+        context.set_compat_mode(weavon_core::CompatMode::Native);
+        let doc = read_fodt(&input, &options, &mut context)?;
+        assert_eq!(
+            doc.blocks,
+            [Block::Para(vec![Inline::Str("Checked.".into())])]
         );
         Ok(())
     }
