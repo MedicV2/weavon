@@ -5,13 +5,13 @@ use crate::doc::CosDoc;
 use crate::edit::{Rect, Rotation, rect_of, rotation_of};
 use crate::error::{CosError, Result};
 use crate::filters::flate_encode;
-use crate::font::{Font, StandardFont};
 use crate::geometry::{Matrix, number};
 use crate::object::{Dict, Name, Object, PdfString};
 use crate::overlay::{Node, Overlay, Stream};
 use crate::page_edit::PageEdit;
 use crate::page_range::PageRange;
 use crate::pages::Page;
+use crate::stamp_font::StampFont;
 
 /// A stamp with its content, its place on the page, its opacity, its
 /// rotation and its layer.
@@ -55,15 +55,14 @@ pub enum StampContent {
     Image(ImageStamp),
 }
 
-/// One line of text in a standard font.
+/// One line of text.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TextStamp {
-    /// The text. A character that the WinAnsi encoding does not have shows
-    /// as `?`.
+    /// The text. The font needs a glyph for each character.
     pub text: String,
     /// The font.
-    pub font: StandardFont,
+    pub font: StampFont,
     /// The font size in points.
     pub size: f64,
     /// The red, green and blue components, each from 0 to 1.
@@ -72,10 +71,10 @@ pub struct TextStamp {
 
 impl TextStamp {
     /// Returns black text.
-    pub fn new(text: impl Into<String>, font: StandardFont, size: f64) -> Self {
+    pub fn new(text: impl Into<String>, font: impl Into<StampFont>, size: f64) -> Self {
         TextStamp {
             text: text.into(),
-            font,
+            font: font.into(),
             size,
             color: [0.0; 3],
         }
@@ -172,15 +171,17 @@ const MARGIN: f64 = 36.0;
 ///
 /// The update puts the content of each page between `q` and `Q`, so a
 /// change of the graphics state in the page content does not change the
-/// stamp. The resources of the stamp get names that the page does not
-/// use.
+/// stamp. The stamp is an `/Artifact` marked-content sequence, so a tagged
+/// PDF keeps it out of its structure. The resources of the stamp get
+/// names that the page does not use.
 ///
 /// # Errors
 ///
 /// [`CosError::Invalid`] for a number that is not finite, an opacity or a
 /// color component outside 0 to 1, a size of 0 or less, empty text, a
-/// character that the font cannot show, image data that does not fit its
-/// size, or JPEG data with no frame header, scan or end of image marker.
+/// character that the font cannot show, an embedded font with no program,
+/// image data that does not fit its size, or JPEG data with no frame
+/// header, scan or end of image marker.
 /// [`CosError::Page`] for a page with no valid `/MediaBox` and no valid
 /// `/CropBox`, or whose `/CropBox` does not overlap its `/MediaBox`.
 /// [`CosError::Pages`] when `pages` does not fit the document, and the
@@ -234,7 +235,7 @@ struct Drawing {
 enum Kind {
     Text {
         font: Object,
-        encoded: Vec<u8>,
+        encoded: PdfString,
         size: f64,
         baseline: f64,
         color: [f64; 3],
@@ -268,19 +269,15 @@ impl Drawing {
                 if text.text.is_empty() {
                     return Err(CosError::Invalid("the stamp text is empty"));
                 }
-                let metrics = Font::standard(text.font);
-                let encoded = metrics.encode(&text.text).ok_or(CosError::Invalid(
-                    "the font has no glyph for a character of the stamp text",
-                ))?;
-                let font = overlay.add(Node::Object(Object::Dict(text.font.dict())))?;
+                let lettering = text.font.letter(overlay, &text.text, text.size)?;
                 Ok(Drawing {
-                    width: metrics.text_width(&encoded) * text.size / 1000.0,
-                    height: (metrics.ascent - metrics.descent) * text.size / 1000.0,
+                    width: lettering.width,
+                    height: lettering.ascent - lettering.descent,
                     kind: Kind::Text {
-                        font: Object::Ref(font),
-                        encoded,
+                        font: lettering.font,
+                        encoded: lettering.encoded,
                         size: text.size,
-                        baseline: -metrics.descent * text.size / 1000.0,
+                        baseline: -lettering.descent,
                         color: text.color,
                     },
                 })
@@ -348,7 +345,7 @@ impl Drawing {
                 "the stamp does not fit in finite page coordinates",
             ));
         }
-        let mut out = b"q\n".to_vec();
+        let mut out = b"/Artifact BMC\nq\n".to_vec();
         if stamp.opacity < 1.0 {
             let mut state = Dict::new();
             state.insert("Type", Object::Name(Name::from("ExtGState")));
@@ -377,10 +374,7 @@ impl Drawing {
                     b"Td",
                     &[Object::Int(0), number(*baseline)],
                 ));
-                out.extend(content::op_bytes(
-                    b"Tj",
-                    &[Object::String(PdfString::literal(encoded.clone()))],
-                ));
+                out.extend(content::op_bytes(b"Tj", &[Object::String(encoded.clone())]));
                 out.extend_from_slice(b"ET\n");
             }
             Kind::Image(image) => {
@@ -399,7 +393,7 @@ impl Drawing {
                 out.extend(content::op_bytes(b"Do", &[Object::Name(name)]));
             }
         }
-        out.extend_from_slice(b"Q\n");
+        out.extend_from_slice(b"Q\nEMC\n");
         Ok(out)
     }
 }

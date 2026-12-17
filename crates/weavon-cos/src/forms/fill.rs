@@ -51,8 +51,9 @@ impl FillOptions {
     }
 }
 
-/// Bits of the `/Ff` entry (ISO 32000-1, Table 226, Table 228 and Table
-/// 230).
+/// Bits of the `/Ff` entry (ISO 32000-1, Table 221, Table 226, Table 228
+/// and Table 230).
+const READ_ONLY: u32 = 1;
 const MULTILINE: u32 = 13;
 const PASSWORD: u32 = 14;
 const NO_TOGGLE_TO_OFF: u32 = 15;
@@ -77,7 +78,8 @@ const RADIOS_IN_UNISON: u32 = 26;
 /// # Errors
 ///
 /// [`CosError::Field`] when no field has a name, when the list names a
-/// field twice, or when a field cannot take its value, such as a
+/// field twice, when a field or the ancestor that it takes `/Ff` from is
+/// read-only, or when a field cannot take its value, such as a
 /// selection that is not an option, a password with no flatten, `Off` for
 /// a radio group that keeps one button on, or an on state that two radio
 /// buttons share when they do not turn on in unison.
@@ -112,6 +114,9 @@ pub fn fill_form(
         let Some((tree, field)) = found else {
             return Err(refuse("the form has no field with this name"));
         };
+        if field.flag(READ_ONLY) {
+            return Err(refuse("the field is read-only"));
+        }
         fill_field(&mut overlay, tree, field, value, options.flatten).map_err(
             |error| match error {
                 CosError::Invalid(reason) => refuse(reason),

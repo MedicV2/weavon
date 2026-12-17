@@ -5,7 +5,7 @@ use weavon::{DiagnosticFormat, Error, Result, byte_source::SliceSource};
 use weavon_cos::{CosDoc, FieldKind, FieldValue, FillValue, FormField, list_form_fields};
 
 use super::MAX_BYTES;
-use super::edit::{invalid, limits, pdf, read};
+use super::edit::{failed, invalid, limits, read, unopened};
 use super::flags::{Flags, usage};
 
 const MAX_DATA: usize = 16 << 20;
@@ -32,8 +32,8 @@ pub(super) fn list(args: &[String]) -> Result<i32> {
         Some(_) => return Err(usage()),
     };
     let source = SliceSource(read(Path::new(file), MAX_BYTES)?);
-    let doc = CosDoc::open(&source, limits(false)).map_err(pdf)?;
-    let fields = list_form_fields(&doc).map_err(pdf)?;
+    let doc = CosDoc::open(&source, limits(false)).map_err(|e| unopened(file, e))?;
+    let fields = list_form_fields(&doc).map_err(failed)?;
     let text = if json {
         fields_json(&fields)
     } else {
@@ -190,7 +190,7 @@ pub(super) fn settings(flags: &Flags<'_>) -> Result<Vec<Setting>> {
             value: UntypedValue::Text(value.into()),
         });
     }
-    if settings.is_empty() {
+    if settings.is_empty() && !flags.on("--flatten") {
         return Err(usage());
     }
     Ok(settings)
@@ -236,7 +236,7 @@ pub(super) fn resolve<'s>(
     doc: &CosDoc<'_>,
     settings: &'s [Setting],
 ) -> Result<Vec<(&'s str, FillValue)>> {
-    let fields = list_form_fields(doc).map_err(pdf)?;
+    let fields = list_form_fields(doc).map_err(failed)?;
     settings
         .iter()
         .map(|setting| {
@@ -244,7 +244,7 @@ pub(super) fn resolve<'s>(
             let field = fields
                 .iter()
                 .find(|field| field.name == *name)
-                .ok_or_else(|| pdf(format!("The form has no field {name}.")))?;
+                .ok_or_else(|| failed(format!("The form has no field {name}.")))?;
             let value = match (field.kind, &setting.value) {
                 (FieldKind::Text, UntypedValue::Text(text)) => FillValue::Text(text.clone()),
                 (FieldKind::Checkbox | FieldKind::Radio, UntypedValue::Bool(on)) => {
@@ -261,14 +261,14 @@ pub(super) fn resolve<'s>(
                     FieldKind::Text | FieldKind::Checkbox | FieldKind::Radio | FieldKind::Choice,
                     _,
                 ) => {
-                    return Err(pdf(format!(
+                    return Err(failed(format!(
                         "Field {name} is a {} field and cannot take this value.",
                         kind_name(field.kind)
                     )));
                 }
                 (_, UntypedValue::Text(text)) => FillValue::Text(text.clone()),
                 (_, _) => {
-                    return Err(pdf(format!(
+                    return Err(failed(format!(
                         "Field {name} is a {} field and takes no value.",
                         kind_name(field.kind)
                     )));
@@ -286,7 +286,7 @@ pub(super) fn confirm(
     flatten: bool,
 ) -> Result<()> {
     let wanted = resolve(source, settings)?;
-    let fields = list_form_fields(output).map_err(pdf)?;
+    let fields = list_form_fields(output).map_err(failed)?;
     for (name, value) in &wanted {
         let field = fields.iter().find(|field| field.name == *name);
         let kept = match field {

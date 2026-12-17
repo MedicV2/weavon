@@ -78,8 +78,12 @@ fn secret_pdf() -> Vec<u8> {
 }
 
 pub(crate) fn secret_target() -> RedactTarget {
+    text_target(SECRET)
+}
+
+pub(crate) fn text_target(text: &str) -> RedactTarget {
     RedactTarget::Text {
-        text: SECRET.to_owned(),
+        text: text.to_owned(),
         ignore_case: true,
     }
 }
@@ -103,8 +107,9 @@ pub(crate) fn redacted(
     (out, stats)
 }
 
-pub(crate) fn report(bytes: &[u8], patterns: &[&str]) -> RedactionReport {
-    verify_redaction(&SliceSource(bytes), patterns, no_repair()).unwrap()
+pub(crate) fn report(bytes: &[u8], texts: &[&str]) -> RedactionReport {
+    let targets: Vec<RedactTarget> = texts.iter().map(|text| text_target(text)).collect();
+    verify_redaction(&SliceSource(bytes), &targets, no_repair()).unwrap()
 }
 
 pub(crate) fn places(report: &RedactionReport) -> Vec<LeakPlace> {
@@ -603,7 +608,12 @@ fn a_redaction_refuses_a_target_that_is_not_valid() {
         );
         assert!(out.is_empty());
     }
-    let error = verify_redaction(&SliceSource(base.as_slice()), &[" "], no_repair()).unwrap_err();
+    let error = verify_redaction(
+        &SliceSource(base.as_slice()),
+        &[text_target(" ")],
+        no_repair(),
+    )
+    .unwrap_err();
     assert!(matches!(error, CosError::Invalid(_)), "{error:?}");
 }
 
@@ -628,7 +638,7 @@ fn a_cancel_stops_a_redaction_and_a_check() {
     .unwrap_err();
     assert!(matches!(error, CosError::Cancelled), "{error:?}");
     assert!(out.is_empty());
-    let error = verify_redaction(&source, &[SECRET], limits).unwrap_err();
+    let error = verify_redaction(&source, &[secret_target()], limits).unwrap_err();
     assert!(matches!(error, CosError::Cancelled), "{error:?}");
 }
 

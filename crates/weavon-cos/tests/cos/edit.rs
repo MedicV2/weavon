@@ -4,10 +4,10 @@ use weavon_core::CancelToken;
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{
     CosDoc, CosError, CosLimits, InfoKey, Object, PageRange, PageRangeError, PdfString, Rect,
-    Rotation, StringForm, Turn, crop_pages, parse_object, rotate_pages, set_info,
+    Rotation, StringForm, Turn, crop_pages, parse_object, reorder_pages, rotate_pages, set_info,
 };
 
-use crate::common::{Pdf, all_contents, no_repair, three_pages};
+use crate::common::{Pdf, all_contents, contains, no_repair, three_pages};
 
 type Edit<'a> = dyn Fn(&CosDoc<'_>, &mut dyn Write) -> Result<(), CosError> + 'a;
 
@@ -161,6 +161,59 @@ fn an_edit_of_a_page_with_indirect_null_values_starts_from_the_ancestor() {
     assert_eq!(
         page_values(&out, b"CropBox"),
         [Some(object("[10 10 50 50]"))]
+    );
+}
+
+#[test]
+fn a_reorder_moves_each_page_under_the_root_with_its_inherited_attributes() {
+    let base = three_pages();
+    let out = edited(&base, &|doc, out| reorder_pages(doc, &range("3,1,2"), out));
+    let source = SliceSource(out.as_slice());
+    let doc = CosDoc::open(&source, no_repair()).unwrap();
+    let pages = doc.pages().unwrap();
+    assert_eq!(
+        pages.iter().map(|page| page.r.num).collect::<Vec<_>>(),
+        [5, 3, 4]
+    );
+    assert_eq!(
+        all_contents(&doc),
+        [&b"(page three) Tj"[..], b"(page one) Tj", b"(page two) Tj"]
+    );
+    assert_eq!(rotations(&out), ints(&[180, 90, 180]));
+    assert_eq!(
+        page_values(&out, b"MediaBox"),
+        [
+            Some(object("[0 0 100 100]")),
+            Some(object("[0 0 612 792]")),
+            Some(object("[0 0 612 792]"))
+        ]
+    );
+    assert_eq!(
+        page_values(&out, b"Resources")[1..],
+        [Some(object("9 0 R")), Some(object("9 0 R"))]
+    );
+    let update = &out[base.len() - 1..];
+    for (num, written) in [(2, true), (3, false), (4, true), (5, true), (11, false)] {
+        assert_eq!(
+            contains(update, format!("\n{num} 0 obj").as_bytes()),
+            written,
+            "{num}"
+        );
+    }
+}
+
+#[test]
+fn a_reorder_must_list_each_page_once() {
+    let error = edit_error(&three_pages(), &|doc, out| {
+        reorder_pages(doc, &range("2,1"), out)
+    });
+    assert!(matches!(error, CosError::Invalid(_)), "{error:?}");
+    let error = edit_error(&three_pages(), &|doc, out| {
+        reorder_pages(doc, &range("1,2,3,1"), out)
+    });
+    assert!(
+        matches!(error, CosError::Pages(PageRangeError::Duplicate(1))),
+        "{error:?}"
     );
 }
 

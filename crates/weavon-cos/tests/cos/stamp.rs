@@ -1,8 +1,9 @@
 use weavon_core::CancelToken;
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{
-    CosDoc, CosError, CosLimits, Dict, ImageStamp, Layer, Object, PageRange, Placement, Stamp,
-    StampContent, StampImage, StandardFont, TextStamp, stamp_pages,
+    CosDoc, CosError, CosLimits, Dict, EmbeddedFont, ImageStamp, Indirect, Layer, Object,
+    PageRange, Placement, Stamp, StampContent, StampFont, StampImage, StandardFont, TextStamp,
+    stamp_pages,
 };
 
 use crate::common::{Pdf, contains, no_repair, three_pages, zlib};
@@ -173,6 +174,84 @@ fn a_text_stamp_goes_over_each_page_between_balanced_q_and_q() {
         for original in ["page one", "page two", "page three"] {
             assert!(text.contains(original), "{text:?}");
         }
+    }
+}
+
+const PROGRAM: &[u8] = b"a TrueType program that the stamp does not read";
+
+fn embedded() -> EmbeddedFont {
+    let mut font = EmbeddedFont::new("Arimo Regular", PROGRAM.to_vec());
+    for (index, c) in "Łódź 7".chars().enumerate() {
+        font.glyphs.insert(c, (index as u16 + 1, 500.0));
+    }
+    font.ascent = 905.0;
+    font.descent = -212.0;
+    font.cap_height = 716.0;
+    font.bbox = [-60.0, -212.0, 1000.0, 905.0];
+    font
+}
+
+fn embedded_stamp(text: &str, font: EmbeddedFont) -> Stamp {
+    let font = StampFont::Embedded(font);
+    Stamp::new(StampContent::Text(TextStamp::new(text, font, 30.0)))
+}
+
+#[test]
+fn an_embedded_font_stamp_is_an_artifact_in_a_type0_font() {
+    let base = text_pages();
+    let out = stamped(&base, &all(), &embedded_stamp("Łódź 7", embedded()));
+    let source = SliceSource(out.as_slice());
+    let doc = CosDoc::open(&source, no_repair()).unwrap();
+    let get = |value: &Object| match doc.resolve(value).unwrap() {
+        Indirect::Object(Object::Dict(dict)) => (dict, Vec::new()),
+        Indirect::Stream(stream) => (stream.dict.clone(), doc.decode_stream(&stream).unwrap()),
+        other => panic!("{other:?}"),
+    };
+    let name = |value: &str| Some(Object::Name(value.into()));
+    for (number, streams) in page_streams(&out).iter().enumerate() {
+        let last = streams.last().unwrap();
+        assert!(contains(last, b"Q\n/Artifact BMC\nq\n"), "{last:?}");
+        assert!(last.ends_with(b"Q\nEMC\n"), "{last:?}");
+        assert!(
+            contains(last, b"<000100020003000400050006> Tj"),
+            "two bytes for each glyph ID: {last:?}"
+        );
+        let (fonts, _) = get(resources(&out, number).get(b"Font").unwrap());
+        let (font, _) = get(fonts.get(b"F1").unwrap());
+        assert_eq!(font.get(b"Subtype").cloned(), name("Type0"));
+        assert_eq!(font.get(b"Encoding").cloned(), name("Identity-H"));
+        let base_font = font.get(b"BaseFont").unwrap().as_name().unwrap().as_bytes();
+        assert!(base_font[..6].iter().all(u8::is_ascii_uppercase));
+        assert_eq!(&base_font[6..], b"+ArimoRegular");
+        let (_, cmap) = get(font.get(b"ToUnicode").unwrap());
+        assert!(contains(&cmap, b"<0001> <0141>\n"), "{cmap:?}");
+        assert!(contains(&cmap, b"<0004> <017A>\n"), "{cmap:?}");
+        let descendants = font.get(b"DescendantFonts").unwrap().as_array().unwrap();
+        let (cid_font, _) = get(&descendants[0]);
+        assert_eq!(cid_font.get(b"Subtype").cloned(), name("CIDFontType2"));
+        assert_eq!(cid_font.get(b"CIDToGIDMap").cloned(), name("Identity"));
+        let (descriptor, _) = get(cid_font.get(b"FontDescriptor").unwrap());
+        assert_eq!(descriptor.get(b"FontName"), font.get(b"BaseFont"));
+        let (program, data) = get(descriptor.get(b"FontFile2").unwrap());
+        assert_eq!(program.get_int(b"Length1"), Some(PROGRAM.len() as i64));
+        assert_eq!(data, PROGRAM);
+    }
+    let plain = stamped(&base, &all(), &text_stamp("DRAFT", 24.0));
+    let last = page_streams(&plain)[0].last().unwrap().clone();
+    assert!(contains(&last, b"/Artifact BMC\nq\n"), "{last:?}");
+    assert!(matches!(
+        stamp_error(&base, &embedded_stamp("Łódź 8", embedded())),
+        CosError::Invalid(_)
+    ));
+    let mut empty = embedded();
+    empty.program.clear();
+    let mut endless = embedded();
+    endless.ascent = f64::INFINITY;
+    for font in [empty, endless] {
+        assert!(matches!(
+            stamp_error(&base, &embedded_stamp("7", font)),
+            CosError::Invalid(_)
+        ));
     }
 }
 

@@ -74,6 +74,8 @@ mod serialize;
 #[cfg(feature = "document")]
 mod stamp;
 #[cfg(feature = "document")]
+mod stamp_font;
+#[cfg(feature = "document")]
 mod stream;
 #[cfg(feature = "document")]
 mod text;
@@ -84,7 +86,9 @@ mod xref;
 pub use {
     assemble::{extract_pages, merge_documents, repair_document},
     doc::CosDoc,
-    edit::{InfoKey, Rect, Rotation, Turn, crop_pages, rect_of, rotate_pages, set_info},
+    edit::{
+        InfoKey, Rect, Rotation, Turn, crop_pages, rect_of, reorder_pages, rotate_pages, set_info,
+    },
     error::CosError,
     font::StandardFont,
     forms::{
@@ -106,5 +110,6 @@ pub use {
     stamp::{
         ImageStamp, Layer, Placement, Stamp, StampContent, StampImage, TextStamp, stamp_pages,
     },
+    stamp_font::{EmbeddedFont, StampFont},
     xref::{Revision, XrefEntry, XrefKind},
 };

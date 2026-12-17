@@ -791,6 +791,7 @@ dependencies = [
  "weavon-data",
  "weavon-docx",
  "weavon-embed",
+ "weavon-font",
  "weavon-harness",
  "weavon-highlight",
  "weavon-layout",

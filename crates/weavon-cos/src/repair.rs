@@ -3,7 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use weavon_core::byte_source::{ByteSource, SliceSource};
 
 use crate::cursor::{Cursor, read_range};
-use crate::doc::CosDoc;
+use crate::doc::{CosDoc, encrypts};
 use crate::error::{CosError, Result, skip_damage};
 use crate::lexer::{is_regular, is_whitespace};
 use crate::limits::{CosLimits, Limit};
@@ -84,12 +84,17 @@ pub(crate) fn headers_and_trailer(
         window.drain(..drop);
         base += drop as u64;
     }
+    let mut newest = None;
     for &at in trailers.iter().rev() {
-        if let Some(trailer) = read_trailer(src, at, limits)? {
-            return Ok(Some(trailer));
+        match read_trailer(src, at, limits)? {
+            Some(trailer) if encrypts(&trailer) => return Err(CosError::Encrypted),
+            Some(trailer) => {
+                newest.get_or_insert(trailer);
+            }
+            None => {}
         }
     }
-    Ok(None)
+    Ok(newest)
 }
 
 fn read_trailer(src: &dyn ByteSource, at: u64, limits: &CosLimits) -> Result<Option<Dict>> {
@@ -164,6 +169,9 @@ pub(crate) fn inspect(doc: &CosDoc<'_>) -> Result<Findings> {
                 findings.add_compressed(doc, r.num)?;
             }
             Some(Indirect::Stream(stream)) if stream.dict.has_name(b"Type", b"XRef") => {
+                if encrypts(&stream.dict) {
+                    return Err(CosError::Encrypted);
+                }
                 findings.xref_dict = Some(stream.dict)
             }
             Some(Indirect::Object(Object::Dict(dict))) if dict.has_name(b"Type", b"Catalog") => {

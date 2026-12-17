@@ -21,6 +21,7 @@ This folder holds the release checks that measure an editor and an agent, and no
 | `pdf_reference.py` | The reference edit of each PDF operation |
 | `pdf_edit_corpus.py` | The PDF gate, with 10 operations of 50 cases each, and `verify-redaction` |
 | `pdf_corpus.lock` | The frozen SHA-256 of the PDF cases and their inputs |
+| `pdf_weavon.py` | The adapter that runs `weavon pdf` on each PDF case and checks each output with Poppler and a cross-reference check |
 | `agent_eval.py` | The run-log reader, the scores, the result table, and the `generate`, `run-weavon`, and `verify` commands of the agent benchmark |
 | `agent_fixtures.py` | The input files and the answer key of each agent task and of the clause 4.2 job |
 | `agent_verify.py` | The check of each agent task. It reads the output files and the answer of a run. |
@@ -28,6 +29,7 @@ This folder holds the release checks that measure an editor and an agent, and no
 | `tasks_v032.json` | The frozen task file. It has 10 Weavon tasks, 10 general tasks, the gates, the clause 4.2 job, and the SHA-256 of the input files. |
 | `tasks_v032.lock` | The SHA-256 of `tasks_v032.json`, in the format of `shasum -a 256 -c` |
 | `test_evals.py` | The tests of the edit gates and the scores. Each gate must pass its reference edit and fail each planted fault. |
+| `test_pdf_weavon.py` | The tests of the commands and of the cross-reference check of `pdf_weavon.py` |
 | `test_agent_eval.py` | The tests of the agent tasks. Each check must pass a reference solution and fail each planted fault. |
 
 ## Test an editor with an edit gate
@@ -50,7 +52,24 @@ The command prints one line for each fault. The last line gives the number of ca
 
 For the PDF gate, use `pdf_edit_corpus.py` with the same commands. To check one redacted file, run `pdf_edit_corpus.py verify-redaction FILE TERM...`.
 
-Weavon has no `weavon edit` or `weavon pdf` command yet. So no adapter connects the gates to Weavon. The `reference` command writes the reference edit of each case, so you can see the expected outputs.
+The `reference` command writes the reference edit of each case, so you can see the expected outputs.
+
+## Test `weavon pdf` with the PDF gate
+
+Build Weavon with the `pdf-edit` feature, then run the adapter. Poppler `pdftotext` must be on the `PATH`.
+
+```sh
+cargo build --release -p weavon-cli --features pdf-edit
+python3 tools/evals/pdf_weavon.py target/release/weavon CORPUS
+```
+
+The adapter writes the corpus to `CORPUS`, and runs one `weavon pdf` command for each case. A `flatten` case runs `weavon pdf fill FILE --flatten`. Then the adapter checks each output in three ways:
+
+- The cross-reference check follows each `startxref` and `/Prev` section. Each in-use entry must point at its object, and each reference from the catalog must have an in-use entry.
+- Poppler `pdftotext` must read the output with no message. Its text must not hold a redacted term.
+- `pdf_edit_corpus.py verify` checks the case.
+
+The command exits with 0 only when each of the 500 cases passes each check.
 
 ## What an edit gate checks
 

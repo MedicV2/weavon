@@ -345,14 +345,12 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
     work.write("form.pdf", &form);
     work.write(
         "values.json",
-        br#"{"langs": ["en", "de"], "agree": true, "id": 7}"#,
+        br#"{"langs": ["en", "de"], "agree": true, "name": 7}"#,
     );
     work.ok(&[
         "pdf",
         "fill",
         "form.pdf",
-        "--set",
-        "name=Ada Lovelace",
         "--set=size=Large",
         "--data",
         "values.json",
@@ -363,17 +361,18 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
     assert!(filled.starts_with(&form));
     assert_eq!(
         work.ok(&["pdf", "forms", "filled.pdf"]),
-        "Field: name\nType: text\nValue: Ada Lovelace\nFlags: required\n\n\
+        "Field: name\nType: text\nValue: 7\nFlags: required\n\n\
          Field: agree\nType: checkbox\nValue: Yes\nOptions: Yes\n\n\
          Field: size\nType: choice\nValue: L\nOptions: S, M, L (Large)\n\n\
          Field: langs\nType: choice\nValue: en, de\nOptions: en, fr, de\n\n\
-         Field: id\nType: text\nValue: 7\nFlags: read-only\n"
+         Field: id\nType: text\nValue: A-1\nFlags: read-only\n"
     );
 
     for (args, named) in [
         (&["--set", "nope=1"][..], "nope"),
         (&["--set", "size=XL"], "size"),
         (&["--data", "bad.json"], "name"),
+        (&["--set", "id=7"], "read-only"),
     ] {
         work.write("bad.json", br#"{"name": true}"#);
         let mut all = vec!["pdf", "fill", "form.pdf"];
@@ -413,6 +412,26 @@ fn fill_sets_values_that_survive_a_reopen_and_refuses_an_unknown_field() {
         shown.contains("Term 1 remains in the text of page 1."),
         "{shown}"
     );
+}
+
+#[test]
+fn fill_flatten_with_no_value_draws_the_values_that_the_form_holds() {
+    let work = Work::new("flatten-only");
+    let form = form_pdf(false);
+    work.write("form.pdf", &form);
+    work.ok(&["pdf", "fill", "form.pdf", "--flatten", "-o", "flat.pdf"]);
+    assert!(work.read("flat.pdf").starts_with(&form));
+    assert_eq!(
+        work.ok(&["pdf", "forms", "flat.pdf"]),
+        "The file has no form fields.\n"
+    );
+    let shown = work.fails(&["pdf", "verify-redaction", "flat.pdf", "--term", "A-1"]);
+    assert!(
+        shown.contains("Term 1 remains in the text of page 1."),
+        "{shown}"
+    );
+    work.fails(&["pdf", "fill", "form.pdf", "-o", "out.pdf"]);
+    work.untouched("form.pdf", &form);
 }
 
 #[test]
@@ -509,7 +528,7 @@ fn stamp_draws_on_the_selected_pages_and_keeps_the_structure_tree() {
     let shows = |doc: &CosDoc<'_>, page: &Page| {
         decoded_contents(doc, page)
             .iter()
-            .any(|data| data.windows(7).any(|w| w == b"(DRAFT)"))
+            .any(|data| data.windows(13).any(|w| w == b"/Artifact BMC"))
     };
     let pages = after.pages().unwrap();
     assert!(!shows(&after, &pages[0]));
@@ -669,6 +688,102 @@ fn redact_by_region_and_in_place_keeps_an_undo_copy() {
     assert_eq!(work.read(&undo), input);
     work.ok(&["pdf", "verify-redaction", "input.pdf", "--term", "Zebra42"]);
     work.fails(&["pdf", "verify-redaction", "input.pdf", "--term", "Hello"]);
+}
+
+fn clipped_pdf() -> Vec<u8> {
+    let content = b"q 0 0 1 1 re W n BT /F1 12 Tf 300 300 Td (Clipped) Tj ET Q \
+        BT /F1 12 Tf 72 700 Td (Hello Zebra42 world) Tj ET";
+    build(&[
+        (1, "<</Type /Catalog /Pages 2 0 R>>", None),
+        (2, "<</Type /Pages /Kids [3 0 R] /Count 1>>", None),
+        (
+            3,
+            "<</Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R \
+             /Resources <</Font <</F1 5 0 R>>>>>>",
+            None,
+        ),
+        (4, "", Some(&content[..])),
+        (5, FONT, None),
+    ])
+}
+
+#[test]
+fn verify_redaction_finds_a_clipped_or_overlapping_glyph_in_a_rect() {
+    let work = Work::new("area");
+    let input = clipped_pdf();
+    work.write("input.pdf", &input);
+    let clipped = "1:290,290,400,320";
+    let descender = "1:72,697,80,698";
+    for rect in [clipped, descender] {
+        let error = work.fails(&["pdf", "verify-redaction", "input.pdf", "--rect", rect]);
+        assert_eq!(
+            error,
+            "The file did not pass the redaction check.\nArea 1 of page 1 still holds content.\n"
+        );
+    }
+    let report = work.ok(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--rect",
+        "1:0,0,50,50",
+    ]);
+    assert_eq!(
+        report,
+        "No term or area content remains, and each object was checked.\n"
+    );
+    let error = work.fails(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--term",
+        "clipped",
+        "--rect",
+        "1:0,0,50,50",
+        "--rect",
+        clipped,
+    ]);
+    assert_eq!(
+        error,
+        "The file did not pass the redaction check.\n\
+         Term 1 remains at byte offset 311.\n\
+         Term 1 remains in the data of stream 4 0.\n\
+         Term 1 remains in the text of page 1.\n\
+         Area 2 of page 1 still holds content.\n"
+    );
+    let error = work.fails(&[
+        "pdf",
+        "verify-redaction",
+        "input.pdf",
+        "--rect",
+        "2:0,0,9,9",
+    ]);
+    assert!(
+        error.starts_with("Cannot check input.pdf because "),
+        "{error}"
+    );
+    work.ok(&[
+        "pdf",
+        "redact",
+        "input.pdf",
+        "--rect",
+        clipped,
+        "--rect",
+        descender,
+        "-o",
+        "area.pdf",
+    ]);
+    work.ok(&[
+        "pdf",
+        "verify-redaction",
+        "area.pdf",
+        "--rect",
+        clipped,
+        "--rect",
+        descender,
+    ]);
+    work.fails(&["pdf", "verify-redaction", "area.pdf", "--term", "Zebra42"]);
+    work.untouched("input.pdf", &input);
 }
 
 #[test]

@@ -188,6 +188,20 @@ fn an_encrypted_file_is_refused() {
 }
 
 #[test]
+fn an_update_cannot_drop_the_encryption_of_an_older_revision() {
+    let mut pdf = Pdf::with_catalog();
+    pdf.object(9, "<</Filter /Standard /V 2>>");
+    pdf.xref_table("/Root 1 0 R /Encrypt 9 0 R");
+    pdf.object(3, "(plain)");
+    pdf.xref_table("/Root 1 0 R");
+    let source = SliceSource(pdf.bytes);
+    assert!(matches!(
+        CosDoc::open(&source, CosLimits::default()),
+        Err(CosError::Encrypted)
+    ));
+}
+
+#[test]
 fn an_indirect_length_and_a_wrong_length_both_find_the_stream_data() {
     let mut pdf = Pdf::with_catalog();
     pdf.stream_with_length(5, "", "6 0 R", b"indirect")

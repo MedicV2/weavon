@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use weavon::{Error, Result, byte_source::SliceSource, shared::sha256_hex};
 use weavon_cos::{
-    CosDoc, CosLimits, FillOptions, InfoKey, OptimizeOptions, PageRange, Placement, Rect,
-    RedactOptions, RedactTarget, Rotation, Stamp, StampContent, StandardFont, TextStamp, Turn,
-    crop_pages, extract_pages, fill_form, merge_documents, optimize_pdf, redact_pdf,
+    CosDoc, CosError, CosLimits, FillOptions, InfoKey, OptimizeOptions, PageRange, Placement, Rect,
+    RedactOptions, RedactTarget, Rotation, Stamp, StampContent, StampFont, TextStamp, Turn,
+    crop_pages, extract_pages, fill_form, merge_documents, optimize_pdf, redact_pdf, reorder_pages,
     repair_document, rotate_pages, set_info, stamp_pages,
 };
 
@@ -24,16 +24,10 @@ pub(super) enum Edit<'a> {
     Reorder(PageRange),
     Merge,
     Repair,
-    Fill {
-        values: Vec<Setting>,
-        flatten: bool,
-    },
-    Stamp(PageRange, Stamp),
+    Fill { values: Vec<Setting>, flatten: bool },
+    Stamp(PageRange, Box<Stamp>),
     Optimize,
-    Redact {
-        targets: Vec<RedactTarget>,
-        terms: Vec<&'a str>,
-    },
+    Redact(Vec<RedactTarget>),
 }
 
 enum Destination<'a> {
@@ -48,12 +42,36 @@ struct Job<'a> {
     expected: Option<&'a str>,
 }
 
-pub(super) fn pdf(error: impl std::fmt::Display) -> Error {
-    Error::Pdf(error.to_string().into())
+fn sentence(text: impl std::fmt::Display) -> String {
+    let text = text.to_string();
+    let mut chars = text.chars();
+    let head: String = chars
+        .next()
+        .into_iter()
+        .flat_map(char::to_uppercase)
+        .collect();
+    let stop = if text.ends_with('.') { "" } else { "." };
+    format!("{head}{}{stop}", chars.as_str())
+}
+
+pub(super) fn failed(error: impl std::fmt::Display) -> Error {
+    Error::App(sentence(error).into())
+}
+
+pub(super) fn unopened(file: &str, error: CosError) -> Error {
+    failed(format_args!("cannot open {file} because {error}"))
+}
+
+fn page_list(list: &str) -> Result<PageRange> {
+    list.parse().map_err(|e| Error::Option(sentence(e).into()))
+}
+
+fn io(path: &Path, operation: &str) -> impl Fn(std::io::Error) -> Error {
+    move |e| weavon::error::io_error(&path.to_string_lossy(), operation, &e)
 }
 
 pub(super) fn invalid() -> Error {
-    pdf("The edited PDF did not pass verification.")
+    failed("The edited PDF did not pass verification.")
 }
 
 fn allowed(command: &str) -> &'static [&'static str] {
@@ -105,7 +123,7 @@ fn parse(args: &[String]) -> Result<Job<'_>> {
         (false, None, _) => Destination::Copy(Path::new(file).with_extension("edited.pdf")),
     };
     let pages = match flags.one("--pages") {
-        Some(list) => list.parse().map_err(pdf)?,
+        Some(list) => page_list(list)?,
         None => PageRange::all(),
     };
     let op = match (command.as_str(), &files[1..]) {
@@ -136,20 +154,17 @@ fn parse(args: &[String]) -> Result<Job<'_>> {
             .ok_or_else(usage)?;
             Edit::Info(field, text)
         }
-        ("extract", [list]) => Edit::Extract(list.parse().map_err(pdf)?),
-        ("reorder", [list]) => Edit::Reorder(list.parse().map_err(pdf)?),
+        ("extract", [list]) => Edit::Extract(page_list(list)?),
+        ("reorder", [list]) => Edit::Reorder(page_list(list)?),
         ("merge", [_, ..]) => Edit::Merge,
         ("repair", []) => Edit::Repair,
         ("fill", []) => Edit::Fill {
             values: forms::settings(&flags)?,
             flatten: flags.on("--flatten"),
         },
-        ("stamp", []) => Edit::Stamp(pages, stamp(&flags)?),
+        ("stamp", []) => Edit::Stamp(pages, Box::new(stamp(&flags)?)),
         ("optimize", []) => Edit::Optimize,
-        ("redact", []) => {
-            let (targets, terms) = redact::targets(&flags)?;
-            Edit::Redact { targets, terms }
-        }
+        ("redact", []) => Edit::Redact(redact::targets(&flags)?),
         _ => return Err(usage()),
     };
     let files = match op {
@@ -188,7 +203,8 @@ fn stamp(flags: &Flags<'_>) -> Result<Stamp> {
         None if matches!(placement, Placement::Center | Placement::Diagonal) => 48.0,
         None => 12.0,
     };
-    let content = TextStamp::new(text, StandardFont::Helvetica, size);
+    let font = StampFont::Embedded(super::font::arimo(text)?);
+    let content = TextStamp::new(text, font, size);
     let mut stamp = Stamp::new(StampContent::Text(content));
     stamp.placement = placement;
     if let Some(opacity) = flags.one("--opacity") {
@@ -221,16 +237,19 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
                 .expected
                 .is_some_and(|hash| !sha256_hex(&bytes).eq_ignore_ascii_case(hash))
         {
-            return Err(pdf("The SHA-256 digest does not match the file."));
+            return Err(failed("The SHA-256 digest does not match the file."));
         }
         remaining -= bytes.len();
         sources.push(SliceSource(bytes));
     }
-    let docs = sources
+    let docs = job
+        .files
         .iter()
-        .map(|s| CosDoc::open(s, limits(matches!(job.op, Edit::Repair))))
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .map_err(pdf)?;
+        .zip(&sources)
+        .map(|(file, s)| {
+            CosDoc::open(s, limits(matches!(job.op, Edit::Repair))).map_err(|e| unopened(file, e))
+        })
+        .collect::<Result<Vec<_>>>()?;
     let mut bytes = Vec::new();
     write(&job.op, &docs, &mut bytes)?;
     let input = Path::new(job.files[0]);
@@ -245,15 +264,17 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
     }
     drop(bytes);
     let result = SliceSource(saved);
-    let output = CosDoc::open(&result, limits(false)).map_err(pdf)?;
+    let output = CosDoc::open(&result, limits(false)).map_err(failed)?;
     super::verify::verify(&job.op, &docs, &output, &sources, &result.0)?;
     for (file, source) in job.files.iter().zip(&sources) {
         if read(Path::new(file), source.0.len())? != source.0 {
-            return Err(pdf("An input file changed during the edit."));
+            return Err(failed("An input file changed during the edit."));
         }
     }
     match job.dest {
-        Destination::Copy(_) => fs::hard_link(&staged.0, dest).map_err(pdf)?,
+        Destination::Copy(_) => {
+            fs::hard_link(&staged.0, dest).map_err(io(dest, "createFileLink"))?
+        }
         Destination::Replace(hash) => {
             let _lock = TempFile::lock(input)?;
             let undo = input.with_extension(format!("{}.undo", hash.to_ascii_lowercase()));
@@ -266,15 +287,15 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
                 Err(e)
                     if e.kind() == ErrorKind::AlreadyExists
                         && read(&undo, sources[0].0.len())? == sources[0].0 => {}
-                Err(e) => return Err(pdf(e)),
+                Err(e) => return Err(io(&undo, "createFileLink")(e)),
             }
             sync_parent(&undo)?;
             if read(input, sources[0].0.len())? != sources[0].0 {
-                return Err(pdf("The source changed before replacement."));
+                return Err(failed("The source changed before replacement."));
             }
-            fs::rename(&staged.0, input).map_err(pdf)?;
+            fs::rename(&staged.0, input).map_err(io(input, "renameFile"))?;
             sync_parent(input)?;
-            if matches!(job.op, Edit::Redact { .. }) {
+            if matches!(job.op, Edit::Redact(_)) {
                 let note = format!("The undo copy {} keeps the removed text.\n", undo.display());
                 let _ = crate::stderr::text(&note);
             }
@@ -289,15 +310,8 @@ fn write(op: &Edit<'_>, docs: &[CosDoc<'_>], out: &mut Vec<u8>) -> Result<()> {
         Edit::Rotate(range, rotation) => rotate_pages(doc, range, Turn::To(*rotation), out),
         Edit::Crop(range, rect) => crop_pages(doc, range, *rect, out),
         Edit::Info(key, text) => set_info(doc, &[(*key, Some(text))], out),
-        Edit::Extract(range) | Edit::Reorder(range) => {
-            if matches!(*op, Edit::Reorder(_)) {
-                let count = doc.pages().map_err(pdf)?.len();
-                if range.resolve(count).map_err(pdf)?.len() != count {
-                    return Err(Error::Option("List each page once for reorder.".into()));
-                }
-            }
-            extract_pages(doc, range, out)
-        }
+        Edit::Extract(range) => extract_pages(doc, range, out),
+        Edit::Reorder(range) => reorder_pages(doc, range, out),
         Edit::Merge => {
             merge_documents(&docs.iter().collect::<Vec<_>>(), &limits(false), out)
         }
@@ -313,21 +327,21 @@ fn write(op: &Edit<'_>, docs: &[CosDoc<'_>], out: &mut Vec<u8>) -> Result<()> {
         }
         Edit::Stamp(range, stamp) => stamp_pages(doc, range, stamp, out),
         Edit::Optimize => optimize_pdf(doc, &OptimizeOptions::default(), out).map(|_| ()),
-        Edit::Redact { targets, .. } => {
-            let stats = redact_pdf(doc, targets, &RedactOptions::default(), out).map_err(pdf)?;
+        Edit::Redact(targets) => {
+            let stats = redact_pdf(doc, targets, &RedactOptions::default(), out).map_err(failed)?;
             if stats.unchecked != 0 {
                 let streams = match stats.unchecked {
                     1 => "1 stream".to_owned(),
                     n => format!("{n} streams"),
                 };
-                return Err(pdf(format!(
+                return Err(failed(format!(
                     "The redaction could not read {streams}, so a term can remain in the file. Nothing was written."
                 )));
             }
             Ok(())
         }
     }
-    .map_err(pdf)
+    .map_err(failed)
 }
 
 #[cfg(unix)]
@@ -338,7 +352,7 @@ fn sync_parent(path: &Path) -> Result<()> {
         .unwrap_or(Path::new("."));
     fs::File::open(dir)
         .and_then(|dir| dir.sync_all())
-        .map_err(pdf)
+        .map_err(io(dir, "withFile"))
 }
 
 #[cfg(not(unix))]
@@ -363,11 +377,11 @@ impl TempFile {
 
     fn write(dest: &Path, bytes: &[u8]) -> Result<Self> {
         let mut nonce = [0u8; 16];
-        getrandom::fill(&mut nonce).map_err(pdf)?;
+        getrandom::fill(&mut nonce).map_err(failed)?;
         let path = dest.with_file_name(format!(".weavon-{:032x}.tmp", u128::from_ne_bytes(nonce)));
-        let (temp, mut file) = Self::create(path).map_err(pdf)?;
-        file.write_all(bytes).map_err(pdf)?;
-        file.sync_all().map_err(pdf)?;
+        let (temp, mut file) = Self::create(path).map_err(io(dest, "withBinaryFile"))?;
+        file.write_all(bytes).map_err(io(dest, "withBinaryFile"))?;
+        file.sync_all().map_err(io(dest, "withBinaryFile"))?;
         Ok(temp)
     }
 
@@ -378,12 +392,12 @@ impl TempFile {
         let path = input.with_file_name(name);
         match Self::create(path.clone()) {
             Ok((lock, _)) => Ok(lock),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(pdf(format!(
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => Err(failed(format!(
                 "Another in-place edit of {} is running. If no edit runs, delete {}.",
                 input.display(),
                 path.display()
             ))),
-            Err(e) => Err(pdf(e)),
+            Err(e) => Err(io(&path, "withFile")(e)),
         }
     }
 }

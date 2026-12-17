@@ -452,6 +452,43 @@ fn a_fill_refuses_a_value_that_the_field_cannot_take() {
 }
 
 #[test]
+fn a_fill_refuses_a_read_only_field_and_a_kid_that_inherits_the_flag() {
+    let base = form_pdf(&[
+        REMOVE_SIGNATURE,
+        ("/T (name)", "/T (name) /Ff 1"),
+        ("<</T (address)", "<</T (address) /Ff 1"),
+        ("/Parent 16 0 R /Ff 4096", "/Parent 16 0 R"),
+    ]);
+    for values in [
+        &[("name", text("x"))][..],
+        &[("address.city", text("y"))],
+        &[("agree", FillValue::Checked(true)), ("name", text("x"))],
+    ] {
+        let error = fill_error(&base, values);
+        assert!(
+            matches!(&error, CosError::Field { name, reason }
+                if name == values[values.len() - 1].0 && reason.contains("read-only")),
+            "{error:?}"
+        );
+    }
+    let cleared = form_pdf(&[
+        ("<</T (address)", "<</T (address) /Ff 1"),
+        ("/Parent 16 0 R /Ff 4096", "/Parent 16 0 R /Ff 0"),
+    ]);
+    let out = fill(
+        &cleared,
+        &[("address.city", text("Paris"))],
+        &FillOptions::default(),
+    );
+    assert_eq!(
+        field(&fields(&out), "address.city").value,
+        Some(FieldValue::Text("Paris".to_owned()))
+    );
+    let flat = fill(&base, &[], &FillOptions::flatten());
+    assert!(fields(&flat).is_empty());
+}
+
+#[test]
 fn a_check_box_with_no_appearance_gets_a_check_mark_for_yes() {
     let base = form_pdf(&[("/AP <</N <</Yes 40 0 R /Off 41 0 R>>>>", "")]);
     assert!(field(&fields(&base), "agree").options.is_empty());

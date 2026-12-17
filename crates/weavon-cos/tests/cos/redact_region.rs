@@ -1,6 +1,6 @@
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{
-    CosDoc, CosError, CosLimits, Limit, Rect, RedactOptions, RedactTarget, redact_pdf,
+    CosDoc, CosError, CosLimits, LeakPlace, Limit, Rect, RedactOptions, RedactTarget, redact_pdf,
     verify_redaction,
 };
 
@@ -423,6 +423,70 @@ fn a_region_removes_a_shading_that_its_clip_puts_in_the_region() {
     assert!(page_content(&out).contains("/Sh1 sh"));
 }
 
+fn area(page: usize, x0: f64, y0: f64, x1: f64, y1: f64) -> RedactTarget {
+    RedactTarget::Region {
+        page,
+        rect: Rect::new(x0, y0, x1, y1).unwrap(),
+    }
+}
+
+fn areas_found(bytes: &[u8], targets: &[RedactTarget]) -> Vec<(usize, LeakPlace)> {
+    verify_redaction(&SliceSource(bytes), targets, no_repair())
+        .unwrap()
+        .leaks
+        .iter()
+        .map(|leak| (leak.target, leak.place))
+        .collect()
+}
+
+#[test]
+fn a_region_check_finds_a_clipped_glyph_an_edge_an_image_and_an_annotation() {
+    let content = b"q 0 0 1 1 re W n BT /F1 12 Tf 300 300 Td (Clipped) Tj ET Q \
+        BT /F1 12 Tf 72 700 Td (Hello) Tj ET q 50 0 0 50 400 100 cm /Im1 Do Q";
+    let bytes = page_with(
+        "<</Font <</F1 9 0 R>> /XObject <</Im1 10 0 R>>>> /Annots [11 0 R]",
+        content,
+        &[
+            (
+                10,
+                "/Type /XObject /Subtype /Image /Width 1 /Height 1 \
+                 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                Some(b"\x00"),
+            ),
+            (
+                11,
+                "<</Type /Annot /Subtype /Square /Rect [505 505 520 520]>>",
+                None,
+            ),
+        ],
+    );
+    let targets = [
+        area(1, 290.0, 290.0, 400.0, 320.0),
+        area(1, 72.0, 697.0, 80.0, 698.0),
+        area(1, 420.0, 120.0, 430.0, 130.0),
+        area(1, 500.0, 500.0, 510.0, 510.0),
+        area(1, 0.0, 0.0, 50.0, 50.0),
+    ];
+    let page = LeakPlace::Area { page: 1 };
+    assert_eq!(
+        areas_found(&bytes, &targets),
+        [(0, page), (1, page), (2, page), (3, page)]
+    );
+    let (out, _) = redacted(&bytes, &targets, &RedactOptions::default());
+    assert_eq!(areas_found(&out, &targets), []);
+    let mut options = RedactOptions::default();
+    options.label = Some("X".to_owned());
+    let (labelled, _) = redacted(&bytes, &targets[..1], &options);
+    assert_eq!(areas_found(&labelled, &targets[..1]), [(0, page)]);
+    let error = verify_redaction(
+        &SliceSource(bytes.as_slice()),
+        &[area(2, 0.0, 0.0, 9.0, 9.0)],
+        no_repair(),
+    )
+    .unwrap_err();
+    assert!(matches!(error, CosError::Invalid(_)), "{error:?}");
+}
+
 #[test]
 fn a_text_target_that_is_an_operator_keeps_the_pages_that_do_not_show_it() {
     let mut pdf = Pdf::new();
@@ -502,7 +566,7 @@ fn content_streams_that_pass_the_decoded_limit_together_are_refused() {
         "{error:?}"
     );
     assert!(out.is_empty());
-    let error = verify_redaction(&source, &[SECRET], limits).unwrap_err();
+    let error = verify_redaction(&source, &[secret_target()], limits).unwrap_err();
     assert!(
         matches!(error, CosError::Limit(Limit::DecodedLen)),
         "{error:?}"

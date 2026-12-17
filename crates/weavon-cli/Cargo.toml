@@ -78,7 +78,7 @@ default = ["lua", "server"]
 lua = ["dep:weavon-lua", "weavon-server?/lua"]
 server = ["dep:weavon-server"]
 next = ["weavon/next"]
-pdf-edit = ["weavon-cos/document"]
+pdf-edit = ["weavon-cos/document", "dep:weavon-font"]
 
 [dependencies]
 weavon-alloc = { workspace = true }
@@ -92,6 +92,7 @@ weavon-citeproc = { workspace = true }
 weavon-cos = { path = "../weavon-cos", version = "0.3.1", default-features = false }
 weavon-data = { workspace = true }
 weavon-docx = { workspace = true }
+weavon-font = { workspace = true, optional = true }
 weavon-highlight = { workspace = true }
 weavon-layout = { workspace = true }
 weavon-native = { workspace = true }

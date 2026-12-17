@@ -53,6 +53,50 @@ fn a_damaged_startxref_value_is_repaired_by_a_scan() {
 }
 
 #[test]
+fn a_repair_scan_refuses_a_file_that_an_older_trailer_encrypts() {
+    let mut pdf = Pdf::with_catalog();
+    pdf.object(9, "<</Filter /Standard /V 2>>");
+    pdf.xref_table("/Root 1 0 R /Encrypt 9 0 R");
+    pdf.object(3, "(plain)");
+    let xref = pdf.xref_table("/Root 1 0 R");
+    let mut bytes = pdf.bytes;
+    replace_last(
+        &mut bytes,
+        format!("startxref\n{xref}").as_bytes(),
+        b"startxref\n7",
+    );
+    let source = SliceSource(bytes);
+    assert!(matches!(
+        CosDoc::open(&source, CosLimits::default()),
+        Err(CosError::Encrypted)
+    ));
+}
+
+#[test]
+fn a_repair_scan_refuses_a_file_that_an_older_xref_stream_encrypts() {
+    let mut pdf = Pdf::with_catalog();
+    pdf.object(9, "<</Filter /Standard /V 2>>");
+    pdf.xref_stream(10, "/Root 1 0 R /Encrypt 9 0 R", false);
+    pdf.object(3, "(plain)");
+    pdf.xref_stream(11, "/Root 1 0 R", false);
+    let source = SliceSource(damaged_startxref(pdf.bytes));
+    assert!(matches!(
+        CosDoc::open(&source, CosLimits::default()),
+        Err(CosError::Encrypted)
+    ));
+}
+
+fn damaged_startxref(mut bytes: Vec<u8>) -> Vec<u8> {
+    let at = bytes
+        .windows(b"startxref".len())
+        .rposition(|window| window == b"startxref")
+        .unwrap();
+    bytes.truncate(at);
+    bytes.extend_from_slice(b"startxref\n7\n%%EOF\n");
+    bytes
+}
+
+#[test]
 fn a_file_with_no_xref_and_no_trailer_finds_its_catalog() {
     let mut bytes = b"%PDF-1.4\n".to_vec();
     bytes.extend_from_slice(

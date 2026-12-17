@@ -2,18 +2,19 @@ use std::path::Path;
 
 use weavon::byte_source::{ByteSource, SliceSource};
 use weavon::{Error, Result};
-use weavon_cos::{LeakPlace, ObjRef, Rect, RedactTarget, RedactionReport, verify_redaction};
+use weavon_cos::{
+    CosError, LeakPlace, ObjRef, Rect, RedactTarget, RedactionReport, verify_redaction,
+};
 
 use super::MAX_BYTES;
-use super::edit::{limits, pdf, read};
+use super::edit::{failed, limits, read};
 use super::flags::{Flags, usage};
 
-pub(super) fn targets<'a>(flags: &Flags<'a>) -> Result<(Vec<RedactTarget>, Vec<&'a str>)> {
-    let terms: Vec<&str> = flags.all("--term").collect();
-    let mut targets: Vec<RedactTarget> = terms
-        .iter()
+pub(super) fn targets(flags: &Flags<'_>) -> Result<Vec<RedactTarget>> {
+    let mut targets: Vec<RedactTarget> = flags
+        .all("--term")
         .map(|text| RedactTarget::Text {
-            text: (*text).into(),
+            text: text.into(),
             ignore_case: true,
         })
         .collect();
@@ -25,7 +26,7 @@ pub(super) fn targets<'a>(flags: &Flags<'a>) -> Result<(Vec<RedactTarget>, Vec<&
     if targets.is_empty() {
         return Err(usage());
     }
-    Ok((targets, terms))
+    Ok(targets)
 }
 
 fn region(text: &str) -> Option<RedactTarget> {
@@ -44,52 +45,64 @@ fn region(text: &str) -> Option<RedactTarget> {
 }
 
 pub(super) fn check(args: &[String]) -> Result<i32> {
-    let flags = Flags::parse(args, &["--term"])?;
+    let flags = Flags::parse(args, &["--term", "--rect"])?;
     let [file] = flags.files[..] else {
         return Err(usage());
     };
-    let terms: Vec<&str> = flags.all("--term").collect();
-    if terms.is_empty() {
-        return Err(usage());
-    }
+    let targets = targets(&flags)?;
     let source = SliceSource(read(Path::new(file), MAX_BYTES)?);
-    if let Some(lines) = findings(&source, &terms)? {
+    let report = findings(&source, &targets)
+        .map_err(|e| failed(format_args!("cannot check {file} because {e}")))?;
+    if let Some(lines) = report {
         let text = format!("The file did not pass the redaction check.\n{lines}");
         return Err(Error::App(text.into()));
     }
-    crate::write_stdout(b"The file holds no term and each object was checked.\n")?;
+    crate::write_stdout(b"No term or area content remains, and each object was checked.\n")?;
     Ok(0)
 }
 
-pub(super) fn findings(source: &dyn ByteSource, terms: &[&str]) -> Result<Option<String>> {
-    let report = verify_redaction(source, terms, limits(false)).map_err(pdf)?;
+pub(super) fn findings(
+    source: &dyn ByteSource,
+    targets: &[RedactTarget],
+) -> std::result::Result<Option<String>, CosError> {
+    let report = verify_redaction(source, targets, limits(false))?;
     if report.clean && report.unchecked.is_empty() {
         return Ok(None);
     }
-    Ok(Some(lines_by_term_number(&report)))
+    Ok(Some(lines_by_number(&report, targets)))
 }
 
-fn lines_by_term_number(report: &RedactionReport) -> String {
+fn lines_by_number(report: &RedactionReport, targets: &[RedactTarget]) -> String {
     let object = |r: &ObjRef| format!("{} {}", r.num, r.generation);
+    let number = |index: usize| {
+        let kind = std::mem::discriminant(&targets[index]);
+        targets[..=index]
+            .iter()
+            .filter(|target| std::mem::discriminant(*target) == kind)
+            .count()
+    };
     let mut lines: Vec<String> = report
         .leaks
         .iter()
         .map(|leak| {
-            let term = leak.pattern + 1;
+            let n = number(leak.target);
             match leak.place {
+                LeakPlace::Area { page } => {
+                    format!("Area {n} of page {page} still holds content.")
+                }
                 LeakPlace::PageText { page } => {
-                    format!("Term {term} remains in the text of page {page}.")
+                    format!("Term {n} remains in the text of page {page}.")
                 }
                 LeakPlace::Bytes { offset } => {
-                    format!("Term {term} remains at byte offset {offset}.")
+                    format!("Term {n} remains at byte offset {offset}.")
                 }
                 LeakPlace::Object(r) => {
-                    format!("Term {term} remains in a string of object {}.", object(&r))
+                    format!("Term {n} remains in a string of object {}.", object(&r))
                 }
                 LeakPlace::Stream(r) => {
-                    format!("Term {term} remains in the data of stream {}.", object(&r))
+                    format!("Term {n} remains in the data of stream {}.", object(&r))
                 }
-                _ => format!("Term {term} remains in the file."),
+                _ => format!("Term {n} remains in the file."),
             }
         })
         .collect();

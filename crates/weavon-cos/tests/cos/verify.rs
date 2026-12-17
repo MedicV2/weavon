@@ -2,7 +2,7 @@ use weavon_core::byte_source::SliceSource;
 use weavon_cos::{CosLimits, LeakPlace, ObjRef, RedactOptions, RedactTarget, verify_redaction};
 
 use crate::common::{Pdf, no_repair, zlib};
-use crate::redact::{SECRET, lowercase_count, places, redacted, report};
+use crate::redact::{SECRET, lowercase_count, places, redacted, report, secret_target};
 
 const HELVETICA: &str =
     "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>";
@@ -48,7 +48,7 @@ fn an_xml_entity_in_the_xmp_hides_no_text_from_the_check_or_the_redaction() {
     assert!(!found.clean, "{found:?}");
     for pattern in 0..patterns.len() {
         assert!(
-            found.leaks.iter().any(|leak| leak.pattern == pattern
+            found.leaks.iter().any(|leak| leak.target == pattern
                 && leak.place == LeakPlace::Stream(ObjRef::new(40, 0))),
             "{found:?}"
         );
@@ -148,7 +148,12 @@ fn a_form_past_the_depth_limit_or_content_that_does_not_parse_is_unchecked() {
         max_depth: 8,
         ..no_repair()
     };
-    let found = verify_redaction(&SliceSource(pdf.bytes.as_slice()), &[SECRET], limits).unwrap();
+    let found = verify_redaction(
+        &SliceSource(pdf.bytes.as_slice()),
+        &[secret_target()],
+        limits,
+    )
+    .unwrap();
     assert!(!found.clean, "{found:?}");
     assert!(!found.unchecked.is_empty(), "{found:?}");
     let full = report(&pdf.bytes, &[SECRET]);

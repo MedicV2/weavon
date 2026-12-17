@@ -6,6 +6,8 @@ mod edit;
 #[cfg(feature = "pdf-edit")]
 mod flags;
 #[cfg(feature = "pdf-edit")]
+mod font;
+#[cfg(feature = "pdf-edit")]
 mod forms;
 #[cfg(feature = "pdf-edit")]
 mod redact;
@@ -36,7 +38,8 @@ pub(super) const USAGE: &str = "Usage: weavon pdf info FILE [--expect-sha256 HAS
                         [--opacity N] [--size N]
        weavon pdf optimize FILE
        weavon pdf redact FILE [--term TEXT]... [--rect PAGE:LEFT,BOTTOM,RIGHT,TOP]...
-       weavon pdf verify-redaction FILE --term TEXT...
+       weavon pdf verify-redaction FILE [--term TEXT]...
+                        [--rect PAGE:LEFT,BOTTOM,RIGHT,TOP]...
 
 Use page numbers and ranges such as 3,1-2. Rotation sets the clockwise angle.
 KEY is Title, Author, Subject, Keywords, Creator or Producer.
@@ -71,12 +74,12 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
         .map_err(|e| weavon::error::io_error(file, "readFile", &e))?;
     let hash = weavon::shared::sha256_hex(&bytes);
     if expected.is_some_and(|value| !hash.eq_ignore_ascii_case(value)) {
-        return Err(Error::Pdf(
+        return Err(Error::App(
             "The SHA-256 digest does not match the file.".into(),
         ));
     }
-    let version =
-        Version::from_header(&bytes).ok_or_else(|| Error::Pdf("Invalid PDF header.".into()))?;
+    let version = Version::from_header(&bytes)
+        .ok_or_else(|| Error::App("The file has no PDF header.".into()))?;
     let pages = weavon_pdf::pdf_page_count(&bytes)?;
     let len = bytes.len();
     crate::write_stdout(

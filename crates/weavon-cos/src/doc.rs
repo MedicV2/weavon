@@ -118,10 +118,10 @@ impl<'s> CosDoc<'s> {
     }
 
     fn refuse_encrypted(&self) -> Result<()> {
-        match self.trailer().get(b"Encrypt") {
-            Some(_) => Err(CosError::Encrypted),
-            None => Ok(()),
+        if self.revisions.iter().any(|rev| encrypts(&rev.trailer)) {
+            return Err(CosError::Encrypted);
         }
+        Ok(())
     }
 
     pub(crate) fn catalog(&self) -> Result<Dict> {
@@ -387,6 +387,10 @@ impl<'s> CosDoc<'s> {
             .put(num, Arc::clone(&objstm));
         Ok(objstm)
     }
+}
+
+pub(crate) fn encrypts(trailer: &Dict) -> bool {
+    trailer.get(b"Encrypt").is_some()
 }
 
 pub(crate) fn resolve_readable(doc: &CosDoc<'_>, value: Option<&Object>) -> Result<Option<Object>> {

@@ -98,17 +98,23 @@ fn pdf_info_reports_the_revision_and_never_writes() {
         ]),
         expected
     );
-    let stale = work.fails(&[
+    let stale = [
         "pdf",
         "info",
         "input.pdf",
         "--expect-sha256",
         &"0".repeat(64),
-    ]);
-    assert!(stale.contains("SHA-256"), "{stale}");
+    ];
+    assert_eq!(
+        error(&work, &stale, 4),
+        "The SHA-256 digest does not match the file.\n"
+    );
     work.fails(&["pdf", "info", "input.pdf", "--in-place"]);
     work.fails(&["pdf", "info", "input.pdf", "-o", "copy.pdf"]);
-    work.fails(&["pdf", "info", "input.md"]);
+    assert_eq!(
+        error(&work, &["pdf", "info", "input.md"], 4),
+        "The file has no PDF header.\n"
+    );
     work.write("bad.pdf", b"%PDF-1.7\nstartxref\n0\n%%EOF\n");
     work.fails(&["pdf", "info", "bad.pdf"]);
     work.fails(&["pdf", "info", "."]);
@@ -322,6 +328,165 @@ fn page_operations_keep_tags_and_follow_the_requested_order() {
     work.ok(&["pdf", "repair", "damaged.pdf", "-o", "fixed.pdf"]);
     check_ua(&work.read("fixed.pdf"));
     assert_eq!(work.read("damaged.pdf"), damaged);
+}
+
+#[cfg(feature = "pdf-edit")]
+#[test]
+fn reorder_appends_an_update_that_lists_the_same_pages() {
+    let work = Work::new("reorder");
+    work.ok(&["pdf", "merge", "input.pdf", "input.pdf", "-o", "pair.pdf"]);
+    let pair = work.read("pair.pdf");
+    work.ok(&["pdf", "reorder", "pair.pdf", "2,1", "-o", "swapped.pdf"]);
+    let swapped = work.read("swapped.pdf");
+    assert!(swapped.starts_with(&pair));
+    check_ua(&swapped);
+    let pages = |bytes: &[u8]| {
+        let source = SliceSource(bytes);
+        let doc = CosDoc::open(&source, strict()).unwrap();
+        let refs: Vec<_> = doc.pages().unwrap().iter().map(|page| page.r).collect();
+        refs
+    };
+    let mut order = pages(&pair);
+    order.reverse();
+    assert_eq!(pages(&swapped), order);
+    work.fails(&["pdf", "reorder", "pair.pdf", "2", "-o", "bad.pdf"]);
+    assert!(!work.0.join("bad.pdf").exists());
+}
+
+#[cfg(feature = "pdf-edit")]
+#[test]
+fn a_stamp_keeps_a_pdfua_file_valid_and_poppler_reads_its_text() {
+    let work = Work::new("stamp-ua");
+    check_ua(&work.read("input.pdf"));
+    for position in ["center", "diagonal", "footer"] {
+        let args = [
+            "pdf",
+            "stamp",
+            "input.pdf",
+            "--text",
+            "Draft 7",
+            "--position",
+            position,
+            "--opacity",
+            "0.5",
+            "-o",
+            "stamped.pdf",
+        ];
+        work.ok(&args);
+        check_ua(&work.read("stamped.pdf"));
+        let poppler = |tool: &str| {
+            Command::new(tool)
+                .current_dir(&work.0)
+                .args(["stamped.pdf", "-"])
+                .output()
+                .ok()
+                .filter(|run| run.status.success())
+                .map(|run| String::from_utf8_lossy(&run.stdout).into_owned())
+        };
+        if let Some(text) = poppler("pdftotext") {
+            let letters: String = text.split_whitespace().collect();
+            assert!(letters.contains("Draft7"), "{text:?}");
+        }
+        fs::remove_file(work.0.join("stamped.pdf")).unwrap();
+    }
+    let args = [
+        "pdf",
+        "stamp",
+        "input.pdf",
+        "--text",
+        "Draft 中",
+        "-o",
+        "stamped.pdf",
+    ];
+    assert_eq!(
+        error(&work, &args, 4),
+        "The stamp font has no glyph for '中'.\n"
+    );
+}
+
+#[cfg(feature = "pdf-edit")]
+const LOCKED: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../weavon-pdf/tests/fixtures/encrypted/aes-128.pdf"
+);
+
+fn error(work: &Work, args: &[&str], code: i32) -> String {
+    let result = work.run(args);
+    assert_eq!(result.status.code(), Some(code), "{args:?}");
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(!stderr.contains("Error producing PDF"), "{stderr}");
+    stderr.replace("\r\n", "\n")
+}
+
+#[cfg(feature = "pdf-edit")]
+#[test]
+fn pdf_failures_are_plain_sentences_that_name_the_cause() {
+    let work = Work::new("errors");
+    work.write("locked.pdf", &fs::read(LOCKED).unwrap());
+    work.write("junk.pdf", b"junk");
+    let edits: [&[&str]; 11] = [
+        &["rotate", "locked.pdf", "90"],
+        &["crop", "locked.pdf", "0", "0", "10", "10"],
+        &["set-info", "locked.pdf", "Title", "Text"],
+        &["extract", "locked.pdf", "1"],
+        &["reorder", "locked.pdf", "1"],
+        &["merge", "input.pdf", "locked.pdf"],
+        &["repair", "locked.pdf"],
+        &["fill", "locked.pdf", "--flatten"],
+        &["stamp", "locked.pdf", "--text", "Draft"],
+        &["optimize", "locked.pdf"],
+        &["redact", "locked.pdf", "--term", "Heading"],
+    ];
+    let locked = "Cannot open locked.pdf because the PDF is encrypted.\n";
+    for edit in edits {
+        let args = [&["pdf"], edit, &["-o", "out.pdf"]].concat();
+        assert_eq!(error(&work, &args, 4), locked, "{args:?}");
+    }
+    assert_eq!(error(&work, &["pdf", "forms", "locked.pdf"], 4), locked);
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "verify-redaction", "locked.pdf", "--term", "a"],
+            4
+        ),
+        "Cannot check locked.pdf because the PDF is encrypted.\n"
+    );
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "rotate", "junk.pdf", "90", "-o", "out.pdf"],
+            4
+        ),
+        "Cannot open junk.pdf because the PDF is malformed at byte 0 \
+         (the first 1024 bytes have no %PDF-x.y header).\n"
+    );
+    assert_eq!(
+        error(
+            &work,
+            &["pdf", "extract", "input.pdf", "0", "-o", "out.pdf"],
+            6
+        ),
+        "The page list has page 0, and pages start at 1.\n"
+    );
+    let past = error(
+        &work,
+        &["pdf", "extract", "input.pdf", "3", "-o", "out.pdf"],
+        4,
+    );
+    assert!(
+        past.starts_with("The page list does not fit the document ("),
+        "{past}"
+    );
+    let folder = error(
+        &work,
+        &["pdf", "rotate", "input.pdf", "90", "-o", "no/out.pdf"],
+        1,
+    );
+    assert!(
+        folder.starts_with("no/out.pdf: withBinaryFile: "),
+        "{folder}"
+    );
+    assert!(!work.0.join("out.pdf").exists());
 }
 
 #[cfg(unix)]

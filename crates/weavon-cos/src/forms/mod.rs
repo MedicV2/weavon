@@ -88,7 +88,7 @@ pub struct FormField {
     /// The widgets of the field.
     pub widgets: Vec<Widget>,
     /// The field takes no change from a user (`/Ff` bit 1, ISO 32000-1,
-    /// Table 221). [`fill_form`] still sets it.
+    /// Table 221), so [`fill_form`] refuses a value for it.
     pub read_only: bool,
     /// The field must have a value when the form is submitted (`/Ff` bit 2,
     /// ISO 32000-1, Table 221).

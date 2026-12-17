@@ -80,7 +80,7 @@ impl fmt::Display for CosError {
         match self {
             CosError::Io(error) => write!(f, "the PDF bytes cannot be read or written ({error})"),
             CosError::Malformed { offset, reason } => {
-                write!(f, "malformed PDF at byte {offset} ({reason})")
+                write!(f, "the PDF is malformed at byte {offset} ({reason})")
             }
             CosError::Limit(limit) => write!(f, "the PDF passed the limit {limit}"),
             CosError::Encrypted => f.write_str("the PDF is encrypted"),
