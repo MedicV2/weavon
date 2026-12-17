@@ -58,6 +58,29 @@ fn reads_character_runs_and_unicode() {
 }
 
 #[test]
+fn native_keeps_explicit_rtf_paragraph_direction() {
+    let input = concat!(
+        r"{\rtf1\ansi\uc1\pard\rtlpar Gate 4: \u1497?\u1493?\u1510?\u1488?\u1497?\u1501?.\par",
+        r"\ltrpar Gate 4: \u1497?\u1493?\u1510?\u1488?\u1497?\u1501?.\par",
+        r"\rtlpar Gate 5.\par\pard Next departure.\par}",
+    );
+    let plain = input.replace("\\rtlpar", "").replace("\\ltrpar", "");
+    let compat = read(input, &mut Context::pure()).unwrap();
+    assert_eq!(compat, read(&plain, &mut Context::pure()).unwrap());
+    let mut native = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let doc = read(input, &mut native).unwrap();
+    let mut expected = compat.blocks;
+    for index in [0, 2] {
+        let block = std::mem::replace(&mut expected[index], Block::Plain(vec![]));
+        expected[index] = Block::div(
+            Attr::new("", vec![], vec![("dir".into(), "rtl".into())]),
+            vec![block],
+        );
+    }
+    assert_eq!(doc.blocks, expected);
+}
+
+#[test]
 fn writes_fragment_and_round_trips_punctuation() {
     let doc = Pandoc {
         blocks: vec![Block::Para(vec![Inline::Str("a’—é😀".into())])],

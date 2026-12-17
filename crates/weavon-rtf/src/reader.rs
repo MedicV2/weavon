@@ -39,6 +39,7 @@ impl Default for State {
 #[derive(Clone, Copy, Default)]
 struct Paragraph {
     level: Option<i64>,
+    rtl: bool,
     table: usize,
     list: Option<i64>,
     list_level: usize,
@@ -423,6 +424,14 @@ impl Parser<'_> {
             }
             _ => Block::Para(items),
         };
+        let block = if output.para.rtl && self.context.compat_mode().is_native() {
+            Block::div(
+                Attr::new("", vec![], vec![("dir".into(), "rtl".into())]),
+                vec![block],
+            )
+        } else {
+            block
+        };
         let level = output.para.list_level;
         let marker = std::mem::take(&mut output.marker);
         let list = output.para.list.and_then(|id| {
@@ -688,6 +697,8 @@ impl Parser<'_> {
                 state.uppercase = false;
             }
             "outlinelevel" => state.para.level = Some(value),
+            "rtlpar" => state.para.rtl = true,
+            "ltrpar" => state.para.rtl = false,
             "ls" => state.para.list = Some(value),
             "ilvl" => state.para.list_level = self.depth(value)?,
             "intbl" | "itap" => {
