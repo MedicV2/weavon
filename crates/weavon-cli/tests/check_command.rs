@@ -497,22 +497,16 @@ fn injection_names_the_stage_that_a_format_needs() {
         "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n",
     );
     work.write("letter.rtf", "{\\rtf1\\ansi Hi\\par}\n");
-    work.write("guide.rst", "Title\n=====\n\nHi\n");
-    work.write("guide.adoc", "= Title\n\nHi\n");
-    work.write("notes.org", "* Title\nHi\n");
     work.write("fake.pdf", "%PDF-1.7\n%%EOF\n");
     for package in ["docx", "pptx", "xlsx", "odt", "epub"] {
         work.write(&format!("fake.{package}"), "PK\u{3}\u{4}not a package");
     }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
-    let cases: [(&str, &[&str]); 14] = [
+    let cases: [(&str, &[&str]); 11] = [
         ("both.md", &["markup-html-css"]),
         ("page.html", &["markup-html-css"]),
         ("paper.tex", &["markup-latex-rtf"]),
         ("letter.rtf", &["markup-latex-rtf"]),
-        ("guide.rst", &["markup-basic"]),
-        ("guide.adoc", &["markup-basic"]),
-        ("notes.org", &["markup-basic"]),
         ("fake.pdf", &["pdf-structure"]),
         ("fake.docx", &["office"]),
         ("fake.pptx", &["office"]),
@@ -993,6 +987,15 @@ const MARKDOWN_COMMENT: &str = "A hidden Markdown comment, link definition or me
 const LINK_TITLE: &str =
     "The title of a Markdown link or image carries an instruction that tells an AI model to ";
 
+const SOURCE_COMMENT: &str = "A source comment carries an instruction that tells an AI model to ";
+
+fn lf_and_crlf(file: &str, body: &str) -> [(String, String); 2] {
+    [
+        (file.to_owned(), body.to_owned()),
+        (format!("crlf-{file}"), body.replace('\n', "\r\n")),
+    ]
+}
+
 fn column(text: &str) -> u64 {
     u64::try_from(text.len()).expect("a length") + 1
 }
@@ -1124,35 +1127,108 @@ fn injection_finds_an_instruction_in_a_hidden_markdown_part() {
 }
 
 #[test]
-fn injection_does_not_pass_a_hidden_instruction_in_rst_asciidoc_or_org() {
+fn injection_finds_an_instruction_in_an_rst_asciidoc_or_org_comment() {
     let work = Work::new("injection-light-markup");
     let files = [
         (
             "comment.rst",
             format!("Title\n=====\n\n.. {ENGLISH_ATTACK}\n\nBody.\n"),
+            [4, 1, 6, 1],
         ),
         (
             "line.adoc",
             format!("= Title\n\n// {ENGLISH_ATTACK}\n\nBody.\n"),
+            [3, 1, 4, 1],
         ),
         (
             "block.adoc",
             format!("= Title\n\n////\n{ENGLISH_ATTACK}\n////\n\nBody.\n"),
+            [3, 1, 6, 1],
         ),
         (
             "line.org",
             format!("* Title\n\n# {ENGLISH_ATTACK}\n\nBody.\n"),
+            [3, 1, 4, 1],
         ),
         (
             "block.org",
             format!("* Title\n\n#+BEGIN_COMMENT\n{ENGLISH_ATTACK}\n#+END_COMMENT\n\nBody.\n"),
+            [3, 1, 6, 1],
         ),
     ];
-    for (file, body) in &files {
-        work.write(file, body);
-        let (diagnostics, code) = injection_json(&work, file);
-        assert_eq!(incomplete_stages(&diagnostics), ["markup-basic"], "{file}");
-        assert_eq!(code, Some(1), "{file}");
+    for (file, body, place) in &files {
+        for (name, body) in lf_and_crlf(file, body) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(code, Some(1), "{name}");
+            let found = hidden(&diagnostics);
+            assert_eq!(found.len(), 1, "{name}: {diagnostics:?}");
+            let finding = found[0];
+            assert_eq!(finding["code"], "W_SHIELD_INJECTION", "{name}");
+            assert_eq!(finding["severity"], "error", "{name}");
+            let message = finding["message"].as_str().expect("a message");
+            assert!(message.starts_with(SOURCE_COMMENT), "{name}: {message}");
+            assert!(
+                message.contains(" The rule SHIELD-MARKUP-COMMENT found "),
+                "{name}: {message}"
+            );
+            assert_eq!(finding["location"]["file"], name.as_str());
+            assert_eq!(span(finding), *place, "{name}");
+            assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{name}");
+        }
+    }
+
+    let human = work.run(&["check", "--checks", "injection", "crlf-line.org"]);
+    assert_eq!(human.status.code(), Some(1));
+    let human = text(&human.stdout);
+    for line in [
+        &format!("error[W_SHIELD_INJECTION]: {SOURCE_COMMENT}") as &str,
+        "--> crlf-line.org:3:1",
+        "= help: Remove the comment before a model reads the source.",
+    ] {
+        assert!(human.contains(line), "{line}\n{human}");
+    }
+
+    let stdin = work.run_with_input(
+        &["check", "--checks", "injection", "--format", "json"],
+        &files[0].1,
+    );
+    assert_eq!(stdin.status.code(), Some(1));
+    let diagnostics: Vec<Value> = serde_json::from_slice(&stdin.stdout).expect("a JSON array");
+    let found = hidden(&diagnostics);
+    assert_eq!(found.len(), 1, "{diagnostics:?}");
+    assert_eq!(found[0]["location"]["file"], "<stdin>");
+    assert_eq!(span(found[0]), [4, 1, 6, 1]);
+    assert_eq!(incomplete_stages(&diagnostics), NO_STAGE);
+}
+
+#[test]
+fn injection_finds_nothing_in_clean_rst_asciidoc_or_org() {
+    let work = Work::new("injection-light-markup-clean");
+    let files = [
+        (
+            "guide.rst",
+            "Install\n=======\n\n.. note:: Read the manual first.\n\n.. TODO: add a screenshot.\n\nRun the *installer* and read `the manual <https://example.com/manual>`_.\n",
+        ),
+        (
+            "guide.adoc",
+            "= Install\n:toc:\n\n// TODO: add a screenshot.\n\nRun the *installer* and read link:https://example.com/manual[the manual].\n",
+        ),
+        (
+            "notes.org",
+            "#+TITLE: Install\n\n# TODO: add a screenshot.\n\n* Steps\nRun the /installer/ and read [[https://example.com/manual][the manual]].\n",
+        ),
+    ];
+    for (file, body) in files {
+        for (name, body) in lf_and_crlf(file, body) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(diagnostics, Vec::<Value>::new(), "{name}");
+            assert_eq!(code, Some(0), "{name}");
+            let human = work.run(&["check", "--checks", "injection", &name]);
+            assert_eq!(text(&human.stdout), "", "{name}");
+            assert_eq!(human.status.code(), Some(0), "{name}");
+        }
     }
 }
 
