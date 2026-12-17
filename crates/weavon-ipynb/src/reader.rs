@@ -208,7 +208,7 @@ impl Notebook<'_> {
                     weavon_markdown::read_markdown(&source, "", &options, self.context)?.blocks;
                 let attachments = optional_object(cell, "attachments")?;
                 let mut media: Result<()> = Ok(());
-                let content_paths = attr.id.is_empty() && self.context.compat_mode().is_native();
+                let native = self.context.compat_mode().is_native();
                 let mut resolved = HashMap::<String, Text>::new();
                 walk_inlines_mut(&mut blocks, |inline| {
                     if let Inline::Image(b) = inline
@@ -232,7 +232,10 @@ impl Notebook<'_> {
                         {
                             media = (|| {
                                 if let Some((mime, bytes)) = object(*bundle)?.into_iter().next() {
-                                    let target = (!content_paths).then_some(path.as_str());
+                                    let content_path = native
+                                        && (attr.id.is_empty()
+                                            || self.context.media.get(path.as_str()).is_some());
+                                    let target = (!content_path).then_some(path.as_str());
                                     path = self.media(mime, bytes, target)?.into();
                                 }
                                 Ok(())
