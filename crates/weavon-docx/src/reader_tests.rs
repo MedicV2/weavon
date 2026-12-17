@@ -383,6 +383,34 @@ fn table_row(header: Option<bool>, cells: &[&str]) -> String {
 }
 
 #[test]
+fn native_keeps_explicit_table_direction_without_reordering_cells() {
+    use weavon_core::CompatMode;
+
+    let row = table_row(None, &["first", "second"]);
+    let grid = r#"<w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid>"#;
+    for (property, direction) in [
+        ("<w:bidiVisual/>", Some("rtl")),
+        (r#"<w:bidiVisual w:val="0"/>"#, Some("ltr")),
+        ("", None),
+    ] {
+        let body = format!("<w:tbl><w:tblPr>{property}</w:tblPr>{grid}{row}</w:tbl>");
+        for (mode, expected) in [
+            (CompatMode::Native, direction),
+            (CompatMode::Pandoc3_14, None),
+        ] {
+            let doc = read_in_mode(&body, mode);
+            let Block::Table(table) = &doc.blocks[0] else {
+                panic!("expected a table");
+            };
+            assert_eq!(table.attr.get("dir"), expected);
+            let (head, rows) = table_text(&doc.blocks[0]);
+            assert!(head.is_empty());
+            assert_eq!(rows, [vec!["first", "second"]]);
+        }
+    }
+}
+
+#[test]
 fn head_has_the_rows_before_the_first_header_row_and_each_header_row() {
     let grid = r#"<w:tblGrid><w:gridCol w:w="1000"/></w:tblGrid>"#;
     // The `w:tblHeader` flag of each row (`1` true, `0` false, `-` absent),
