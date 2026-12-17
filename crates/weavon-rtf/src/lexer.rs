@@ -1,3 +1,5 @@
+mod windows;
+
 use crate::CrateResult as Result;
 use weavon_core::Error;
 
@@ -195,15 +197,33 @@ pub(crate) enum CodePage {
     Mac,
     Pc,
     Pca,
+    Windows(&'static [u16; 128]),
 }
 
 impl CodePage {
+    pub(crate) fn windows(number: i64) -> Option<Self> {
+        use self::windows::*;
+        Some(Self::Windows(match number {
+            1250 => &CP1250,
+            1251 => &CP1251,
+            1252 => return Some(Self::Ansi),
+            1253 => &CP1253,
+            1254 => &CP1254,
+            1255 => &CP1255,
+            1256 => &CP1256,
+            1257 => &CP1257,
+            1258 => &CP1258,
+            _ => return None,
+        }))
+    }
+
     pub(crate) fn decode(self, byte: u8) -> char {
         let table = match self {
             Self::Ansi => &ANSI[..],
             Self::Mac => &MAC[..],
             Self::Pc => &PC[..],
             Self::Pca => &PCA[..],
+            Self::Windows(table) => &table[..],
         };
         let value = byte
             .checked_sub(128)

@@ -723,3 +723,42 @@ fn escapes_literal_tabs_and_aligns_the_error_caret() {
         "Error at (line 1, column 11):\nunexpected 'z'\n{\\rtf1  \\'zz}\n          ^"
     );
 }
+
+#[test]
+fn native_reads_declared_windows_code_pages() {
+    for (input, expected) in [
+        (r"{\rtf1\ansi\ansicpg1250 P\'f8\'edli\'9a \par}", "Příliš"),
+        (
+            r"{\rtf1\ansi\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2\par}",
+            "Привет",
+        ),
+        (r"{\rtf1\ansi\ansicpg1252 R\'e9sum\'e9\par}", "Résumé"),
+        (r"{\rtf1\ansi\ansicpg1258 Vi\'ea\'f2t\par}", "Viê\u{323}t"),
+    ] {
+        let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+        let doc = read(input, &mut context).unwrap();
+        assert_eq!(
+            doc.blocks,
+            [Block::Para(vec![Inline::Str(expected.into())])],
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn pandoc_mode_keeps_the_unsupported_code_page_warning() {
+    let mut context = Context::pure();
+    let doc = read(
+        r"{\rtf1\ansi\ansicpg1251 \'cf\'f0\'e8\'e2\'e5\'f2\par}",
+        &mut context,
+    )
+    .unwrap();
+    assert_eq!(
+        doc.blocks,
+        [Block::Para(vec![Inline::Str("Ïðèâåò".into())])]
+    );
+    assert!(matches!(
+        context.log(),
+        [LogMessage::UnsupportedCodePage(1251)]
+    ));
+}
