@@ -1,0 +1,6 @@
+### Added
+
+- The VS Code extension adds the commands Check for Prompt Injection, Build Project, and Open Address. Check for Prompt Injection shows each finding of `weavon check --checks injection` in the Problems panel with its code, its rule, and its place. Build Project runs `weavon build` in the workspace folder, and its Cancel button stops the program. Open Address opens the file of a Weavon address such as `notes.md#b12`. When VS Code stops the extension, the extension stops each `weavon` program that still runs.
+- weavon.nvim adds `:WeavonCheck`, `:WeavonBuild`, and `:WeavonOpen`. `:WeavonCheck` shows the findings of `weavon check --checks injection` as diagnostics and in the quickfix list. `:WeavonBuild` runs `weavon build` with its options. `:WeavonOpen` opens the file of a Weavon address.
+- In both editors, an address can have the SHA-256 of its file after it. The editor then opens the file only when the file has that SHA-256, and else shows `E_ADDRESS_STALE`.
+- The proof page of weavon.org lists the Gotenberg, Apache Tika, Docling, and Unstructured compatibility checks, and the Office edit, PDF edit, prompt injection, OmniDocBench, OCR, and agent task evaluations. The proof schema accepts a receipt for each of these checks and refuses a receipt for an unknown check.

@@ -785,7 +785,7 @@ class VSCodeTest(unittest.TestCase):
         registered = set(re.findall(r'registerCommand\(\s*"([^"]+)"', self.source))
         self.assertEqual(declared, registered)
         self.assertEqual(declared, {"weavon.convert", "weavon.exportPdf", "weavon.lint", "weavon.format",
-                                    "weavon.diff"})
+                                    "weavon.diff", "weavon.checkInjection", "weavon.build", "weavon.openAddress"})
         settings = self.manifest["contributes"]["configuration"]["properties"]
         self.assertEqual(settings["weavon.binaryPath"]["default"], "weavon")
         self.assertIs(settings["weavon.lintOnSave"]["default"], True)

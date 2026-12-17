@@ -1343,17 +1343,34 @@ def check_generated_files(ctx: GateContext) -> Result:
     return failed("; ".join(reasons)) if reasons else PASSED
 
 
+SKIPPED_TEST_FOLDERS = {"__pycache__", "node_modules"}
+TEST_FOLDERS_RUN_ELSEWHERE = ("tools", "tools/measure")
+
+
+def tool_test_folders(root: Path) -> list[Path]:
+    folders: set[Path] = set()
+    for base in [root / "tools", *root.glob("crates/*/tools")]:
+        for parent, names, files in os.walk(base):
+            names[:] = [name for name in names if not name.startswith(".") and name not in SKIPPED_TEST_FOLDERS]
+            if any(name.startswith("test_") and name.endswith(".py") for name in files):
+                folders.add(Path(parent))
+    folders -= {root / name for name in TEST_FOLDERS_RUN_ELSEWHERE}
+
+    def read_from_a_parent(folder: Path) -> bool:
+        while (folder / "__init__.py").is_file():
+            folder = folder.parent
+            if folder in folders:
+                return True
+        return False
+
+    return sorted(folder for folder in folders if not read_from_a_parent(folder))
+
+
 def check_tool_tests(ctx: GateContext) -> Result:
     folders: list[Path] = []
     if (ctx.root / "scripts/test_gate.py").is_file():
         folders.append(ctx.root / "scripts")
-    tool_dirs = sorted(
-        {p.parent for p in ctx.root.glob("tools/*/test_*.py") if p.parent.name != "measure"}
-        | {p.parent for p in ctx.root.glob("tools/*/tests/test_*.py")}
-        | {p.parent for p in ctx.root.glob("crates/*/tools/test_*.py")}
-        | {p.parent for p in ctx.root.glob("crates/*/tools/tests/test_*.py")}
-    )
-    folders.extend(tool_dirs)
+    folders.extend(tool_test_folders(ctx.root))
     failures: list[str] = []
     for folder in folders:
         code, _ = run_cmd(

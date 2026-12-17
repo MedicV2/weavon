@@ -53,6 +53,21 @@
         "command": "weavon.diff",
         "title": "Semantic Diff Against File...",
         "category": "Weavon"
+      },
+      {
+        "command": "weavon.checkInjection",
+        "title": "Check for Prompt Injection",
+        "category": "Weavon"
+      },
+      {
+        "command": "weavon.build",
+        "title": "Build Project",
+        "category": "Weavon"
+      },
+      {
+        "command": "weavon.openAddress",
+        "title": "Open Address...",
+        "category": "Weavon"
       }
     ],
     "menus": {
@@ -61,7 +76,9 @@
         { "command": "weavon.exportPdf", "when": "editorIsOpen" },
         { "command": "weavon.lint", "when": "editorIsOpen" },
         { "command": "weavon.format", "when": "editorLangId == markdown" },
-        { "command": "weavon.diff", "when": "editorIsOpen" }
+        { "command": "weavon.diff", "when": "editorIsOpen" },
+        { "command": "weavon.checkInjection", "when": "editorIsOpen" },
+        { "command": "weavon.build", "when": "workspaceFolderCount > 0" }
       ]
     },
     "configuration": {

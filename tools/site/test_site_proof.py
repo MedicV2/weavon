@@ -25,6 +25,19 @@ RECEIPT = {
     "passed": 41,
     "total": 42,
 }
+COMPANION_AND_EVAL_GATES = (
+    "compat-gotenberg",
+    "compat-tika",
+    "compat-docling",
+    "compat-unstructured",
+    "eval-office-edits",
+    "eval-pdf-edits",
+    "eval-shield",
+    "eval-omnidoc",
+    "eval-ocr",
+    "eval-agents",
+)
+SERVED_SCHEMA = json.loads((ROOT / "site/data/proof.schema.json").read_text(encoding="utf-8"))
 
 
 def with_receipt(*receipts: dict) -> tuple[tempfile.TemporaryDirectory, Path]:
@@ -151,7 +164,7 @@ class ReceiptHookTest(unittest.TestCase):
         with tmp, self.assertRaisesRegex(ValueError, r"\$\.commit is missing"):
             site_proof.gates_section(site_proof.Receipts(root))
 
-    def test_four_receipts_leave_no_pending_text(self) -> None:
+    def test_a_receipt_for_each_check_leaves_no_pending_text(self) -> None:
         receipts = [{**RECEIPT, "gate": g.key, "passed": 42} for g in site_proof.GATES]
         tmp, root = with_receipt(*receipts)
         with tmp:
@@ -184,10 +197,27 @@ class ReceiptHookTest(unittest.TestCase):
             site_proof.gates_section(site_proof.Receipts(root))
 
     def test_the_served_schema_is_the_schema_the_page_checks(self) -> None:
-        served = json.loads((ROOT / "site/data/proof.schema.json").read_text(encoding="utf-8"))
-        self.assertEqual(served["required"], ["schema", "gate", "command", "commit", "measured_utc", "passed", "total"])
-        self.assertEqual(served["properties"]["gate"]["enum"], [gate.key for gate in site_proof.GATES])
-        self.assertEqual(site_proof.schema_problems(RECEIPT, served), [])
+        self.assertEqual(SERVED_SCHEMA["required"], ["schema", "gate", "command", "commit", "measured_utc", "passed", "total"])
+        self.assertEqual(SERVED_SCHEMA["properties"]["gate"]["enum"], [gate.key for gate in site_proof.GATES])
+        self.assertEqual(site_proof.schema_problems(RECEIPT, SERVED_SCHEMA), [])
+
+    def test_each_companion_and_eval_receipt_conforms(self) -> None:
+        for gate in COMPANION_AND_EVAL_GATES:
+            with self.subTest(gate=gate):
+                receipt = {**RECEIPT, "gate": gate, "command": f"python3 run.py --out spec/proof/{gate}.json", "passed": 42}
+                self.assertEqual(site_proof.schema_problems(receipt, SERVED_SCHEMA), [])
+                tmp, root = with_receipt(receipt)
+                with tmp:
+                    html = site_proof.gates_section(site_proof.Receipts(root))
+                self.assertIn(f'data-receipt="spec/proof/{gate}.json" data-pointer="/passed">42</a> of ', html)
+                self.assertEqual(html.count("<td>Pass</td>"), 1)
+
+    def test_a_receipt_of_an_unknown_gate_is_refused(self) -> None:
+        for gate in ("compat-pandoc", "compat-", "eval-shields", "EVAL-SHIELD", "eval_shield", ""):
+            with self.subTest(gate=gate):
+                problems = site_proof.schema_problems({**RECEIPT, "gate": gate}, SERVED_SCHEMA)
+                self.assertEqual(len(problems), 1)
+                self.assertIn("$.gate must be one of", problems[0])
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 This extension brings Weavon into the editor. You can convert the open document to more than 10 formats, export a PDF with no TeX installed, see lint findings as squiggles in the Problems panel, format Markdown, and write a redline of two versions of a document.
 
+You can also find text that tells an AI model what to do, build a project, and open a Weavon address.
+
 The extension runs the `weavon` program that you already have. It has no npm dependencies, and it passes each file name to `weavon` as one argument with no shell in between, so a file name can never run as a command.
 
 ## Install
@@ -25,6 +27,9 @@ Open the Command Palette and type Weavon to see the commands.
 | `Weavon: Lint Current Document` | Checks the document and shows each finding in the Problems panel. |
 | `Weavon: Format Markdown` | Rewrites the Markdown document in the canonical Weavon form. |
 | `Weavon: Semantic Diff Against File...` | Compares an older file with the open document and writes an HTML, Word, PDF or CriticMarkup redline. |
+| `Weavon: Check for Prompt Injection` | Runs `weavon check --checks injection` and shows each finding in the Problems panel, with its code, its rule and its place. |
+| `Weavon: Build Project` | Runs `weavon build` in the workspace folder, which builds each target of `weavon.yaml`. The Cancel button of its notification stops the build. |
+| `Weavon: Open Address...` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. The file opens at its start. |
 
 Weavon is also a Markdown formatter. Pick it with Format Document With, or set it as the default formatter for Markdown.
 
@@ -33,6 +38,12 @@ Weavon is also a Markdown formatter. Pick it with Format Document With, or set i
 ```
 
 A document with unsaved changes works too. The extension sends the text in the editor to `weavon`, so you see the result of what is on the screen.
+
+An address can have the SHA-256 of its file after it, as `weavon mcp` gives it in `revision.source_sha256`. Then Open Address opens the file only when the file has that SHA-256, and else shows `E_ADDRESS_STALE`.
+
+```text
+notes.md#b12 6c8ca125ebcf84778f03a39e971a53df3f886adf2a6c1759f64107f8347d51a7
+```
 
 ## Settings
 

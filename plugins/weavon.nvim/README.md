@@ -2,6 +2,8 @@
 
 This plugin brings Weavon into Neovim. You can convert the buffer to more than 10 formats, write a PDF with no TeX installed, see lint findings as native diagnostics, format Markdown, and write a redline of two versions of a document.
 
+You can also find text that tells an AI model what to do, build a project, and open a Weavon address.
+
 The plugin needs Neovim 0.10 or later and the `weavon` program on the PATH. It has no Lua dependencies. Each command passes file names to `weavon` as separate arguments with `vim.system`, so a file name with spaces or quotes always works.
 
 ## Install
@@ -33,8 +35,13 @@ use({ "weavon/weavon", rtp = "plugins/weavon.nvim", config = function() require(
 | `:WeavonLint` | Checks the buffer, shows each finding as a diagnostic and opens the quickfix list. |
 | `:WeavonFmt` | Rewrites the Markdown buffer in the canonical Weavon form. |
 | `:WeavonDiff {other_file} [format] [output]` | Compares the older file with the buffer and writes an HTML redline. The format can also be `docx`, `pdf` or `criticmarkup`. |
+| `:WeavonCheck` | Runs `weavon check --checks injection`, shows each finding as a diagnostic with its code, its rule and its place, and opens the quickfix list. |
+| `:WeavonBuild [options]` | Runs `weavon build` in the current folder, which builds each target of `weavon.yaml`. The options go to `weavon build`, for example `--target pdf`. |
+| `:WeavonOpen {address} [sha256]` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. The file opens at its start. |
 
 The output goes next to the source file, for example `notes.md` gives `notes.html`. A buffer with unsaved changes works too, because the plugin sends the text of the buffer to `weavon`.
+
+An address can have the SHA-256 of its file after it, as `weavon mcp` gives it in `revision.source_sha256`. Then `:WeavonOpen` opens the file only when the file has that SHA-256, and else shows `E_ADDRESS_STALE`. A relative path is in the current folder.
 
 ## Options
 

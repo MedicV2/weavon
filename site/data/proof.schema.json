@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://weavon.org/data/proof.schema.json",
   "title": "Weavon proof receipt",
-  "description": "The result of one check of weavon.org/proof. Put the file at spec/proof/GATE.json. For word-ssim, passed counts the DOCX pages that Microsoft Word renders with an SSIM (structural similarity index) at or above the threshold. For w3c-i18n, passed counts the tests of the W3C internationalization test suite that pass. For verapdf, passed counts the PDF/A-2u and PDF/UA-1 files that veraPDF accepts. For visual, passed counts the rendered pages that match their reference images.",
+  "description": "The result of one check of weavon.org/proof. Put the file at spec/proof/GATE.json. For word-ssim, passed counts the DOCX pages that Microsoft Word renders with an SSIM (structural similarity index) at or above the threshold. For w3c-i18n, passed counts the tests of the W3C internationalization test suite that pass. For verapdf, passed counts the PDF/A-2u and PDF/UA-1 files that veraPDF accepts. For visual, passed counts the rendered pages that match their reference images. For compat-gotenberg, passed counts the cases of the Gotenberg contract suite that the Weavon companion service passes. For compat-tika, passed counts the cases of the Apache Tika contract suite that the Weavon companion service passes. For compat-docling, passed counts the cases of the Docling contract suite that the Weavon companion service passes. For compat-unstructured, passed counts the cases of the Unstructured contract suite that the Weavon companion service passes. For eval-office-edits, passed counts the Office edit cases whose output matches the reference output. For eval-pdf-edits, passed counts the PDF edit cases whose output matches the reference output. For eval-shield, passed counts the cases of the Shield evaluation corpus that the prompt injection scan classifies correctly. For eval-omnidoc, passed counts the OmniDocBench pages with a score at or above the threshold. For eval-ocr, passed counts the pages of the OCR corpus that the OCR engine reads within the character error rate threshold. For eval-agents, passed counts the agent tasks that a model completes with the Weavon tool set within the call and token limits.",
   "type": "object",
   "required": [
     "schema",
@@ -22,7 +22,17 @@
         "word-ssim",
         "w3c-i18n",
         "verapdf",
-        "visual"
+        "visual",
+        "compat-gotenberg",
+        "compat-tika",
+        "compat-docling",
+        "compat-unstructured",
+        "eval-office-edits",
+        "eval-pdf-edits",
+        "eval-shield",
+        "eval-omnidoc",
+        "eval-ocr",
+        "eval-agents"
       ]
     },
     "command": {

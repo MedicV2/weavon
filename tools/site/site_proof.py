@@ -93,6 +93,16 @@ GATES = (
     Gate("w3c-i18n", "W3C internationalization tests", "tests of the W3C internationalization test suite that pass"),
     Gate("verapdf", "veraPDF validation", "PDF/A-2u and PDF/UA-1 files that veraPDF accepts"),
     Gate("visual", "Visual gate", "rendered pages that match their reference images"),
+    Gate("compat-gotenberg", "Gotenberg compatibility", "cases of the Gotenberg contract suite that the Weavon companion service passes"),
+    Gate("compat-tika", "Apache Tika compatibility", "cases of the Apache Tika contract suite that the Weavon companion service passes"),
+    Gate("compat-docling", "Docling compatibility", "cases of the Docling contract suite that the Weavon companion service passes"),
+    Gate("compat-unstructured", "Unstructured compatibility", "cases of the Unstructured contract suite that the Weavon companion service passes"),
+    Gate("eval-office-edits", "Office edits", "Office edit cases whose output matches the reference output"),
+    Gate("eval-pdf-edits", "PDF edits", "PDF edit cases whose output matches the reference output"),
+    Gate("eval-shield", "Prompt injection scan", "cases of the Shield evaluation corpus that the prompt injection scan classifies correctly"),
+    Gate("eval-omnidoc", "OmniDocBench", "OmniDocBench pages with a score at or above the threshold"),
+    Gate("eval-ocr", "OCR", "pages of the OCR corpus that the OCR engine reads within the character error rate threshold"),
+    Gate("eval-agents", "Agent tasks", "agent tasks that a model completes with the Weavon tool set within the call and token limits"),
 )
 
 RECEIPT_SCHEMA = {
@@ -311,7 +321,7 @@ def gates_section(r: Receipts) -> str:
     return f"""<section id="checks" aria-labelledby="checks-title">
 <h2 id="checks-title">Word, internationalization, and PDF checks</h2>
 <p class="prose">{intro}</p>
-{table("proof-checks", "Status of the Word, W3C internationalization, veraPDF, and visual checks.", [("Check", False), ("Status", False), ("Result", True), ("Receipt", False), ("Command", False)], rows)}
+{table("proof-checks", "The status, the result and the receipt of each check.", [("Check", False), ("Status", False), ("Result", True), ("Receipt", False), ("Command", False)], rows)}
 <p class="prose small muted">Each receipt follows the <a href="./data/proof.schema.json">proof receipt schema</a>. The page reads the counts from the receipt and links each count to it.</p>
 </section>"""
 

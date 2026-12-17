@@ -2097,6 +2097,66 @@
       "name": "Visual gate",
       "receipt": "spec/proof/visual.json",
       "status": "pending"
+    },
+    {
+      "gate": "compat-gotenberg",
+      "name": "Gotenberg compatibility",
+      "receipt": "spec/proof/compat-gotenberg.json",
+      "status": "pending"
+    },
+    {
+      "gate": "compat-tika",
+      "name": "Apache Tika compatibility",
+      "receipt": "spec/proof/compat-tika.json",
+      "status": "pending"
+    },
+    {
+      "gate": "compat-docling",
+      "name": "Docling compatibility",
+      "receipt": "spec/proof/compat-docling.json",
+      "status": "pending"
+    },
+    {
+      "gate": "compat-unstructured",
+      "name": "Unstructured compatibility",
+      "receipt": "spec/proof/compat-unstructured.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-office-edits",
+      "name": "Office edits",
+      "receipt": "spec/proof/eval-office-edits.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-pdf-edits",
+      "name": "PDF edits",
+      "receipt": "spec/proof/eval-pdf-edits.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-shield",
+      "name": "Prompt injection scan",
+      "receipt": "spec/proof/eval-shield.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-omnidoc",
+      "name": "OmniDocBench",
+      "receipt": "spec/proof/eval-omnidoc.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-ocr",
+      "name": "OCR",
+      "receipt": "spec/proof/eval-ocr.json",
+      "status": "pending"
+    },
+    {
+      "gate": "eval-agents",
+      "name": "Agent tasks",
+      "receipt": "spec/proof/eval-agents.json",
+      "status": "pending"
     }
   ]
 }

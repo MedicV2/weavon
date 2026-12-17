@@ -1,5 +1,6 @@
 -- Weavon for Neovim. Each command runs the weavon program with vim.system and
 -- an argument list, so no shell reads a file name.
+local locator = require("weavon.locator")
 local M = {}
 
 M.config = {
@@ -37,7 +38,24 @@ M.output_extensions = {
 }
 
 local standalone = { html = true, latex = true }
-local namespace = vim.api.nvim_create_namespace("weavon")
+local checks = {
+  lint = {
+    args = { "lint", "--diagnostics=json", "--fail-on", "never" },
+    untitled = { "--no-check-files" },
+    namespace = vim.api.nvim_create_namespace("weavon"),
+    title = "weavon lint",
+    clean = "Weavon found no problems.",
+  },
+  injection = {
+    args = { "check", "--checks", "injection", "--format", "json", "--fail-on", "never" },
+    untitled = {},
+    namespace = vim.api.nvim_create_namespace("weavon-injection"),
+    title = "weavon check --checks injection",
+    clean = "Weavon found no prompt injection.",
+  },
+}
+local json_nil = { luanil = { object = true, array = true } }
+local binary_extensions = { pdf = true, docx = true, pptx = true, xlsx = true, odt = true, ods = true, epub = true }
 local group = vim.api.nvim_create_augroup("weavon", { clear = true })
 
 local function notify(message, level)
@@ -112,35 +130,121 @@ function M.to_diagnostics(findings)
   return items
 end
 
---- Checks buffer `buf` and shows the findings as diagnostics. `open` also opens the quickfix list.
-function M.lint(buf, open)
+function M.check(name, buf, open_quickfix)
+  local check = checks[name]
   buf = (buf == nil or buf == 0) and vim.api.nvim_get_current_buf() or buf
   local src = M.source(buf)
-  local args = { "lint", "--diagnostics=json", "--fail-on", "never" }
+  local args = vim.list_extend({}, check.args)
   if src.file == "" then
-    table.insert(args, "--no-check-files")
+    vim.list_extend(args, check.untitled)
   end
   vim.list_extend(args, src.args)
   M.run(args, src, function(result)
     if result.code ~= 0 then
       return failed(result)
     end
-    local ok, findings = pcall(vim.json.decode, result.stdout ~= "" and result.stdout or "[]")
+    local ok, findings = pcall(vim.json.decode, result.stdout ~= "" and result.stdout or "[]", json_nil)
     if not ok then
-      return notify("weavon lint printed text that is not JSON.", vim.log.levels.ERROR)
+      return notify(("%s printed text that is not JSON."):format(check.title), vim.log.levels.ERROR)
     end
     if not vim.api.nvim_buf_is_valid(buf) then
       return
     end
     local items = M.to_diagnostics(findings)
-    vim.diagnostic.set(namespace, buf, items)
-    if open then
+    vim.diagnostic.set(check.namespace, buf, items)
+    if open_quickfix then
       if #items == 0 then
-        notify("Weavon found no problems.")
+        notify(check.clean)
       else
-        vim.diagnostic.setqflist({ namespace = namespace, open = true, title = "weavon lint" })
+        vim.diagnostic.setqflist({ namespace = check.namespace, open = true, title = check.title })
       end
     end
+  end)
+end
+
+function M.build(args)
+  M.run(vim.list_extend({ "build" }, args or {}), { cwd = vim.fn.getcwd() }, function(result)
+    if result.code ~= 0 then
+      return failed(result)
+    end
+    local summary = vim.trim(result.stderr ~= "" and result.stderr or (result.stdout or "")):match("[^\n]*$")
+    notify(summary ~= "" and summary or "Weavon built the project.")
+  end)
+end
+
+local function mcp_error(text)
+  local ok, report = pcall(vim.json.decode, text, json_nil)
+  local first = ok and type(report) == "table" and type(report.diagnostics) == "table" and report.diagnostics[1]
+  return first and ("%s: %s"):format(first.code, first.message) or text
+end
+
+local function revision(file, on_revision)
+  local root = vim.fs.dirname(file)
+  local requests = {
+    { jsonrpc = "2.0", id = 1, method = "initialize", params = {
+      protocolVersion = "2025-06-18", capabilities = vim.empty_dict(), clientInfo = { name = "weavon.nvim", version = "1" },
+    } },
+    { jsonrpc = "2.0", method = "notifications/initialized" },
+    { jsonrpc = "2.0", id = 2, method = "tools/call", params = { name = "inspect", arguments = { path = vim.fs.basename(file) } } },
+  }
+  local lines = {}
+  for _, request in ipairs(requests) do
+    table.insert(lines, vim.json.encode(request) .. "\n")
+  end
+  M.run({ "mcp", "--root", root }, { cwd = root, stdin = table.concat(lines) }, function(result)
+    if result.code ~= 0 then
+      return failed(result)
+    end
+    local reply
+    for line in result.stdout:gmatch("[^\n]+") do
+      local ok, message = pcall(vim.json.decode, line, json_nil)
+      if ok and type(message) == "table" and message.id == 2 then
+        reply = message
+      end
+    end
+    local answer = reply and reply.result
+    if reply and reply.error then
+      return notify(reply.error.message, vim.log.levels.ERROR)
+    end
+    if not answer or answer.isError then
+      local content = answer and answer.content and answer.content[1]
+      return notify(content and mcp_error(content.text) or "weavon mcp gave no revision.", vim.log.levels.ERROR)
+    end
+    on_revision(answer.structuredContent.revision)
+  end)
+end
+
+local function show(file)
+  local ok, err
+  if binary_extensions[locator.extension(file)] then
+    ok, err = vim.ui.open(file)
+  else
+    ok, err = pcall(vim.cmd, "edit " .. vim.fn.fnameescape(file))
+  end
+  if not ok then
+    notify(err, vim.log.levels.ERROR)
+  end
+end
+
+function M.open_addressed_file(text)
+  local ok, address = pcall(locator.parse, text)
+  if not ok then
+    return notify(address, vim.log.levels.ERROR)
+  end
+  local file = vim.fn.fnamemodify(address.path, ":p")
+  local stat = vim.uv.fs_stat(file)
+  if not stat or stat.type ~= "file" then
+    return notify(("Weavon cannot find %s."):format(file), vim.log.levels.ERROR)
+  end
+  if not address.sha256 then
+    return show(file)
+  end
+  revision(file, function(current)
+    if current.source_sha256 ~= address.sha256 then
+      return notify(("E_ADDRESS_STALE: %s changed after the address was made. The address is for SHA-256 %s, and the file has %s.")
+        :format(vim.fs.basename(file), address.sha256, current.source_sha256), vim.log.levels.ERROR)
+    end
+    show(file)
   end)
 end
 
@@ -262,8 +366,17 @@ function M.create_commands()
     M.convert("pdf", opts.fargs[1])
   end, { nargs = "?", complete = "file", desc = "Write a PDF with the built-in engine, with no TeX" })
   command("WeavonLint", function()
-    M.lint(0, true)
+    M.check("lint", 0, true)
   end, { desc = "Check the buffer with weavon lint" })
+  command("WeavonCheck", function()
+    M.check("injection", 0, true)
+  end, { desc = "Check the buffer for prompt injection" })
+  command("WeavonBuild", function(opts)
+    M.build(opts.fargs)
+  end, { nargs = "*", complete = "file", desc = "Build the project of weavon.yaml in the current folder" })
+  command("WeavonOpen", function(opts)
+    M.open_addressed_file(opts.args)
+  end, { nargs = "+", complete = "file", desc = "Open the file of a Weavon address, as PATH#PART [SHA256]" })
   command("WeavonFmt", function()
     M.fmt(0)
   end, { desc = "Format the Markdown buffer with weavon fmt" })
@@ -282,7 +395,7 @@ function M.setup(opts)
       group = group,
       callback = function(event)
         if M.input_formats[vim.bo[event.buf].filetype] then
-          M.lint(event.buf, false)
+          M.check("lint", event.buf, false)
         end
       end,
     })
