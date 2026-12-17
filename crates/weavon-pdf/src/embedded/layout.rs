@@ -68,7 +68,7 @@ use super::pdf::{
     push_rect, push_u64, text_string,
 };
 use super::presets::PdfFallbackMode;
-use super::source::{BlockFormat, Edge, SourceLayout};
+use super::source::{BlockFormat, Edge, Pad, SourceLayout};
 use super::tags::{Mark, StructTree, Tagger};
 use super::{DocInfo, MAX_EMBEDDED_MAX_PAGES};
 
@@ -355,6 +355,12 @@ enum FrameKind {
         pad_y: f64,
         radius: f64,
     },
+    /// The fill and the side lines of a Word paragraph.
+    Word {
+        fill: Option<Rgb>,
+        start: Option<Edge>,
+        end: Option<Edge>,
+    },
 }
 
 impl FrameKind {
@@ -364,6 +370,7 @@ impl FrameKind {
             FrameKind::Callout { .. } => 8.0,
             FrameKind::Code { .. } => 6.0,
             FrameKind::Box { pad_y, .. } => pad_y,
+            FrameKind::Word { .. } => 0.0,
         }
     }
 }
@@ -460,6 +467,9 @@ struct CellFlow {
     header: Option<HeaderScope>,
     fill: Option<Rgb>,
     edges: Edges,
+    /// The [`SourceCell::valign`](super::source::SourceCell::valign) of a
+    /// Word cell, else 0.
+    valign: f64,
     pieces: Vec<Piece>,
 }
 
@@ -512,6 +522,7 @@ struct CellLayout {
     align: Align,
     fill: Option<Rgb>,
     edges: Edges,
+    valign: f64,
     lines: Vec<Line>,
     /// The `/TH` or `/TD` structure element of the cell.
     elem: usize,

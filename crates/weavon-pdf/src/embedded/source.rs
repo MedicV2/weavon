@@ -4,9 +4,10 @@ use weavon_align::{TreeIx, link};
 use weavon_ast::{Block, Pandoc, Table};
 use weavon_scene::tree::{NodeRef, PandocCell, TreeNode, table_shape};
 use weavon_scene::{
-    Align as SourceAlign, Attach, Border, BreakKind, ColorRef, Columns, Content, FieldKind,
-    HeaderSet, Indent, Length, LineSpacing, NodeIx, ParaFormat, Paragraph, PtabAlign, Run, RunKind,
-    SceneDoc, SectionId, SectionKind, SectionStart, SignedLength, Space, StoryId, WordSection,
+    Align as SourceAlign, Attach, Border, BreakKind, CellAlign, ColorRef, Columns, Content,
+    FieldKind, HeaderSet, Indent, LabelSuffix, Length, LineSpacing, NodeIx, ParaFormat, Paragraph,
+    PtabAlign, Run, RunKind, SceneDoc, SectionId, SectionKind, SectionStart, SignedLength, Space,
+    StoryId, WordSection,
 };
 
 use weavon_core::Context;
@@ -52,6 +53,9 @@ fn line_factor(font: Option<&str>) -> f64 {
 
 /// The largest font size of Word, 1,638 points.
 const MAX_SIZE: f64 = 1638.0;
+
+/// The distance between the default tab stops of Word, 720 twips.
+const WORD_TAB: f64 = 36.0;
 
 /// The space of HTML auto spacing (`w:beforeAutospacing` and
 /// `w:afterAutospacing`), 14 points.
@@ -170,6 +174,10 @@ pub(super) struct BlockFormat {
     pub(super) italic: bool,
     pub(super) break_after: bool,
     pub(super) keep_next: bool,
+    pub(super) fill: Option<Rgb>,
+    /// The borders of the paragraph (`w:pBdr`), in the order of
+    /// [`SourceCell::edges`].
+    pub(super) edges: [Option<Edge>; 4],
 }
 
 impl BlockFormat {
@@ -181,6 +189,10 @@ impl BlockFormat {
         (self.size, self.line_height(), x + start, width)
     }
 
+    pub(super) fn boxed(&self) -> bool {
+        self.fill.is_some() || self.edges.iter().any(Option::is_some)
+    }
+
     pub(super) fn line_height(&self) -> f64 {
         match self.line {
             LineRule::Multiple(lines) => self.single * lines,
@@ -190,12 +202,22 @@ impl BlockFormat {
     }
 }
 
-/// A border line of a Word table cell.
+/// A border line of a Word table cell or paragraph.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Edge {
     /// The width in points.
     pub(super) width: f64,
     pub(super) color: Rgb,
+    /// The space between the line and the text of a paragraph, in points.
+    pub(super) space: f64,
+}
+
+fn edge(border: Option<Border>) -> Option<Edge> {
+    border.map(|border| Edge {
+        width: points(border.width).max(0.25),
+        color: rgb(border.color).unwrap_or_default(),
+        space: points(border.space),
+    })
 }
 
 /// The fill and the borders of a Word table cell. The borders are at the
@@ -204,6 +226,37 @@ pub(super) struct Edge {
 pub(super) struct SourceCell {
     pub(super) fill: Option<Rgb>,
     pub(super) edges: [Option<Edge>; 4],
+    /// The part of the free height of the cell above its lines: 0 at the
+    /// top, 0.5 in the centre and 1 at the bottom.
+    pub(super) valign: f64,
+}
+
+/// The space between the edges of a table cell and its lines, in points.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Pad {
+    pub(super) top: f64,
+    pub(super) end: f64,
+    pub(super) bottom: f64,
+    pub(super) start: f64,
+}
+
+impl Pad {
+    pub(super) fn even(x: f64, y: f64) -> Self {
+        Self {
+            top: y,
+            end: x,
+            bottom: y,
+            start: x,
+        }
+    }
+
+    pub(super) fn x(&self) -> f64 {
+        self.start + self.end
+    }
+
+    pub(super) fn y(&self) -> f64 {
+        self.top + self.bottom
+    }
 }
 
 /// A Word table, in the coordinates of its tree table.
@@ -217,8 +270,7 @@ pub(super) struct SourceTable {
     pub(super) borders: bool,
     /// A cell has a fill, so the table draws the fills of its cells.
     pub(super) fills: bool,
-    pub(super) pad_x: f64,
-    pub(super) pad_y: f64,
+    pub(super) pad: Pad,
 }
 
 impl SourceTable {
@@ -233,12 +285,6 @@ impl SourceTable {
         if table_shape(tree) != shape {
             return None;
         }
-        let edge = |border: Option<Border>| {
-            border.map(|border| Edge {
-                width: points(border.width).max(0.25),
-                color: rgb(border.color).unwrap_or_default(),
-            })
-        };
         let cell = |row: usize, col: u32| {
             let word = scene.cell_source(source, PandocCell::new(row as u32, col))?;
             let format = &table.cells().get(word as usize)?.format;
@@ -246,6 +292,11 @@ impl SourceTable {
             Some(SourceCell {
                 fill: format.shading.and_then(|shading| rgb(shading.fill)),
                 edges: [edge(b.top), edge(b.end), edge(b.bottom), edge(b.start)],
+                valign: match format.vertical_align {
+                    CellAlign::Center => 0.5,
+                    CellAlign::Bottom => 1.0,
+                    _ => 0.0,
+                },
             })
         };
         let (mut cells, mut borders, mut fills) = (Vec::new(), false, false);
@@ -267,8 +318,12 @@ impl SourceTable {
             cells,
             borders,
             fills,
-            pad_x: points(margins.start),
-            pad_y: points(margins.top),
+            pad: Pad {
+                top: points(margins.top),
+                end: points(margins.end),
+                bottom: points(margins.bottom),
+                start: points(margins.start),
+            },
         })
     }
 
@@ -290,8 +345,14 @@ impl SourceTable {
 /// The source of a block, or of the table of a `Block::Table`.
 #[derive(Debug)]
 enum Source {
-    Block(BlockFormat),
+    Block(Box<BlockFormat>),
     Table(SourceTable),
+}
+
+#[derive(Debug)]
+pub(super) struct Label {
+    pub(super) text: String,
+    pub(super) suffix: LabelSuffix,
 }
 
 /// The Word source of a tree block and what comes before it in Word.
@@ -302,11 +363,14 @@ struct Entry {
     lead: f64,
     break_before: bool,
     source: Source,
+    label: Option<Label>,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct SourceLayout {
     pub(super) page: Option<FirstSectionPage>,
+    /// The distance between the default tab stops, in points.
+    pub(super) tab: f64,
     first_para: Option<BlockFormat>,
     entries: HashMap<usize, Entry>,
     /// The page margin boxes with the text of the Word header and footer.
@@ -351,6 +415,7 @@ impl SourceLayout {
             if walk.enter(scene, placed.at.sections.first) {
                 (lead, break_before) = (0.0, true);
             }
+            let mut label = None;
             let source = match (block, source) {
                 (Block::Table(tree), Some(source)) => {
                     SourceTable::new(scene, source, tree).map(Source::Table)
@@ -359,13 +424,15 @@ impl SourceLayout {
                     .and_then(|source| scene.node(source).attach.as_ref())
                     .and_then(|attach| scene.attach_paras(attach).next())
                     .map(|para| {
-                        let (format, page) = block_format(scene, scene.para(para));
+                        let para = scene.para(para);
+                        label = list_label(scene, para);
+                        let (format, page) = block_format(scene, para);
                         break_before |= page;
                         if first_para.is_none() && matches!(block, Block::Para(_) | Block::Plain(_))
                         {
                             first_para = Some(format);
                         }
-                        Source::Block(format)
+                        Source::Block(Box::new(format))
                     }),
             };
             if let Some(source) = source {
@@ -373,12 +440,16 @@ impl SourceLayout {
                     lead,
                     break_before,
                     source,
+                    label,
                 };
                 entries.insert(key(block), entry);
             }
         }
         Self {
             page: page(scene),
+            tab: Some(points(scene.settings().default_tab))
+                .filter(|tab| *tab > 0.0)
+                .unwrap_or(WORD_TAB),
             first_para,
             entries,
             running: running(scene),
@@ -397,6 +468,11 @@ impl SourceLayout {
             Source::Table(table) => Some(table),
             Source::Block(_) => None,
         }
+    }
+
+    #[inline(never)]
+    pub(super) fn label(&self, block: &Block) -> Option<&Label> {
+        self.entries.get(&key(block))?.label.as_ref()
     }
 
     /// The height of the empty Word paragraphs before `block`, in points.
@@ -485,14 +561,16 @@ fn blank(scene: &SceneDoc, para: &Paragraph) -> Option<Blank> {
     ))
 }
 
-/// The node is at the top level, or only in block quotes and divs. The
-/// reader makes a block quote of an indented Word paragraph.
+/// The node is at the top level, or only in block quotes, divs and lists.
+/// The reader makes a block quote of an indented Word paragraph.
 fn in_flow(nodes: &[TreeNode<'_>], node: &TreeNode<'_>) -> bool {
     let mut parent = node.parent;
     while let Some(up) = parent.and_then(|at| nodes.get(at as usize)) {
         if !matches!(
             up.node,
-            NodeRef::Block(Block::BlockQuote(_) | Block::Div(_))
+            NodeRef::Block(
+                Block::BlockQuote(_) | Block::Div(_) | Block::BulletList(_) | Block::OrderedList(_)
+            )
         ) {
             return false;
         }
@@ -517,6 +595,17 @@ fn body_items(scene: &SceneDoc, source: NodeIx) -> Option<(usize, usize)> {
     let first = place(paras.next()?)?;
     let last = paras.last().map_or(Some(first), place)?;
     Some((first, last))
+}
+
+#[inline(never)]
+fn list_label(scene: &SceneDoc, para: &Paragraph) -> Option<Label> {
+    let mark = para.list.as_ref()?;
+    let def = scene.list_def(scene.list(mark.list.list).def);
+    let level = def.levels.get(usize::from(mark.list.level.get()))?;
+    Some(Label {
+        text: mark.text.to_string(),
+        suffix: level.suffix,
+    })
 }
 
 fn key(block: &Block) -> usize {
@@ -721,6 +810,7 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> (BlockFormat, bool) {
         .any(page_break);
     let break_after = last_text.is_some_and(|at| para.runs.iter().skip(at + 1).any(page_break));
     let start = indent(p.start, size).max(0.0);
+    let b = p.borders;
     let format = BlockFormat {
         before: space(p.space_before, single),
         after: space(p.space_after, single),
@@ -737,6 +827,8 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> (BlockFormat, bool) {
         italic: first_text_format.italic && text_formats().all(|f| f.italic),
         break_after,
         keep_next: p.keep_next,
+        fill: p.shading.and_then(|shading| rgb(shading.fill)),
+        edges: [edge(b.top), edge(b.end), edge(b.bottom), edge(b.start)],
     };
     (format, p.page_break_before || break_before)
 }

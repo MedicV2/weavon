@@ -338,7 +338,7 @@ impl<'d> Layout<'d, '_> {
     ) -> Result<f64> {
         let word = self.word_table(table);
         let (base_size, base_pad) = word.map_or((self.s.font_size * 0.9, 4.0), |word| {
-            (word.size, word.pad_x)
+            (word.size, word.pad.x() / 2.0)
         });
         let sections = collect_table_sections(table);
         if sections.is_empty() {
@@ -357,7 +357,7 @@ impl<'d> Layout<'d, '_> {
             built = self.build_table_flows(table, &sections, eff_size, eff_pad, depth, true)?;
         }
         let table_lh = word.map_or(eff_size * 1.35, |word| word.lh);
-        let pad_y = word.map_or(eff_pad, |word| word.pad_y);
+        let pads = word.map_or(2.0 * eff_pad, |word| word.pad.y());
         let widths = self.table_widths(table, &built.natural, &built.minimum, w, 2.0 * eff_pad);
         if let Some(extra_pad) = first_row_extra_pad {
             let total = built
@@ -391,13 +391,13 @@ impl<'d> Layout<'d, '_> {
             let page_lines = ((self.top()
                 - self.bottom()
                 - 2.0 * (self.reserved_bottom_pad() + extra_pad)
-                - 2.0 * pad_y)
+                - pads)
                 / table_lh)
                 .floor();
             return Ok(if (total as f64) <= page_lines {
-                total as f64 * table_lh + 2.0 * pad_y
+                total as f64 * table_lh + pads
             } else {
-                table_lh + 2.0 * pad_y
+                table_lh + pads
             });
         }
         let mut total = 0.0f64;
@@ -421,7 +421,7 @@ impl<'d> Layout<'d, '_> {
                     .len();
                 max_lines = max_lines.max(lines);
             }
-            total += max_lines as f64 * table_lh + 2.0 * pad_y;
+            total += max_lines as f64 * table_lh + pads;
         }
         Ok(total)
     }

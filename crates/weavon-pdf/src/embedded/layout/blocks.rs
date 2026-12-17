@@ -81,7 +81,7 @@ impl<'d> Layout<'d, '_> {
 
     /// The run style of a paragraph, with the colour, the bold and the
     /// italic of its source.
-    fn para_style(&mut self, size: f64, source: Option<BlockFormat>) -> RunStyle {
+    pub(super) fn para_style(&mut self, size: f64, source: Option<BlockFormat>) -> RunStyle {
         let mut style = self.style(size);
         if let Some(format) = source {
             style.color = format.color.unwrap_or(style.color);
@@ -116,7 +116,7 @@ impl<'d> Layout<'d, '_> {
         }
         match block {
             Block::Plain(inlines) | Block::Para(inlines) => {
-                let source = self.s.source.block(block).copied();
+                let mut source = self.s.source.block(block).copied();
                 let (size, lh, x, w) = source.map_or((size, lh, x, w), |f| f.frame(x, w));
                 self.pending_gap += source.map_or(0.0, |f| f.before);
                 let gap = match source {
@@ -132,6 +132,7 @@ impl<'d> Layout<'d, '_> {
                 }
                 self.start_page_group(self.s.sheet.para.page.as_ref());
                 let style = self.para_style(size, source);
+                self.label_indent(source.as_mut(), block, &style)?;
                 let align = source.map_or(self.s.text_align, |f| f.align);
                 self.drawn_para_format = source;
                 let span_dir = if self.effective_dir().is_none()
@@ -144,10 +145,18 @@ impl<'d> Layout<'d, '_> {
                 if let Some(d) = span_dir {
                     self.dir_stack.push(d);
                 }
+                let boxed = source.filter(BlockFormat::boxed);
                 let result = self.tagged("P", |layout| {
                     let mut pieces = Vec::new();
                     layout.inlines(inlines, &style, 0, &mut pieces)?;
-                    layout.paragraph(&pieces, x, w, size, lh, align, gap)
+                    if let Some(format) = &boxed {
+                        layout.open_box(format, x, w, lh)?;
+                    }
+                    layout.paragraph(&pieces, x, w, size, lh, align, gap)?;
+                    if let Some(format) = &boxed {
+                        layout.close_box(format);
+                    }
+                    Ok(())
                 });
                 self.drawn_para_format = None;
                 if span_dir.is_some() {

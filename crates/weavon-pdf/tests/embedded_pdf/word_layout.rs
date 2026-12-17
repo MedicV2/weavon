@@ -3,9 +3,10 @@ use std::sync::Arc;
 use weavon_scene::tree::{PandocCell, Slot, TreePath};
 use weavon_scene::{
     self as scene, Align, Attach, Border, BreakKind, Color, ColorRef, DocSettings, Family,
-    FieldKind, FontFace, Indent, Length, NonEmpty, Orientation, PageMargins, PageSetup, PageSize,
-    ParaFormat, ParaPiece, Paragraph, PositiveLength, Run, RunFormat, RunKind, SceneBuilder,
-    SceneDoc, Section, SectionKind, Shading, SignedLength, Space, WordSection,
+    FieldKind, FontFace, Indent, LabelSuffix, Length, LevelDef, ListDef, ListInstance, ListLevel,
+    ListMark, ListRef, NonEmpty, Orientation, PageMargins, PageSetup, PageSize, ParaFormat,
+    ParaPiece, Paragraph, PositiveLength, Run, RunFormat, RunKind, SceneBuilder, SceneDoc, Section,
+    SectionKind, Shading, SignedLength, Space, WordSection,
 };
 
 use super::*;
@@ -259,6 +260,8 @@ struct Source {
     format: ParaFormat,
     font: Option<&'static str>,
     path: Option<TreePath>,
+    /// The list label, its level and what follows it.
+    label: Option<(&'static str, u8, LabelSuffix)>,
 }
 
 impl Source {
@@ -268,6 +271,7 @@ impl Source {
             format: ParaFormat::default(),
             font: None,
             path: Some(path),
+            label: None,
         }
     }
 
@@ -278,6 +282,7 @@ impl Source {
             format: ParaFormat::default(),
             font: None,
             path: None,
+            label: None,
         }
     }
 
@@ -318,6 +323,14 @@ fn add_para(b: &mut SceneBuilder, source: Source) {
     let run = b.run_format(run).unwrap();
     let format = b.para_format(source.format).unwrap();
     let mut para = Paragraph::new(format, run);
+    if let Some((text, level, suffix)) = source.label {
+        let mut levels = [(); 9].map(|_| LevelDef::new("".into(), run, format));
+        levels[usize::from(level)].suffix = suffix;
+        let def = b.list_def(ListDef::new(levels)).unwrap();
+        let list = b.list(ListInstance::new(def)).unwrap();
+        let level = ListLevel::new(level).unwrap();
+        para.list = Some(ListMark::new(ListRef::new(list, level), text.into()));
+    }
     let count = source.runs.len() as u32;
     para.runs = source
         .runs
@@ -550,4 +563,271 @@ fn a_word_header_and_footer_keep_their_text_and_page_fields() {
     );
     assert!(confidential > 72.0 && confidential < 306.0 && bottom < 72.0);
     assert!(!page.contains("(1) Tj"), "no second page number");
+}
+
+/// The `[width, x1, y1, x2, y2]` of each line that the stroke colour `rg`
+/// draws.
+fn stroked_lines(body: &str, rg: &str) -> Vec<[f64; 5]> {
+    let op = format!("{rg} RG ");
+    body.match_indices(&op)
+        .map(|(at, _)| {
+            let tokens: Vec<&str> = body[at + op.len()..].split_whitespace().take(10).collect();
+            assert_eq!(
+                [tokens[1], tokens[4], tokens[7], tokens[8]],
+                ["w", "m", "l", "S"]
+            );
+            let number = |index: usize| tokens[index].parse::<f64>().unwrap();
+            [number(0), number(2), number(3), number(5), number(6)]
+        })
+        .collect()
+}
+
+fn assert_near<const N: usize>(actual: [f64; N], expected: [f64; N]) {
+    let near = actual
+        .iter()
+        .zip(expected)
+        .all(|(a, e)| (a - e).abs() < 0.01);
+    assert!(near, "{actual:?} is not {expected:?}");
+}
+
+impl Source {
+    fn boxed(mut self) -> Self {
+        let mut red = border(8, Color::rgb(255, 0, 0));
+        red.space = Length::points(1);
+        let mut blue = border(8, Color::rgb(0, 0, 255));
+        blue.space = Length::points(4);
+        let borders = &mut self.format.borders;
+        (borders.top, borders.bottom) = (Some(red), Some(red));
+        (borders.start, borders.end) = (Some(blue), Some(blue));
+        self.format.shading = Some(shading(Color::rgb(255, 255, 0)));
+        self
+    }
+}
+
+#[test]
+fn a_word_paragraph_draws_its_fill_and_borders() {
+    let reader_doc = doc(&[], vec![para("Boxed")]);
+    let sources = vec![Source::text("Boxed", TreePath::top(0)).boxed()];
+    let pdf = render_word(&reader_doc, Some(flow_scene(&reader_doc, sources)));
+    check_structure(&pdf);
+    let body = text(&pdf);
+    let line = 11.0 * 1.15;
+    let (text_top, text_bottom) = (720.0 - 2.0, 720.0 - 2.0 - line);
+    assert_eq!(text_positions(&pdf).len(), 1);
+    let [fill] = filled_rects(&body, "1 1 0")[..] else {
+        panic!("one fill");
+    };
+    assert_near(
+        fill,
+        [68.0, text_bottom - 1.0, 476.0, text_top - text_bottom + 2.0],
+    );
+    let red = stroked_lines(&body, "1 0 0");
+    assert_eq!(red.len(), 2, "a top and a bottom line: {red:?}");
+    assert_near(red[0], [1.0, 67.0, 719.5, 545.0, 719.5]);
+    assert_near(
+        red[1],
+        [1.0, 67.0, text_bottom - 1.5, 545.0, text_bottom - 1.5],
+    );
+    let blue = stroked_lines(&body, "0 0 1");
+    assert_eq!(blue.len(), 2, "a line at each side: {blue:?}");
+    let fill_bottom = text_bottom - 1.0;
+    assert_near(blue[0], [1.0, 544.5, 719.0, 544.5, fill_bottom]);
+    assert_near(blue[1], [1.0, 67.5, fill_bottom, 67.5, 719.0]);
+}
+
+#[test]
+fn a_split_word_paragraph_draws_its_top_and_bottom_lines_once() {
+    let long = "A shaded paragraph with borders that is long enough to wrap to \
+                many lines so that it does not fit at the bottom of the page and \
+                goes on at the top of the next page with the same fill and the \
+                same side lines but only one bottom line at its end";
+    let reader_doc = doc(&[], vec![para("First"), para(long)]);
+    let sources = vec![
+        Source::text("First", TreePath::top(0)).after(12_000),
+        Source::text(long, TreePath::top(1)).boxed(),
+    ];
+    let pdf = render_word(&reader_doc, Some(flow_scene(&reader_doc, sources)));
+    check_structure(&pdf);
+    let pages = content_streams(&pdf);
+    assert_eq!(pages.len(), 2, "the paragraph goes on at the next page");
+    for (page, top) in pages.iter().zip([true, false]) {
+        let red = stroked_lines(page, "1 0 0");
+        assert_eq!(red.len(), 1, "one line on each page: {red:?}");
+        let y = red[0][2];
+        let lowest = page
+            .split(" Td ")
+            .filter_map(|part| part.split_whitespace().next_back()?.parse::<f64>().ok())
+            .fold(f64::MAX, f64::min);
+        assert_eq!(
+            y > lowest,
+            top,
+            "only the last page has the bottom line: {y}, {lowest}"
+        );
+        assert_eq!(filled_rects(page, "1 1 0").len(), 1);
+        assert_eq!(stroked_lines(page, "0 0 1").len(), 2);
+    }
+}
+
+#[test]
+fn a_word_list_draws_its_labels_at_the_indents_of_word() {
+    let ordered = |items| {
+        Block::OrderedList(Box::new((
+            ListAttributes {
+                start: 1,
+                style: ListNumberStyle::Decimal,
+                delim: ListNumberDelim::Period,
+            },
+            items,
+        )))
+    };
+    let reader_doc = doc(
+        &[],
+        vec![
+            ordered(vec![
+                vec![para("One"), ordered(vec![vec![para("Inner")]])],
+                vec![para("Two")],
+            ]),
+            Block::BulletList(vec![vec![
+                para("Dot"),
+                Block::BulletList(vec![vec![para("Circle")]]),
+            ]]),
+            ordered(vec![vec![para("Wide")], vec![para("Spaced")]]),
+        ],
+    );
+    let item = |list: u32, item: u32| TreePath::top(list).child(Slot::Item { item }, 0);
+    let inner = |list: u32| {
+        TreePath::top(list)
+            .child(Slot::Item { item: 0 }, 1)
+            .child(Slot::Item { item: 0 }, 0)
+    };
+    let labelled = |text, path, label, level: u8, suffix| Source {
+        label: Some((label, level, suffix)),
+        ..Source::text(text, path).indent(720 * (i32::from(level) + 1), -360)
+    };
+    let tab = LabelSuffix::Tab;
+    let sources = vec![
+        labelled("One", item(0, 0), "1.", 0, tab),
+        labelled("Inner", inner(0), "a.", 1, tab),
+        labelled("Two", item(0, 1), "2.", 0, tab),
+        labelled("Dot", item(1, 0), "x", 0, tab),
+        labelled("Circle", inner(1), "o", 1, tab),
+        labelled("Wide", item(2, 0), "Item 1.", 0, tab),
+        labelled("Spaced", item(2, 1), "a", 0, LabelSuffix::Space),
+    ];
+    let pdf = render_word(&reader_doc, Some(flow_scene(&reader_doc, sources)));
+    check_structure(&pdf);
+    let page = &content_streams(&pdf)[0];
+    let at = |text: &str| origin_of(page, text);
+    for (label, text, marker_x, text_x) in [
+        ("1.", "One", 90.0, 108.0),
+        ("a.", "Inner", 126.0, 144.0),
+        ("2.", "Two", 90.0, 108.0),
+        ("x", "Dot", 90.0, 108.0),
+        ("o", "Circle", 126.0, 144.0),
+        ("Item 1.", "Wide", 90.0, 144.0),
+    ] {
+        let (label_at, text_at) = (at(label), at(text));
+        assert_eq!(label_at, (marker_x, text_at.1), "the label of {text}");
+        assert_eq!(text_at.0, text_x, "the text after the label {label}");
+    }
+    let (label, spaced) = (at("a"), at("Spaced"));
+    assert_eq!(label.0, 90.0);
+    assert!(
+        spaced.0 > 90.0 && spaced.0 < 108.0,
+        "a space after the label: {spaced:?}"
+    );
+}
+
+/// Adds a Word table for the tree table at `path`. Each row of `rows` gives
+/// the vertical alignment of its cells, and each grid column is 90 pt wide.
+/// The cell margins `margins` are in twips, at the top, the end, the bottom
+/// and the start.
+fn add_cell_table(
+    b: &mut SceneBuilder,
+    path: TreePath,
+    rows: &[&[scene::CellAlign]],
+    margins: [u32; 4],
+) {
+    let body = b.body();
+    let mut cells = Vec::new();
+    for (row, aligns) in (0..).zip(rows) {
+        for (col, align) in (0..).zip(*aligns) {
+            let mut cell = scene::Cell::new(row, col);
+            cell.format.vertical_align = *align;
+            cells.push((PandocCell::new(row, col), cell));
+        }
+    }
+    let grid = vec![Length::twips(1800); rows[0].len()];
+    let mut format = scene::TableFormat::default();
+    let insets = &mut format.cell_margins;
+    [insets.top, insets.end, insets.bottom, insets.start] = margins.map(Length::twips);
+    let (tree, cells): (Vec<_>, Vec<_>) = cells.into_iter().unzip();
+    let rows = vec![scene::Row::default(); rows.len()];
+    let table = scene::Table::new(grid, rows, cells, format).unwrap();
+    let (table, _) = b.table(body, table).unwrap();
+    b.attach(path.clone(), Attach::Table { table }).unwrap();
+    for (word, cell) in (0..).zip(tree) {
+        b.attach_cell(path.clone(), cell, word).unwrap();
+    }
+}
+
+#[test]
+fn a_word_cell_keeps_its_four_margins() {
+    let mut table = table_of(
+        vec![vec![para("A1")], vec![para("B1")]],
+        vec![vec![vec![para("A2")], vec![para("B2")]]],
+    );
+    if let Block::Table(table) = &mut table {
+        table.col_specs[1].align = Alignment::AlignRight;
+    }
+    let reader_doc = doc(&[], vec![table]);
+    let render = |margins| {
+        let mut b = SceneBuilder::new(Family::Docx, DocSettings::default(), 1 << 24);
+        let top = [scene::CellAlign::Top; 2];
+        add_cell_table(&mut b, TreePath::top(0), &[&top, &top], margins);
+        let pdf = render_word(&reader_doc, Some(end_scene(b, &reader_doc)));
+        check_structure(&pdf);
+        let page = content_streams(&pdf).swap_remove(0);
+        ["A1", "B1", "A2"].map(|text| origin_of(&page, text))
+    };
+    let [a1, b1, a2] = render([40, 400, 200, 108]);
+    let [plain_a1, plain_b1, plain_a2] = render([0; 4]);
+    assert_eq!(a1.0, 77.4, "a start margin of 5.4 pt");
+    let row = |first: (f64, f64), second: (f64, f64)| first.1 - second.1;
+    assert_near(
+        [
+            plain_b1.0 - b1.0,
+            plain_a1.1 - a1.1,
+            row(a1, a2) - row(plain_a1, plain_a2),
+        ],
+        [20.0, 2.0, 12.0],
+    );
+}
+
+#[test]
+fn a_word_cell_puts_its_lines_in_the_centre_or_at_the_bottom() {
+    let lines = Block::Para(vec![
+        Inline::Str("L1".into()),
+        Inline::LineBreak,
+        Inline::Str("L2".into()),
+        Inline::LineBreak,
+        Inline::Str("L3".into()),
+    ]);
+    let table = table_of(
+        vec![vec![para("H1")], vec![para("H2")], vec![para("H3")]],
+        vec![vec![vec![lines], vec![para("Mid")], vec![para("Low")]]],
+    );
+    let reader_doc = doc(&[], vec![table]);
+    let mut b = SceneBuilder::new(Family::Docx, DocSettings::default(), 1 << 24);
+    let body = {
+        use scene::CellAlign::{Bottom, Center, Top};
+        [Top, Center, Bottom]
+    };
+    let head = [scene::CellAlign::Top; 3];
+    add_cell_table(&mut b, TreePath::top(0), &[&head, &body], [0; 4]);
+    let pdf = render_word(&reader_doc, Some(end_scene(b, &reader_doc)));
+    check_structure(&pdf);
+    let page = &content_streams(&pdf)[0];
+    let y = |text| origin_of(page, text).1;
+    assert_near([y("Mid"), y("Low")], [y("L2"), y("L3")]);
 }

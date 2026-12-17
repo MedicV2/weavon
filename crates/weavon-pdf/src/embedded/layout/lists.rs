@@ -1,3 +1,5 @@
+use weavon_scene::LabelSuffix;
+
 use super::*;
 
 pub(super) fn indent(x: f64, w: f64, by: f64) -> (f64, f64) {
@@ -120,12 +122,18 @@ impl<'d> Layout<'d, '_> {
             })
             .fold(0.0, f64::max);
         let gutter = (widest + 8.0).max(18.0);
-        let stacked_marker = w - gutter < MIN_LIST_BODY_WIDTH;
+        // A Word list item draws at its own indent, which counts from the
+        // margin, so the list adds no gutter.
+        let word = items
+            .iter()
+            .filter_map(|item| item.first())
+            .any(|first| self.s.source.block(first).is_some());
+        let stacked_marker = !word && w - gutter < MIN_LIST_BODY_WIDTH;
         let list_dir = self
             .effective_dir()
             .unwrap_or_else(|| list_blocks_direction(items));
         let rtl_list = list_dir == Direction::Rtl;
-        let (cx, cw) = if stacked_marker {
+        let (cx, cw) = if stacked_marker || word {
             (x, w)
         } else if rtl_list {
             (x, w - gutter)
@@ -135,7 +143,9 @@ impl<'d> Layout<'d, '_> {
         let tight = items
             .iter()
             .all(|item| !matches!(item.first(), Some(Block::Para(_))));
-        let item_gap = if tight {
+        let item_gap = if word {
+            0.0
+        } else if tight {
             self.s.font_size * 0.25
         } else {
             self.para_gap()
@@ -146,7 +156,7 @@ impl<'d> Layout<'d, '_> {
             self.ctx.check_deadline()?;
             let list_item = self.tags.begin("LI");
             let lbl_elem = self.tags.create("Lbl", list_item);
-            if stacked_marker {
+            let (kind, style, pos) = if stacked_marker {
                 let (body_h, body_break) = match &body {
                     ListBody::Blocks(blocks) => match blocks.first() {
                         Some(first) => self.block_initial_fit_height(first, cw, 0.0, depth + 1)?,
@@ -187,40 +197,53 @@ impl<'d> Layout<'d, '_> {
                 } else {
                     self.ensure(self.body_lh() + body_h + 0.05)?;
                 }
-                self.marker = Some(Marker {
-                    kind: marker,
-                    style: id,
-                    pos: if rtl_list {
-                        MarkerPos::RightAligned {
-                            right: x + w,
-                            min_x: x,
-                        }
-                    } else {
-                        MarkerPos::LeftAligned { x, max_w: w }
-                    },
-                    elem: lbl_elem,
-                    dir: list_dir,
-                });
+                let pos = if rtl_list {
+                    MarkerPos::RightAligned {
+                        right: x + w,
+                        min_x: x,
+                    }
+                } else {
+                    MarkerPos::LeftAligned { x, max_w: w }
+                };
+                (marker, id, pos)
+            } else if let ListBody::Blocks([first, ..]) = body
+                && let Some(format) = self.s.source.block(first).copied()
+            {
+                let style = self.para_style(format.size, Some(format));
+                let kind = match (self.s.source.label(first), marker) {
+                    (Some(label), MarkerKind::Text(_)) => MarkerKind::Text(label.text.clone()),
+                    (_, marker) => marker,
+                };
+                let (_, _, text_x, _) = format.frame(x, w);
+                let pos = MarkerPos::LeftAligned {
+                    x: text_x + format.first_line,
+                    max_w: w,
+                };
+                (kind, self.ts.intern(&style)?, pos)
+            } else {
+                let pos = if rtl_list {
+                    MarkerPos::LeftAligned {
+                        x: x + cw + 6.0,
+                        max_w: (gutter - 6.0).max(1.0),
+                    }
+                } else {
+                    MarkerPos::RightAligned {
+                        right: cx - 6.0,
+                        min_x: x,
+                    }
+                };
+                (marker, id, pos)
+            };
+            self.marker = Some(Marker {
+                kind,
+                style,
+                pos,
+                elem: lbl_elem,
+                dir: list_dir,
+            });
+            if stacked_marker {
                 self.place_marker()?;
                 self.y -= self.body_lh();
-            } else {
-                self.marker = Some(Marker {
-                    kind: marker,
-                    style: id,
-                    pos: if rtl_list {
-                        MarkerPos::LeftAligned {
-                            x: x + cw + 6.0,
-                            max_w: (gutter - 6.0).max(1.0),
-                        }
-                    } else {
-                        MarkerPos::RightAligned {
-                            right: cx - 6.0,
-                            min_x: x,
-                        }
-                    },
-                    elem: lbl_elem,
-                    dir: list_dir,
-                });
             }
             self.tagged("LBody", |layout| match body {
                 ListBody::Blocks(blocks) => layout.blocks(blocks, cx, cw, depth + 1),
@@ -252,8 +275,36 @@ impl<'d> Layout<'d, '_> {
         }
         self.tags.end();
         self.list_depth -= 1;
-        let gap = self.para_gap();
-        self.gap(gap);
+        if !word {
+            let gap = self.para_gap();
+            self.gap(gap);
+        }
+        Ok(())
+    }
+
+    /// Moves the first line of the Word list paragraph `block` with the
+    /// format `format` after its label. A tab after the label goes to the
+    /// indent when the label ends before it, else to the next default tab
+    /// stop.
+    #[inline(never)]
+    pub(super) fn label_indent(
+        &mut self,
+        format: Option<&mut BlockFormat>,
+        block: &Block,
+        style: &RunStyle,
+    ) -> Result<()> {
+        let (Some(format), Some(label)) = (format, self.s.source.label(block)) else {
+            return Ok(());
+        };
+        let id = self.ts.intern(style)?;
+        let end = format.first_line + self.ts.measure(&label.text, id);
+        let tab = self.s.source.tab;
+        format.first_line = match label.suffix {
+            LabelSuffix::Space => end + self.ts.measure(" ", id),
+            LabelSuffix::Nothing => end,
+            _ if end < 0.0 => 0.0,
+            _ => (((format.start + end) / tab).floor() + 1.0) * tab - format.start,
+        };
         Ok(())
     }
 

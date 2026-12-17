@@ -14,13 +14,14 @@ use crate::xml::ElemRef;
 /// set the side. `Some(None)` means that the side draws no line.
 type Side = Option<Option<Border>>;
 
-/// The sides of `w:tblBorders` and `w:tcBorders`, in the order of [`side`].
-type Sides = [Side; 6];
+/// The sides of `w:tblBorders`, `w:tcBorders` and `w:pBdr`, in the order of
+/// [`side`].
+pub(super) type Sides = [Side; 6];
 
-const TOP: usize = 0;
-const START: usize = 1;
-const BOTTOM: usize = 2;
-const END: usize = 3;
+pub(super) const TOP: usize = 0;
+pub(super) const START: usize = 1;
+pub(super) const BOTTOM: usize = 2;
+pub(super) const END: usize = 3;
 const INSIDE_H: usize = 4;
 const INSIDE_V: usize = 5;
 
@@ -70,11 +71,7 @@ impl TableProps {
     }
 
     pub(super) fn over(&mut self, top: &Self) {
-        for (slot, value) in self.borders.iter_mut().zip(top.borders) {
-            if value.is_some() {
-                *slot = value;
-            }
-        }
+        over_sides(&mut self.borders, &top.borders);
         for (slot, value) in self.margins.iter_mut().zip(top.margins) {
             if value.is_some() {
                 *slot = value;
@@ -211,17 +208,7 @@ fn cell_format(ns: &DocxNs, tc_pr: Option<ElemRef<'_>>) -> CellFormat {
         let val = child.attr_w(ns.w_uri, "val");
         match child.local() {
             "tcW" => format.width = width(ns, child),
-            "shd" => {
-                format.shading = child
-                    .attr_w(ns.w_uri, "fill")
-                    .and_then(color)
-                    .filter(|fill| matches!(fill, ColorRef::Rgb { .. }))
-                    .map(|fill| {
-                        let mut shading = Shading::default();
-                        shading.fill = fill;
-                        shading
-                    });
-            }
+            "shd" => format.shading = shading(ns, child),
             "vAlign" if val == Some("center") => format.vertical_align = CellAlign::Center,
             "vAlign" if val == Some("bottom") => format.vertical_align = CellAlign::Bottom,
             _ => {}
@@ -230,7 +217,26 @@ fn cell_format(ns: &DocxNs, tc_pr: Option<ElemRef<'_>>) -> CellFormat {
     format
 }
 
-fn sides(ns: &DocxNs, el: ElemRef<'_>) -> Sides {
+/// Reads the fill of a `w:shd`. An automatic fill is no fill.
+pub(super) fn shading(ns: &DocxNs, shd: ElemRef<'_>) -> Option<Shading> {
+    let fill = shd
+        .attr_w(ns.w_uri, "fill")
+        .and_then(color)
+        .filter(|fill| matches!(fill, ColorRef::Rgb { .. }))?;
+    let mut shading = Shading::default();
+    shading.fill = fill;
+    Some(shading)
+}
+
+pub(super) fn over_sides(sides: &mut Sides, top: &Sides) {
+    for (slot, value) in sides.iter_mut().zip(top) {
+        if value.is_some() {
+            *slot = *value;
+        }
+    }
+}
+
+pub(super) fn sides(ns: &DocxNs, el: ElemRef<'_>) -> Sides {
     let mut out = Sides::default();
     for child in el.elements().filter(|c| ns.in_w(*c)) {
         if let Some(slot) = side(child.local()).and_then(|i| out.get_mut(i)) {
