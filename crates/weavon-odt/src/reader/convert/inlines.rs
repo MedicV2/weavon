@@ -135,12 +135,16 @@ impl<'a, 'b> Converter<'a, 'b> {
             out.push(Inline::LineBreak);
         } else if is_el(el, TEXT, "soft-page-break") {
             // Transparent; does not split Str tokens.
-        } else if is_el(el, TEXT, "a") {
+        } else if is_el(el, TEXT, "a")
+            || (self.context.compat_mode().is_native() && is_el(el, DRAW, "a"))
+        {
             let href = el.attr(XLINK, "href").unwrap_or("");
             let url = self.hyperlink_url(href);
             let title = weavon_ast::Text::new(el.attr(OFFICE, "title").unwrap_or(""));
             let inner = normalize_inlines(self.convert_inlines_raw(el, depth + 1)?);
-            out.push(Inline::link(Attr::default(), inner, Target { url, title }));
+            if !inner.is_empty() || is_el(el, TEXT, "a") {
+                out.push(Inline::link(Attr::default(), inner, Target { url, title }));
+            }
         } else if is_el(el, TEXT, "bookmark") || is_el(el, TEXT, "bookmark-start") {
             if let Some(name) = el.attr(TEXT, "name")
                 && let Some(id) = self.bookmark_ids.get(name)

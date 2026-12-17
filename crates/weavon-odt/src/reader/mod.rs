@@ -466,6 +466,40 @@ mod tests {
     }
 
     #[test]
+    fn native_keeps_linked_drawing_images() -> Result<()> {
+        use weavon_core::{CompatMode, shared::stringify};
+        let frame = r#"<draw:frame><draw:image draw:mime-type="image/gif"><office:binary-data>R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7</office:binary-data></draw:image></draw:frame>"#;
+        let linked = format!(
+            r#"<text:p>Open <draw:a xlink:type="simple" xlink:href="https://example.com/map">{frame}</draw:a></text:p>"#
+        );
+        let unlinked = format!("<text:p>Open {frame}</text:p>");
+        let mut native = Context::pure().with_compat(CompatMode::Native);
+        let doc = flat("", &linked, &mut native)?;
+        let [Block::Para(inlines)] = doc.blocks.as_slice() else {
+            panic!("expected a paragraph");
+        };
+        let Some(Inline::Link(link)) = inlines.last() else {
+            panic!("expected a linked image");
+        };
+        assert_eq!(link.2.url, "https://example.com/map");
+        assert_eq!(stringify(&inlines[..1]), "Open");
+        let control = flat(
+            "",
+            &unlinked,
+            &mut Context::pure().with_compat(CompatMode::Native),
+        )?;
+        let [Block::Para(control)] = control.blocks.as_slice() else {
+            panic!("expected unlinked control paragraph");
+        };
+        assert_eq!(link.1.as_slice(), &control[2..]);
+        assert_eq!(
+            flat("", &linked, &mut Context::pure())?,
+            flat("", "<text:p>Open </text:p>", &mut Context::pure())?
+        );
+        Ok(())
+    }
+
+    #[test]
     fn text_box_figure_extracts_its_image_once() -> Result<()> {
         let mut context = Context::pure();
         let doc = flat(
