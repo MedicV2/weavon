@@ -464,12 +464,6 @@ impl<'a, 'd> State<'a, 'd> {
                     } else {
                         label + layout::space() + help
                     }
-                } else if url.starts_with('#') && weavon_core::shared::str_from(url, 1) == plain {
-                    literal(weavon_data::concat3(
-                        "|",
-                        weavon_core::shared::str_from(url, 1),
-                        "|",
-                    ))
                 } else if auto || xs.is_empty() {
                     literal(url.strip_prefix("mailto:").unwrap_or(url))
                 } else {
