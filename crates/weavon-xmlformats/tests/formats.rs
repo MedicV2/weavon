@@ -383,6 +383,56 @@ fn cyclic_notes_stop() {
 }
 
 #[test]
+fn native_fb2_keeps_table_rows_and_columns() -> weavon_core::Result<()> {
+    let input = r#"<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+      <description>
+        <title-info>
+          <genre>sci_tech</genre><author><nickname>Lea Morrow</nickname></author>
+          <book-title>Workshop handover</book-title><lang>en</lang>
+        </title-info>
+        <document-info>
+          <author><nickname>Lea Morrow</nickname></author>
+          <date value="2026-12-16">16 December 2026</date>
+          <id>workshop-handover</id><version>1.0</version>
+        </document-info>
+      </description>
+      <body><section>
+        <table id="counts">
+          <tr><th colspan="3">Stock count</th></tr>
+          <tr><td rowspan="2">Front</td><td><strong>Seals</strong></td><td align="right">17</td></tr>
+          <tr><td>Clips</td><td align="right">24</td></tr>
+        </table>
+      </section></body>
+    </FictionBook>"#;
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read("fb2", input, &mut context)?;
+    let [Block::Div(section)] = doc.blocks.as_slice() else {
+        panic!("Expected one section");
+    };
+    let [Block::Table(table)] = section.1.as_slice() else {
+        panic!("Missing stock table");
+    };
+    assert_eq!(table.attr.id, "counts");
+    assert_eq!(table.col_specs.len(), 3);
+    assert_eq!(table.head.rows[0].cells[0].col_span, 3);
+    assert_eq!(table.bodies[0].body[0].cells[0].row_span, 2);
+    assert_eq!(
+        table.bodies[0].body[0].cells[2].align,
+        Alignment::AlignRight
+    );
+    assert_eq!(
+        table.bodies[0].body[1].cells[1].content,
+        [Block::Plain(vec![Inline::Str("24".into())])]
+    );
+
+    context.set_compat_mode(weavon_core::CompatMode::Pandoc3_14);
+    let doc = read("fb2", input, &mut context)?;
+    assert!(matches!(doc.blocks.as_slice(), [Block::Div(section)] if section.1.is_empty()));
+    Ok(())
+}
+
+#[test]
 fn fb2_requires_one_root() {
     let mut context = Context::pure();
     for text in ["", "only text", "<!--comment-->"] {
