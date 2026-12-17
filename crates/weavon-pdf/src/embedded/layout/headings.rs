@@ -393,6 +393,10 @@ impl<'d> Layout<'d, '_> {
             cur_w = next_w;
             lines = self.wrap_heading_lines(&pieces, cur_w, size, heading_align, heading_dir);
         }
+        let boxed = source.filter(BlockFormat::boxed);
+        if let Some(format) = &boxed {
+            self.open_box(format, x, w, lh)?;
+        }
         // The outline and the anchor go to the page of the first line, so
         // the notes of that line must fit first. A note follows the open
         // heading element.
@@ -473,6 +477,9 @@ impl<'d> Layout<'d, '_> {
             idx += 1;
         }
         self.tags.end();
+        if let Some(format) = &boxed {
+            self.close_box(format);
+        }
         self.gap(heading.after);
         Ok(())
     }

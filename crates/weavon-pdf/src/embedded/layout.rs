@@ -471,6 +471,7 @@ struct CellFlow {
     /// Word cell, else 0.
     valign: f64,
     pieces: Vec<Piece>,
+    paras: Vec<table::WordPara>,
 }
 
 /// What a table header cell heads.
@@ -524,6 +525,7 @@ struct CellLayout {
     edges: Edges,
     valign: f64,
     lines: Vec<Line>,
+    boxes: Vec<table::LineBox>,
     /// The `/TH` or `/TD` structure element of the cell.
     elem: usize,
 }

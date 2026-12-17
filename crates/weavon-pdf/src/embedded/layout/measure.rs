@@ -50,28 +50,32 @@ impl<'d> Layout<'d, '_> {
         }
         match block {
             Block::Para(inlines) | Block::Plain(inlines) => {
-                let gap = if matches!(block, Block::Plain(_)) {
-                    self.s.font_size * 0.25
-                } else {
-                    para_gap
+                let source = self.s.source.block(block).copied();
+                let gap = match source {
+                    Some(format) => format.after,
+                    None if matches!(block, Block::Plain(_)) => self.s.font_size * 0.25,
+                    None => para_gap,
                 };
                 if let Some((attr, _, target)) = single_image(inlines)
                     && let Some(ih) = self.measure_block_image_height(attr, &target.url, w, 0.0)?
                 {
                     return Ok((ih, gap));
                 }
-                let style = self.style(self.s.font_size);
+                let (size, lh, _, w) =
+                    source.map_or((self.s.font_size, lh, 0.0, w), |f| f.frame(0.0, w));
+                let style = self.para_style(size, source);
+                let align = source.map_or(self.s.text_align, |f| f.align);
                 let mut pieces = Vec::new();
                 self.measure_inlines_into(inlines, &style, 0, &mut pieces)?;
-                let lines = self.wrap_prose(&pieces, w, self.s.font_size, self.s.text_align);
+                let lines = self.wrap_prose(&pieces, w, size, align);
                 let h: f64 = lines
                     .iter()
                     .map(|line| {
-                        let (a, b) = line.line_vertical_extra(self.s.font_size, lh, &self.ts);
+                        let (a, b) = line.line_vertical_extra(size, lh, &self.ts);
                         lh + a.max(0.0) + b.max(0.0)
                     })
                     .sum();
-                Ok((h, gap))
+                Ok((source.map_or(h, |f| f.before + h), gap))
             }
             Block::LineBlock(lines) => Ok((lines.len() as f64 * lh, para_gap)),
             Block::Header(b) => {
@@ -359,69 +363,39 @@ impl<'d> Layout<'d, '_> {
         let table_lh = word.map_or(eff_size * 1.35, |word| word.lh);
         let pads = word.map_or(2.0 * eff_pad, |word| word.pad.y());
         let widths = self.table_widths(table, &built.natural, &built.minimum, w, 2.0 * eff_pad);
-        if let Some(extra_pad) = first_row_extra_pad {
-            let total = built
-                .flows
-                .first()
-                .map(|(cells, _)| {
-                    cells
-                        .iter()
-                        .map(|cell| {
-                            let width: f64 = widths
-                                .get(cell.col..cell.col + cell.col_span)
-                                .unwrap_or(&[])
-                                .iter()
-                                .sum();
-                            let cell_dir =
-                                paragraph_base_direction(&cell.pieces, self.effective_dir());
-                            self.wrap_table_cell(
-                                &cell.pieces,
-                                (width - 2.0 * eff_pad).max(1.0),
-                                eff_size,
-                                cell.align,
-                                cell_dir,
-                            )
-                            .len()
-                        })
-                        .max()
-                        .unwrap_or(0)
-                })
-                .unwrap_or(0)
-                .max(1);
-            let page_lines = ((self.top()
-                - self.bottom()
-                - 2.0 * (self.reserved_bottom_pad() + extra_pad)
-                - pads)
-                / table_lh)
-                .floor();
-            return Ok(if (total as f64) <= page_lines {
-                total as f64 * table_lh + pads
-            } else {
-                table_lh + pads
-            });
-        }
-        let mut total = 0.0f64;
-        for (cells, _) in &built.flows {
-            let mut max_lines = 1usize;
+        let row_height = |layout: &mut Self, cells: &[CellFlow]| {
+            let mut tallest = table_lh;
             for cell in cells {
                 let cw: f64 = widths
                     .get(cell.col..cell.col + cell.col_span)
                     .unwrap_or(&[])
                     .iter()
                     .sum();
-                let cell_dir = paragraph_base_direction(&cell.pieces, self.effective_dir());
-                let lines = self
-                    .wrap_table_cell(
-                        &cell.pieces,
-                        (cw - 2.0 * eff_pad).max(1.0),
-                        eff_size,
-                        cell.align,
-                        cell_dir,
-                    )
-                    .len();
-                max_lines = max_lines.max(lines);
+                let w = (cw - 2.0 * eff_pad).max(1.0);
+                tallest = tallest.max(layout.cell_height(cell, w, eff_size, table_lh));
             }
-            total += max_lines as f64 * table_lh + pads;
+            tallest
+        };
+        if let Some(extra_pad) = first_row_extra_pad {
+            let height = built
+                .flows
+                .first()
+                .map_or(table_lh, |(cells, _)| row_height(self, cells));
+            let page_lines = ((self.top()
+                - self.bottom()
+                - 2.0 * (self.reserved_bottom_pad() + extra_pad)
+                - pads)
+                / table_lh)
+                .floor();
+            return Ok(if height <= page_lines * table_lh {
+                height + pads
+            } else {
+                table_lh + pads
+            });
+        }
+        let mut total = 0.0f64;
+        for (cells, _) in &built.flows {
+            total += row_height(self, cells) + pads;
         }
         Ok(total)
     }

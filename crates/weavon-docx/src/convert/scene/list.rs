@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use weavon_scene::{LabelSuffix, ListId, NumberFormat};
 
-use super::props::{ParaProps, RunProps, ThemeFonts, decimal};
+use super::props::{ParaProps, RunProps, ThemeFonts, decimal, on};
 use crate::ns::DocxNs;
 use crate::symbol::decode_symbol;
 use crate::xml::{CompactDoc, ElemRef};
@@ -16,6 +16,7 @@ pub(super) struct Level {
     pub(super) format: NumberFormat,
     pub(super) pattern: String,
     pub(super) suffix: LabelSuffix,
+    legal: bool,
     pub(super) para: ParaProps,
     pub(super) run: RunProps,
 }
@@ -36,6 +37,7 @@ impl Level {
                         _ => LabelSuffix::Tab,
                     };
                 }
+                "isLgl" => self.legal = on(ns, child),
                 "pPr" => self.para = ParaProps::read(ns, child),
                 "rPr" => self.run = RunProps::read(ns, child),
                 _ => {}
@@ -191,11 +193,12 @@ impl Lists {
             if let Some(place) = place {
                 chars.next();
                 let at = place as usize - 1;
-                push_number(
-                    &mut text,
-                    &levels[at].format,
-                    counts[at].unwrap_or(start(at)),
-                );
+                let format = match &levels[at].format {
+                    NumberFormat::None => &NumberFormat::None,
+                    _ if level.legal => &NumberFormat::Decimal,
+                    format => format,
+                };
+                push_number(&mut text, format, counts[at].unwrap_or(start(at)));
             } else {
                 let symbol = decode_symbol(font, &format!("{:X}", u32::from(c)));
                 text.push_str(symbol.as_deref().unwrap_or(c.encode_utf8(&mut [0; 4])));

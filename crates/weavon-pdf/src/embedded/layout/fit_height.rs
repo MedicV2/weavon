@@ -196,7 +196,12 @@ impl<'d> Layout<'d, '_> {
                 Ok((before + keep, force_break))
             }
             Block::Para(inlines) | Block::Plain(inlines) => {
-                self.para_fit_height(inlines, w, extra_pad, lh)
+                let Some(format) = self.s.source.block(block).copied() else {
+                    return self.para_fit_height(inlines, w, extra_pad, lh);
+                };
+                let (_, lh, _, w) = format.frame(0.0, w);
+                let (height, force) = self.para_fit_height(inlines, w, extra_pad, lh)?;
+                Ok((format.before + height, force))
             }
             Block::Figure(b) => {
                 let (_, _, children) = &**b;

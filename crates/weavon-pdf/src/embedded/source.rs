@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use weavon_align::{TreeIx, link};
 use weavon_ast::{Block, Pandoc, Table};
-use weavon_scene::tree::{NodeRef, PandocCell, TreeNode, table_shape};
+use weavon_scene::tree::{NodeRef, PandocCell, Slot, TreeNode, table_shape};
 use weavon_scene::{
     Align as SourceAlign, Attach, Border, BreakKind, CellAlign, ColorRef, Columns, Content,
     FieldKind, HeaderSet, Indent, LabelSuffix, Length, LineSpacing, NodeIx, ParaFormat, Paragraph,
@@ -174,6 +174,7 @@ pub(super) struct BlockFormat {
     pub(super) italic: bool,
     pub(super) break_after: bool,
     pub(super) keep_next: bool,
+    pub(super) keep_lines: bool,
     pub(super) fill: Option<Rgb>,
     /// The borders of the paragraph (`w:pBdr`), in the order of
     /// [`SourceCell::edges`].
@@ -398,7 +399,8 @@ impl SourceLayout {
             let NodeRef::Block(block) = node.node else {
                 continue;
             };
-            if !in_flow(nodes, node) {
+            let in_cell = in_cell(nodes, node);
+            if !in_cell && !in_flow(nodes, node) {
                 continue;
             }
             let Some(placed) = u32::try_from(index)
@@ -428,7 +430,9 @@ impl SourceLayout {
                         label = list_label(scene, para);
                         let (format, page) = block_format(scene, para);
                         break_before |= page;
-                        if first_para.is_none() && matches!(block, Block::Para(_) | Block::Plain(_))
+                        if first_para.is_none()
+                            && !in_cell
+                            && matches!(block, Block::Para(_) | Block::Plain(_))
                         {
                             first_para = Some(format);
                         }
@@ -577,6 +581,14 @@ fn in_flow(nodes: &[TreeNode<'_>], node: &TreeNode<'_>) -> bool {
         parent = up.parent;
     }
     true
+}
+
+fn in_cell(nodes: &[TreeNode<'_>], node: &TreeNode<'_>) -> bool {
+    matches!(node.slot, Slot::Cell { .. })
+        && node
+            .parent
+            .and_then(|at| nodes.get(at as usize))
+            .is_some_and(|table| in_flow(nodes, table))
 }
 
 /// The first and the last body item of the source node `source`.
@@ -827,6 +839,7 @@ fn block_format(scene: &SceneDoc, para: &Paragraph) -> (BlockFormat, bool) {
         italic: first_text_format.italic && text_formats().all(|f| f.italic),
         break_after,
         keep_next: p.keep_next,
+        keep_lines: p.keep_lines,
         fill: p.shading.and_then(|shading| rgb(shading.fill)),
         edges: [edge(b.top), edge(b.end), edge(b.bottom), edge(b.start)],
     };

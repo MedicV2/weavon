@@ -16,6 +16,57 @@ pub(super) struct WordTable {
     pub(super) pad: Pad,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct LineBox {
+    before: f64,
+    after: f64,
+    size: f64,
+    lh: f64,
+    align: Align,
+}
+
+impl LineBox {
+    fn plain(size: f64, lh: f64, align: Align) -> Self {
+        Self {
+            before: 0.0,
+            after: 0.0,
+            size,
+            lh,
+            align,
+        }
+    }
+
+    fn height(&self) -> f64 {
+        self.before + self.lh + self.after
+    }
+}
+
+pub(super) struct WordPara {
+    pieces: Range<usize>,
+    line: LineBox,
+}
+
+impl CellLayout {
+    fn line_box(&self, k: usize, size: f64, lh: f64) -> LineBox {
+        let plain = LineBox::plain(size, lh, self.align);
+        self.boxes.get(k).copied().unwrap_or(plain)
+    }
+}
+
+enum LineTops {
+    Shared(Vec<f64>),
+    Cells(Vec<Vec<f64>>),
+}
+
+impl LineTops {
+    fn of(&self, cell: usize) -> &[f64] {
+        match self {
+            Self::Shared(tops) => tops,
+            Self::Cells(cells) => cells.get(cell).map_or(&[], Vec::as_slice),
+        }
+    }
+}
+
 impl<'d> Layout<'d, '_> {
     pub(super) fn table(&mut self, table: &'d Table, x: f64, w: f64, depth: usize) -> Result<()> {
         let tbl_idx = self.table_counter;
@@ -272,14 +323,7 @@ impl<'d> Layout<'d, '_> {
                 if cell.header.is_some() || local_span > 1 || cell.row_span > 1 {
                     self.tags.set_attributes(elem, attributes);
                 }
-                let cell_dir = paragraph_base_direction(&cell.pieces, self.effective_dir());
-                let cell_lines = self.wrap_table_cell(
-                    &cell.pieces,
-                    (width - pad.x()).max(1.0),
-                    size,
-                    cell.align,
-                    cell_dir,
-                );
+                let (cell_lines, boxes) = self.wrap_cell(cell, (width - pad.x()).max(1.0), size);
                 cell_layouts.push(CellLayout {
                     col: local_col,
                     span: local_span,
@@ -289,6 +333,7 @@ impl<'d> Layout<'d, '_> {
                     edges: cell.edges,
                     valign: cell.valign,
                     lines: cell_lines,
+                    boxes,
                     elem,
                 });
             }
@@ -435,11 +480,9 @@ impl<'d> Layout<'d, '_> {
                     };
                     let edges = word.filter(|(t, _)| t.borders).map(|(_, cell)| cell.edges);
                     let valign = word.map_or(0.0, |(_, cell)| cell.valign);
-                    let pieces = if measure {
-                        self.measure_flow(&cell.content, &cell_style, depth)?
-                    } else {
-                        self.flow(&cell.content, &cell_style, depth)?
-                    };
+                    let plain = source.map(|_| LineBox::plain(size, self.body_lh(), align));
+                    let (pieces, paras) =
+                        self.cell_flow(&cell.content, &cell_style, plain, depth, measure)?;
                     let measure_cfg = self.table_cell_break_config(f64::INFINITY, size, align);
                     let (cell_nat, cell_min) =
                         knuth_plass::measure_cell_bounds(&pieces, measure_cfg, &mut self.ts);
@@ -472,6 +515,7 @@ impl<'d> Layout<'d, '_> {
                         edges,
                         valign,
                         pieces,
+                        paras,
                     });
                     col += col_span;
                 }
@@ -508,7 +552,6 @@ impl<'d> Layout<'d, '_> {
         geometry: &TableGeometry<'_>,
         repeat: &[RowLayout],
     ) -> Result<()> {
-        let lh = geometry.lh;
         let pads = geometry.pad.y();
         let total = row
             .cells
@@ -517,14 +560,14 @@ impl<'d> Layout<'d, '_> {
             .max()
             .unwrap_or(0)
             .max(1);
-        let page_lines =
-            ((self.top() - self.bottom() - 2.0 * self.reserved_bottom_pad() - pads) / lh).floor();
+        let page = self.top() - self.bottom() - 2.0 * self.reserved_bottom_pad() - pads;
+        let page_lines = row_fit(row, geometry, 0, page);
         let mut start = 0;
         // After a page break, the row draws at least one line once no earlier
         // note continues, so the loop always ends.
         let mut fresh = false;
         loop {
-            let fit = ((self.y - self.content_bottom() - pads) / lh).floor();
+            let fit = row_fit(row, geometry, start, self.y - self.content_bottom() - pads);
             let remaining = total - start;
             let whole = remaining as f64 <= fit;
             let whole_row_fits_on_new_page = start == 0 && remaining as f64 <= page_lines;
@@ -622,11 +665,11 @@ impl<'d> Layout<'d, '_> {
             pad,
         } = *geometry;
         let top = self.y;
-        let (line_offsets, height) = self.segment_metrics(row, geometry, from, to);
-        let line_tops: Vec<f64> = line_offsets.iter().map(|offset| top - offset).collect();
+        let (cell_tops, height) = self.segment_metrics(row, geometry, from, to);
         let mut grid = String::new();
         let mut fills = String::new();
-        for cell in &row.cells {
+        for (index, cell) in row.cells.iter().enumerate() {
+            let tops = cell_tops.of(index);
             let cell_x = lefts.get(cell.col).copied().unwrap_or(0.0);
             let cell_w: f64 = widths
                 .get(cell.col..cell.col + cell.span)
@@ -640,23 +683,23 @@ impl<'d> Layout<'d, '_> {
             let end = to.min(cell.lines.len());
             let lines = cell.lines.get(from.min(end)..end).unwrap_or(&[]);
             let used = (lines.len().checked_sub(1))
-                .and_then(|last| line_offsets.get(last))
-                .map_or(pad.top, |offset| offset + lh);
+                .and_then(|last| Some((tops.get(last)?, cell.line_box(from + last, size, lh))))
+                .map_or(pad.top, |(offset, line)| offset + line.lh + line.after);
             let drop = cell.valign * (height - pad.bottom - used);
             self.tags.push(cell.elem);
             for (offset, line) in lines.iter().enumerate() {
-                let line_top = line_tops
+                let line_top = tops
                     .get(offset)
-                    .copied()
-                    .unwrap_or(top - pad.top - offset as f64 * lh);
+                    .map_or(top - pad.top - offset as f64 * lh, |offset| top - offset);
+                let line_box = cell.line_box(from + offset, size, lh);
                 self.draw_line(
                     line,
                     cell_x + pad.start,
                     cell_w - pad.x(),
                     line_top - drop,
-                    lh,
-                    size,
-                    cell.align,
+                    line_box.lh,
+                    line_box.size,
+                    line_box.align,
                 );
             }
             self.tags.end();
@@ -703,16 +746,39 @@ impl<'d> Layout<'d, '_> {
         self.check_size()
     }
 
-    /// Returns the top of each line of a row slice below the row top, and
-    /// the height of the slice with the vertical extras of tall content.
     fn segment_metrics(
         &self,
         row: &RowLayout,
         geometry: &TableGeometry<'_>,
         from: usize,
         to: usize,
-    ) -> (Vec<f64>, f64) {
+    ) -> (LineTops, f64) {
         let TableGeometry { size, lh, pad, .. } = *geometry;
+        if row.cells.iter().any(|cell| !cell.boxes.is_empty()) {
+            let mut height = pad.y();
+            let tops = row
+                .cells
+                .iter()
+                .map(|cell| {
+                    let end = to.min(cell.lines.len());
+                    let lines = cell.lines.get(from.min(end)..end).unwrap_or(&[]);
+                    let mut cursor = pad.top;
+                    let tops = (from..).zip(lines).map(|(k, line)| {
+                        let line_box = cell.line_box(k, size, lh);
+                        let (above, below) =
+                            line.line_vertical_extra(line_box.size, line_box.lh, &self.ts);
+                        cursor += line_box.before + above.max(0.0);
+                        let top = cursor;
+                        cursor += line_box.lh + below.max(0.0) + line_box.after;
+                        top
+                    });
+                    let tops = tops.collect();
+                    height = height.max(cursor + pad.bottom);
+                    tops
+                })
+                .collect();
+            return (LineTops::Cells(tops), height);
+        }
         let line_count = to.saturating_sub(from);
         let mut line_above = vec![0.0f64; line_count];
         let mut line_below = vec![0.0f64; line_count];
@@ -744,6 +810,103 @@ impl<'d> Layout<'d, '_> {
             cursor += lh + below;
         }
         let height = (cursor + pad.bottom).max(line_count as f64 * lh + pad.y());
-        (line_offsets, height)
+        (LineTops::Shared(line_offsets), height)
     }
+
+    fn cell_flow(
+        &mut self,
+        blocks: &'d [Block],
+        style: &RunStyle,
+        plain: Option<LineBox>,
+        depth: usize,
+        measure: bool,
+    ) -> Result<(Vec<Piece>, Vec<WordPara>)> {
+        let mut out = Vec::new();
+        let mut paras = Vec::new();
+        let source = &self.s.source;
+        let Some(plain) = plain.filter(|_| blocks.iter().any(|b| source.block(b).is_some())) else {
+            self.flow_into(blocks, style, depth, &mut out, measure)?;
+            return Ok((out, paras));
+        };
+        for block in blocks {
+            let mark = out.len();
+            if !paras.is_empty() {
+                out.push(Piece::Break);
+            }
+            let start = out.len();
+            let format = source.block(block).copied();
+            let line = format.map_or(plain, |f| LineBox {
+                before: f.before,
+                after: f.after,
+                size: f.size,
+                lh: f.line_height(),
+                align: f.align,
+            });
+            let style = match format {
+                Some(format) => &self.para_style(format.size, Some(format)),
+                None => style,
+            };
+            self.flow_into(slice::from_ref(block), style, depth, &mut out, measure)?;
+            if out.len() == start {
+                out.truncate(mark);
+            } else {
+                paras.push(WordPara {
+                    pieces: start..out.len(),
+                    line,
+                });
+            }
+        }
+        Ok((out, paras))
+    }
+
+    fn wrap_cell(&mut self, cell: &CellFlow, w: f64, size: f64) -> (Vec<Line>, Vec<LineBox>) {
+        let dir = paragraph_base_direction(&cell.pieces, self.effective_dir());
+        if cell.paras.is_empty() {
+            let lines = self.wrap_table_cell(&cell.pieces, w, size, cell.align, dir);
+            return (lines, Vec::new());
+        }
+        let (mut lines, mut boxes) = (Vec::new(), Vec::new());
+        for WordPara { pieces, line: para } in &cell.paras {
+            let pieces = cell.pieces.get(pieces.clone()).unwrap_or_default();
+            let wrapped = self.wrap_table_cell(pieces, w, para.size, para.align, dir);
+            let last = wrapped.len().saturating_sub(1);
+            for (k, line) in wrapped.into_iter().enumerate() {
+                lines.push(line);
+                boxes.push(LineBox {
+                    before: if k == 0 { para.before } else { 0.0 },
+                    after: if k == last { para.after } else { 0.0 },
+                    ..*para
+                });
+            }
+        }
+        (lines, boxes)
+    }
+
+    pub(super) fn cell_height(&mut self, cell: &CellFlow, w: f64, size: f64, lh: f64) -> f64 {
+        let (lines, boxes) = self.wrap_cell(cell, w, size);
+        if boxes.is_empty() {
+            lines.len() as f64 * lh
+        } else {
+            boxes.iter().map(LineBox::height).sum()
+        }
+    }
+}
+
+fn row_fit(row: &RowLayout, geometry: &TableGeometry<'_>, start: usize, room: f64) -> f64 {
+    let TableGeometry { size, lh, .. } = *geometry;
+    if row.cells.iter().all(|cell| cell.boxes.is_empty()) {
+        return (room / lh).floor();
+    }
+    let mut fit = f64::INFINITY;
+    for cell in &row.cells {
+        let mut used = 0.0;
+        for k in start..cell.lines.len() {
+            used += cell.line_box(k, size, lh).height();
+            if used > room {
+                fit = fit.min((k - start) as f64);
+                break;
+            }
+        }
+    }
+    fit
 }

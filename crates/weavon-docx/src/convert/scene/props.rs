@@ -125,6 +125,12 @@ impl ParaProps {
         Some((num, direct.level.or(self.level).unwrap_or(0)))
     }
 
+    /// The properties set a `w:numId`, so a list level applies after the
+    /// style (ECMA-376 17.7.2).
+    pub(super) fn numbered(&self) -> bool {
+        self.num.is_some()
+    }
+
     pub(super) fn format(&self) -> ParaFormat {
         let mut f = ParaFormat::default();
         macro_rules! set {
