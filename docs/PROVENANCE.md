@@ -50,8 +50,8 @@ hyphenation patterns of `tex-hyphen`.
 - [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md) gives the
   attribution. `third_party/licences/` holds each full licence text. Each
   crate that holds third-party material has a `NOTICE.md` file that names
-  that material, and `notices-check` verifies these files. 25 crates have
-  such a file.
+  that material, and `notices-check` verifies these files.
+  `git ls-files 'crates/*/NOTICE.md'` lists them.
 - `cargo-deny` checks the licence of each Rust dependency against the
   allow list in `deny.toml`. Each release archive includes
   `THIRD_PARTY_LICENSES.html`, which `cargo-about` generates.

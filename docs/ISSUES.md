@@ -281,6 +281,7 @@ tests. Raw LaTeX support and font coverage have limits. See [ADR 31](ADR.md#adr-
 
 | ID | Area | Finding | Source |
 | --- | --- | --- | --- |
+| I-DOCS-01 | `tools/compat/README.md` | The README says that the scorecards are the JSON files in the folder spec/proof, but that folder does not exist. `proof_collector.py` reads it only when it exists. Remove the entry of this file from the `doc-paths` group of `tools/repo-hygiene-baseline.json` when the folder exists or the README changes. | The `doc-paths` check of `tools/check_repo_hygiene.py` |
 
 ## Closed rows
 

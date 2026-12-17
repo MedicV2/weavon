@@ -23,8 +23,8 @@ The current help screen lists each command word on its own line. Some words name
    | `edit` | Name of the plan | Change a document. Signing, as `edit --sign`. Formatting, as `edit --fmt` |
    | `fill` | Name of the plan. Today `weavon merge` fills a template from a data file and needs `--output-dir DIR`, also for one row. | Data in a template: a document template or a PDF form. One row gives one output with `-o`. Many rows need `--output-dir` |
    | `redact` | Exists | No change of the command |
-   | `pdf` | Name of the plan | Page operations on a PDF file |
-   | `check` | Exists. Font, glyph and PDF compliance checks, with `--fail-on error`, `warning` or `never`. The default is `warning`. | Also lint, audit, citations, evidence bundles and the PDF preflight, with one `--fail-on` (rule 17) |
+   | `pdf` | Exists. `pdf info` prints the PDF version, the page count, the size and the SHA-256 of a file. A build with the `pdf-edit` feature also rotates, crops, extracts, reorders, merges and repairs pages, and sets the document information. | Page operations on a PDF file |
+   | `check` | Exists. Lint, audit, font, PDF compliance and injection checks, which `--checks` selects, with one `--fail-on` (rule 17). The default is `error`. | Also citations, evidence bundles and the PDF preflight |
    | `diff` | Exists. A semantic diff of two documents | Also a matrix of many documents, as `diff --matrix` |
    | `build` | Exists. A parallel batch conversion. Many inputs give many outputs, and the output folder mirrors the tree of the inputs. | Also many inputs to one output, a vault as `build DIR --to vault`, and `--watch` |
    | `serve` | Name of the plan. Today `weavon server` runs the HTTP server, and `weavon preview` runs the live preview. | The HTTP conversion server with no file. The live preview of a file, as `serve FILE` |
@@ -52,7 +52,7 @@ The current help screen lists each command word on its own line. Some words name
    | `weavon init`, `weavon completions` | Exist | `weavon setup` |
    | `weavon git-setup` | Exists | `weavon setup git` |
    | `weavon doctor` | Exists | `weavon setup --check` |
-   | `weavon scan FILE` | Never shipped | `weavon check FILE` |
+   | `weavon scan FILE` | Exists. It runs `weavon check --checks=injection FILE`. | `weavon check FILE` |
    | `weavon cite-check` | Never shipped | `weavon check --citations` |
    | `weavon preflight` | Never shipped | `weavon check --preflight` |
    | `weavon bundle-evidence out.zip` | Never shipped | `weavon check --evidence out.zip`. On a bundle that exists, it verifies the bundle. |
@@ -99,17 +99,16 @@ The current help screen lists each command word on its own line. Some words name
 
    | Value | A finding that matches | Today |
    | --- | --- | --- |
-   | `error` | A diagnostic with the severity `error` | `check` and `lint` |
-   | `warning` | A diagnostic with the severity `error` or `warning` | `check` and `lint` |
-   | `dropped` | An audit event for a dropped element | `audit` |
-   | `degraded` | An audit event for a dropped or degraded element | `audit` |
-   | `any` | Each diagnostic and each audit event | `audit`, for each audit event |
+   | `error` | A diagnostic with the severity `error` | `check`, `lint` and `audit` |
+   | `warning` | A diagnostic with the severity `error` or `warning` | `check`, `lint` and `audit` |
+   | `dropped` | An audit event for a dropped element | `check`, `lint` and `audit` |
+   | `degraded` | An audit event for a dropped or degraded element | `check`, `lint` and `audit` |
+   | `any` | Each diagnostic and each audit event | `check`, `lint` and `audit` |
    | `never` | No finding. `never` must be the only item of the list. | `check`, `lint` and `audit` |
 
-   - The default of `weavon check` is `error`. Today the default is `warning`, so the release notes name this change.
+   - The default of `weavon check` is `error`. The default was `warning` before, so the release notes name this change.
    - When the user gives no `--fail-on`, the alias `weavon lint` uses `--fail-on warning`, and the alias `weavon audit` uses `--fail-on dropped`. These are the defaults of today, so each alias keeps its exit code.
    - A value that is not in the table, an empty item and a list with `never` and a different item are errors.
-   - Today `weavon check` and `weavon lint` take one value of `error`, `warning` and `never`, and `weavon audit` takes one value of `dropped`, `degraded`, `any` and `never`.
 
 ## Reasons
 

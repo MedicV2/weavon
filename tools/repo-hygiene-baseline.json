@@ -60,7 +60,13 @@
         "reason": "stored result of an old release, labelled with that release (0.1.0, 0.2.0 or 0.3.0)"
       }
     },
-    "local-paths": {}
+    "local-paths": {},
+    "doc-paths": {
+      "tools/compat/README.md": {
+        "count": 1,
+        "reason": "I-DOCS-01: the README names the scorecard folder spec/proof, which does not exist yet"
+      }
+    }
   },
   "counts": {
     "file-lines": {

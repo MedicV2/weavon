@@ -20,7 +20,6 @@ import hygiene_rust  # noqa: E402
 
 
 def make_clean_repo(base: Path) -> Path:
-    """Create a minimal synthetic repository where all 7 hygiene checks pass."""
     (base / "docs").mkdir(parents=True)
     (base / "crates/weavon-demo/src").mkdir(parents=True)
     (base / "third_party/licences").mkdir(parents=True)
@@ -48,6 +47,10 @@ def make_clean_repo(base: Path) -> Path:
     )
     (base / "docs/GUIDE.md").write_text(
         "# Guide\n\nSee `crates/weavon-demo/src/lib.rs`.\n",
+        encoding="utf-8",
+    )
+    (base / "AGENTS.md").write_text(
+        "| Path | Content |\n| --- | --- |\n| `crates/` | Crates |\n| `docs/` | Docs |\n| `third_party/licences/` | Licences |\n",
         encoding="utf-8",
     )
     (base / "docs/ISSUES.md").write_text(
@@ -270,6 +273,26 @@ class RepoHygieneTests(unittest.TestCase):
         self.assertTrue(any("docs/GUIDE.md:3:" in f and "missing.rs" in f for f in findings), findings)
         self.assertTrue(any("crates/weavon-demo/src/lib.rs:1:" in f and "gone.rs" in f for f in findings), findings)
 
+    def test_each_tracked_markdown_file_names_paths_that_exist(self) -> None:
+        root = make_clean_repo(self.tmp)
+        write(root, "assets/logo.svg", "<svg/>\n")
+        write(root, "tools/demo/README.md", "Run `tools/demo/gone.py` with `assets/logo.svg` and `assets/gone.svg`.\n")
+        self.assertEqual(hygiene.check_doc_paths(root), [
+            "tools/demo/README.md:1: referenced repository path 'tools/demo/gone.py' does not exist",
+            "tools/demo/README.md:1: referenced repository path 'assets/gone.svg' does not exist",
+        ])
+
+    def test_placeholders_protocol_names_and_cargo_output_are_not_paths(self) -> None:
+        root = make_clean_repo(self.tmp)
+        write(root, "plugins/packs/Cargo.toml", "[workspace]\n")
+        write(root, "tools/demo/run.py", "x\n")
+        write(root, "plugins/packs/README.md", "Build `plugins/packs/target/wasm32-unknown-unknown/release/x.wasm`.\n"
+              "Call `tools/list` and `tools/call`. Add `tools/demo/test_suite_NAME.py`.\n"
+              "Read `crates/weavon-demo/src/target/gone.rs`.\n")
+        self.assertEqual(hygiene.check_doc_paths(root), [
+            "plugins/packs/README.md:3: referenced repository path 'crates/weavon-demo/src/target/gone.rs' does not exist",
+        ])
+
     def test_planted_stale_notice_fails(self) -> None:
         root = make_clean_repo(self.tmp)
         (root / "third_party/licences/stale.txt").write_text("MIT\n", encoding="utf-8")
@@ -308,6 +331,46 @@ class RepoHygieneTests(unittest.TestCase):
             any("crates/weavon-demo/README.md:3:" in f and "PROGRESS.md" in f for f in findings),
             findings,
         )
+
+    def test_a_folder_with_no_row_in_its_map_fails(self) -> None:
+        root = make_clean_repo(self.tmp)
+        for rel in ("plugins/vim/plugin.vim", "packaging/scoop/weavon.json", "tools/evals/corpus.py"):
+            write(root, rel, "x\n")
+        write(root, "AGENTS.md", "| Path | Content |\n| --- | --- |\n| `crates/` | Crates |\n| `docs/` | Docs |\n"
+              "| `third_party/licences/` | Licences |\n\nThe Vim plugin is in `plugins/vim/`.\n")
+        write(root, "docs/README.md", "| Tool | Purpose |\n| --- | --- |\n| `tools/site/` | Site |\n")
+        findings = hygiene.run_checks(root, only=["repo-map"])["repo-map"]
+        self.assertCountEqual(findings, [
+            "AGENTS.md:1: folder `packaging/` has no row",
+            "AGENTS.md:1: folder `packaging/scoop/` has no row",
+            "AGENTS.md:1: folder `plugins/` has no row",
+            "AGENTS.md:1: folder `plugins/vim/` has no row",
+            "AGENTS.md:1: folder `tools/` has no row",
+            "docs/README.md:1: folder `tools/evals/` has no row",
+        ])
+
+    def test_a_row_of_the_folder_or_of_a_path_in_it_passes(self) -> None:
+        root = make_clean_repo(self.tmp)
+        for rel in ("plugins/vim/plugin.vim", "tools/evals/corpus.py", "tools/changelog/join.py"):
+            write(root, rel, "x\n")
+        write(root, "AGENTS.md", "| Path | Content |\n| --- | --- |\n| `crates/` | Crates |\n| `docs/` | Docs |\n"
+              "| `third_party/licences/` | Licences |\n| `plugins/vim/` | Vim |\n| `tools/` | Tools |\n")
+        write(root, "docs/README.md", "| Tool | Purpose |\n| --- | --- |\n"
+              "| [`../tools/evals/README.md`](../tools/evals/README.md) | Evals |\n| `tools/changelog/join.py` | Join |\n")
+        self.assertEqual(hygiene.run_checks(root, only=["repo-map"])["repo-map"], [])
+
+    def test_a_local_link_to_a_missing_heading_fails(self) -> None:
+        root = make_clean_repo(self.tmp)
+        write(root, "docs/BENCH.md", "# Bench\n\n## <!-- fact:v -->Weavon v0.3.1<!-- /fact -->\n\n## Size and `--speed`\n\n"
+              "## Size and `--speed`\n\n```\n## Not a heading\n```\n\n# Links {#top}\n")
+        write(root, "docs/GUIDE.md", "# Guide\n\nSee [a](BENCH.md#weavon-v031), [b](BENCH.md#size-and---speed-1), [c](#guide), "
+              "[d](BENCH.md#top), [e](https://example.org/BENCH.md#gone), and `[f](#gone)`.\n\n"
+              "Old: [g](BENCH.md#weavon-v030), [h](BENCH.md#not-a-heading), [i](#size-and---speed).\n")
+        self.assertEqual(hygiene.run_checks(root, only=["doc-anchors"])["doc-anchors"], [
+            "docs/GUIDE.md:5: link 'BENCH.md#weavon-v030' names no heading in docs/BENCH.md",
+            "docs/GUIDE.md:5: link 'BENCH.md#not-a-heading' names no heading in docs/BENCH.md",
+            "docs/GUIDE.md:5: link '#size-and---speed' names no heading in docs/GUIDE.md",
+        ])
 
     def test_history_marker_permits_marked_line_and_flags_unmarked_line(self) -> None:
         root = make_clean_repo(self.tmp)

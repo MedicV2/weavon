@@ -1199,7 +1199,7 @@ This release moves compatibility mode to Pandoc 3.14, adds major embedded PDF,
 PDF reading, document workflow, and legacy filter features, hardens
 multilingual, CLI, and security behavior, lowers the minimum Rust version to
 1.88, and finishes with faster conversions and a smaller single binary.
-Measured results are in [the benchmark tables](docs/BENCHMARKS.md#weavon-v030).
+Measured results are in [the benchmark tables](https://github.com/weavon/weavon/blob/v0.3.0/docs/BENCHMARKS.md#weavon-v030).
 
 ### Pandoc 3.14 compatibility
 

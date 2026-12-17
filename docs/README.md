@@ -114,6 +114,7 @@ first.
 | `tools/roundtrip/` | Round-trip scores of DOCX, ODT, EPUB, HTML, LaTeX, and Markdown through Markdown, against `benchmarks/roundtrip/baseline.json` |
 | `tools/custom-writers/` | Lua custom writer probe suite (10 probes for each of the 400 pivot trees) |
 | `tools/server/` | `pandoc-server` HTTP and CGI compatibility suite |
+| `tools/compat/` | HTTP shims that answer the APIs of Gotenberg, the Apache Tika server, docling-serve, and the Unstructured API with Weavon, and their contract suites ([`README.md`](../tools/compat/README.md)) |
 | `tools/extension-caps/` | Extension capability probes across all 1,719 `(direction, format, extension)` pairs |
 | `tools/pandoc-testsuite/` | Runner for the external Pandoc test suite (`$WEAVON_PANDOC_SRC/test`) |
 | `tools/corpus/` | Open-licence real-document corpus runner (`$WEAVON_CORPUS`) |
@@ -127,6 +128,9 @@ first.
 | `tools/asciidoc-grid/` | Judge of the inline marks of the native AsciiDoc writer, with Asciidoctor 2.0.26 as the judge (CI runs it) |
 | `tools/math-parity/` | Writers of the golden files for the math parity tests |
 | `tools/recipes/` | The scripts, Lua filters, and defaults files of the [recipes](recipes/README.md), the tests of each recipe (`tests/`), and the runner `run_recipes.py` that the `recipes` gate profile and `.github/workflows/recipes.yml` run |
+| `tools/evals/` | The Office edit gate, the PDF edit gate, and the agent benchmark, which measure an editor and an agent ([`README.md`](../tools/evals/README.md)) |
+| `tools/same_behaviour/` | The kit that `scripts/same-behaviour.sh` runs to prove that a commit keeps the behaviour of Weavon ([`README.md`](../tools/same_behaviour/README.md)) |
+| `tools/mime-table/` | Writes the MIME table of `weavon-archive` (`crates/weavon-archive/data/mime.tsv`) from runs of the Pandoc oracle |
 | `tools/site/` | Site generator (`build_site.py`, with `--check` for CI), the dashboard data check (`check_dashboard.py`), and the IndexNow notifier |
 | `tools/fetch-csl-locales.sh` | Installs the optional upstream CSL style and locale files into a data directory |
 | `tools/icc_gen.py` | Writes the small sRGB ICC profile that the PDF writer embeds |

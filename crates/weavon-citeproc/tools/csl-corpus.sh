@@ -1,5 +1,5 @@
 #!/bin/sh
-# Parses the CSL styles of the test suite of citeproc 0.14.1.1 and its 61
+# Parses the CSL styles of the test suite of citeproc 0.14.1.1 and its
 # locales with Weavon and with the oracle, and prints the counts.
 #
 # The archive goes to $TMPDIR/citeproc/ (outside the repository), with a

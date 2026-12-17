@@ -423,7 +423,7 @@ These PDF rows come from <!-- fact:bench_where -->a GitHub Actions macOS ARM64 r
 number is the median of <!-- fact:pdf_runs -->11<!-- /fact --> interleaved runs. Native Typst and Tectonic compile
 their own source files, and Weavon and Pandoc convert the same Markdown file.
 
-See [the full benchmark tables](docs/BENCHMARKS.md#weavon-v031) for each
+See [the full benchmark tables](docs/BENCHMARKS.md) for each
 platform, the release archive sizes, and the method.
 
 ## Plugins and integrations
@@ -693,8 +693,8 @@ The table below lists every user-visible difference from Pandoc, and
 ## Safety
 
 Weavon treats each input as untrusted. Its readers stop at limits instead of
-stopping the program with a panic. The workspace has <!-- fact:crates -->68<!-- /fact --> crates, and <!-- fact:crates_published -->67<!-- /fact --> of
-them are published on crates.io. Each pure Rust crate sets
+stopping the program with a panic. The workspace has <!-- fact:crates -->68<!-- /fact --> crates, and the publish workflow publishes <!-- fact:crates_published -->67<!-- /fact --> of
+them to crates.io. Each pure Rust crate sets
 `#![forbid(unsafe_code)]`. <!-- fact:crates_unsafe_boundary -->4<!-- /fact --> crates permit audited `unsafe` code at a
 boundary.
 

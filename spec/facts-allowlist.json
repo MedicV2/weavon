@@ -3529,12 +3529,6 @@
       "reason": "documentation example, parser/resource limit, or specification note"
     },
     {
-      "path": "docs/ARCHITECTURE.md",
-      "text": "shipped across `v0.1.0` through `v0.3.0`; remaining items are noted below.",
-      "class": "history",
-      "reason": "release range in which the native architecture shipped"
-    },
-    {
       "path": "docs/BENCHMARKS.md",
       "text": "- **Short commands.** The startup benchmarks take 2 to 3 ms. The resolution of",
       "class": "not-a-fact",
@@ -4264,319 +4258,319 @@
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/ImageSize` | 62 | the tests call internal Haskell functions |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/MediaBag` | 4 | the tests call internal Haskell functions |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Creole` | 51 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/DokuWiki` | 75 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/EPUB` | 6 | the tests inspect the media bag of the reader, which the command line does not show |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/HTML` | 30 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/JATS` | 14 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Jira` | 37 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/LaTeX` | 90 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Man` | 30 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Markdown` | 112 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Mdoc` | 103 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Muse` | 240 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block/CodeBlock` | 16 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block/Figure` | 7 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block/Header` | 27 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block/List` | 34 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block/Table` | 17 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Block` | 25 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Directive` | 42 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Inline/Citation` | 12 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Inline/Note` | 7 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Inline/Smart` | 8 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Inline` | 75 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Org/Meta` | 38 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Pod` | 37 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/RST` | 40 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Readers/Txt2Tags` | 58 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Shared` | 15 | the tests call internal Haskell functions |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/AnnotatedTable` | 7 | QuickCheck properties of an internal Haskell module |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/AsciiDoc` | 12 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/BBCode` | 75 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/ConTeXt` | 8 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/DocBook` | 26 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Docx` | 48 | the tests compare the XML parts of the output archive with a Haskell normalization |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/FB2` | 3 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/HTML` | 17 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/JATS` | 21 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Jira` | 22 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/LaTeX` | 30 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Markdown` | 26 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Markua` | 4 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Ms` | 2 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Muse` | 155 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Native` | 2 | QuickCheck properties on random Haskell values |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/ODT` | 1 | the test calls the FODT writer in Haskell and checks the image references in the XML output |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Org` | 8 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Plain` | 1 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Powerpoint` | 90 | the tests compare the XML parts of the output archive with a Haskell normalization |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/RST` | 21 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/TEI` | 5 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/Writers/Txt2Tags` | 34 | the tests give Haskell values (Pandoc builders) that only Haskell can evaluate |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `hs/XML` | 1 | the tests call internal Haskell functions |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
@@ -4588,25 +4582,25 @@
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `readers/docx` | 105 | 105 | 105 | 0 |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `readers/docx` | 8 | media bag and warning-list tests inspect reader state that the command line does not show |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `readers/fb2` | 6 | 6 | 6 | 0 |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `readers/odt` | 44 | 44 | 44 | 0 |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
@@ -4618,7 +4612,7 @@
       "path": "docs/PANDOC_TESTSUITE.md",
       "text": "| `readers/rtf` | 16 | 16 | 16 | 0 |",
       "class": "record",
-      "reason": "upstream Pandoc 3.13 Haskell-only test group count in Pandoc testsuite breakdown"
+      "reason": "upstream Pandoc 3.14 Haskell-only test group count in Pandoc testsuite breakdown"
     },
     {
       "path": "docs/PANDOC_TESTSUITE.md",
@@ -6753,12 +6747,6 @@
     {
       "path": "docs/PROVENANCE.md",
       "text": "- Ignored parity tests in 20 test files of 19 crates run fixtures of",
-      "class": "not-a-fact",
-      "reason": "count of tracked provenance files on the audit date"
-    },
-    {
-      "path": "docs/PROVENANCE.md",
-      "text": "that material, and `notices-check` verifies these files. 25 crates have",
       "class": "not-a-fact",
       "reason": "count of tracked provenance files on the audit date"
     },

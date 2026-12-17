@@ -23,12 +23,24 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before you change code. [`do
 | `scripts/` | `gate.sh` (the workspace gate that CI runs), `fuzz.sh`, and the `commit-msg` hook |
 | `tools/` | Measurement, verification, and site tools for the whole workspace |
 | `bindings/` | The Python package and the Node.js package |
-| `plugins/` | The VS Code extension, the Neovim plugin, and the Vim plugin |
-| `packaging/` | Homebrew, Scoop, and winget manifests |
+| `plugins/vscode/` | The VS Code extension |
+| `plugins/weavon.nvim/` | The Neovim plugin |
+| `plugins/vim-weavon/` | The Vim plugin |
+| `plugins/packs/` | The WebAssembly plugin packs, in a Cargo workspace that the root `Cargo.toml` excludes |
+| `packaging/homebrew/` | The Homebrew formula of the `weavon/homebrew-tap` repository |
+| `packaging/homebrew-core/` | The Homebrew formula that builds from source, for `homebrew-core` |
+| `packaging/scoop/` | The Scoop manifest |
+| `packaging/winget/` | The winget manifests |
+| `packaging/linux/` | The install check of the `.deb` and `.rpm` packages |
+| `benchmarks/` | Benchmark definitions, inputs, and recorded results |
+| `changelog.d/` | One fragment file for each change that a user can see. `tools/changelog/join.py` joins them into `CHANGELOG.md`. |
 | `site/` | The source and the generated pages of weavon.org |
+| `assets/` | The logo, avatar, and wordmark images |
 | `docs/` | Architecture, short decision records (`ADR.md`), the full decision records of [`docs/adr/`](docs/adr/README.md), known differences (`ISSUES.md`), and user guides |
 | `third_party/licences/` | The full licence text of each reused work |
 | `.claude/skills/verify/` | The end-to-end verification driver |
+| `.github/` | The CI and release workflows in `workflows/`, and the issue and pull request templates |
+| `.cargo/` | `config.toml`, the compiler flags for `aarch64` builds |
 
 ## Repository boundaries
 
