@@ -1,4 +1,4 @@
-use weavon_core::shared::named_entity;
+use weavon_core::shared::{is_haskell_alphanum, named_entity};
 
 use super::*;
 
@@ -48,6 +48,11 @@ pub fn tokenize_compact(input: &str) -> (CompactTokens, bool) {
         },
         lexer.all_canonical,
     )
+}
+
+/// The `isAlpha` function of GHC, which accepts the Unicode categories L*.
+pub fn is_haskell_alpha(c: char) -> bool {
+    is_haskell_alphanum(c) && !c.is_numeric()
 }
 
 #[inline]
@@ -327,7 +332,7 @@ impl<'a> CompactLexer<'a> {
                 let q_byte = self.byte;
                 self.byte += 1;
                 let next = self.head();
-                if next.is_alphabetic() {
+                if is_haskell_alpha(next) {
                     self.advance();
                     self.tag(mark, q_byte, TagType::Xml, false);
                 } else {
@@ -336,7 +341,7 @@ impl<'a> CompactLexer<'a> {
             }
             _ => {
                 let head = self.head();
-                if head.is_alphabetic() {
+                if is_haskell_alpha(head) {
                     let tag_type = if matches!(b0, b's' | b'S') && self.at_script() {
                         TagType::Script
                     } else {
@@ -391,7 +396,7 @@ impl<'a> CompactLexer<'a> {
             return;
         }
         let head = self.head();
-        if head.is_alphabetic() || head == '?' || head == '!' {
+        if is_haskell_alpha(head) || head == '?' || head == '!' {
             let name_start = self.byte;
             self.advance();
             self.tag(mark, name_start, TagType::Normal, true);
@@ -412,7 +417,7 @@ impl<'a> CompactLexer<'a> {
             return;
         }
         let head = self.head();
-        if head.is_alphabetic() {
+        if is_haskell_alpha(head) {
             self.advance();
             self.tag(mark, bang_byte, TagType::Decl, false);
         } else if self.eat("[CDATA[") {
@@ -658,7 +663,7 @@ impl<'a> CompactLexer<'a> {
             return CharRef::Char(c);
         }
         let head = self.head();
-        if !head.is_alphabetic() {
+        if !is_haskell_alpha(head) {
             return CharRef::Verbatim(amp_start, self.byte);
         }
         let name_start = self.byte;
@@ -672,7 +677,7 @@ impl<'a> CompactLexer<'a> {
                 self.byte += 1;
             } else {
                 let c = self.head();
-                if !c.is_alphanumeric() {
+                if !is_haskell_alphanum(c) {
                     break;
                 }
                 self.byte += c.len_utf8();

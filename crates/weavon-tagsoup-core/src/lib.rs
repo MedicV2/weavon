@@ -8,7 +8,7 @@ mod lexer;
 mod span;
 
 pub use compact::{CompactAttr, CompactKind, CompactToken, CompactTokenView, CompactTokens};
-pub use lexer::tokenize_compact;
+pub use lexer::{is_haskell_alpha, tokenize_compact};
 use span::{ARENA_BIT, encode_span, to_byte_span};
 pub use span::{AttrRange, TextSpan};
 #[cfg(test)]

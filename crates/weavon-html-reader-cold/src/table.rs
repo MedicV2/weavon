@@ -149,8 +149,6 @@ impl CellBudget {
 pub struct ReadCell {
     /// Whether the cell came from `<th>`.
     pub is_header: bool,
-    /// Whether the cell had an explicit closing `</td>`/`</th>` tag.
-    pub explicitly_closed: bool,
     /// Parsed Pandoc cell.
     pub cell: Cell,
 }
@@ -447,7 +445,6 @@ mod tests {
     fn plain_cell(row_span: i64, col_span: i64) -> ReadCell {
         ReadCell {
             is_header: false,
-            explicitly_closed: true,
             cell: Cell {
                 row_span,
                 col_span,

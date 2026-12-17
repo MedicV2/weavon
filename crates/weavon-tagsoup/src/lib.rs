@@ -8,8 +8,8 @@ mod tokens;
 pub use tokens::{
     AttrRange, BorrowedAttr, BorrowedToken, BorrowedTokenKind, BorrowedTokens, CompactAttr,
     CompactKind, CompactToken, CompactTokenView, CompactTokens, LineIndex, RenderOptions, TextSpan,
-    Token, TokenKind, escape_into, line_column_at, render, render_close, render_comment,
-    render_open, render_open_borrowed, render_open_compact, show_borrowed_token,
+    Token, TokenKind, escape_into, is_haskell_alpha, line_column_at, render, render_close,
+    render_comment, render_open, render_open_borrowed, render_open_compact, show_borrowed_token,
     show_compact_token, show_token, tokenize, tokenize_borrowed,
     tokenize_borrowed_with_canonical_hint, tokenize_compact,
 };

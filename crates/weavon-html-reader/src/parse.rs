@@ -63,6 +63,12 @@ pub(crate) type Parse<T> = Result<T, Stop>;
 /// One item of a definition list: the term and the definitions.
 type DefinitionItem = (Vec<Inline>, Vec<Vec<Block>>);
 
+/// The owner of the blocks of an entry of `Parser::notes`.
+pub(crate) enum NoteOwner {
+    Note(Text),
+    DroppedFromNoteList,
+}
+
 /// The format name of a placeholder for a note reference. Input cannot make
 /// a raw inline with this format.
 pub(crate) const NOTE_REF_FORMAT: &str = "\u{0}weavon-noteref";
@@ -396,10 +402,10 @@ pub(crate) struct Parser<'a> {
     pub(crate) has_main_div: bool,
     /// The messages, each with the index of the token that it is about.
     pub(crate) logs: Vec<(usize, LogMessage)>,
-    /// The notes of the document: the identifier, the content, the indexes in
+    /// The notes of the document: the owner, the content, the indexes in
     /// `heading_ends` of the headings that the content holds, and whether any
     /// note reference was parsed inside the note.
-    pub(crate) notes: Vec<(Text, Vec<Block>, std::ops::Range<usize>, bool)>,
+    pub(crate) notes: Vec<(NoteOwner, Vec<Block>, std::ops::Range<usize>, bool)>,
     /// The note references that the parse made, with the ones of failed
     /// attempts. With none, no inline of the result is a note reference.
     pub(crate) note_refs: usize,
@@ -764,6 +770,11 @@ impl<'a> Parser<'a> {
         }
     }
 
+    pub(crate) fn fail_at_end(&mut self) -> Stop {
+        self.furthest_failure = self.tokens.tokens.len();
+        Stop::Fail
+    }
+
     /// Returns true when the element `tag` ends at the current token. The
     /// close tag of the element is consumed.
     #[inline]
@@ -786,9 +797,7 @@ impl<'a> Parser<'a> {
                     match tag {
                         "li" => matches!(name, "ul" | "ol"),
                         "dd" | "dt" => name == "dl",
-                        "td" | "th" => {
-                            matches!(name, "tr" | "tbody" | "thead" | "tfoot" | "table")
-                        }
+                        "td" | "th" => name == "table",
                         "tr" => matches!(name, "tbody" | "thead" | "tfoot" | "table"),
                         "thead" | "tbody" | "tfoot" | "caption" | "colgroup" => name == "table",
                         "p" => is_html_block_tag(name),
@@ -826,13 +835,6 @@ impl<'a> Parser<'a> {
 
 /// The parts of the parser that the table rules use.
 impl<'a> Parser<'a> {
-    pub(crate) fn previous_is_close(&self, tag: &str) -> bool {
-        matches!(
-            self.pos.checked_sub(1).and_then(|index| self.view_at(index)),
-            Some(CompactTokenView::Close(name)) if name == tag
-        )
-    }
-
     pub(crate) fn advance(&mut self) {
         self.pos += 1;
     }

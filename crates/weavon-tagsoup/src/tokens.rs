@@ -15,7 +15,7 @@ use weavon_ast::Text;
 use weavon_core::shared::show_string;
 pub use weavon_tagsoup_core::{
     AttrRange, CompactAttr, CompactKind, CompactToken, CompactTokenView, CompactTokens, TextSpan,
-    tokenize_compact,
+    is_haskell_alpha, tokenize_compact,
 };
 
 /// One token of the input.

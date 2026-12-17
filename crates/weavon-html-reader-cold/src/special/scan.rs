@@ -16,7 +16,7 @@ pub(super) fn skip_spaces(chars: &[char], mut at: usize) -> usize {
 pub(super) fn number_end(chars: &[char], start: usize) -> Option<usize> {
     let word_end = |from: usize| {
         let mut at = from;
-        while chars.get(at).is_some_and(|c| c.is_alphanumeric()) {
+        while chars.get(at).is_some_and(|&c| is_haskell_alphanum(c)) {
             at += 1;
         }
         at
@@ -92,31 +92,20 @@ pub(super) fn starts_blank_line(chars: &[char], at: usize) -> bool {
     matches!(chars.get(next), Some('\n' | '\r'))
 }
 
-/// For each index of the text, the number of characters before it that end
-/// a `\text` group: a carriage return, a backslash before a carriage return
-/// or at the end, and a newline that starts a blank line. A backslash escapes
-/// the next character, as in `brace_ends`.
-pub(super) fn group_breaks(chars: &[char]) -> Vec<usize> {
-    let mut breaks = Vec::with_capacity(chars.len() + 1);
+/// For each index of the text, the number of blank lines before it. A brace
+/// group of math with a blank line fails, also when a backslash comes before
+/// the newline.
+pub(super) fn blank_lines(chars: &[char]) -> Vec<usize> {
+    let mut lines = Vec::with_capacity(chars.len() + 1);
     let mut count = 0;
-    let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        breaks.push(count);
-        let breaks_group = match c {
-            '\r' => true,
-            '\n' => starts_blank_line(chars, at),
-            '\\' => chars.get(at + 1).is_none_or(|c| *c == '\r'),
-            _ => false,
-        };
-        count += usize::from(breaks_group);
-        if c == '\\' && at + 1 < chars.len() {
-            at += 1;
-            breaks.push(count);
+    for (at, c) in chars.iter().enumerate() {
+        lines.push(count);
+        if *c == '\n' && chars.get(skip_spaces(chars, at + 1)) == Some(&'\n') {
+            count += 1;
         }
-        at += 1;
     }
-    breaks.push(count);
-    breaks
+    lines.push(count);
+    lines
 }
 
 pub(super) fn count_tex_step() {

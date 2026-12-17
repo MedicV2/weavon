@@ -316,35 +316,7 @@ fn column(parser: &mut Parser<'_>, widths: &mut Vec<Width>) {
 /// Reads `thead`, `tbody` or `tfoot`: the attributes and the rows.
 fn section(parser: &mut Parser<'_>, tag: &str) -> Parse<(Attr, Vec<ReadRow>)> {
     let attr = open_attr(parser);
-    let mut rows = section_rows(parser, tag)?;
-    let last_cell_is_implicit = rows
-        .last()
-        .and_then(|(_, cells)| cells.last())
-        .is_some_and(|cell| !cell.explicitly_closed);
-    if last_cell_is_implicit
-        && rows.iter().enumerate().any(|(index, (_, cells))| {
-            cells.iter().any(|cell| {
-                u64::try_from(cell.cell.row_span).unwrap_or(0) > (rows.len() - index) as u64
-            })
-        })
-    {
-        // If the last cell has no close tag, a span past the section
-        // makes Pandoc keep all later rows in the same section.
-        loop {
-            parser.step()?;
-            skip_blank(parser);
-            match parser.peek() {
-                Some(CompactTokenView::Open(name @ ("tbody" | "tfoot"), _)) => {
-                    rows.extend(section_rows(parser, name)?);
-                }
-                Some(CompactTokenView::Open("tr", _)) => {
-                    rows.push(row(parser, 4)?);
-                }
-                _ => break,
-            }
-        }
-    }
-    Ok((attr, rows))
+    Ok((attr, section_rows(parser, tag)?))
 }
 
 fn section_rows(parser: &mut Parser<'_>, tag: &str) -> Parse<Vec<ReadRow>> {
@@ -386,7 +358,6 @@ fn row(parser: &mut Parser<'_>, col_hint: usize) -> Parse<ReadRow> {
                         if let Some(content) = parser.try_plain_cell_content()? {
                             cells.push(ReadCell {
                                 is_header,
-                                explicitly_closed: true,
                                 cell: Cell {
                                     attr: Attr::default(),
                                     align,
@@ -400,8 +371,6 @@ fn row(parser: &mut Parser<'_>, col_hint: usize) -> Parse<ReadRow> {
                         let content = parser.blocks_in(name)?;
                         cells.push(ReadCell {
                             is_header,
-                            explicitly_closed: parser.previous_is_close("td")
-                                || parser.previous_is_close("th"),
                             cell: Cell {
                                 attr: Attr::default(),
                                 align,
@@ -417,8 +386,6 @@ fn row(parser: &mut Parser<'_>, col_hint: usize) -> Parse<ReadRow> {
                     let attr = to_attr_excluding(&clean, &["align", "rowspan", "colspan"]);
                     cells.push(ReadCell {
                         is_header,
-                        explicitly_closed: parser.previous_is_close("td")
-                            || parser.previous_is_close("th"),
                         cell: build_cell(&clean, attr, content),
                     });
                 }

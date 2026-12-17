@@ -9,6 +9,8 @@ Usage (from the root of the worktree, with `WEAVON_ORACLE_PANDOC` set and `GHCRT
 
   cargo build -p weavon-html-reader --examples
   tools/differential.py cases FILE...      compare the cases of case files
+  tools/differential.py expect FILE        print the oracle result of each case
+                                           as a row of `src/oracle_tests.rs`
   tools/differential.py random SEED COUNT  HTML from a random grammar
   tools/differential.py mutate SEED COUNT  changed versions of the pages below
   tools/differential.py toml FILE...       the cases of conformance case files
@@ -292,7 +294,7 @@ def mutate(rng, page):
     return "".join(parts)
 
 
-def run(command, path):
+def run(command, path, order=sorted):
     """Runs one program on a case file and returns the list of (document, messages)."""
     output = subprocess.run(command + [path], capture_output=True, timeout=60, check=False)
     text = output.stdout.decode("utf-8", "replace")
@@ -301,7 +303,7 @@ def run(command, path):
     results = []
     for chunk in re.split(r"^--- \d+\n", text, flags=re.M)[1:]:
         lines = chunk.split("\n")
-        logs = sorted(line for line in lines if line.startswith("LOG: "))
+        logs = order(line for line in lines if line.startswith("LOG: "))
         body = "\n".join(line for line in lines if not line.startswith("LOG: ")).strip()
         results.append((body, logs))
     return results
@@ -401,12 +403,43 @@ def toml_cases(path):
     return cases
 
 
+def raw_string(text):
+    hashes = "#"
+    while '"' + hashes in text:
+        hashes += "#"
+    return 'r%s"%s"%s' % (hashes, text, hashes)
+
+
+def expect(cases):
+    oracle = os.environ.get("WEAVON_ORACLE_PANDOC")
+    if not oracle:
+        sys.exit("set WEAVON_ORACLE_PANDOC")
+    with tempfile.TemporaryDirectory(prefix="html-reader-expect-") as folder:
+        script = os.path.join(folder, "probe.lua")
+        with open(script, "w", encoding="utf-8") as handle:
+            handle.write(LUA)
+        path = os.path.join(folder, "cases.txt")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(SEPARATOR.join(cases))
+        results = run([oracle, "lua", script], path, order=list)
+    for case, (body, logs) in zip(cases, results):
+        source, _, text = case.partition("\n") if case.startswith("@") else ("@html", "", case)
+        blocks = body[body.index('"blocks":') + 9:-1] if body.startswith("{") else body
+        messages = ", ".join(raw_string(log[5:]) for log in logs)
+        print("    (\n        %s,\n        %s,\n        %s,\n        &[%s],\n    )," % (
+            raw_string(source[1:]), raw_string(text), raw_string(blocks), messages))
+
+
 def main():
     arguments = [argument for argument in sys.argv[1:] if not argument.startswith("-")]
     verbose = "-v" in sys.argv
     if len(arguments) < 2:
         sys.exit(__doc__)
     mode = arguments[0]
+    if mode == "expect":
+        with open(arguments[1], encoding="utf-8") as handle:
+            expect(handle.read().split(SEPARATOR))
+        return
     if mode == "cases":
         cases = []
         for path in arguments[1:]:

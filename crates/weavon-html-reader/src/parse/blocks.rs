@@ -95,7 +95,14 @@ impl<'a> Parser<'a> {
         match name {
             "html" | "body" => {
                 self.set_lang(attr_range);
-                self.pos += 1;
+                if self.depth == 0 {
+                    self.pos += 1;
+                } else {
+                    // Inside another element, the blocks of the element run
+                    // to its close tag or to the end of the input. A stray
+                    // close tag between them is skipped.
+                    out.extend(self.blocks_in(name)?);
+                }
                 Ok(())
             }
             "!DOCTYPE" => {
@@ -404,7 +411,8 @@ impl<'a> Parser<'a> {
         let content = self.blocks_in(name)?;
         let headings = first..self.heading_ends.len();
         let has_refs = self.note_refs > refs_before;
-        self.notes.push((id, content, headings, has_refs));
+        self.notes
+            .push((NoteOwner::Note(id), content, headings, has_refs));
         Ok(())
     }
 
@@ -466,49 +474,92 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    /// The `ol` of a note section. Each item with an identifier is a note.
-    /// Blocks before the first item are dropped. After an item, a block is
-    /// dropped; inline content fails the list, except inline content that
-    /// starts with a tag and that an item follows. The list needs its close
-    /// tag. When the list fails, its tags are unknown markup.
+    /// The `ol` of a note section. Each item with an identifier is a note,
+    /// and the content between the items is dropped. The headings in the
+    /// dropped blocks take identifiers, except a heading that is a block of
+    /// the list after the first item.
+    ///
+    /// At the start of the list, after an item or directly after a block, a
+    /// close tag fails the list. After an item or a block that follows an
+    /// item, text fails the list, an element whose close tag comes next is
+    /// skipped, and the open tag of another inline element is skipped and
+    /// starts inline content.
+    /// The close tag of the list after that inline content fails the list,
+    /// and so does an `hr` without its close tag after the first item. The
+    /// list needs its close tag. When the list fails, its tags are unknown
+    /// markup.
     fn note_list(&mut self, _out: &mut Vec<Block>) -> Parse<()> {
         self.nested(|parser| {
             parser.pos += 1;
-            let mut after_item = false;
+            if matches!(parser.peek(), Some(CompactTokenView::Text(text)) if is_blank(text)) {
+                parser.pos += 1;
+            }
+            let (mut after_item, mut inline) = (false, false);
+            let mut dropped = Vec::new();
             while !parser.ends("ol") {
                 parser.step()?;
-                match parser.peek() {
-                    Some(CompactTokenView::Open("li", attr_range)) => {
+                let Some(token) = parser.peek() else {
+                    continue;
+                };
+                let closed = matches!(
+                    (token, parser.view_at(parser.pos + 1)),
+                    (CompactTokenView::Open(name, _), Some(CompactTokenView::Close(close)))
+                        if name == close
+                );
+                let headings = parser.heading_ends.len();
+                match token {
+                    CompactTokenView::Open("li", attr_range) => {
                         let id = Text::new(
                             attribute(&parser.clean_attrs(attr_range), "id").unwrap_or_default(),
                         );
-                        let first = parser.heading_ends.len();
                         let refs_before = parser.note_refs;
                         let content = parser.blocks_in("li")?;
                         if !id.is_empty() {
-                            let headings = first..parser.heading_ends.len();
+                            let headings = headings..parser.heading_ends.len();
                             let has_refs = parser.note_refs > refs_before;
-                            parser.notes.push((id, content, headings, has_refs));
+                            parser
+                                .notes
+                                .push((NoteOwner::Note(id), content, headings, has_refs));
                         }
-                        after_item = true;
+                        (after_item, inline) = (true, false);
+                        continue;
                     }
-                    Some(CompactTokenView::Text(text)) if is_blank(text) => parser.pos += 1,
-                    Some(CompactTokenView::Comment(_)) => parser.pos += 1,
-                    Some(CompactTokenView::Close(_)) => return Err(Stop::Fail),
-                    other => {
-                        let text = matches!(other, Some(CompactTokenView::Text(_)));
-                        let mut blocks = Vec::new();
-                        parser.block(&mut blocks)?;
-                        let inline = blocks.iter().any(|block| matches!(block, Block::Plain(_)));
-                        let item_next =
-                            matches!(parser.peek(), Some(CompactTokenView::Open("li", _)));
-                        if after_item && inline && (text || !item_next) {
-                            return Err(Stop::Fail);
-                        }
+                    CompactTokenView::Comment(_) => parser.pos += 1,
+                    CompactTokenView::Open("hr", _) if after_item && !closed => {
+                        return Err(Stop::Fail);
+                    }
+                    CompactTokenView::Open(name, _)
+                        if is_block_name(name) || is_either_name(name) =>
+                    {
+                        parser.block(&mut dropped)?;
+                        inline = false;
+                    }
+                    _ if inline => parser.block(&mut dropped)?,
+                    CompactTokenView::Text(text) if after_item && is_blank(text) => parser.pos += 1,
+                    CompactTokenView::Close(_) => return Err(Stop::Fail),
+                    CompactTokenView::Text(_) if after_item => return Err(Stop::Fail),
+                    CompactTokenView::Open(..) if after_item && closed => parser.pos += 2,
+                    CompactTokenView::Open(..) if after_item => {
+                        parser.pos += 1;
+                        inline = true;
+                    }
+                    _ => {
+                        parser.block(&mut dropped)?;
+                        inline = true;
                     }
                 }
+                let heading = matches!(token, CompactTokenView::Open(name, _) if is_heading(name));
+                if after_item && heading {
+                    parser.heading_ends.truncate(headings);
+                } else if parser.heading_ends.len() > headings {
+                    let headings = headings..parser.heading_ends.len();
+                    let blocks = std::mem::take(&mut dropped);
+                    let owner = NoteOwner::DroppedFromNoteList;
+                    parser.notes.push((owner, blocks, headings, false));
+                }
+                dropped.clear();
             }
-            if parser.ended_at_eof {
+            if parser.ended_at_eof || after_item && inline {
                 return Err(Stop::Fail);
             }
             Ok(())

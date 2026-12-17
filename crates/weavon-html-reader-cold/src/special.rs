@@ -5,14 +5,16 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use weavon_ast::{Format, Inline, MathType, QuoteType, Text};
+use weavon_core::shared::is_haskell_alphanum;
 use weavon_core::{Extension, Extensions};
+use weavon_tagsoup::is_haskell_alpha;
 
 mod math;
 mod scan;
 
-use math::{MATH_ENVIRONMENTS, MATH_KINDS, MAX_GROUP_FAILURES, MathEnd};
+use math::{MATH_ENVIRONMENTS, MATH_KINDS, MathEnd};
 use scan::{
-    brace_ends, count_tex_step, group_breaks, next_closes, number_end, skip_spaces,
+    blank_lines, brace_ends, count_tex_step, next_closes, number_end, skip_spaces,
     starts_blank_line,
 };
 pub use scan::{read_decimal, read_integer};
@@ -101,7 +103,7 @@ const MAX_QUOTE_DEPTH: usize = 16;
 /// The characters U+0080 to U+009F of text are the characters of Windows
 /// code page 1252 with the same byte, as for Pandoc. A byte that the code page
 /// does not define gives `?`.
-pub fn legacy_character(c: char) -> char {
+fn legacy_character(c: char) -> char {
     #[rustfmt::skip]
     const CP1252: [char; 32] = [
         '\u{20ac}', '?', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}', '\u{2021}',
@@ -147,7 +149,7 @@ fn convert(chars: &[char], mode: TextMode, special: &mut Special, depth: usize, 
             flush(&mut word, out);
             let mut newline = false;
             while let Some(&next) = chars.get(index).filter(|next| is_space(**next)) {
-                newline |= next == '\n' || next == '\r';
+                newline |= next == '\n';
                 index += 1;
             }
             out.push(if newline {
@@ -171,6 +173,8 @@ fn convert(chars: &[char], mode: TextMode, special: &mut Special, depth: usize, 
     flush(&mut word, out);
 }
 
+const MAX_BRACKET_FAILURES: usize = 16;
+
 /// The extensions that give a character of a text token a special meaning,
 /// and the searches that failed in this text. A search for a closing
 /// delimiter that reaches the end of the text fails for each later start
@@ -185,13 +189,9 @@ struct Special {
     /// For each math delimiter kind: a content start before this index
     /// fails, because an earlier search failed at this index.
     math_failed_until: [usize; MATH_KINDS],
-    /// The `\text` groups that failed in this text.
-    group_failures: usize,
     /// For each `{` of the text, the index of its `}`. Made on first use.
     brace_ends: Option<Vec<Option<usize>>>,
-    /// For each index of the text, the number of characters before it that
-    /// end a `\text` group (see `group_breaks`). Made on first use.
-    group_breaks: Option<Vec<usize>>,
+    blank_lines: Option<Vec<usize>>,
     /// The end of each math search, by delimiter kind, index and whether an
     /// escape led to the index. A later search that reaches the same state
     /// has the same end, so each state is scanned once.
@@ -247,9 +247,8 @@ impl Special {
             raw_tex: extensions.contains(Extension::RawTex),
             smart: extensions.contains(Extension::Smart),
             math_failed_until: [0; MATH_KINDS],
-            group_failures: 0,
             brace_ends: None,
-            group_breaks: None,
+            blank_lines: None,
             math_ends: HashMap::new(),
             bracket_failures: 0,
             scans: ArgumentScans::default(),
@@ -301,20 +300,22 @@ impl Special {
     /// `\begin{name}...\end{name}`, as raw TeX.
     fn raw_tex(&mut self, chars: &[char], index: usize) -> Option<(Inline, usize)> {
         let mut at = index + 1;
-        while chars.get(at).is_some_and(|c| c.is_alphabetic()) {
+        while chars.get(at).is_some_and(|&c| is_haskell_alpha(c)) {
             at += 1;
         }
         let name = collect(chars, index + 1, at);
         let end = if name == "begin" {
             self.environment(chars, at)?
-        } else if name == "refname" {
-            // A macro of the reference without arguments.
+        } else if name.starts_with("ref") || name.starts_with("eqref") {
+            at = skip_spaces(chars, at);
             if chars.get(at) == Some(&'*') {
                 at += 1;
             }
-            skip_spaces(chars, at)
-        } else if name.starts_with("ref") || name.starts_with("eqref") {
-            self.reference_arguments(chars, at)?
+            if name == "refname" {
+                skip_spaces(chars, at)
+            } else {
+                self.reference_arguments(chars, at)?
+            }
         } else {
             return None;
         };
@@ -322,27 +323,22 @@ impl Special {
         Some((raw, end))
     }
 
-    /// Returns the end of the arguments of `\ref` after the name at `at`: an
-    /// optional `*`, spaces, groups in brackets with the spaces after each, an
-    /// optional number, then adjacent groups in braces. A brace group without
-    /// an end fails. After a tab, no group follows.
+    /// Returns the end of the arguments of `\ref` that start at `at`, after
+    /// the optional star. The arguments are spaces, groups in brackets with
+    /// the spaces after each, an optional number, and then adjacent groups in
+    /// braces. A brace group without an end fails. After a tab, no group
+    /// follows.
     fn reference_arguments(&mut self, chars: &[char], mut at: usize) -> Option<usize> {
-        if chars.get(at) == Some(&'*') {
-            at += 1;
-        }
-        let name_end = at;
+        let start = at;
         at = skip_spaces(chars, at);
-        if chars
-            .get(name_end..at)
-            .is_some_and(|run| run.contains(&'\t'))
-        {
+        if chars.get(start..at).is_some_and(|run| run.contains(&'\t')) {
             return Some(at);
         }
         #[cfg(test)]
         if self.plain {
             self.scans = ArgumentScans::default();
         }
-        if chars.get(at) == Some(&'[') && self.bracket_failures < MAX_GROUP_FAILURES {
+        if chars.get(at) == Some(&'[') && self.bracket_failures < MAX_BRACKET_FAILURES {
             let (end, failed) = self.bracket_run(chars, at);
             self.bracket_failures += usize::from(failed);
             at = end;
@@ -407,35 +403,10 @@ impl Special {
         ends.get(at).copied().flatten().map(|end| end + 1)
     }
 
-    /// Returns the index after the letters, the white space and the adjacent
-    /// balanced brace groups that follow `\text`. `None` when a group has no
-    /// end, a blank line or a carriage return.
-    fn text_group_end(&mut self, chars: &[char], from: usize) -> Option<usize> {
-        let mut at = from;
-        while chars.get(at).is_some_and(char::is_ascii_alphabetic) {
-            at += 1;
-        }
-        let letters_end = at;
-        while chars.get(at).is_some_and(|c| is_space(*c)) {
-            at += 1;
-        }
-        if chars.get(at) != Some(&'{') {
-            return Some(letters_end);
-        }
-        let breaks = self.group_breaks.get_or_insert_with(|| group_breaks(chars));
-        let ends = self.brace_ends.get_or_insert_with(|| brace_ends(chars));
-        loop {
-            #[cfg(test)]
-            MATH_STEPS.with(|steps| steps.set(steps.get() + 1));
-            let end = ends.get(at).copied().flatten()?;
-            if breaks.get(end) != breaks.get(at) {
-                return None;
-            }
-            if chars.get(end + 1) != Some(&'{') {
-                return Some(end + 1);
-            }
-            at = end + 1;
-        }
+    fn math_group_end(&mut self, chars: &[char], open: usize) -> Option<usize> {
+        let end = self.brace_end(chars, open)?;
+        let lines = self.blank_lines.get_or_insert_with(|| blank_lines(chars));
+        (lines.get(end) == lines.get(open)).then_some(end)
     }
 
     /// Returns the index after the `]` that closes the `[` at `at`. A brace
@@ -556,15 +527,9 @@ impl Special {
         } else {
             QuoteType::SingleQuote
         };
-        let after_punctuation = before.is_none_or(|c| {
-            is_space(c)
-                || matches!(
-                    c,
-                    '-' | '.' | '\'' | '"' | '\u{201c}' | '\u{201d}' | '\u{2018}' | '\u{2019}'
-                )
-        });
-        let opens =
-            after_punctuation && after.is_some_and(|c| !is_space(c)) && self.context != Some(kind);
+        let opens = opens_after(before)
+            && after.is_some_and(|c| !is_space(c))
+            && self.context != Some(kind);
         if opens && depth < MAX_QUOTE_DEPTH {
             let table = match &self.quote_closes {
                 Some(table) => Rc::clone(table),
@@ -630,22 +595,31 @@ impl Special {
     }
 }
 
-/// Whether the mark at `at` can open a quotation of its kind inside a
-/// quotation of the other kind: after the start, white space or punctuation
-/// that `smart` reads, and before a character that is not white space.
-fn opens_inside(chars: &[char], at: usize) -> bool {
-    let before = at
-        .checked_sub(1)
-        .and_then(|before| chars.get(before))
-        .copied();
-    let after_punctuation = before.is_none_or(|c| {
+/// Whether a quotation mark can open after `before`: the start, white
+/// space, or a character at which the inline parser of Pandoc stops.
+fn opens_after(before: Option<char>) -> bool {
+    before.is_none_or(|c| {
         is_space(c)
             || matches!(
                 c,
-                '-' | '.' | '\'' | '"' | '\u{201c}' | '\u{201d}' | '\u{2018}' | '\u{2019}'
+                '-' | '.'
+                    | '$'
+                    | '\\'
+                    | '\''
+                    | '"'
+                    | '\u{201c}'
+                    | '\u{201d}'
+                    | '\u{2018}'
+                    | '\u{2019}'
             )
-    });
-    after_punctuation && chars.get(at + 1).is_some_and(|c| !is_space(*c))
+    })
+}
+
+/// Whether the mark at `at` can open a quotation of its kind inside a
+/// quotation of the other kind.
+fn opens_inside(chars: &[char], at: usize) -> bool {
+    let before = at.checked_sub(1).and_then(|before| chars.get(before));
+    opens_after(before.copied()) && chars.get(at + 1).is_some_and(|c| !is_space(*c))
 }
 
 /// For each mark of a text that opens a quotation, the index of its close
@@ -666,7 +640,7 @@ impl QuoteCloses {
         let length = chars.len();
         let closes = |at: usize, quote: char| {
             chars.get(at) == Some(&quote)
-                && (quote == '"' || !chars.get(at + 1).is_some_and(|c| c.is_alphanumeric()))
+                && (quote == '"' || !chars.get(at + 1).is_some_and(|&c| is_haskell_alphanum(c)))
         };
         let single_closes: Vec<bool> = (0..=length).map(|at| closes(at, '\'')).collect();
         let mut walk = [vec![None; length + 1], vec![None; length + 1]];
@@ -902,6 +876,29 @@ mod tests {
             large <= small * 6,
             "{small} steps for 500 escapes, {large} for 2000"
         );
+    }
+
+    // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> gives one `Str` for `nested` and
+    // a `Math` at the end of `unclosed`.
+    #[test]
+    fn a_math_search_skips_each_brace_group_once() {
+        let nested = |count: usize| format!("{}{}$2", "${".repeat(count), "}".repeat(count));
+        let unclosed = |count: usize| format!("{}$x$", "${a ".repeat(count));
+        assert_eq!(
+            inlines(&nested(2), &[Extension::TexMathDollars]),
+            vec![word("${${}}$2")]
+        );
+        assert_eq!(
+            inlines(&unclosed(20), &[Extension::TexMathDollars]).last(),
+            Some(&Inline::Math(MathType::InlineMath, "x".into()))
+        );
+        for family in [nested, unclosed] {
+            let (small, large) = (math_steps(&family(500)), math_steps(&family(2000)));
+            assert!(
+                large <= small * 6,
+                "{small} steps for 500 groups, {large} for 2000"
+            );
+        }
     }
 
     fn special_inlines(text: &str, extensions: &[Extension], plain: bool) -> Vec<Inline> {
