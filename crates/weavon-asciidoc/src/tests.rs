@@ -73,6 +73,134 @@ fn native_block_image_keeps_its_anchor_label() -> weavon_core::Result<()> {
     Ok(())
 }
 
+fn word(text: &str) -> Inline {
+    Inline::Str(text.into())
+}
+
+fn anchor(id: &str) -> Inline {
+    Inline::span(Attr::new(id, vec![], vec![]), vec![])
+}
+
+fn image(url: &str, alt: Vec<Inline>) -> Inline {
+    Inline::image(Attr::default(), alt, weavon_ast::Target::new(url, ""))
+}
+
+#[test]
+fn a_space_after_a_block_anchor_keeps_the_figure_only_in_native_mode() -> weavon_core::Result<()> {
+    let input = "[[kit]] \nimage::kit.png[Parts]\n";
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read(input, &mut context)?;
+    let [Block::Div(figure)] = doc.blocks.as_slice() else {
+        panic!("Missing anchored figure wrapper");
+    };
+    assert_eq!(figure.0.id, "kit");
+    assert!(matches!(figure.1.as_slice(), [Block::Figure(_)]));
+    let doc = read(input, &mut Context::pure())?;
+    assert_eq!(
+        doc.blocks,
+        [Block::Para(vec![
+            anchor("kit"),
+            Inline::SoftBreak,
+            image(":kit.png", vec![word("Parts")]),
+        ])]
+    );
+    Ok(())
+}
+
+/// Each expected value is the output of
+/// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> for the input.
+#[test]
+fn compat_text_continues_over_anchor_title_and_block_macro_lines() -> weavon_core::Result<()> {
+    let text_then = |next: Vec<Inline>| {
+        let mut inlines = vec![word("Text"), Inline::SoftBreak];
+        inlines.extend(next);
+        vec![Block::Para(inlines)]
+    };
+    let item = |blocks: Vec<Block>| vec![Block::BulletList(vec![blocks])];
+    for (input, expected) in [
+        (
+            "[[kit]] \n\nMore\n",
+            vec![
+                Block::Para(vec![anchor("kit")]),
+                Block::Para(vec![word("More")]),
+            ],
+        ),
+        (
+            "Text\n[[kit]]\nMore\n",
+            text_then(vec![anchor("kit"), Inline::SoftBreak, word("More")]),
+        ),
+        (
+            "Text\n== Head\n",
+            text_then(vec![word("=="), Inline::Space, word("Head")]),
+        ),
+        (
+            "Text\n.Title\nMore\n",
+            text_then(vec![word(".Title"), Inline::SoftBreak, word("More")]),
+        ),
+        (
+            "Text\nimage::kit.png[Parts]\n",
+            text_then(vec![image(":kit.png", vec![word("Parts")])]),
+        ),
+        (
+            "Text\nvideo::a.mp4[]\n",
+            text_then(vec![word("video::a.mp4[]")]),
+        ),
+        ("Text\ntoc::[]\n", text_then(vec![word("toc::[]")])),
+        (
+            "* item\nimage::kit.png[]\n",
+            item(vec![Block::Para(vec![
+                word("item"),
+                Inline::SoftBreak,
+                image(":kit.png", vec![]),
+            ])]),
+        ),
+        (
+            "Term:: def\nimage::kit.png[]\n",
+            vec![Block::DefinitionList(vec![(
+                vec![word("Term")],
+                vec![vec![Block::Para(vec![
+                    word("def"),
+                    Inline::SoftBreak,
+                    image(":kit.png", vec![]),
+                ])]],
+            )])],
+        ),
+        (
+            "* item\n.Title\nmore\n",
+            item(vec![Block::Para(vec![
+                word("item"),
+                Inline::SoftBreak,
+                word(".Title"),
+                Inline::SoftBreak,
+                word("more"),
+            ])]),
+        ),
+        (
+            "* item\n+\n[[kit]] \nimage::kit.png[]\n",
+            item(vec![
+                Block::Para(vec![word("item")]),
+                Block::Para(vec![
+                    anchor("kit"),
+                    Inline::SoftBreak,
+                    image(":kit.png", vec![]),
+                ]),
+            ]),
+        ),
+    ] {
+        let doc = read(input, &mut Context::pure())?;
+        assert_eq!(doc.blocks, expected, "{input:?}");
+    }
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read("Text\nimage::kit.png[Parts]\n", &mut context)?;
+    assert!(matches!(
+        doc.blocks.as_slice(),
+        [Block::Para(_), Block::Figure(_)]
+    ));
+    Ok(())
+}
+
 #[test]
 fn literal_attribute_value() -> weavon_core::Result<()> {
     let doc = read(

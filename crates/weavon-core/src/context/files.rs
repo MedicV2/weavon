@@ -223,7 +223,7 @@ pub fn write_real_media_file(root_dir: &str, rel_path: &str, contents: &[u8]) ->
     }
 }
 
-#[cfg(any(not(unix), test))]
+#[cfg(any(not(any(unix, windows)), test))]
 pub(super) fn check_nofollow_symlink_metadata(
     path: &Path,
     sym_meta: &std::fs::Metadata,
@@ -255,12 +255,34 @@ pub(super) fn check_nofollow_symlink_metadata(
 /// On Unix, opens with `O_NOFOLLOW | O_NONBLOCK` (with macOS APFS `ENOATTR`
 /// retry/fallback for confirmed non-symlink regular files) and checks
 /// `file.metadata()?.is_file()` on the opened descriptor before returning it.
-/// On non-Unix, verifies `symlink_metadata(path)` is a non-symlink regular file
-/// and re-verifies `file.metadata()?.is_file()` on the opened handle.
+/// On Windows, opens a final reparse point itself with
+/// `FILE_FLAG_OPEN_REPARSE_POINT` and refuses the handle when it has
+/// `FILE_ATTRIBUTE_REPARSE_POINT`, so a link swapped in after a check is never
+/// followed. Elsewhere, verifies `symlink_metadata(path)` is a non-symlink
+/// regular file before the open. Each platform then re-verifies
+/// `file.metadata()?.is_file()` on the opened handle.
 pub fn open_regular_nofollow(path: &Path) -> io::Result<std::fs::File> {
     #[cfg(unix)]
     let file = open_nonblock_unix(path, true)?;
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::{MetadataExt as _, OpenOptionsExt as _};
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+            .map_err(|error| map_windows_open_error(path, error))?;
+        if file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{}: not a regular file", path.display()),
+            ));
+        }
+        file
+    };
+    #[cfg(not(any(unix, windows)))]
     let file = {
         let sym_meta = std::fs::symlink_metadata(path)?;
         check_nofollow_symlink_metadata(path, &sym_meta)?;
@@ -459,13 +481,14 @@ pub(super) fn without_verbatim_prefix(path: &str) -> Option<String> {
 /// On Windows, opening a directory returns `PermissionDenied` and traversing
 /// through a non-directory file (`a/x` when `a` is a file) returns `NotFound`;
 /// map both to POSIX/GHC `IsADirectory` and `NotADirectory`.
-pub(super) fn map_windows_open_error(path: &str, error: io::Error) -> io::Error {
+pub(super) fn map_windows_open_error(path: impl AsRef<Path>, error: io::Error) -> io::Error {
+    let path = path.as_ref();
     if cfg!(windows) {
-        if error.kind() == io::ErrorKind::PermissionDenied && Path::new(path).is_dir() {
+        if error.kind() == io::ErrorKind::PermissionDenied && path.is_dir() {
             return io::Error::new(io::ErrorKind::IsADirectory, "Is a directory");
         }
         if error.kind() == io::ErrorKind::NotFound
-            && Path::new(path).ancestors().skip(1).any(|ancestor| {
+            && path.ancestors().skip(1).any(|ancestor| {
                 !ancestor.as_os_str().is_empty()
                     && std::fs::metadata(ancestor).is_ok_and(|meta| !meta.is_dir())
             })

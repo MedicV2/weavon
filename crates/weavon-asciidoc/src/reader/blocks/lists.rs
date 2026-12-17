@@ -21,6 +21,7 @@ impl State<'_> {
         scope: ListScope<'_>,
     ) -> Result<Block> {
         self.depth(depth)?;
+        let mode = self.context.compat_mode();
         let mut items = Vec::new();
         while let Some(current) = lines
             .get(*i)
@@ -31,7 +32,7 @@ impl State<'_> {
             *i += 1;
             while let Some(line) = lines
                 .get(*i)
-                .filter(|line| !interrupt(line, false) && line.trim() != "+")
+                .filter(|line| !interrupt(line, false, mode) && line.trim() != "+")
             {
                 if !is_comment(line.trim_start()) {
                     text.push('\n');
@@ -57,7 +58,7 @@ impl State<'_> {
                         *i = next;
                         continue;
                     }
-                    let attr = pending(lines, &mut next);
+                    let attr = pending(lines, &mut next, mode);
                     if next >= lines.len() {
                         *i = next;
                         break;
@@ -115,7 +116,7 @@ impl State<'_> {
                     continue;
                 }
                 let mut nested = next;
-                let attr = pending(lines, &mut nested);
+                let attr = pending(lines, &mut nested, mode);
                 if let Some(child) = lines.get(nested).and_then(|line| marker(line)) {
                     if scope.parent.is_some_and(|parent| {
                         child.kind == parent.kind
@@ -197,6 +198,7 @@ impl State<'_> {
         depth: usize,
     ) -> Result<Block> {
         self.depth(depth)?;
+        let mode = self.context.compat_mode();
         let mut entries = Vec::new();
         while let Some((term, current, content)) = lines
             .get(*i)
@@ -211,7 +213,7 @@ impl State<'_> {
                 let mut paragraph = content.to_owned();
                 while let Some(line) = lines
                     .get(*i)
-                    .filter(|line| !interrupt(line, false) && line.trim() != "+")
+                    .filter(|line| !interrupt(line, false, mode) && line.trim() != "+")
                 {
                     paragraph.push('\n');
                     paragraph.push_str(line.trim());
@@ -259,7 +261,7 @@ impl State<'_> {
                         *i = next;
                         continue;
                     }
-                    let attr = pending(lines, &mut next);
+                    let attr = pending(lines, &mut next, mode);
                     if next < lines.len() {
                         self.block(
                             lines,
@@ -270,13 +272,16 @@ impl State<'_> {
                             &mut body,
                         )?;
                     }
-                } else if !interrupt(line, false)
+                } else if !interrupt(line, false, mode)
                     && (matches!(body.last(), Some(Block::DefinitionList(_)))
                         || body.is_empty() && next == *i)
                 {
                     let start = next;
                     next += 1;
-                    while lines.get(next).is_some_and(|line| !interrupt(line, false)) {
+                    while lines
+                        .get(next)
+                        .is_some_and(|line| !interrupt(line, false, mode))
+                    {
                         next += 1;
                     }
                     let paragraph = lines

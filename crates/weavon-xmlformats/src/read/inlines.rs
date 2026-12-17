@@ -250,16 +250,22 @@ impl<'a> Read<'a, '_> {
         }
         let graphic = el
             .children_local("inline-graphic")
-            .chain(
-                el.child_local("alternatives")
-                    .into_iter()
-                    .flat_map(|alt| alt.children_local("inline-graphic")),
-            )
+            .chain(el.child_local("alternatives").into_iter().flat_map(|alt| {
+                alt.children_local("inline-graphic")
+                    .chain(alt.children_local("graphic"))
+            }))
             .find(|graphic| !attr(graphic, "href").is_empty());
-        match graphic {
-            Some(graphic) => self.image(graphic, depth),
-            None => Ok(None),
+        let Some(graphic) = graphic else {
+            return Ok(None);
+        };
+        let mut image = self.image(graphic, depth)?;
+        if let Some(Inline::Image(image)) = &mut image
+            && image.1.is_empty()
+            && let Some(alt) = el.child_local("alt-text")
+        {
+            image.1 = self.inlines(&alt.children, depth)?;
         }
+        Ok(image)
     }
 
     pub(super) fn math(&self, el: &Element) -> Option<Inline> {

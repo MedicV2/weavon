@@ -1781,6 +1781,16 @@ fn open_regular_nofollow_reads_regular_and_rejects_dir_and_symlink() {
             io::ErrorKind::InvalidInput
         );
     }
+    #[cfg(windows)]
+    {
+        let link = dir.join("link.txt");
+        if std::os::windows::fs::symlink_file(&file, &link).is_ok() {
+            assert_eq!(
+                super::open_regular_nofollow(&link).unwrap_err().kind(),
+                io::ErrorKind::PermissionDenied
+            );
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

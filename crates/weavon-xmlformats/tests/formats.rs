@@ -96,6 +96,58 @@ fn native_jats_keeps_inline_equation_images_without_math() -> weavon_core::Resul
 }
 
 #[test]
+fn native_jats_inline_formula_images_take_a_graphic_and_the_formula_alt_text()
+-> weavon_core::Result<()> {
+    let input = r#"<article xmlns:xlink="http://www.w3.org/1999/xlink" dtd-version="1.3">
+      <body>
+        <p><inline-formula><alternatives><graphic xlink:href="total.svg"/></alternatives></inline-formula></p>
+        <p><inline-formula><alt-text>17 plus 24</alt-text><alternatives><graphic xlink:href="total.svg"/></alternatives></inline-formula></p>
+        <p><inline-formula><alt-text>sum</alt-text><inline-graphic xlink:href="plain.svg"/></inline-formula></p>
+        <p><inline-formula><alt-text>sum</alt-text><inline-graphic xlink:href="own.svg"><alt-text>own text</alt-text></inline-graphic></inline-formula></p>
+        <p><inline-formula><alternatives><tex-math>17+24</tex-math><graphic xlink:href="total.svg"/></alternatives></inline-formula></p>
+      </body>
+    </article>"#;
+    let image = |url: &str, alt: Vec<Inline>| {
+        Block::Para(vec![Inline::image(
+            Attr::default(),
+            alt,
+            Target::new(url, ""),
+        )])
+    };
+    let word = |text: &str| Inline::Str(text.into());
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let doc = read("jats", input, &mut context)?;
+    assert_eq!(
+        doc.blocks,
+        [
+            image("total.svg", vec![]),
+            image(
+                "total.svg",
+                vec![
+                    word("17"),
+                    Inline::Space,
+                    word("plus"),
+                    Inline::Space,
+                    word("24")
+                ],
+            ),
+            image("plain.svg", vec![word("sum")]),
+            image("own.svg", vec![word("own"), Inline::Space, word("text")]),
+            Block::Para(vec![Inline::Math(MathType::InlineMath, "17+24".into())]),
+        ]
+    );
+    let doc = read("jats", input, &mut Context::pure())?;
+    let mut compat = vec![Block::Para(vec![]); 4];
+    compat.push(Block::Para(vec![Inline::Math(
+        MathType::InlineMath,
+        "17+24".into(),
+    )]));
+    assert_eq!(doc.blocks, compat);
+    Ok(())
+}
+
+#[test]
 fn jats_divs_choose_the_wrapper_from_the_child_blocks() {
     let plain = || Block::Plain(vec![Inline::Str("Plain".into())]);
     let para = || Block::Para(vec![Inline::Str("Paragraph".into())]);

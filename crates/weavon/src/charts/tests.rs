@@ -283,6 +283,36 @@ fn external_csv_and_json_sources_in_utf16_and_windows_1252_keep_their_labels() {
 }
 
 #[test]
+fn each_chart_warning_points_at_its_own_block() {
+    let drawn = "title: Sales\ntype: bar\nlabels: [A]\nseries:\n  - name: S\n    values: [3]\n";
+    let broken = "title: Sales\ntype: pie\ndata: [1, 2, 3]\n";
+    let source =
+        format!("```chart\n{drawn}```\n\n```chart\n{broken}```\n\n```chart\n{broken}```\n");
+    let mut doc = Pandoc {
+        meta: Default::default(),
+        blocks: vec![
+            code_block("chart", drawn),
+            code_block("chart", broken),
+            code_block("chart", broken),
+        ],
+    };
+    let mut ctx = Context::pure();
+    ctx.source_map_mut().add_file("charts.md", source.as_str());
+    expand_charts(&mut doc, &ChartOptions::default(), &mut ctx).unwrap();
+    let starts: Vec<Option<u32>> = ctx
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| diagnostic.primary.map(|span| span.start))
+        .collect();
+    let blocks: Vec<Option<u32>> = source
+        .match_indices("```chart\n")
+        .skip(1)
+        .map(|(fence, open)| u32::try_from(fence + open.len()).ok())
+        .collect();
+    assert_eq!(starts, blocks);
+}
+
+#[test]
 fn a_chart_source_that_breaks_its_encoding_gives_only_the_chart_warning() {
     let mut host = PureHost::default();
     host.files

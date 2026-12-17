@@ -17,7 +17,7 @@ mod tests;
 
 use weavon_ast::walk::walk_blocks_mut;
 use weavon_ast::{Attr, Block, Format, Inline, Pandoc, Target};
-use weavon_core::{Context, Diagnostic, FileId, MediaItem, Result};
+use weavon_core::{ByteSpan, Context, Diagnostic, FileId, MediaItem, Result};
 
 use crate::diagrams::{DiagramOutput, base64, content_hash, find_span, words};
 
@@ -171,12 +171,14 @@ pub fn expand_charts(
         .map(str::to_owned);
     let mut stats = ChartStats::default();
     let mut failure = None;
+    let mut search_from = 0;
 
     #[inline(never)]
     fn visit(
         block: &mut Block,
         options: &ChartOptions,
         source: Option<&str>,
+        search_from: &mut usize,
         stats: &mut ChartStats,
         failure: &mut Option<weavon_core::Error>,
         context: &mut Context,
@@ -200,6 +202,9 @@ pub fn expand_charts(
             *failure = Some(error);
             return;
         }
+        let span = source.and_then(|source| {
+            next_span(source, text, search_from).or_else(|| find_span(source, text))
+        });
         match render_chart_svg(text, options, context) {
             Ok(svg) => {
                 stats.rendered += 1;
@@ -213,7 +218,7 @@ pub fn expand_charts(
                     format!("the {kind} block is not drawn: {message}"),
                 )
                 .with_help("the code block stays as it is");
-                if let Some(span) = source.and_then(|src| find_span(src, text)) {
+                if let Some(span) = span {
                     diagnostic = diagnostic.with_span(span);
                 }
                 context.emit_diagnostic(diagnostic);
@@ -226,6 +231,7 @@ pub fn expand_charts(
             block,
             options,
             source.as_deref(),
+            &mut search_from,
             &mut stats,
             &mut failure,
             context,
@@ -236,6 +242,18 @@ pub fn expand_charts(
         Some(error) => Err(error),
         None => Ok(stats),
     }
+}
+
+fn next_span(source: &str, text: &str, search_from: &mut usize) -> Option<ByteSpan> {
+    let shift = u32::try_from(*search_from).ok()?;
+    let span = find_span(source.get(*search_from..)?, text)?;
+    let span = ByteSpan::new(
+        span.file,
+        span.start.checked_add(shift)?,
+        span.end.checked_add(shift)?,
+    );
+    *search_from = usize::try_from(span.end).ok()?;
+    Some(span)
 }
 
 fn chart_block(

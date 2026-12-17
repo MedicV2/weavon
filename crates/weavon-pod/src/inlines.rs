@@ -405,11 +405,11 @@ fn link(
             target = String::new();
             attr.attributes
                 .push((weavon_core::shared::text_from("manual"), manual_name));
-            attr.attributes.push((
-                weavon_core::shared::text_from("section"),
-                stringify(&section.0),
-            ));
         }
+        attr.attributes.push((
+            weavon_core::shared::text_from("section"),
+            stringify(&section.0),
+        ));
         let label = label.map_or_else(
             || {
                 let mut out = vec![Inline::Quoted(QuoteType::DoubleQuote, section.0)];
