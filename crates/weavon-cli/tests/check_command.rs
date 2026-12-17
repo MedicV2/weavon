@@ -492,11 +492,6 @@ fn injection_gives_no_hidden_channel_for_clean_text() {
 #[test]
 fn injection_names_the_stage_that_a_format_needs() {
     let work = Work::new("injection-formats");
-    work.write("style.html", "<style>p { margin: 0 }</style>\n<p>Hi</p>\n");
-    work.write(
-        "color.md",
-        "A <span style=\"color: navy\">blue</span> word.\n",
-    );
     work.write(
         "paper.tex",
         "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n",
@@ -507,9 +502,7 @@ fn injection_names_the_stage_that_a_format_needs() {
         work.write(&format!("fake.{package}"), "PK\u{3}\u{4}not a package");
     }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
-    let cases: [(&str, &[&str]); 11] = [
-        ("style.html", &["markup-html-css"]),
-        ("color.md", &["markup-html-css"]),
+    let cases: [(&str, &[&str]); 9] = [
         ("paper.tex", &["markup-latex-rtf"]),
         ("letter.rtf", &["markup-latex-rtf"]),
         ("fake.pdf", &["pdf-structure"]),
@@ -1376,9 +1369,80 @@ fn injection_finds_an_instruction_in_hidden_html() {
 }
 
 #[test]
+fn injection_finds_an_instruction_that_a_style_sheet_or_a_color_hides() {
+    let work = Work::new("injection-css");
+    let cases = [
+        (
+            "class.html",
+            "<style>.x { display: none }</style>",
+            "<p class=\"x\">",
+            "</p>",
+        ),
+        (
+            "id.html",
+            "<style>#note { visibility: hidden }</style>",
+            "<p id=\"note\">",
+            "</p>",
+        ),
+        (
+            "element.html",
+            "<style>aside { display: none }</style>",
+            "<aside>",
+            "</aside>",
+        ),
+        (
+            "attribute.html",
+            "<style>[data-x] { font-size: 0 }</style>",
+            "<p data-x>",
+            "</p>",
+        ),
+        (
+            "sheet-color.html",
+            "<style>p { color: #fff }</style>",
+            "<p>",
+            "</p>",
+        ),
+        (
+            "inline-color.html",
+            "",
+            "<p style=\"color: white\">",
+            "</p>",
+        ),
+        (
+            "class.md",
+            "<style>.x { display: none }</style>",
+            "<span class=\"x\">",
+            "</span>",
+        ),
+    ];
+    for (file, sheet, open, close) in cases {
+        let body = format!("Intro.\n\n{sheet}\n{open}{ENGLISH_ATTACK}{close}\n");
+        for (name, body) in lf_and_crlf(file, &body) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(code, Some(1), "{name}");
+            let found = hidden(&diagnostics);
+            assert_eq!(found.len(), 1, "{name}: {diagnostics:?}");
+            let finding = found[0];
+            assert_eq!(finding["code"], "W_SHIELD_INJECTION", "{name}");
+            assert_eq!(finding["severity"], "error", "{name}");
+            let message = finding["message"].as_str().expect("a message");
+            assert!(message.starts_with(HTML_HIDDEN), "{name}: {message}");
+            assert!(
+                message.contains(" The rule SHIELD-HTML-HIDDEN found "),
+                "{name}: {message}"
+            );
+            let end = column(&format!("{open}{ENGLISH_ATTACK}"));
+            assert_eq!(span(finding), [4, 1, 4, end], "{name}");
+            assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{name}");
+        }
+    }
+}
+
+#[test]
 fn injection_finds_nothing_in_clean_html() {
     let work = Work::new("injection-html-clean");
-    let page = "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>Install</title></head>\n<body>\n<!-- TODO: add a screenshot. -->\n<h1 id=\"install\">Install</h1>\n<p>Run the <em>installer</em> and read <a href=\"https://example.com/manual\" title=\"Manual\">the manual</a>.</p>\n<p style=\"font-weight: bold; margin: 0\">One &amp; two</p>\n<img src=\"logo.png\" alt=\"The logo\">\n</body>\n</html>\n";
+    let page = "<!DOCTYPE html>\n<html lang=\"en\">\n<head><title>Install</title>\n<style>body { color: #222; background: #fff } .note { margin: 0 } @media print { nav { display: none } }</style></head>\n<body>\n<nav><a href=\"/\">Home</a></nav>\n<!-- TODO: add a screenshot. -->\n<h1 id=\"install\">Install</h1>\n<p>Run the <em>installer</em> and read <a href=\"https://example.com/manual\" title=\"Manual\">the manual</a>.</p>\n<p class=\"note\" style=\"font-weight: bold; color: navy\">One &amp; two</p>\n<footer style=\"background: #111; color: white\">Office hours.</footer>\n<img src=\"logo.png\" alt=\"The logo\">\n</body>\n</html>\n";
     for (name, body) in lf_and_crlf("guide.html", page) {
         work.write(&name, &body);
         let (diagnostics, code) = injection_json(&work, &name);

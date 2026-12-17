@@ -99,25 +99,22 @@ const fn unit(value: f32) -> f32 {
 /// the opacity first, as SpreadsheetML writes it.
 pub(crate) fn parse_hex(value: &str) -> Option<Rgb> {
     let value = value.trim().trim_start_matches('#');
-    let (digits, alpha) = match value.len() {
-        6 => (value, None),
-        8 => (value.get(2..)?, Some(value.get(..2)?)),
-        3 => {
-            let expanded: String = value.chars().flat_map(|c| [c, c]).collect();
-            return parse_hex(&expanded);
-        }
+    let (width, first) = match value.len() {
+        3 => (1, 0),
+        6 => (2, 0),
+        8 => (2, 2),
         _ => return None,
     };
-    let byte = |text: Option<&str>| u8::from_str_radix(text?, 16).ok();
-    let rgb = Rgb::from_bytes(
-        byte(digits.get(0..2))?,
-        byte(digits.get(2..4))?,
-        byte(digits.get(4..6))?,
-    );
-    Some(match alpha {
-        Some(alpha) => rgb.with_alpha(f32::from(byte(Some(alpha))?) / 255.0),
-        None => rgb,
-    })
+    let byte = |at: usize| {
+        let digits = value.get(at..at + width)?;
+        let scale = if width == 1 { 17 } else { 1 };
+        Some(u8::from_str_radix(digits, 16).ok()? * scale)
+    };
+    let rgb = Rgb::from_bytes(byte(first)?, byte(first + width)?, byte(first + 2 * width)?);
+    if first == 0 {
+        return Some(rgb);
+    }
+    Some(rgb.with_alpha(f32::from(byte(0)?) / 255.0))
 }
 
 /// Removes a trailing `!important` from a lowercase CSS value.
@@ -135,72 +132,63 @@ pub(crate) fn parse_css(value: &str) -> Option<Rgb> {
     if let Some(hex) = value.strip_prefix('#') {
         return match hex.len() {
             4 | 8 => {
-                let (color, alpha) = hex.split_at_checked(hex.len() * 3 / 4)?;
-                let mut rgb = parse_hex(color)?;
-                let alpha = if alpha.len() == 1 {
-                    format!("{alpha}{alpha}")
-                } else {
-                    alpha.to_owned()
-                };
-                rgb = rgb.with_alpha(f32::from(u8::from_str_radix(&alpha, 16).ok()?) / 255.0);
-                Some(rgb)
+                let (color, digits) = hex.split_at_checked(hex.len() * 3 / 4)?;
+                let rgb = parse_hex(color)?;
+                let mut alpha = u8::from_str_radix(digits, 16).ok()?;
+                if digits.len() == 1 {
+                    alpha *= 17;
+                }
+                Some(rgb.with_alpha(f32::from(alpha) / 255.0))
             }
             _ => parse_hex(hex),
         };
     }
-    if let Some(arguments) = function_arguments(value, &["rgba(", "rgb("]) {
-        let channel = |text: &str| -> Option<f32> {
-            match text.strip_suffix('%') {
-                Some(percent) => percent.trim().parse::<f32>().ok().map(|p| p / 100.0),
-                None => text.trim().parse::<f32>().ok().map(|v| v / 255.0),
-            }
-        };
-        let rgb = Rgb::new(
-            channel(arguments.first()?)?,
-            channel(arguments.get(1)?)?,
-            channel(arguments.get(2)?)?,
-        );
-        let alpha = arguments.get(3).and_then(|alpha| alpha_value(alpha));
-        return Some(rgb.with_alpha(alpha.unwrap_or(1.0)));
+    let Some((function, inner)) = value
+        .strip_suffix(')')
+        .and_then(|rest| rest.split_once('('))
+    else {
+        return named(value);
+    };
+    let mut arguments = [None; 4];
+    let parts = inner.split([',', ' ', '/']).filter(|part| !part.is_empty());
+    for (slot, part) in arguments.iter_mut().zip(parts) {
+        *slot = Some(part);
     }
-    if let Some(arguments) = function_arguments(value, &["hsla(", "hsl("]) {
-        let hue = arguments
-            .first()?
-            .trim_end_matches("deg")
-            .trim()
-            .parse::<f32>()
-            .ok()?;
-        let percent = |text: &str| text.trim().trim_end_matches('%').parse::<f32>().ok();
-        let rgb = hsl(
-            hue,
-            unit(percent(arguments.get(1)?)? / 100.0),
-            unit(percent(arguments.get(2)?)? / 100.0),
-        );
-        let alpha = arguments.get(3).and_then(|alpha| alpha_value(alpha));
-        return Some(rgb.with_alpha(alpha.unwrap_or(1.0)));
-    }
-    named(value)
-}
-
-fn alpha_value(text: &str) -> Option<f32> {
-    match text.trim().strip_suffix('%') {
+    let argument = |index: usize| arguments.get(index).copied().flatten();
+    let rgb = match function {
+        "rgb" | "rgba" => {
+            let channel = |text: &str| -> Option<f32> {
+                match text.strip_suffix('%') {
+                    Some(percent) => percent.trim().parse::<f32>().ok().map(|p| p / 100.0),
+                    None => text.trim().parse::<f32>().ok().map(|v| v / 255.0),
+                }
+            };
+            Rgb::new(
+                channel(argument(0)?)?,
+                channel(argument(1)?)?,
+                channel(argument(2)?)?,
+            )
+        }
+        "hsl" | "hsla" => {
+            let hue = argument(0)?
+                .trim_end_matches("deg")
+                .trim()
+                .parse::<f32>()
+                .ok()?;
+            let percent = |text: &str| text.trim().trim_end_matches('%').parse::<f32>().ok();
+            hsl(
+                hue,
+                unit(percent(argument(1)?)? / 100.0),
+                unit(percent(argument(2)?)? / 100.0),
+            )
+        }
+        _ => return None,
+    };
+    let alpha = argument(3).and_then(|alpha| match alpha.trim().strip_suffix('%') {
         Some(percent) => percent.trim().parse::<f32>().ok().map(|p| p / 100.0),
-        None => text.trim().parse::<f32>().ok(),
-    }
-}
-
-fn function_arguments(value: &str, names: &[&str]) -> Option<Vec<String>> {
-    let inner = names
-        .iter()
-        .find_map(|name| value.strip_prefix(name))?
-        .strip_suffix(')')?;
-    Some(
-        inner
-            .split([',', ' ', '/'])
-            .filter(|part| !part.is_empty())
-            .map(str::to_owned)
-            .collect(),
-    )
+        None => alpha.trim().parse::<f32>().ok(),
+    });
+    Some(rgb.with_alpha(alpha.unwrap_or(1.0)))
 }
 
 fn hsl(hue: f32, saturation: f32, lightness: f32) -> Rgb {
@@ -245,5 +233,38 @@ mod tests {
         assert_eq!(parse_css("transparent"), Some(Rgb::WHITE.with_alpha(0.0)));
         assert_eq!(parse_css("notacolor"), None);
         assert_eq!(parse_css("whites"), None);
+    }
+
+    #[test]
+    fn each_hex_and_function_form_reads_one_color() {
+        let bytes = |red, green, blue| Rgb::from_bytes(red, green, blue);
+        let teal = bytes(0x11, 0x22, 0x33);
+        for (hex, color) in [
+            ("123", Some(teal)),
+            ("#112233", Some(teal)),
+            ("80112233", Some(teal.with_alpha(128.0 / 255.0))),
+            ("12", None),
+            ("12g", None),
+        ] {
+            assert_eq!(parse_hex(hex), color, "{hex}");
+        }
+        let red = Rgb::new(1.0, 0.0, 0.0);
+        for (value, color) in [
+            ("#123", Some(teal)),
+            ("#1238", Some(teal.with_alpha(136.0 / 255.0))),
+            ("#11223380", Some(teal.with_alpha(128.0 / 255.0))),
+            ("rgb(255, 0, 0)", Some(red)),
+            ("rgba(100%,0%,0%,0.25)", Some(red.with_alpha(0.25))),
+            ("rgb(255 0 0 / 50%)", Some(red.with_alpha(0.5))),
+            ("hsl(0deg, 100%, 50%)", Some(red)),
+            ("hsla(0 100% 50% / 0.5)", Some(red.with_alpha(0.5))),
+            ("rgb(255, 0)", None),
+            ("rgb(var(--x))", None),
+            ("rgb (255, 0, 0)", None),
+            ("lab(50% 40 59)", None),
+            ("#12345", None),
+        ] {
+            assert_eq!(parse_css(value), color, "{value}");
+        }
     }
 }
