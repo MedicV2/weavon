@@ -13,7 +13,7 @@ use crate::package::{Package, internal_target, rel_attr, rel_index, rel_kind, ta
 mod format;
 mod worksheet;
 
-use format::{Font, NumFmtKind, font_styles, format_excel_date_time, format_excel_general};
+use format::{Font, NumFmtKind, font_styles, format_excel_general, format_excel_number};
 use worksheet::{
     extract_sheet_rows_inner, extract_sheet_values_inner, finalize_occupied, lookup_shared_string,
     parse_excel_bool,
@@ -411,8 +411,8 @@ fn sheet_table(
             Some("b") => bool_inlines(&value),
             None | Some("n") => {
                 if let Some(number) = read_double(&value) {
-                    if let Some(dt) = format_excel_date_time(number, num_fmt, date1904, native) {
-                        text_inlines(&dt)
+                    if let Some(display) = format_excel_number(number, num_fmt, date1904, native) {
+                        text_inlines(&display)
                     } else {
                         vec![Inline::Str(weavon_core::shared::text_owned(
                             format_excel_general(number),

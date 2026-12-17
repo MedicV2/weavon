@@ -5,6 +5,9 @@ pub(super) enum NumFmtKind {
     #[default]
     General,
     Date,
+    Percent {
+        decimals: usize,
+    },
     Time {
         seconds: bool,
     },
@@ -106,6 +109,8 @@ fn classify_num_fmt_id(id: usize, custom: &[(usize, String)]) -> NumFmtKind {
         return classify_format_code(code);
     }
     match id {
+        9 => NumFmtKind::Percent { decimals: 0 },
+        10 => NumFmtKind::Percent { decimals: 2 },
         14..=17 => NumFmtKind::Date,
         18 | 20 => NumFmtKind::Time { seconds: false },
         19 | 21 | 45 | 47 => NumFmtKind::Time { seconds: true },
@@ -176,12 +181,33 @@ pub(super) fn font_styles(root: &XmlElement, ns: &str) -> Vec<Font> {
     }
 }
 
-pub(super) fn format_excel_date_time(
+pub(super) fn format_excel_number(
     serial: f64,
     kind: NumFmtKind,
     date1904: bool,
     native: bool,
 ) -> Option<String> {
+    if let NumFmtKind::Percent { decimals } = kind {
+        let precision = if decimals == 0 { 1.0 } else { 100.0 };
+        let factor = 100.0 * precision;
+        let scaled = serial.abs() * factor;
+        if !native || !scaled.is_finite() {
+            return None;
+        }
+        let lower = scaled.floor();
+        // Compare in the original scale so a decimal midpoint does not round down.
+        let rounded = if serial.abs() >= (lower + 0.5) / factor {
+            scaled.ceil()
+        } else {
+            lower
+        };
+        let percent = if rounded == 0.0 {
+            0.0
+        } else {
+            (rounded / precision).copysign(serial)
+        };
+        return Some(format!("{percent:.decimals$}%"));
+    }
     if matches!(kind, NumFmtKind::General)
         || !serial.is_finite()
         || !(0.0..=2_958_465.0).contains(&serial)
@@ -227,7 +253,9 @@ pub(super) fn format_excel_date_time(
             out.push_str(&weavon_data::iso_hms(hms_secs, seconds));
             out
         }
-        NumFmtKind::General | NumFmtKind::Elapsed { .. } => return None,
+        NumFmtKind::General | NumFmtKind::Percent { .. } | NumFmtKind::Elapsed { .. } => {
+            return None;
+        }
     })
 }
 
