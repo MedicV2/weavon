@@ -7,7 +7,7 @@ use super::{
     Level, Output, Paragraph, Parser, State, Style, destination, format_enabled, format_flag,
     vec_map_set,
 };
-use crate::lexer::Token;
+use crate::lexer::{CodePage, Token};
 
 impl Parser<'_> {
     #[allow(
@@ -240,6 +240,7 @@ impl Parser<'_> {
     }
 
     fn fonts(&mut self, tokens: &[Token<'_>], start: usize, end: usize) {
+        let native = self.context.compat_mode().is_native();
         for (name, start, end) in
             groups(tokens, start, end).chain(std::iter::once(("", start, end)))
         {
@@ -247,9 +248,25 @@ impl Parser<'_> {
                 ("f", Some(Token::Word("f", id))) => *id,
                 _ => None,
             };
-            for token in direct(tokens, start, end) {
+            let mut charset = None;
+            let mut code_page = None;
+            for token in direct(tokens, start, end).chain([Token::Word("f", None)]) {
                 match token {
-                    Token::Word("f", font) => id = font,
+                    Token::Word("f", font) => {
+                        if native
+                            && let Some(id) = id
+                            && let Some(page) = code_page
+                                .or_else(|| charset.and_then(windows_charset_page))
+                                .and_then(CodePage::windows)
+                        {
+                            self.definitions.font_pages.insert(id, page);
+                        }
+                        id = font;
+                        charset = None;
+                        code_page = None;
+                    }
+                    Token::Word("fcharset", value) => charset = value,
+                    Token::Word("cpg", value) => code_page = value,
                     Token::Word("fmodern", _) => {
                         if let Some(id) = id
                             && !self.definitions.fonts.contains(&id)
@@ -508,6 +525,20 @@ fn direct<'a, 't>(
             }
         }
         None
+    })
+}
+
+fn windows_charset_page(charset: i64) -> Option<i64> {
+    Some(match charset {
+        238 => 1250,
+        204 => 1251,
+        161 => 1253,
+        162 => 1254,
+        177 => 1255,
+        178 => 1256,
+        186 => 1257,
+        163 => 1258,
+        _ => return None,
     })
 }
 

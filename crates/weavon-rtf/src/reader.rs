@@ -279,6 +279,7 @@ fn format_enabled(name: &str, value: i64) -> bool {
 #[derive(Default)]
 struct Definitions {
     fonts: Vec<i64>,
+    font_pages: std::collections::BTreeMap<i64, CodePage>,
     styles: Vec<(i64, Style)>,
     resolved: Vec<(i64, Style)>,
     lists: Vec<(i64, Vec<Level>)>,
@@ -549,10 +550,16 @@ impl Parser<'_> {
                 }
                 Token::Text(text) => self.text(output, state, text, link),
                 Token::Hex(byte) => {
+                    let page = self
+                        .definitions
+                        .font_pages
+                        .get(&state.font)
+                        .copied()
+                        .unwrap_or(state.code_page);
                     self.text(
                         output,
                         state,
-                        state.code_page.decode(byte).encode_utf8(&mut [0; 4]),
+                        page.decode(byte).encode_utf8(&mut [0; 4]),
                         link,
                     );
                 }

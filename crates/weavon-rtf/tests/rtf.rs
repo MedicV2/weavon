@@ -762,3 +762,38 @@ fn pandoc_mode_keeps_the_unsupported_code_page_warning() {
         [LogMessage::UnsupportedCodePage(1251)]
     ));
 }
+
+#[test]
+fn native_reads_the_code_page_of_the_selected_font() {
+    for (input, word) in [
+        (
+            r"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fnil\fcharset0 Arial;}{\f1\fnil\fcharset204 Arial;}}\f0 Caf\'e9 \f1 \'cf\'f0\'e8\'e2\'e5\'f2 \f0 R\'e9sum\'e9\par}",
+            "Привет",
+        ),
+        (
+            r"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0\fnil\fcharset0 Arial;}{\f2\fnil\fcharset238 Arial;}}\f0 Caf\'e9 {\f2 \'a3\'f3\'64\'9f} R\'e9sum\'e9\par}",
+            "Łódź",
+        ),
+        (
+            r"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl\f0\fnil\fcharset0 Arial;\f2\fnil\cpg1250\fcharset204 Arial;}Caf\'e9 {\f2 \'a3\'f3\'64\'9f} R\'e9sum\'e9\par}",
+            "Łódź",
+        ),
+    ] {
+        let doc = read(
+            input,
+            &mut Context::pure().with_compat(weavon_core::CompatMode::Native),
+        )
+        .unwrap();
+        assert_eq!(
+            doc.blocks,
+            [Block::Para(vec![
+                Inline::Str("Café".into()),
+                Inline::Space,
+                Inline::Str(word.into()),
+                Inline::Space,
+                Inline::Str("Résumé".into()),
+            ])],
+            "{input}"
+        );
+    }
+}
