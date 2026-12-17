@@ -2,7 +2,7 @@ use weavon_ast::{Alignment, Block, Cell, Table};
 use weavon_core::Context;
 use weavon_pages::{Page, Rect};
 use weavon_understand::{
-    BlockKind, PageUnderstanding, UnderstandOptions, understand_page, understand_pages,
+    BlockKind, PageUnderstanding, TableReport, UnderstandOptions, understand_page, understand_pages,
 };
 
 use crate::common::{
@@ -315,4 +315,79 @@ fn the_cell_limit_of_understand_pages_counts_the_tables_of_all_pages() {
     .unwrap();
 
     assert_eq!(table_count(&understood.document().blocks), 1);
+}
+
+fn only_report(understood: &PageUnderstanding) -> &TableReport {
+    let mut reports = understood
+        .blocks
+        .iter()
+        .filter_map(|block| block.table.as_ref());
+    let report = reports.next().unwrap();
+    assert!(reports.next().is_none());
+    report
+}
+
+fn boxes(edges: &[(f32, f32)], top: f32, bottom: f32) -> Vec<Rect> {
+    edges
+        .iter()
+        .map(|&(x0, x1)| Rect::new(x0, top, x1, bottom).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_report_of_a_ruled_table_gives_the_box_of_each_grid_column() {
+    let mut page = page(1);
+    ruled_fruit_table(&mut page);
+
+    let understood = understand(&page, None);
+
+    let report = only_report(&understood);
+    assert_eq!(
+        report.columns,
+        boxes(
+            &[(72.0, 200.0), (200.0, 300.0), (300.0, 400.0)],
+            100.0,
+            160.0
+        )
+    );
+    assert_eq!((report.rows, report.header_rows), (3, 1));
+    assert!(report.columns_in_order);
+    let others = understood
+        .blocks
+        .iter()
+        .filter(|block| block.source.kind != BlockKind::Table);
+    assert!(others.into_iter().all(|block| block.table.is_none()));
+}
+
+#[test]
+fn the_report_of_a_borderless_table_gives_the_span_of_each_text_column() {
+    let mut page = page(1);
+    cells(&mut page, 72.0, [250.0, 350.0], 120.0);
+
+    let understood = understand(&page, None);
+
+    let report = only_report(&understood);
+    assert_eq!(
+        report.columns,
+        boxes(
+            &[(72.0, 102.0), (235.0, 250.0), (325.0, 350.0)],
+            112.0,
+            162.0
+        )
+    );
+    assert_eq!((report.rows, report.header_rows), (3, 1));
+    assert!(report.columns_in_order);
+}
+
+#[test]
+fn a_cell_whose_text_reaches_past_an_earlier_column_is_out_of_order() {
+    let mut page = page(1);
+    ruled_fruit_table(&mut page);
+    let wide = "overflow".repeat(9);
+    let cell = text(&mut page, SERIF, 10.0, 40.0, 134.0, &wide);
+    assert!(cell.x0() < 76.0 && (200.0..300.0).contains(&cell.center().x()));
+
+    let understood = understand(&page, None);
+
+    assert!(!only_report(&understood).columns_in_order);
 }

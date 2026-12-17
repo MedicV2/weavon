@@ -285,9 +285,9 @@ pub(crate) fn nest(items: Vec<ItemDraft>, em: f32, max_depth: usize) -> Result<V
         {
             close_top(&mut stack, &mut lists)?;
         }
-        let depth = stack.len();
+        let at_limit = stack.len() >= max_depth;
         match stack.last_mut() {
-            Some(top) if (top.marker_x - item.marker_x).abs() <= tolerance => {
+            Some(top) if at_limit || (top.marker_x - item.marker_x).abs() <= tolerance => {
                 if top.accepts(&item.marker) {
                     top.push(item)?;
                 } else {
@@ -295,7 +295,6 @@ pub(crate) fn nest(items: Vec<ItemDraft>, em: f32, max_depth: usize) -> Result<V
                     stack.push(OpenList::new(item));
                 }
             }
-            Some(top) if depth >= max_depth => top.push(item)?,
             _ => stack.push(OpenList::new(item)),
         }
     }

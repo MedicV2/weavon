@@ -297,3 +297,21 @@ fn a_term_above_a_deeply_indented_definition_stays_in_one_column() {
 
     assert_eq!(texts(&understood), expected);
 }
+
+#[test]
+fn a_running_title_in_touching_runs_leaves_each_page() {
+    let titled = |number| {
+        let mut page = page(number);
+        let stem = text(&mut page, SERIF, 9.0, 72.0, 40.0, "Stream");
+        text(&mut page, SERIF, 9.0, stem.x1(), 40.0, "ing Report");
+        text(&mut page, SERIF, 10.0, 72.0, 300.0, "Body text.");
+        page
+    };
+    let summary = summary_of((1..=4).map(titled));
+
+    for number in 1..=4 {
+        let understood = understand(&titled(number), Some(&summary));
+
+        assert_eq!(texts(&understood), ["Body text."], "page {number}");
+    }
+}

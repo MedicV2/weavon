@@ -12,6 +12,8 @@ mod common;
 mod content;
 mod headings;
 mod lists;
+mod records;
 mod streaming;
+mod sums;
 mod tables;
 mod writing;

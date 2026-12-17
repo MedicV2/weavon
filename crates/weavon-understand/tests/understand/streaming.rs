@@ -1,13 +1,16 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::io;
+use std::rc::Rc;
 use std::time::Instant;
 
+use weavon_ast::json::parse_json_tape;
 use weavon_core::{CancelToken, Error};
-use weavon_pages::{DocumentSummaryBuilder, Page};
+use weavon_pages::{DocumentSummary, DocumentSummaryBuilder, Page};
 use weavon_understand::{
-    AnalysisMode, BlockKind, UnderstandOptions, understand_page, understand_pages,
+    AnalysisMode, BlockKind, NdjsonWriter, UnderstandOptions, understand_page, understand_pages,
 };
 
-use crate::common::{SERIF, block_text, context, lines, page, text, texts, understand};
+use crate::common::{SERIF, block_text, context, lines, page, summary_of, text, texts, understand};
 
 fn report_page(number: u32) -> Page {
     let mut page = page(number);
@@ -155,4 +158,126 @@ fn a_cancel_after_the_last_page_gives_no_result() {
     let result = understand_pages(stream, None, &UnderstandOptions::default(), &context);
 
     assert_eq!(result.err(), Some(Error::Cancelled));
+}
+
+#[test]
+fn the_analysis_identity_follows_the_summary_and_the_options() {
+    let summary = summary_of((1..=4).map(report_page));
+    let page = report_page(2);
+    let with = |summary, options: &UnderstandOptions| {
+        understand_page(&page, summary, options, &context())
+            .unwrap()
+            .analysis
+    };
+    let defaults = UnderstandOptions::default();
+    let mut kept = UnderstandOptions::default();
+    kept.keep_headers_footers = true;
+
+    let document = with(Some(&summary), &defaults);
+
+    assert_eq!(document.segmentation_version, "understand-1");
+    assert_eq!(document, with(Some(&summary), &defaults));
+    assert_ne!(document, with(None, &defaults));
+    assert_ne!(document, with(Some(&summary), &kept));
+    assert_ne!(
+        document,
+        with(Some(&summary_of((1..=5).map(report_page))), &defaults)
+    );
+    assert_eq!(understand(&page, None).display_size, (612.0, 792.0));
+}
+
+#[derive(Default)]
+struct Received {
+    records: usize,
+    pages: Vec<(u64, u64)>,
+    locators: Vec<String>,
+    writes_with_one_record: bool,
+}
+
+struct Sink(Rc<RefCell<Received>>);
+
+impl io::Write for Sink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let mut received = self.0.borrow_mut();
+        let text = std::str::from_utf8(bytes).map_err(io::Error::other)?;
+        let one_record = text.ends_with('\n') && text.matches('\n').count() == 1;
+        received.writes_with_one_record &= one_record;
+        let tape = parse_json_tape(text.trim_end(), 64).map_err(io::Error::other)?;
+        let field = |key| tape.root().lookup(key);
+        received.records += 1;
+        if field("record").and_then(|value| value.as_str()) == Some("page") {
+            let number = |key| field(key).and_then(|value| value.as_u64()).unwrap_or(0);
+            received
+                .pages
+                .push((number("page"), number("original_page")));
+        } else if let Some(locator) = field("locator").and_then(|value| value.as_str()) {
+            received.locators.push(locator.to_owned());
+        }
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+const LONG_DOCUMENT: u32 = 2_000;
+
+fn long_document_summary() -> DocumentSummary {
+    let mut builder = DocumentSummaryBuilder::default();
+    for number in 1..=LONG_DOCUMENT {
+        builder.observe(&report_page(number));
+    }
+    builder.finish()
+}
+
+fn stream(numbers: impl IntoIterator<Item = u32>) -> Rc<RefCell<Received>> {
+    let summary = long_document_summary();
+    let received = Rc::new(RefCell::new(Received {
+        writes_with_one_record: true,
+        ..Received::default()
+    }));
+    let mut writer = NdjsonWriter::new(Sink(Rc::clone(&received)), "long.pdf").unwrap();
+    for (written, number) in numbers.into_iter().enumerate() {
+        let understood = understand(&report_page(number), Some(&summary));
+        assert_eq!(understood.blocks.len(), 2, "page {number}");
+
+        writer.write_page(&understood, None).unwrap();
+
+        assert_eq!(
+            received.borrow().records,
+            3 * (written + 1),
+            "page {number}"
+        );
+    }
+    received
+}
+
+#[test]
+fn two_thousand_pages_stream_to_records_one_record_at_a_time() {
+    let received = stream(1..=LONG_DOCUMENT);
+
+    let received = received.borrow();
+    let every_page: Vec<(u64, u64)> = (1..=LONG_DOCUMENT)
+        .map(|number| (number.into(), number.into()))
+        .collect();
+    assert_eq!(received.pages, every_page);
+    assert!(received.writes_with_one_record);
+}
+
+#[test]
+fn a_sparse_page_selection_keeps_the_original_page_numbers() {
+    let selection = (10..=12).chain(1000..=1002);
+
+    let received = stream(selection);
+
+    let received = received.borrow();
+    assert_eq!(
+        received.pages,
+        [(1, 10), (2, 11), (3, 12), (4, 1000), (5, 1001), (6, 1002)]
+    );
+    assert_eq!(
+        received.locators[6..8],
+        ["long.pdf#p1000/b1", "long.pdf#p1000/b2"]
+    );
 }

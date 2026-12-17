@@ -108,7 +108,7 @@ pub(crate) fn from_line_frame(direction: WritingDirection, rect: Rect) -> Result
     turned.ok_or_else(too_large)
 }
 
-fn too_large() -> Error {
+pub(crate) fn too_large() -> Error {
     Error::Parse("the box of a block is too large for an f32".into())
 }
 
@@ -127,11 +127,17 @@ fn text_run(run: &GlyphRun) -> Option<TextRun<'_>> {
     if run.is_invisible() || !size.is_finite() || size <= 0.0 || run.text.trim().is_empty() {
         return None;
     }
-    let [a, b, ..] = run.transform.coefficients();
+    let [a, b, c, d, ..] = run.transform.coefficients();
     let baseline = run.glyphs.first().map_or_else(
         || run.bbox.y1() - DESCENT_RATIO * size,
         |glyph| glyph.origin.y(),
     );
+    let upright = match run.direction {
+        WritingDirection::VerticalRl | WritingDirection::VerticalLr => {
+            c.abs() <= d.abs() * MAX_UPRIGHT_SLOPE
+        }
+        _ => b.abs() <= a * MAX_UPRIGHT_SLOPE,
+    };
     Some(TextRun {
         text: &run.text,
         bbox: run.bbox,
@@ -139,7 +145,7 @@ fn text_run(run: &GlyphRun) -> Option<TextRun<'_>> {
         baseline,
         style: FontStyle::of_font(&run.font),
         direction: run.direction,
-        upright: b.abs() <= a * MAX_UPRIGHT_SLOPE,
+        upright,
     })
 }
 

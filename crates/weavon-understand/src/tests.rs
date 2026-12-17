@@ -87,6 +87,7 @@ fn the_list_scan_stops_when_the_token_is_cancelled() {
         summary: None,
         lexicon: &Lexicon::new(&[]),
         max_list_depth: 16,
+        check_table_sums: false,
         context: &context,
     };
 

@@ -4,11 +4,13 @@ use weavon_ast::{
 use weavon_core::{Context, Result};
 use weavon_pages::{Color, Page, PageItem, PathOp, Point, Rect, VectorPath};
 
+use crate::TableReport;
 use crate::inlines::{Bold, Lexicon, paragraph_inlines};
 use crate::layout::{Element, Strip};
 use crate::lists::is_bare_marker;
-use crate::runs::{TextRun, union, union_all};
+use crate::runs::{TextRun, too_large, union, union_all};
 use crate::segments::{TextLine, cluster_lines};
+use crate::sums::sum_checks;
 
 const THIN: f32 = 2.0;
 const ALIGN: f32 = 1.5;
@@ -30,7 +32,7 @@ pub(crate) struct TableCell<'p> {
 
 pub(crate) struct TableModel<'p> {
     pub(crate) bbox: Rect,
-    columns: usize,
+    frames: Vec<Gap>,
     rows: Vec<Vec<TableCell<'p>>>,
 }
 
@@ -61,10 +63,34 @@ impl CellBudget {
 }
 
 impl TableModel<'_> {
-    pub(crate) fn into_block(self, lexicon: &Lexicon) -> Block {
-        let header = header_rows(&self.rows, self.columns);
+    pub(crate) fn into_block(
+        self,
+        lexicon: &Lexicon,
+        check_sums: bool,
+    ) -> Result<(Block, TableReport)> {
+        let columns = self.frames.len();
+        let header = header_rows(&self.rows, columns);
+        let columns_in_order = columns_in_order(&self.rows);
+        let sums = if check_sums && columns_in_order {
+            sum_checks(&text_grid(&self.rows, columns), header)
+        } else {
+            Vec::new()
+        };
+        let report = TableReport {
+            columns: self
+                .frames
+                .iter()
+                .map(|&(x0, x1)| {
+                    Rect::new(x0, self.bbox.y0(), x1, self.bbox.y1()).ok_or_else(too_large)
+                })
+                .collect::<Result<_>>()?,
+            rows: self.rows.len(),
+            header_rows: header,
+            columns_in_order,
+            sums,
+        };
         let body_start = if header < self.rows.len() { header } else { 0 };
-        let col_specs = column_alignments(&self.rows[body_start..], self.columns)
+        let col_specs = column_alignments(&self.rows[body_start..], columns)
             .into_iter()
             .map(|align| ColSpec {
                 align,
@@ -74,10 +100,10 @@ impl TableModel<'_> {
         let mut rows: Vec<Row> = self
             .rows
             .into_iter()
-            .map(|cells| table_row(cells, self.columns, lexicon))
+            .map(|cells| table_row(cells, columns, lexicon))
             .collect();
         let body = rows.split_off(header);
-        Block::Table(Box::new(Table {
+        let block = Block::Table(Box::new(Table {
             col_specs,
             head: TableHead {
                 attr: Attr::default(),
@@ -88,8 +114,36 @@ impl TableModel<'_> {
                 ..TableBody::default()
             }],
             ..Table::default()
-        }))
+        }));
+        Ok((block, report))
     }
+}
+
+fn columns_in_order(rows: &[Vec<TableCell<'_>>]) -> bool {
+    rows.iter().all(|row| {
+        row.iter()
+            .filter_map(|cell| {
+                cell.lines
+                    .iter()
+                    .map(|line| line.bbox.x0())
+                    .reduce(f32::min)
+            })
+            .is_sorted_by(|left, right| left < right)
+    })
+}
+
+fn text_grid(rows: &[Vec<TableCell<'_>>], columns: usize) -> Vec<Vec<String>> {
+    rows.iter()
+        .map(|row| {
+            let mut texts = vec![String::new(); columns];
+            for cell in row {
+                if let Some(slot) = texts.get_mut(cell.column) {
+                    *slot = cell_text(cell);
+                }
+            }
+            texts
+        })
+        .collect()
 }
 
 fn table_row(cells: Vec<TableCell<'_>>, columns: usize, lexicon: &Lexicon) -> Row {
@@ -333,7 +387,7 @@ fn grid_table<'p>(
         .collect::<Result<_>>()?;
     Ok(TableModel {
         bbox,
-        columns,
+        frames: grid.xs.windows(2).map(|pair| (pair[0], pair[1])).collect(),
         rows,
     })
 }
@@ -727,7 +781,7 @@ fn borderless_table<'p>(rows: Vec<Strip<'p>>, bands: &[Gap], bbox: Rect) -> Tabl
         .collect();
     TableModel {
         bbox,
-        columns: bands.len(),
+        frames: bands.to_vec(),
         rows,
     }
 }

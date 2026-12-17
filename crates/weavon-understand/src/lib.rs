@@ -35,7 +35,8 @@
 //! a document of any length one page at a time. [`understand_pages`] reads
 //! an iterator of pages and assembles one [`Pandoc`] document. Both check
 //! the cancel token and the deadline of the [`Context`] at each page and in
-//! each heavy loop.
+//! each heavy loop. [`NdjsonWriter`] writes each analysed page as records
+//! with the source of each block on the page, one record at a time.
 //!
 //! ```
 //! use weavon_ast::{Block, Inline};
@@ -67,13 +68,16 @@ mod inlines;
 mod layout;
 mod lists;
 mod margins;
+mod ndjson;
 mod runs;
 mod segments;
+mod sums;
 mod tables;
 #[cfg(test)]
 mod tests;
 
 use weavon_ast::{Attr, Block, Pandoc};
+use weavon_core::revision::{AnalysisId, Sha256Digest};
 use weavon_core::{Context, Result};
 use weavon_pages::{DocumentSummary, Page, PageNumber, Rect, SummaryLimits, WritingDirection};
 
@@ -84,7 +88,11 @@ use crate::margins::{Band, MarginLine};
 use crate::runs::TextRun;
 use crate::tables::CellBudget;
 
+pub use crate::ndjson::NdjsonWriter;
+pub use crate::sums::{Amount, SumAxis, SumCheck};
+
 const FALLBACK_BODY_SIZE: f32 = 10.0;
+const SEGMENTATION_VERSION: &str = "understand-1";
 const MAX_LIST_DEPTH: usize = 16;
 
 /// The settings of an analysis.
@@ -102,17 +110,23 @@ pub struct UnderstandOptions {
     /// The bottom part of the page where a running footer is, as for
     /// [`Self::header_band_ratio`].
     pub footer_band_ratio: f32,
+    /// Whether the analysis checks the totals of each table whose columns
+    /// are in order, into [`TableReport::sums`]. A total is a cell of a
+    /// row whose label starts with a word such as `Total` or `合计`, or a
+    /// cell of a column whose header is such a word.
+    pub check_table_sums: bool,
 }
 
 impl Default for UnderstandOptions {
-    /// No running text in the output, and the bands of
-    /// [`SummaryLimits::default`].
+    /// No running text in the output, the bands of
+    /// [`SummaryLimits::default`], and no check of table sums.
     fn default() -> Self {
         let limits = SummaryLimits::default();
         Self {
             keep_headers_footers: false,
             header_band_ratio: limits.header_band_ratio,
             footer_band_ratio: limits.footer_band_ratio,
+            check_table_sums: false,
         }
     }
 }
@@ -190,6 +204,31 @@ pub struct PositionedBlock {
     pub block: Block,
     /// Where it comes from.
     pub source: BlockSource,
+    /// The columns and rows of a [`BlockKind::Table`]. It is `None` for
+    /// each other kind.
+    pub table: Option<TableReport>,
+}
+
+/// The geometry of a table, as the analysis found it.
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableReport {
+    /// The box of each column from left to right, in display space. Each
+    /// box goes from the top to the bottom of the table rows.
+    pub columns: Vec<Rect>,
+    /// The number of rows, header rows included.
+    pub rows: usize,
+    /// The number of header rows.
+    pub header_rows: usize,
+    /// Whether, in each row, the text of each cell starts to the right of
+    /// the text of the cells before it. It is false when the text of a cell
+    /// reaches past the left edge of the text of an earlier column, so the
+    /// order of the cells does not follow the page.
+    pub columns_in_order: bool,
+    /// The check of each total cell, when
+    /// [`UnderstandOptions::check_table_sums`] is set and the columns are
+    /// in order.
+    pub sums: Vec<SumCheck>,
 }
 
 /// The blocks of one page, in reading order.
@@ -197,8 +236,17 @@ pub struct PositionedBlock {
 pub struct PageUnderstanding {
     /// The page.
     pub page: PageNumber,
+    /// The width and the height of the shown page, the space of each
+    /// [`BlockSource::bbox`].
+    pub display_size: (f32, f32),
     /// Which facts guided the analysis.
     pub mode: AnalysisMode,
+    /// The analysis that numbered the blocks. Its `segmentation_version`
+    /// names the version of this crate's block division, and its
+    /// fingerprint covers the summary, the options and the limits of the
+    /// context. Two analyses of the same page with the same identity give
+    /// the same blocks.
+    pub analysis: AnalysisId,
     /// The size of body text that the analysis compared headings with. It
     /// is the size of the summary, or else the most frequent size of the
     /// page. It is `None` when neither has text.
@@ -268,7 +316,8 @@ fn analyse_page(
     budget: &mut CellBudget,
 ) -> Result<PageUnderstanding> {
     context.check_deadline()?;
-    let (_, height) = page.boxes.display_size();
+    let display_size = page.boxes.display_size();
+    let (_, height) = display_size;
     let split = margins::split(runs::text_runs(page), height, summary, options, context)?;
     let upright: Vec<_> = split.body.into_iter().filter(|run| run.upright).collect();
     let body_font_size = summary
@@ -295,6 +344,7 @@ fn analyse_page(
         max_list_depth: MAX_LIST_DEPTH
             .min(context.limits.max_nesting_depth / 2)
             .max(1),
+        check_table_sums: options.check_table_sums,
         context,
     };
     let mut drafts = flow_drafts(elements, &facts, budget)?;
@@ -331,15 +381,44 @@ fn analyse_page(
                 kind: draft.kind,
                 bbox: draft.bbox,
             },
+            table: draft.table,
         })
         .collect();
     context.check_deadline()?;
     Ok(PageUnderstanding {
         page: page.number,
+        display_size,
         mode: AnalysisMode::of(summary),
+        analysis: analysis_id(summary, options, context),
         body_font_size,
         blocks,
     })
+}
+
+fn analysis_id(
+    summary: Option<&DocumentSummary>,
+    options: &UnderstandOptions,
+    context: &Context,
+) -> AnalysisId {
+    let mut settings = b"weavon-understand settings 1".to_vec();
+    settings.push(match AnalysisMode::of(summary) {
+        AnalysisMode::DocumentWide => 0,
+        AnalysisMode::PriorPages => 1,
+        AnalysisMode::PageLocal => 2,
+    });
+    let numbers = [
+        summary.map_or(0, DocumentSummary::fingerprint),
+        u64::from(options.keep_headers_footers),
+        u64::from(options.check_table_sums),
+        u64::from(margins::band_ratio(options.header_band_ratio).to_bits()),
+        u64::from(margins::band_ratio(options.footer_band_ratio).to_bits()),
+        context.limits.max_table_cells as u64,
+        context.limits.max_nesting_depth as u64,
+    ];
+    for number in numbers {
+        settings.extend_from_slice(&number.to_le_bytes());
+    }
+    AnalysisId::new(SEGMENTATION_VERSION).with_fingerprint(Sha256Digest::of(&settings))
 }
 
 fn flow_drafts(
@@ -373,6 +452,9 @@ fn vertical_drafts(
     let mut drafts = flow_drafts(elements, facts, budget)?;
     for draft in &mut drafts {
         draft.bbox = runs::from_line_frame(direction, draft.bbox)?;
+        for column in draft.table.iter_mut().flat_map(|table| &mut table.columns) {
+            *column = runs::from_line_frame(direction, *column)?;
+        }
     }
     Ok(drafts)
 }
@@ -384,15 +466,14 @@ fn running_draft(margin: MarginLine<'_>, lexicon: &Lexicon) -> Draft {
     };
     let bbox = margin.line.bbox;
     let inlines = paragraph_inlines(std::slice::from_ref(&margin.line), lexicon, Bold::Keep);
-    Draft {
-        block: Block::div(
+    Draft::new(
+        Block::div(
             Attr::new("", vec![class.into()], Vec::new()),
             vec![Block::Plain(inlines)],
         ),
         kind,
         bbox,
-        caption: None,
-    }
+    )
 }
 
 /// Finds the blocks of each page and joins them into one document.

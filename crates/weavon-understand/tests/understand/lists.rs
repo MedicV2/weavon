@@ -1,8 +1,8 @@
 use weavon_ast::{Block, ListAttributes, ListNumberDelim, ListNumberStyle};
 use weavon_pages::Rect;
-use weavon_understand::BlockKind;
+use weavon_understand::{BlockKind, UnderstandOptions, understand_page};
 
-use crate::common::{SERIF, SERIF_BOLD, page, para, plain, text, understand};
+use crate::common::{SERIF, SERIF_BOLD, context, page, para, plain, text, understand};
 
 fn item(page: &mut weavon_pages::Page, x: f32, baseline: f32, marker: &str, body: &str) -> Rect {
     let marker = text(page, SERIF, 10.0, x, baseline, marker);
@@ -232,5 +232,38 @@ fn a_marker_in_runs_of_other_styles_leaves_no_trace_in_the_item() {
             decimal,
             vec![vec![plain("First")], vec![plain("Second")]]
         )]
+    );
+}
+
+#[test]
+fn items_below_the_depth_limit_keep_their_own_numbers() {
+    let mut page = page(1);
+    item(&mut page, 72.0, 100.0, "1.", "First");
+    item(&mut page, 92.0, 114.0, "a.", "Alpha");
+    item(&mut page, 92.0, 128.0, "b.", "Beta");
+    item(&mut page, 72.0, 142.0, "2.", "Second");
+    let mut context = context();
+    context.limits.max_nesting_depth = 2;
+
+    let understood = understand_page(&page, None, &UnderstandOptions::default(), &context).unwrap();
+
+    let list = |start, style, names: &[&str]| {
+        Block::ordered_list(
+            ListAttributes {
+                start,
+                style,
+                delim: ListNumberDelim::Period,
+            },
+            names.iter().map(|name| vec![plain(name)]).collect(),
+        )
+    };
+    let blocks: Vec<&Block> = understood.blocks.iter().map(|block| &block.block).collect();
+    assert_eq!(
+        blocks,
+        [
+            &list(1, ListNumberStyle::Decimal, &["First"]),
+            &list(1, ListNumberStyle::LowerAlpha, &["Alpha", "Beta"]),
+            &list(2, ListNumberStyle::Decimal, &["Second"]),
+        ]
     );
 }

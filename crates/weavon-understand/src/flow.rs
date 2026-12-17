@@ -2,13 +2,13 @@ use weavon_ast::{Attr, Block};
 use weavon_core::{Context, Result};
 use weavon_pages::{DocumentSummary, Rect};
 
-use crate::BlockKind;
 use crate::figures::{CaptionKind, caption_kind, figure_block};
 use crate::inlines::{Bold, Lexicon, paragraph_inlines};
 use crate::layout::Element;
 use crate::lists::{self, ItemDraft, Marker, MarkerKind, parse_marker};
 use crate::runs::union_all;
 use crate::segments::{TextLine, cluster_lines};
+use crate::{BlockKind, TableReport};
 
 const HEADING_LEVELS: [(f32, i64); 2] = [(1.5, 1), (1.25, 2)];
 const SIZE_HEADING_LEVEL: i64 = 3;
@@ -32,15 +32,17 @@ pub(crate) struct Draft {
     pub(crate) kind: BlockKind,
     pub(crate) bbox: Rect,
     pub(crate) caption: Option<CaptionKind>,
+    pub(crate) table: Option<TableReport>,
 }
 
 impl Draft {
-    fn new(block: Block, kind: BlockKind, bbox: Rect) -> Self {
+    pub(crate) fn new(block: Block, kind: BlockKind, bbox: Rect) -> Self {
         Self {
             block,
             kind,
             bbox,
             caption: None,
+            table: None,
         }
     }
 }
@@ -50,6 +52,7 @@ pub(crate) struct PageFacts<'a> {
     pub(crate) summary: Option<&'a DocumentSummary>,
     pub(crate) lexicon: &'a Lexicon,
     pub(crate) max_list_depth: usize,
+    pub(crate) check_table_sums: bool,
     pub(crate) context: &'a Context,
 }
 
@@ -112,11 +115,11 @@ pub(crate) fn blocks(flow: Vec<Element<'_>>, facts: &PageFacts<'_>) -> Result<Ve
             Element::Table(table) => {
                 drafts.extend(text_blocks(std::mem::take(&mut run), facts)?);
                 let bbox = table.bbox;
-                drafts.push(Draft::new(
-                    table.into_block(facts.lexicon),
-                    BlockKind::Table,
-                    bbox,
-                ));
+                let (block, report) = table.into_block(facts.lexicon, facts.check_table_sums)?;
+                drafts.push(Draft {
+                    table: Some(report),
+                    ..Draft::new(block, BlockKind::Table, bbox)
+                });
             }
         }
     }

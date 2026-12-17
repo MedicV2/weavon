@@ -1,5 +1,5 @@
 use weavon_ast::Block;
-use weavon_pages::{GlyphRun, Page, PageItem, Rect, WritingDirection};
+use weavon_pages::{GlyphRun, Page, PageItem, Rect, Transform2D, WritingDirection};
 
 use crate::common::{SERIF, page, para, text, texts, understand};
 
@@ -95,4 +95,23 @@ fn vertical_lines_from_left_to_right_read_left_line_first() {
     let understood = understand(&page, None);
 
     assert_eq!(texts(&understood), ["左から右へ読む"]);
+}
+
+#[test]
+fn a_vertical_line_keeps_slanted_glyphs_and_drops_a_leaning_line() {
+    let rl = WritingDirection::VerticalRl;
+    let mut page = page(1);
+    vertical(&mut page, rl, 500.0, 100.0, "縦書きの行");
+    vertical(&mut page, rl, 300.0, 100.0, "傾いた行");
+    let slanted = Transform2D::new([1.0, 0.5, 0.0, 1.0, 0.0, 0.0]).unwrap();
+    let leaning = Transform2D::new([1.0, 0.0, 0.5, 1.0, 0.0, 0.0]).unwrap();
+    for (item, transform) in page.items.iter_mut().zip([slanted, leaning]) {
+        if let PageItem::GlyphRun(run) = item {
+            run.transform = transform;
+        }
+    }
+
+    let understood = understand(&page, None);
+
+    assert_eq!(texts(&understood), ["縦書きの行"]);
 }

@@ -4,7 +4,9 @@ use weavon_pages::DocumentSummary;
 
 use crate::UnderstandOptions;
 use crate::runs::TextRun;
-use crate::segments::{SEGMENT_GAP_EM, TextLine, split_at_gaps};
+use crate::segments::{SEGMENT_GAP_EM, TextLine, needs_space, split_at_gaps};
+
+const BODY_RUNS_PER_CHECK: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Band {
@@ -57,8 +59,9 @@ pub(crate) fn split<'p>(
                 split_at_gaps(line)
             };
             for piece in pieces {
-                context.check_deadline()?;
-                if repeated || (is_page_number(&joined(&piece)) && !beside_body(&piece, &body)) {
+                if repeated
+                    || (is_page_number(&joined(&piece)) && !beside_body(&piece, &body, context)?)
+                {
                     if let Some(line) = TextLine::new(piece)? {
                         running.push(MarginLine { band, line });
                     }
@@ -72,23 +75,35 @@ pub(crate) fn split<'p>(
 }
 
 fn joined(runs: &[TextRun<'_>]) -> String {
-    runs.iter()
-        .map(|run| run.text)
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut text = String::new();
+    for (index, run) in runs.iter().enumerate() {
+        if index > 0 && needs_space(&runs[index - 1], run) {
+            text.push(' ');
+        }
+        text.push_str(run.text);
+    }
+    text
 }
 
-fn beside_body(piece: &[TextRun<'_>], body: &[TextRun<'_>]) -> bool {
-    piece.iter().any(|run| {
-        body.iter().any(|other| {
-            let overlap = run.bbox.y1().min(other.bbox.y1()) - run.bbox.y0().max(other.bbox.y0());
-            let gap = (other.bbox.x0() - run.bbox.x1()).max(run.bbox.x0() - other.bbox.x1());
-            overlap > 0.0 && gap <= SEGMENT_GAP_EM * run.size.max(other.size)
-        })
-    })
+fn beside_body(piece: &[TextRun<'_>], body: &[TextRun<'_>], context: &Context) -> Result<bool> {
+    for chunk in body.chunks(BODY_RUNS_PER_CHECK) {
+        context.check_deadline()?;
+        let beside = piece.iter().any(|run| {
+            chunk.iter().any(|other| {
+                let overlap =
+                    run.bbox.y1().min(other.bbox.y1()) - run.bbox.y0().max(other.bbox.y0());
+                let gap = (other.bbox.x0() - run.bbox.x1()).max(run.bbox.x0() - other.bbox.x1());
+                overlap > 0.0 && gap <= SEGMENT_GAP_EM * run.size.max(other.size)
+            })
+        });
+        if beside {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
-fn band_ratio(ratio: f32) -> f32 {
+pub(crate) fn band_ratio(ratio: f32) -> f32 {
     if ratio.is_nan() {
         0.0
     } else {
