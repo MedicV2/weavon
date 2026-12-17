@@ -456,7 +456,7 @@ impl<'d> Layout<'d, '_> {
             .flat_map(|rule| rule.boxes.iter().flatten())
             .filter_map(|mbox| mbox.family.clone())
             .collect();
-        families.sort();
+        families.sort_cold();
         families.dedup();
         let mut family_faces: Vec<MarginFamily> = Vec::with_capacity(families.len());
         for family in families {

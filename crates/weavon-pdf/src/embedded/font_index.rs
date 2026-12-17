@@ -13,6 +13,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use weavon_ast::SortCold as _;
 use weavon_core::{Context, PathKind, PathTimes};
 use weavon_font::{
     Collection, CoverageSummary, Face, FaceData, FaceStyle, FontLimits, ScriptId,
@@ -491,7 +492,7 @@ fn parse_fontconfig_file(
     for inc in includes {
         if context.host().path_kind(&inc, true).ok() == Some(PathKind::Directory) {
             if let Ok(mut names) = context.host().list_directory(&inc) {
-                names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+                names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
                 for name in names {
                     if name.ends_with(".conf") {
                         let child = format!("{}/{}", inc.trim_end_matches('/'), name);
@@ -724,7 +725,7 @@ impl FontIndex {
             ));
         }
 
-        scored.sort_by(|a, b| a.0.cmp(&b.0));
+        scored.sort_cold_by(|a, b| a.0.cmp(&b.0));
         scored
             .into_iter()
             .take(limit)

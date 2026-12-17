@@ -11,12 +11,14 @@ same code generation.
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Callable, Mapping
 
 
 @dataclass(frozen=True)
@@ -25,11 +27,49 @@ class SizeStep:
 
     name: str
     prefix: str
-    flags: tuple[str, ...]
+    flags: tuple[str, ...] | Callable[[], tuple[str, ...]]
+
+
+def bundled_linkers(host: str) -> Path:
+    sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
+    return Path(sysroot) / "lib/rustlib" / host / "bin/gcc-ld"
+
+
+def apple_link_flags(ld: Path, sdks: list[Path]) -> tuple[str, ...]:
+    """Use the first SDK that the Rust linker can read, starting with the selected SDK."""
+    if not ld.is_file() or " " in str(ld):
+        return ()
+    link = [f"-fuse-ld={ld}", "-Wl,--icf=all,-fixup_chains"]
+    minimum = DEPLOYMENT_TARGETS["aarch64-apple-darwin"]
+    with tempfile.TemporaryDirectory() as tmp:
+        for sdk in [None, *sdks]:
+            args = link if sdk is None else [*link, "-isysroot", str(sdk)]
+            command = [
+                "cc", "-arch", "arm64", f"-mmacosx-version-min={minimum}", *args,
+                "-x", "c", "-", "-o", str(Path(tmp) / "probe"),
+            ]
+            probe = subprocess.run(command, input=b"int main(void) { return 0; }\n", capture_output=True)
+            if probe.returncode == 0:
+                return tuple(f"-Clink-arg={arg}" for arg in args)
+    return ()
+
+
+def apple_icf() -> tuple[str, ...]:
+    """Fold identical functions when the bundled linker supports the macOS SDK."""
+    if sys.platform != "darwin" or not shutil.which("cc"):
+        return ()
+    host = host_triple()
+    if not host:
+        return ()
+    linker = bundled_linkers(host) / "ld64.lld"
+    sdks = Path("/Library/Developer/CommandLineTools/SDKs")
+    alternatives = [] if os.environ.get("SDKROOT") else sorted(sdks.glob("MacOSX*.*.sdk"), reverse=True)
+    return apple_link_flags(linker, alternatives)
 
 
 # The x86_64 step has a measured saving only for the Linux targets.
 SIZE_STEPS = (
+    SizeStep("apple-silicon-icf", "aarch64-apple-darwin", apple_icf),
     SizeStep("aarch64-outliner", "aarch64-", ("-Cllvm-args=-homogeneous-prolog-epilog", "-Cllvm-args=-machine-outliner-reruns=1")),
     SizeStep("x86-64-linux-outliner", "x86_64-unknown-linux-", ("-Cllvm-args=-enable-machine-outliner",)),
 )
@@ -44,7 +84,11 @@ def steps_for(target: str) -> list[SizeStep]:
 
 def rustflags(target: str, without: str | None = None) -> list[str]:
     """The flags of the size steps of `target`, less the flags of the step named `without`."""
-    return [flag for step in steps_for(target) if step.name != without for flag in step.flags]
+    flags = []
+    for step in steps_for(target):
+        if step.name != without:
+            flags.extend(step.flags() if callable(step.flags) else step.flags)
+    return flags
 
 
 def host_triple() -> str | None:
@@ -68,8 +112,7 @@ def build_env(root: Path, target: str, environ: Mapping[str, str], without: str 
     host = host_triple()
     if host and "-unknown-linux-" in target:
         env["WEAVON_DIST_LINK"] = "1"
-        sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], text=True).strip()
-        gcc_ld = Path(sysroot) / "lib/rustlib" / host / "bin/gcc-ld"
+        gcc_ld = bundled_linkers(host)
         if (gcc_ld / "ld.lld").is_file():
             flags.append(f"-C link-arg=-B{gcc_ld} -C link-arg=-fuse-ld=lld")
     flags += rustflags(target, without)
@@ -88,10 +131,15 @@ def cargo_command(target: str | None, features: str = "default", link_map: Path 
     selected = ["--target", target] if target else []
     chosen = [] if features == "default" else ["--features", features]
     build = ["--locked", "--profile", "dist", *selected, "-p", "weavon-cli", "--bin", "weavon", *chosen]
-    if link_map is None:
-        return ["cargo", "build", *build]
-    flag = f"-Wl,-map,{link_map}" if "-apple-" in (target or host_triple() or "") else f"-Wl,-Map={link_map}"
-    return ["cargo", "rustc", *build, "--", "-C", f"link-arg={flag}"]
+    triple = target or host_triple() or ""
+    command = ["cargo", "build", *build]
+    if link_map is not None:
+        flag = f"-Wl,-map,{link_map}" if "-apple-" in triple else f"-Wl,-Map={link_map}"
+        command = ["cargo", "rustc", *build, "--", "-C", f"link-arg={flag}"]
+    if triple == "aarch64-apple-darwin":
+        program = Path(target or "") / "dist" / "weavon"
+        return ["bash", str(Path(__file__).with_name("sign_arm64.sh")), str(program), *command]
+    return command
 
 
 def main() -> int:

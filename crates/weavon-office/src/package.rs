@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
 
 use crate::CrateResult as Result;
@@ -74,12 +74,14 @@ impl<'a> Package<'a> {
     }
 
     /// Reads each entry of the package.
-    pub(crate) fn entries(&mut self) -> Result<std::collections::BTreeMap<String, Vec<u8>>> {
+    pub(crate) fn entries(&mut self) -> Result<BTreeMap<String, Vec<u8>>> {
         let names: Vec<String> = self.entry_names().into_iter().map(str::to_owned).collect();
-        names
-            .into_iter()
-            .map(|name| self.read(&name).map(|bytes| (name, bytes)))
-            .collect()
+        let mut entries = BTreeMap::new();
+        for name in names {
+            let bytes = self.read(&name)?;
+            entries.insert(name, bytes);
+        }
+        Ok(entries)
     }
 
     pub(crate) fn entry_names(&self) -> Vec<&str> {

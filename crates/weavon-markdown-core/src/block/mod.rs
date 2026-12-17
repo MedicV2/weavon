@@ -577,9 +577,8 @@ impl Parser {
         }
         let top_headers = std::mem::take(&mut self.top_header_blocks);
         self.assign_top_header_ids(&mut blocks, &top_headers);
-        for (key, value) in std::mem::take(&mut meta.0) {
-            let value = self.resolve_meta(value);
-            meta.insert(key, value);
+        for value in meta.0.values_mut() {
+            self.resolve_meta_in_place(value);
         }
         let top_resolve = std::mem::take(&mut self.top_resolve_blocks);
         self.resolve_document(&mut blocks, &top_resolve);

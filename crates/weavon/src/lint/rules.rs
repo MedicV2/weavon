@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use weavon_ast::SortCold as _;
 use weavon_core::{ByteSpan, Context, Diagnostic, FileId, PathKind};
 
 use crate::util::{crossref_target, has_scheme, join_path, percent_decode};
@@ -386,7 +387,7 @@ impl Linter<'_> {
             .filter(|span| Some(span.file) == self.file)
             .map(|span| (span.start as usize, span.end as usize))
             .collect();
-        skip.sort_unstable();
+        skip.sort_cold();
         let mut skip = skip.iter();
         let mut markup = Markup::new(source);
         let bytes = source.as_bytes();

@@ -142,9 +142,7 @@ jobs:
           export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/= --remap-path-prefix=${GITHUB_WORKSPACE:-$(pwd)}=w"
           cargo build --locked --profile dist --target "$TARGET" -p weavon-cli --bin weavon
           if [[ "$TARGET" == aarch64-apple-darwin ]]; then
-            program="${CARGO_TARGET_DIR:-target}/$TARGET/dist/weavon"
-            codesign --force --sign - --timestamp=none --pagesize 16384 "$program"
-            codesign --verify --strict "$program"
+            bash tools/measure/sign_arm64.sh "$TARGET/dist/weavon"
           fi
       - name: Build the C ABI shared library
         if: "!endsWith(matrix.target, '-unknown-linux-musl')"

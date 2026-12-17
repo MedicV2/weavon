@@ -7,6 +7,7 @@
 //! entries, and the candidates are sorted, so one machine always picks the
 //! same font.
 
+use weavon_ast::SortCold as _;
 use weavon_core::{Context, PathKind};
 use weavon_font::normalize_nfc;
 
@@ -110,24 +111,7 @@ fn discover_in(
     for (dir, depth) in dirs {
         scan(context, &dir, depth, lang, class, &mut found, &mut budget);
     }
-    found.sort_by(|a, b| {
-        (a.class_tier, a.hint, a.style, a.path.as_str()).cmp(&(
-            b.class_tier,
-            b.hint,
-            b.style,
-            b.path.as_str(),
-        ))
-    });
-    found.dedup_by(|a, b| a.path == b.path);
-    found.truncate(MAX_CANDIDATES);
-    found
-        .into_iter()
-        .map(|candidate| FontFile {
-            path: candidate.path,
-            index: None,
-            lang: Some(lang),
-        })
-        .collect()
+    ranked_files(found, lang)
 }
 
 /// Returns bold companion files for `lang` and `class` in `dirs`, preferring
@@ -157,7 +141,11 @@ fn discover_bold_in(
             &mut budget,
         );
     }
-    found.sort_by(|a, b| {
+    ranked_files(found, lang)
+}
+
+fn ranked_files(mut found: Vec<Candidate>, lang: CjkLang) -> Vec<FontFile> {
+    found.sort_cold_by(|a, b| {
         (a.class_tier, a.hint, a.style, a.path.as_str()).cmp(&(
             b.class_tier,
             b.hint,
@@ -196,7 +184,7 @@ fn scan(
     };
     // The host gives the entries in read_dir order. Sorting first keeps the
     // budget deterministic when a folder is close to `MAX_ENTRIES`.
-    names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
     for name in names {
         if !budget.take() {
             return;
@@ -255,7 +243,7 @@ fn scan_bold(
     let Ok(mut names) = context.host().list_directory(dir) else {
         return;
     };
-    names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
     for name in names {
         if !budget.take() {
             return;

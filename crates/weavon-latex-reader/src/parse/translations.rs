@@ -75,13 +75,11 @@ fn load(context: &mut Context, tag: &str) -> Option<Table> {
         .flatten()
         .find_map(|tag| {
             user_table(context, tag).or_else(|| {
-                let table = term_table(tag)?;
-                Some(
-                    table
-                        .iter()
-                        .map(|&(key, value)| (key.into(), value.into()))
-                        .collect(),
-                )
+                let mut table = Table::new();
+                for &(key, value) in term_table(tag)? {
+                    table.insert(key.into(), value.into());
+                }
+                Some(table)
             })
         })
 }
@@ -111,19 +109,16 @@ fn user_table(context: &mut Context, tag: &str) -> Option<Table> {
 /// Reads a flat map of single-line string labels.
 fn parse_table(text: &str) -> Option<Table> {
     let text = text.trim_start_matches('\u{feff}').trim();
+    let mut table = Table::new();
     if text.starts_with('{') {
         let json = parse_value(text, 2).ok()?;
-        return Some(
-            json.root()
-                .entries()
-                .filter_map(|(key, value)| match value.kind() {
-                    JsonKind::String(value) => Some((key.into(), value.into())),
-                    _ => None,
-                })
-                .collect(),
-        );
+        for (key, value) in json.root().entries() {
+            if let JsonKind::String(value) = value.kind() {
+                table.insert(key.into(), value.into());
+            }
+        }
+        return Some(table);
     }
-    let mut table = Table::new();
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') || matches!(line, "---" | "...") {
             continue;

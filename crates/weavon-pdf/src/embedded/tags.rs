@@ -9,6 +9,8 @@
 
 use std::fmt::Write as _;
 
+use weavon_ast::SortCold as _;
+
 use super::pdf::Num;
 
 /// A child of a structure element.
@@ -433,7 +435,7 @@ impl StructTree {
             }
         }
         objects.push((parent_tree, format!("<< /Nums [{} ] >>", nums)));
-        note_ids.sort();
+        note_ids.sort_cold();
         let id_tree = if note_ids.is_empty() {
             String::new()
         } else {

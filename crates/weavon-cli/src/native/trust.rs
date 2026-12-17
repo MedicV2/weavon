@@ -531,25 +531,22 @@ pub fn check(
             );
         }
     }
-    let files = record
-        .lua
-        .iter()
-        .map(|entry| (entry.path.clone(), entry.sha256.clone()))
-        .collect();
-    let programs = record
-        .scripts
-        .iter()
-        .map(|entry| (entry.path.clone(), entry.sha256.clone()))
-        .collect();
     let identity = weavon::shared::sha256(record.to_text().as_bytes());
+    let digests = |entries: Vec<Entry>| {
+        let mut by_path = BTreeMap::new();
+        for entry in entries {
+            by_path.insert(entry.path, entry.sha256);
+        }
+        by_path
+    };
     Ok(Arc::new(TrustedScripts {
         lua,
         named,
         project,
-        programs,
+        programs: digests(record.scripts),
         guard: LuaGuard {
             roots,
-            files,
+            files: digests(record.lua),
             identity,
         },
     }))

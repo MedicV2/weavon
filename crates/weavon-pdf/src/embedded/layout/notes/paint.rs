@@ -23,7 +23,7 @@ impl<'d> Layout<'d, '_> {
                 Some(notes) if !notes.parts.is_empty() => std::mem::take(&mut notes.parts),
                 _ => continue,
             };
-            parts.sort_by_key(|part| part.note);
+            parts.sort_cold_by_key(|part| part.note);
             let current = self.page;
             if let Some(buf) = self.pages.get_mut(current) {
                 self.tags.set_offset(&mut buf.fg, 0.0);

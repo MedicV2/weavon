@@ -214,6 +214,9 @@ jobs:
           RUSTFLAGS="${RUSTFLAGS:-} $(python -B tools/measure/dist_build.py rustflags "$TARGET")"
           export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/= --remap-path-prefix=${GITHUB_WORKSPACE:-$(pwd)}=w"
           cargo build --locked --profile dist --target "$TARGET" -p weavon-cli --bin weavon
+          if [[ "$TARGET" == aarch64-apple-darwin ]]; then
+            bash tools/measure/sign_arm64.sh "$TARGET/dist/weavon"
+          fi
           "target/$TARGET/dist/weavon${EXE_EXT}" --version
 
       - name: Build WebAssembly bundles (core dist, core dist-wasm, pdf dist-wasm)

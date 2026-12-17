@@ -993,3 +993,28 @@ fn each_line_of_a_metadata_string_stays_a_text_line_in_the_default_ms_template()
         );
     }
 }
+
+#[test]
+fn only_the_top_level_title_keeps_its_original_spaces() {
+    use weavon_ast::MetaValue::{MetaList, MetaMap, MetaString};
+    let mut doc = Pandoc::default();
+    doc.meta.insert("title", MetaString("Top  Title".into()));
+    doc.meta.insert(
+        "group",
+        MetaMap(
+            [
+                ("title".into(), MetaString("Other  Title".into())),
+                (
+                    "items".into(),
+                    MetaList(vec![MetaString("a  b".into()), MetaString("c\nd".into())]),
+                ),
+            ]
+            .into(),
+        ),
+    );
+    let template = "$title$|$group.title$|$for(group.items)$$group.items$$sep$,$endfor$";
+    let mut options = WriterOptions::default();
+    options.template = Some(Template::compile::<()>("ms", template, 64, &mut |_| Err(())).unwrap());
+    let text = render("ms", &doc, &options, &mut Context::pure()).unwrap();
+    assert_eq!(text, "Top  Title|Other Title|a b,c d");
+}

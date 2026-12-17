@@ -62,7 +62,7 @@ pub(super) fn distribute_spanned_widths(
         return;
     }
     let mut ordered = spanned.to_vec();
-    ordered.sort_by_key(|&(_, span, _, _)| span);
+    ordered.sort_cold_by_key(|&(_, span, _, _)| span);
     for (col, span, cell_nat, cell_min) in ordered {
         if span <= 1 || col >= natural.len() {
             continue;

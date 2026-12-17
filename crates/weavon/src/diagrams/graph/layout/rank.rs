@@ -1,5 +1,7 @@
 //! Rank assignment for the layered layout.
 
+use weavon_ast::SortCold as _;
+
 /// Gives each node the length of the longest path to it.
 pub(super) fn rank_nodes(count: usize, oriented: &[(usize, usize)]) -> Vec<usize> {
     let mut indegree = vec![0usize; count];
@@ -152,7 +154,7 @@ fn cost(
 /// Renumbers the used ranks to 0, 1, 2, ... in order.
 fn compact(rank: &[usize]) -> Vec<usize> {
     let mut values: Vec<usize> = rank.to_vec();
-    values.sort_unstable();
+    values.sort_cold();
     values.dedup();
     rank.iter()
         .map(|&value| values.binary_search(&value).unwrap_or(0))

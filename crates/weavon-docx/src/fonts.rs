@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use weavon_archive::xml::{XmlBudget, XmlElement, XmlLimits, XmlNode, XmlOptions};
 use weavon_archive::zip::{Archive, ArchiveLimits};
+use weavon_ast::SortCold as _;
 use weavon_core::ConversionLimits;
 
 /// The Latin fonts of a Word file and its stored page count.
@@ -32,7 +33,7 @@ pub fn word_fonts(bytes: &[u8], limits: &ConversionLimits) -> Option<WordFonts> 
         .into_iter()
         .map(str::to_owned)
         .collect();
-    names.sort();
+    names.sort_cold();
     let mut parse = |name: &str| {
         let bytes = archive.read(name).ok()??;
         let text = String::from_utf8(bytes).ok()?;

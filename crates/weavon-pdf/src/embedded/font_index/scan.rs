@@ -51,7 +51,7 @@ pub(super) fn scan_dir_rec(
     if let Some(stamp) = dir_stamp(context, dir) {
         index.watched.push(stamp);
     }
-    names.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
     let prefix = dir.trim_end_matches('/');
     for entry in names {
         if *remaining == 0 {

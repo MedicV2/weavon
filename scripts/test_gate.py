@@ -1832,6 +1832,8 @@ class MockedCommandPlantedFaultTests(GateTestCase):
         builds: list[tuple[Path, list[str]]] = []
 
         def run(argv, ctx, *, cwd=None, env=None, capture=False):
+            if argv[0] == "bash" and Path(argv[1]).name == "sign_arm64.sh":
+                argv = argv[3:]
             if argv[:2] != ["cargo", "build"]:
                 return real_run(argv, ctx, cwd=cwd, env=env, capture=capture)
             builds.append((Path(cwd), argv))

@@ -229,11 +229,16 @@ class Attribute(unittest.TestCase):
         tools.mkdir()
         (tools / "cargo").write_text(FAKE_CARGO, encoding="utf-8")
         (tools / "cargo").chmod(0o755)
+        (tools / "codesign").write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$FAKE_SIGNATURES"\n', encoding="utf-8",
+        )
+        (tools / "codesign").chmod(0o755)
         env = {
             **os.environ,
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "CARGO_TARGET_DIR": str(c.root / "cargo-target"),
             "FAKE_CARGO_ARGS": str(c.root / "cargo-args"),
+            "FAKE_SIGNATURES": str(c.root / "signatures"),
             "FAKE_PROGRAM": str(c.write("program", fat_lto_program())),
             "FAKE_MAP": str(c.write("program.map", FAT_LTO_MAP.encode())),
         }
@@ -249,6 +254,11 @@ class Attribute(unittest.TestCase):
             self.assertEqual((c.root / "cargo-args").read_text().splitlines(), [
                 "rustc", "--locked", "--profile", "dist", "--target", "aarch64-apple-darwin", "-p", "weavon-cli",
                 "--bin", "weavon", "--features", "next", "--", "-C", f"link-arg=-Wl,-map,{out / 'weavon.map'}",
+            ])
+            program = c.root / "cargo-target/aarch64-apple-darwin/dist/weavon"
+            self.assertEqual((c.root / "signatures").read_text().splitlines(), [
+                f"--force --sign - --timestamp=none --pagesize 16384 {program}",
+                f"--verify --strict {program}",
             ])
             self.assertEqual((out / "weavon").read_bytes(), fat_lto_program())
             self.assertEqual((out / "weavon.map").read_text(), FAT_LTO_MAP)
