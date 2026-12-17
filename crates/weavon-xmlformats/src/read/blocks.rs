@@ -211,8 +211,19 @@ impl<'a> Read<'a, '_> {
         )?;
         if let Some(math) = self.math(el) {
             content.push(Block::Para(vec![math]));
+        } else {
+            for graphic in el
+                .children_local("alternatives")
+                .flat_map(|alt| alt.children_local("graphic"))
+            {
+                if let Some(image) = self.image(graphic, depth)? {
+                    content.push(Block::Para(vec![image]));
+                }
+            }
         }
-        Ok(Block::div(class("disp-formula"), content))
+        let mut attributes = id(el);
+        attributes.classes.push("disp-formula".into());
+        Ok(Block::div(attributes, content))
     }
 
     fn captioned_div(&mut self, el: &'a Element, level: i64, depth: usize) -> Result<Block> {

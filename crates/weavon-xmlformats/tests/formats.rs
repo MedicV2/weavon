@@ -96,6 +96,60 @@ fn native_jats_keeps_inline_equation_images_without_math() -> weavon_core::Resul
 }
 
 #[test]
+fn jats_keeps_display_equation_alternatives_and_ids() -> weavon_core::Result<()> {
+    let graphic = r#"<graphic xlink:href="total.svg"><alt-text>17 plus 24</alt-text></graphic>"#;
+    for (include_math, nested) in [(false, false), (false, true), (true, true)] {
+        let math = if include_math {
+            "<tex-math>17+24</tex-math>"
+        } else {
+            ""
+        };
+        let equation = format!(
+            r#"<disp-formula id="total"><label>1</label><alternatives>{math}{graphic}</alternatives></disp-formula>"#
+        );
+        let body = if nested {
+            format!("<p>Before. {equation} After.</p>")
+        } else {
+            format!("<p>Before.</p>{equation}<p>After.</p>")
+        };
+        let input = format!(
+            r#"<article xmlns:xlink="http://www.w3.org/1999/xlink"><body>{body}</body></article>"#
+        );
+        for mode in [
+            weavon_core::CompatMode::Native,
+            weavon_core::CompatMode::Pandoc3_14,
+        ] {
+            let doc = read("jats", &input, &mut Context::pure().with_compat(mode))?;
+            let [
+                Block::Para(before),
+                Block::Div(equation),
+                Block::Para(after),
+            ] = doc.blocks.as_slice()
+            else {
+                panic!("expected display formula between the surrounding paragraphs");
+            };
+            assert_eq!(weavon_core::shared::stringify(before), "Before.");
+            assert_eq!(weavon_core::shared::stringify(after), "After.");
+            assert_eq!(equation.0.id, "total");
+            let [Block::Para(content)] = equation.1.as_slice() else {
+                panic!("expected equation content");
+            };
+            if include_math {
+                assert!(
+                    matches!(content.as_slice(), [Inline::Math(MathType::DisplayMath, tex)] if tex == "17+24")
+                );
+            } else {
+                assert!(
+                    matches!(content.as_slice(), [Inline::Image(image)] if image.2.url == "total.svg"
+                    && weavon_core::shared::stringify(&image.1) == "17 plus 24")
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn jats_divs_choose_the_wrapper_from_the_child_blocks() {
     let plain = || Block::Plain(vec![Inline::Str("Plain".into())]);
     let para = || Block::Para(vec![Inline::Str("Paragraph".into())]);

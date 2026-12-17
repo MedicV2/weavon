@@ -572,7 +572,7 @@ pub(super) fn jats_nested_block(el: &Element) -> bool {
     (name(el) == "disp-formula"
         && el
             .elements()
-            .any(|child| matches!(name(child), "abstract" | "graphic")))
+            .any(|child| matches!(name(child), "abstract" | "graphic" | "alternatives")))
         || matches!(
             name(el),
             "p" | "disp-quote" | "list" | "def-list" | "table-wrap" | "fig" | "preformat" | "code"
