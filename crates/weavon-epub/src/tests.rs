@@ -50,6 +50,21 @@ fn repeated_spine_chapters_consume_the_archive_budget() {
 }
 
 #[test]
+fn native_epub_keeps_the_primary_creator_first() {
+    let bytes = fixture(OPF, "<p>First chapter.</p>", "<p>Second chapter.</p>");
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let doc = read(&bytes, &mut context).unwrap();
+    assert_eq!(
+        doc.meta.get("author"),
+        Some(&MetaValue::MetaList(
+            ["A", "B"]
+                .map(|name| MetaValue::MetaInlines(vec![Inline::Str(name.into())]))
+                .to_vec()
+        ))
+    );
+}
+
+#[test]
 fn reads_spine_metadata_links_and_cover() {
     let bytes = fixture(
         OPF,
