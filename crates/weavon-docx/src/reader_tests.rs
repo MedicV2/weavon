@@ -1441,6 +1441,27 @@ fn heading(id: &str, inlines: Vec<Inline>) -> Block {
     Block::header(1, Attr::new(id, vec![], vec![]), inlines)
 }
 
+#[test]
+fn native_positional_tabs_keep_words_separate() {
+    let bytes = docx(
+        r#"<w:p><w:r><w:t>Employee</w:t><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="none"/><w:t>42</w:t></w:r></w:p>
+           <w:p><w:r><w:t>Department</w:t><w:tab/><w:t>Support</w:t></w:r></w:p>"#,
+        &Parts::default(),
+    );
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let native =
+        crate::oracle_dump::read_docx(&bytes, &ReaderOptions::default(), &mut context).unwrap();
+    assert_eq!(
+        native.blocks,
+        [para("Employee 42"), para("Department Support")]
+    );
+    assert_eq!(
+        read_with(&bytes, &ReaderOptions::default()),
+        [para("Employee42"), para("Department Support")]
+    );
+}
+
 /// <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> keeps the edge spaces of a heading and keeps an empty
 /// heading, which takes an identifier. A heading after it gets the next
 /// identifier, and a link to its bookmark follows. Native mode trims the
