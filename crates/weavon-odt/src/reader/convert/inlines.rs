@@ -332,12 +332,14 @@ impl<'a, 'b> Converter<'a, 'b> {
             return Ok(());
         }
 
-        if let Some(tb) = frame.child(DRAW, "text-box") {
-            for p in tb.elements() {
-                if is_el(p, TEXT, "p") {
-                    let inner = self.convert_inlines_raw(p, depth + 1)?;
-                    out.extend(inner);
+        if self.context.compat_mode().is_native()
+            && let Some(tb) = frame.child(DRAW, "text-box")
+        {
+            for (index, p) in tb.elements().filter(|p| is_el(p, TEXT, "p")).enumerate() {
+                if index > 0 {
+                    out.push(Inline::LineBreak);
                 }
+                out.extend(self.convert_inlines_raw(p, depth + 1)?);
             }
         }
         Ok(())

@@ -466,6 +466,44 @@ mod tests {
     }
 
     #[test]
+    fn native_text_box_paragraphs_keep_their_breaks() -> Result<()> {
+        use weavon_core::CompatMode;
+        for (middle, breaks) in [("", 1), ("<text:p/>", 2)] {
+            let body = format!(
+                r#"<text:p>Before <draw:frame><draw:text-box><text:p>First</text:p>{middle}<text:p>Second</text:p></draw:text-box></draw:frame> after</text:p>"#
+            );
+            let doc = flat(
+                "",
+                &body,
+                &mut Context::pure().with_compat(CompatMode::Native),
+            )?;
+            let mut inlines = vec![
+                Inline::Str("Before".into()),
+                Inline::Space,
+                Inline::Str("First".into()),
+            ];
+            inlines.extend(std::iter::repeat_n(Inline::LineBreak, breaks));
+            inlines.extend([
+                Inline::Str("Second".into()),
+                Inline::Space,
+                Inline::Str("after".into()),
+            ]);
+            assert_eq!(doc.blocks, [Block::Para(inlines)]);
+
+            let compat = flat("", &body, &mut Context::pure())?;
+            assert_eq!(
+                compat.blocks,
+                [Block::Para(vec![
+                    Inline::Str("Before".into()),
+                    Inline::Space,
+                    Inline::Str("after".into())
+                ])]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn text_box_figure_extracts_its_image_once() -> Result<()> {
         let mut context = Context::pure();
         let doc = flat(
