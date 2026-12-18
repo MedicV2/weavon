@@ -745,6 +745,18 @@ impl Parser<'_> {
                 output.flow.row(depth, &mut self.budget)?;
             }
             "tab" => self.text(output, *state, "\t", link),
+            "zwnj" if self.context.compat_mode().is_native() => {
+                self.text(output, *state, "\u{200c}", link)
+            }
+            "zwj" if self.context.compat_mode().is_native() => {
+                self.text(output, *state, "\u{200d}", link)
+            }
+            "ltrmark" if self.context.compat_mode().is_native() => {
+                self.text(output, *state, "\u{200e}", link)
+            }
+            "rtlmark" if self.context.compat_mode().is_native() => {
+                self.text(output, *state, "\u{200f}", link)
+            }
             "emdash" => self.text(output, *state, "—", link),
             "endash" => self.text(output, *state, "–", link),
             "emspace" | "enspace" | "qmspace" => self.text(output, *state, " ", link),

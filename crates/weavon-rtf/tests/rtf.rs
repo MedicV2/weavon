@@ -33,6 +33,32 @@ fn write(doc: &Pandoc, context: &mut Context) -> weavon_core::Result<Vec<u8>> {
 }
 
 #[test]
+fn native_rtf_keeps_named_joiners_and_direction_marks() {
+    let named = r"{\rtf1\ansi\uc1
+ \pard \u1605?\u1740?\zwnj\u1585?\u1608?\u1605?\par
+ \pard \u2325?\u2381?\zwj\u2359?\par
+ \pard A\ltrmark B\rtlmark C\par}";
+    let unicode = r"{\rtf1\ansi\uc1
+ \pard \u1605?\u1740?\u8204?\u1585?\u1608?\u1605?\par
+ \pard \u2325?\u2381?\u8205?\u2359?\par
+ \pard A\u8206?B\u8207?C\par}";
+    let mut native = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    assert_eq!(
+        read(named, &mut native).unwrap().blocks,
+        read(unicode, &mut native).unwrap().blocks,
+    );
+    let mut compat = Context::pure().with_compat(weavon_core::CompatMode::Pandoc3_14);
+    assert_eq!(
+        read(named, &mut compat).unwrap().blocks,
+        [
+            Block::Para(vec![Inline::Str("میروم".into())]),
+            Block::Para(vec![Inline::Str("क्ष".into())]),
+            Block::Para(vec![Inline::Str("ABC".into())]),
+        ],
+    );
+}
+
+#[test]
 fn reads_character_runs_and_unicode() {
     let input = r"{\rtf1 a{\b b{\i c}d}e\uc2\u55357??\u56832??\par X\u945\tab Y}";
     let doc = read(input, &mut Context::pure()).unwrap();
