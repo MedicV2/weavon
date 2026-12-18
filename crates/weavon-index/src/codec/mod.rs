@@ -1,30 +1,30 @@
-//! The frame of an index file, version 1. All numbers are little endian.
+//! The frame of an index file, version 2. All numbers are little endian.
 //!
 //! | Offset | Size | Field |
 //! | --- | --- | --- |
 //! | 0 | 8 | The magic number `WVIDX\0\r\n` |
-//! | 8 | 2 | The format version, 1 |
+//! | 8 | 2 | The format version, 2 |
 //! | 10 | 2 | The flags, 0 |
 //! | 12 | 4 | The number of sections, 7 |
 //! | 16 | 8 | The length of the file |
-//! | 24 | 32 | The SHA-256 of the file with this field set to zero |
-//! | 56 | 7 x 24 | The kind, 4 zero bytes, the offset and the length of each section |
+//! | 24 | 4 | The CRC-32 of gzip and ZIP over the file with this field set to zero |
+//! | 28 | 4 | Zero |
+//! | 32 | 7 x 24 | The kind, 4 zero bytes, the offset and the length of each section |
 //!
 //! The sections follow the table one after the other, in the order of
 //! [`Section`], up to the end of the file.
 
 pub(crate) mod bytes;
 
-use weavon_core::shared::sha256_parts;
-
 use crate::entity::EntityKind;
 use crate::error::IndexError;
 use crate::limits::IndexLimits;
 
 const MAGIC: [u8; 8] = *b"WVIDX\0\r\n";
-const VERSION: u16 = 1;
+pub(crate) const VERSION: u16 = 2;
 const CHECKSUM_AT: usize = 24;
-const HEADER_LEN: usize = 56;
+const CHECKSUM_END: usize = 28;
+const HEADER_LEN: usize = 32;
 const ENTRY_LEN: usize = 24;
 const SECTIONS: usize = 7;
 const BODY_AT: usize = HEADER_LEN + SECTIONS * ENTRY_LEN;
@@ -100,7 +100,7 @@ pub(crate) fn frame(
     file.extend_from_slice(&0u16.to_le_bytes());
     file.extend_from_slice(&(SECTIONS as u32).to_le_bytes());
     file.extend_from_slice(&total.to_le_bytes());
-    file.extend_from_slice(&[0u8; 32]);
+    file.extend_from_slice(&[0u8; HEADER_LEN - CHECKSUM_AT]);
     let mut offset = BODY_AT as u64;
     for (section, part) in Section::ALL.iter().zip(&sections) {
         file.extend_from_slice(&section.kind().to_le_bytes());
@@ -113,7 +113,7 @@ pub(crate) fn frame(
         file.extend_from_slice(part);
     }
     let checksum = checksum(&file);
-    file[CHECKSUM_AT..HEADER_LEN].copy_from_slice(&checksum);
+    file[CHECKSUM_AT..CHECKSUM_END].copy_from_slice(&checksum);
     Ok(file)
 }
 
@@ -139,7 +139,10 @@ pub(crate) fn unframe<'a>(
     if count as usize != SECTIONS || length != file.len() as u64 || file.len() < BODY_AT {
         return Err(header.corrupt("the length or the section count is wrong"));
     }
-    if checksum(file) != file[CHECKSUM_AT..HEADER_LEN] {
+    if file[CHECKSUM_END..HEADER_LEN] != [0; HEADER_LEN - CHECKSUM_END] {
+        return Err(header.corrupt("the bytes after the checksum are not zero"));
+    }
+    if checksum(file) != file[CHECKSUM_AT..CHECKSUM_END] {
         return Err(IndexError::ChecksumMismatch);
     }
     let mut table = bytes::ByteReader::new(&file[HEADER_LEN..BODY_AT], "header");
@@ -161,8 +164,12 @@ pub(crate) fn unframe<'a>(
     Ok(parts)
 }
 
-fn checksum(file: &[u8]) -> [u8; 32] {
-    sha256_parts(&[&file[..CHECKSUM_AT], &[0u8; 32], &file[HEADER_LEN..]])
+fn checksum(file: &[u8]) -> [u8; 4] {
+    let mut crc = flate2::Crc::new();
+    crc.update(&file[..CHECKSUM_AT]);
+    crc.update(&[0; CHECKSUM_END - CHECKSUM_AT]);
+    crc.update(&file[CHECKSUM_END..]);
+    crc.sum().to_le_bytes()
 }
 
 fn max_bytes(limits: &IndexLimits) -> u64 {

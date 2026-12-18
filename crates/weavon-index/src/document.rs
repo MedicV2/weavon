@@ -116,6 +116,27 @@ impl BlockLocator {
     }
 }
 
+/// Returns the ADR 0002 locator `PATH#PART` of the part `part` of the file
+/// `path`. Each `%` of the path becomes `%25` and each `#` becomes `%23`,
+/// so the one `#` of the locator splits the path from the part.
+///
+/// ```
+/// assert_eq!(weavon_index::address("notes#2.md", "b3"), "notes%232.md#b3");
+/// ```
+pub fn address(path: &str, part: &str) -> String {
+    let mut out = String::with_capacity(path.len() + part.len() + 1);
+    for c in path.chars() {
+        match c {
+            '%' => out.push_str("%25"),
+            '#' => out.push_str("%23"),
+            c => out.push(c),
+        }
+    }
+    out.push('#');
+    out.push_str(part);
+    out
+}
+
 pub(crate) fn is_locator(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_LOCATOR_BYTES

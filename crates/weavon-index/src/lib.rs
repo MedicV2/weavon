@@ -31,7 +31,7 @@
 //! through a [`CjkSegmenter`]. [`BigramSegmenter`] needs no data, and
 //! [`DictCjkSegmenter`] uses a word list that the caller loads.
 //!
-//! The index file is version 1 of a format with a magic number, a SHA-256
+//! The index file is version 2 of a format with a magic number, a CRC-32
 //! checksum and a table of sections. [`CorpusIndex::open`] checks each count,
 //! offset and length against the file and [`IndexLimits`] before it
 //! allocates, so a damaged or hostile file gives an [`IndexError`].
@@ -66,7 +66,7 @@ pub use citations::{
 };
 pub use document::{
     BlockKind, BlockLocator, Corpus, CorpusEntry, DocPath, DocumentText, FileStamp, SourceDocument,
-    TextBlock,
+    TextBlock, address,
 };
 pub use entity::{Entity, EntityKind, extract_entities};
 pub use error::IndexError;

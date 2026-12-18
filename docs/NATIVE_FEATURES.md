@@ -883,6 +883,37 @@ if text.startswith("```"):
 print(text)
 ```
 
+### Search a folder with `weavon index`, `weavon grep`, and `weavon read`
+
+These commands and the three modes after them need the `index` feature. Install the program with `cargo install weavon-cli --features index`. Without the feature, each command prints the install command and exits with code 6.
+
+```sh
+# Build or update the index of the folder docs in docs/.weavon/index
+weavon index docs
+
+# Find the documents that hold each word, best first
+weavon grep "late fees" docs --index
+
+# Read the block that grep found, in at most 400 tokens
+weavon read 'docs/terms.md#b3' --max-tokens 400
+```
+
+`weavon index DIR` reads each file of the folder DIR with a format that native mode reads, and each `.txt` file. It does not read a file or a folder whose name starts with `.`, and it does not follow a symbolic link. A new run reads a file again only when its modification time or size changed, and a file with the same content keeps its entry. `--rebuild` reads each file again. A file that gives no text gets a line on standard error and stays in the index with no text. After you correct a file that could not be read, run `weavon index DIR --rebuild`.
+
+`weavon grep QUERY DIR` prints one line for each document, best first. The line has the address of the best block, a tab, and the text around the words. That text has at most 200 characters. It does not start or end inside a word, unless that word holds the first match. An address is `PATH#bM` for top-level block M of a document, and `PATH#pN/bM` for block M of page N of a PDF file. In the path, `#` is `%23` and `%` is `%25`. A match in the title only gives the path with no part. With `--index`, `weavon grep` reads only the stored index. Without `--index`, it reads again each file that changed, and writes nothing. `--kind title`, `--kind heading`, and `--kind body` find the words only in that kind of block. The exit code is 1 when no document matches.
+
+`weavon read ADDRESS` prints the text of a document, of one block, or of the blocks of one PDF page. With `--max-tokens N`, a long text keeps its headings, the first sentence of each paragraph, and the first and last rows of each table. Each part that it leaves out has a marker such as `[3 blocks omitted -> read notes.md#b7]`. The same file and the same limit always give the same text.
+
+`weavon build DIR --to vault --output-dir FOLDER` writes an offline search page. Open `FOLDER/index.html` in a browser. The page loads nothing from the network. A new vault replaces the old vault in the same folder, and Weavon refuses a folder that holds other files.
+
+`weavon inspect DIR --citations` prints which document of the folder cites which, by DOI, arXiv identifier, or title, with the place of each citation. `--to dot` prints the graph in the DOT language of Graphviz.
+
+`weavon extract INPUT --schema SCHEMA` finds the fields of a JSON Schema in a document. The output gives each value with the address and the text that it came from. A field that the document does not give has no value, and a required field with no value is in `missing_required`.
+
+Each JSON output has the fields `schema` and `schema_version`. The schemas are `weavon.index`, `weavon.grep`, `weavon.read`, `weavon.citations`, and `weavon.fields`.
+
+A slide of a PPTX file and a cell range of an XLSX file have no address yet. The blocks of these files have `bM` addresses.
+
 ### `weavon fmt`
 
 `weavon fmt` formats Markdown files into canonical form and compares the parsed document AST before and after formatting. If the formatted output would change the AST, `weavon fmt` refuses to write it.

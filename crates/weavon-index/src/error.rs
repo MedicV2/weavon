@@ -13,7 +13,7 @@ pub enum IndexError {
     UnsupportedVersion(u16),
     /// The file sets flags that this crate does not know.
     UnsupportedFlags(u16),
-    /// The SHA-256 checksum of the file does not match its content.
+    /// The CRC-32 checksum of the file does not match its content.
     ChecksumMismatch,
     /// A section of the file has a value that is not valid.
     Corrupt {
@@ -103,7 +103,8 @@ impl fmt::Display for IndexError {
             IndexError::NotAnIndex => f.write_str("The file is not a Weavon index."),
             IndexError::UnsupportedVersion(version) => write!(
                 f,
-                "The index has format version {version}, and this build reads version 1."
+                "The index has format version {version}, and this build reads version {}.",
+                crate::codec::VERSION
             ),
             IndexError::UnsupportedFlags(flags) => {
                 write!(f, "The index sets the unknown flags {flags:#06x}.")

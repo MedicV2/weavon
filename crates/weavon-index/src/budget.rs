@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use crate::document::{BlockKind, DocPath, DocumentText};
+use crate::document::{BlockKind, DocumentText, address};
 use crate::error::IndexError;
 use crate::limits::Interrupt;
 
@@ -119,7 +119,7 @@ struct Unit {
 ///
 /// [`IndexError::Cancelled`] or [`IndexError::Timeout`] from `interrupt`.
 pub fn read_within(
-    path: &DocPath,
+    path: &str,
     document: &DocumentText,
     max_tokens: usize,
     counter: &dyn TokenCounter,
@@ -137,7 +137,7 @@ pub fn read_within(
     }
     for block in &document.blocks {
         interrupt.check()?;
-        let retry = format!("{path}#{}", block.locator.as_str());
+        let retry = address(path, block.locator.as_str());
         let (full, short) = match block.kind {
             BlockKind::Title | BlockKind::Heading => (format!("## {}", block.text), None),
             BlockKind::Body => (block.text.clone(), shorten(&block.text, &retry)),
@@ -242,7 +242,7 @@ fn take_back_until_fits(
     Ok(())
 }
 
-fn render(path: &DocPath, units: &[Unit]) -> (String, Vec<Omission>) {
+fn render(path: &str, units: &[Unit]) -> (String, Vec<Omission>) {
     let mut text = String::new();
     let mut omissions = Vec::new();
     let mut at = 0;
@@ -259,7 +259,7 @@ fn render(path: &DocPath, units: &[Unit]) -> (String, Vec<Omission>) {
                     omissions.push(Omission {
                         kind: OmissionKind::Title,
                         count: 1,
-                        retry: path.to_string(),
+                        retry: path.to_owned(),
                     });
                     at += 1;
                     continue;

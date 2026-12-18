@@ -10,9 +10,7 @@ use std::collections::BTreeMap;
 use common::SplitMix64;
 use weavon_ast::json::{JsonWriter, parse_value};
 use weavon_core::CancelToken;
-use weavon_index::{
-    Conflict, DocPath, DocumentText, Extraction, FieldValue, IndexError, Interrupt, Schema,
-};
+use weavon_index::{Conflict, DocumentText, Extraction, FieldValue, IndexError, Interrupt, Schema};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/schema/");
 
@@ -30,9 +28,8 @@ fn document(text: &str) -> DocumentText {
 }
 
 fn extract(schema: &Schema, path: &str, text: &str) -> Extraction {
-    let path = DocPath::new(path).unwrap();
     schema
-        .extract(&path, &document(text), &Interrupt::none())
+        .extract(path, &document(text), &Interrupt::none())
         .unwrap()
 }
 
@@ -158,6 +155,56 @@ fn absent_values_stay_absent() {
 }
 
 #[test]
+fn the_pairs_of_one_line_give_one_value_each() {
+    let invoice = schema("invoice");
+    let found = extract(
+        &invoice,
+        "a.pdf",
+        "Invoice\nInvoice No.: INV-20023 Date of Issue: 2026-01-10 Subtotal: £ 10,615.44 \
+         Sales Tax: £ 793.79 Total Due: £ 11,409.23",
+    );
+    assert_eq!(found.get("/invoice_number"), Some(&text("INV-20023")));
+    assert_eq!(found.get("/invoice_date"), Some(&text("2026-01-10")));
+    assert_eq!(found.get("/subtotal"), Some(&number("10615.44")));
+    assert_eq!(found.get("/tax"), Some(&number("793.79")));
+    assert_eq!(found.get("/total"), Some(&number("11409.23")));
+    assert_eq!(found.conflicts, []);
+    let total = found
+        .evidence
+        .iter()
+        .find(|e| e.pointer == "/total")
+        .unwrap();
+    assert_eq!(total.text, "£ 11,409.23");
+}
+
+#[test]
+fn a_remark_in_parentheses_after_an_amount_is_not_part_of_it() {
+    let invoice = schema("invoice");
+    let found = extract(
+        &invoice,
+        "a.txt",
+        "Invoice\nSubtotal: £100.00\n\nSales Tax: £20.00 (20 %)\n\nTotal Due: £120.00 (incl. VAT)",
+    );
+    assert_eq!(found.get("/tax"), Some(&number("20")));
+    assert_eq!(found.get("/total"), Some(&number("120")));
+    let total = found
+        .evidence
+        .iter()
+        .find(|e| e.pointer == "/total")
+        .unwrap();
+    assert_eq!(total.text, "£120.00");
+    let found = extract(&invoice, "a.txt", "Invoice\nTotal Due: (incl. VAT)");
+    assert_eq!(found.get("/total"), None);
+    let found = extract(
+        &invoice,
+        "a.txt",
+        "Invoice\nThe total due is £120.00 (incl. VAT).\n\nAmount Due £120.00 (incl. VAT)",
+    );
+    assert_eq!(found.get("/total"), Some(&number("120")));
+    assert_eq!(found.evidence.len(), 1);
+}
+
+#[test]
 fn the_same_input_gives_the_same_json() {
     let invoice = schema("invoice");
     let text = fixture("invoice-acme.txt");
@@ -172,11 +219,8 @@ fn a_cancelled_interrupt_stops_the_extraction() {
     let token = CancelToken::new();
     token.cancel();
     let interrupt = Interrupt::none().with_cancel(token);
-    let result = schema("invoice").extract(
-        &DocPath::new("a.txt").unwrap(),
-        &document(&fixture("invoice-acme.txt")),
-        &interrupt,
-    );
+    let result =
+        schema("invoice").extract("a.txt", &document(&fixture("invoice-acme.txt")), &interrupt);
     assert!(matches!(result, Err(IndexError::Cancelled)));
 }
 

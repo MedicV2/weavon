@@ -9,13 +9,13 @@ use std::sync::Arc;
 
 use common::{SplitMix64, build_index, source_document, synthetic_corpus};
 use weavon_core::CancelToken;
-use weavon_core::shared::{sha256, sha256_parts};
+use weavon_core::shared::sha256;
 use weavon_index::{
     BlockKind, BlockLocator, CorpusIndex, DictCjkSegmenter, EntityKind, FileStamp, IndexBuilder,
     IndexConfig, IndexError, IndexLimits, Interrupt, KeyMatch, Query, QueryMode, TextBlock,
 };
 
-const HEADER_LEN: usize = 56;
+const HEADER_LEN: usize = 32;
 const TABLE_END: usize = HEADER_LEN + 7 * 24;
 
 fn encode(config: &IndexConfig, texts: &[(String, String)]) -> Vec<u8> {
@@ -30,9 +30,25 @@ fn open(bytes: &[u8]) -> Result<CorpusIndex, IndexError> {
     CorpusIndex::open(bytes, &IndexConfig::default(), &Interrupt::none())
 }
 
+fn crc32(bytes: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for &byte in bytes {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
 fn reseal(file: &mut [u8]) {
-    let checksum = sha256_parts(&[&file[..24], &[0u8; 32], &file[HEADER_LEN..]]);
-    file[24..HEADER_LEN].copy_from_slice(&checksum);
+    file[24..28].fill(0);
+    let checksum = crc32(file);
+    file[24..28].copy_from_slice(&checksum.to_le_bytes());
 }
 
 fn section_at(file: &[u8], index: usize) -> usize {
@@ -116,6 +132,15 @@ fn an_index_reads_back_each_document_record() {
 }
 
 #[test]
+fn the_checksum_is_the_crc32_of_gzip_and_zip() {
+    assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+    let mut file = encode(&IndexConfig::default(), &tiny_corpus());
+    let stored = u32::from_le_bytes(file[24..28].try_into().unwrap());
+    file[24..28].fill(0);
+    assert_eq!(stored, crc32(&file));
+}
+
+#[test]
 fn a_wrong_magic_version_or_flag_is_refused() {
     let bytes = encode(&IndexConfig::default(), &small_corpus());
     assert!(matches!(open(b""), Err(IndexError::NotAnIndex)));
@@ -127,12 +152,14 @@ fn a_wrong_magic_version_or_flag_is_refused() {
     file[0] = b'X';
     assert!(matches!(open(&file), Err(IndexError::NotAnIndex)));
     let mut file = bytes.clone();
-    file[8] = 2;
+    file[8] = 1;
     reseal(&mut file);
-    assert!(matches!(
-        open(&file),
-        Err(IndexError::UnsupportedVersion(2))
-    ));
+    let error = open(&file).err().unwrap();
+    assert!(matches!(error, IndexError::UnsupportedVersion(1)));
+    assert_eq!(
+        error.to_string(),
+        "The index has format version 1, and this build reads version 2."
+    );
     let mut file = bytes.clone();
     file[10] = 1;
     reseal(&mut file);

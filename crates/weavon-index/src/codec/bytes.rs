@@ -57,6 +57,7 @@ impl<'a> ByteReader<'a> {
         }
     }
 
+    #[inline(always)]
     pub(crate) fn take(&mut self, count: usize) -> Result<&'a [u8], IndexError> {
         if count > self.bytes.len() {
             return Err(self.corrupt("a value runs past the end of the section"));
@@ -66,48 +67,68 @@ impl<'a> ByteReader<'a> {
         Ok(head)
     }
 
+    #[inline(always)]
     pub(crate) fn array<const N: usize>(&mut self) -> Result<[u8; N], IndexError> {
         let mut out = [0u8; N];
         out.copy_from_slice(self.take(N)?);
         Ok(out)
     }
 
+    #[inline(always)]
     pub(crate) fn u8(&mut self) -> Result<u8, IndexError> {
         Ok(self.array::<1>()?[0])
     }
 
+    #[inline(always)]
     pub(crate) fn u32(&mut self) -> Result<u32, IndexError> {
         Ok(u32::from_le_bytes(self.array()?))
     }
 
+    #[inline(always)]
     pub(crate) fn u64(&mut self) -> Result<u64, IndexError> {
         Ok(u64::from_le_bytes(self.array()?))
     }
 
+    #[inline(always)]
     pub(crate) fn i64(&mut self) -> Result<i64, IndexError> {
         Ok(i64::from_le_bytes(self.array()?))
     }
 
+    #[inline(always)]
     pub(crate) fn varint(&mut self) -> Result<u64, IndexError> {
+        if let Some((&byte, rest)) = self.bytes.split_first()
+            && byte < 0x80
+        {
+            self.bytes = rest;
+            return Ok(u64::from(byte));
+        }
+        self.long_varint()
+    }
+
+    fn long_varint(&mut self) -> Result<u64, IndexError> {
         let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
+        let mut shift = 0;
+        while shift < 64 {
             let byte = self.u8()?;
             let part = u64::from(byte & 0x7f);
             if shift == 63 && part > 1 {
-                return Err(self.corrupt("a number is larger than 64 bits"));
+                break;
             }
             value |= part << shift;
             if byte & 0x80 == 0 {
                 return Ok(value);
             }
+            shift += 7;
         }
         Err(self.corrupt("a number is larger than 64 bits"))
     }
 
+    #[inline(always)]
     pub(crate) fn varint_u32(&mut self) -> Result<u32, IndexError> {
         u32::try_from(self.varint()?).map_err(|_| self.corrupt("a number is larger than 32 bits"))
     }
 
+    #[inline(always)]
     pub(crate) fn str(&mut self) -> Result<&'a str, IndexError> {
         let len = usize::try_from(self.varint()?).unwrap_or(usize::MAX);
         let bytes = self.take(len)?;

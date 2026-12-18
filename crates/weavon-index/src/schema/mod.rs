@@ -12,7 +12,7 @@ use weavon_ast::json::JsonWriter;
 use self::model::{Check, Node, Operand, Shape, Source, escape_pointer};
 use self::scan::{Cell, Fields, Found, Hit, ROOT, Scan};
 use self::value::{Decimal, Value};
-use crate::document::{DocPath, DocumentText};
+use crate::document::{DocumentText, address};
 use crate::error::IndexError;
 use crate::limits::Interrupt;
 
@@ -39,13 +39,12 @@ use crate::limits::Interrupt;
 ///   check is a [`Conflict::Check`].
 ///
 /// ```
-/// use weavon_index::{DocPath, DocumentText, FieldValue, Interrupt, Schema};
+/// use weavon_index::{DocumentText, FieldValue, Interrupt, Schema};
 ///
 /// let schema = Schema::parse(r#"{"type": "object", "required": ["total"],
 ///     "properties": {"total": {"type": "number"}, "due": {"type": "string", "format": "date"}}}"#)?;
 /// let document = DocumentText::from_plain_text("text", "Invoice", "Total: $1,296.00");
-/// let path = DocPath::new("invoice.txt")?;
-/// let found = schema.extract(&path, &document, &Interrupt::none())?;
+/// let found = schema.extract("invoice.txt", &document, &Interrupt::none())?;
 /// assert_eq!(found.get("/total"), Some(&FieldValue::Number("1296".into())));
 /// assert_eq!(found.get("/due"), None);
 /// assert_eq!(found.evidence[0].locator, "invoice.txt#b1");
@@ -156,7 +155,7 @@ impl Schema {
     /// [`IndexError::Cancelled`] or [`IndexError::Timeout`] from `interrupt`.
     pub fn extract(
         &self,
-        path: &DocPath,
+        path: &str,
         document: &DocumentText,
         interrupt: &Interrupt,
     ) -> Result<Extraction, IndexError> {
@@ -200,12 +199,15 @@ impl Extraction {
         Some(at)
     }
 
-    /// Writes the extraction as one line of JSON with the keys `data`,
-    /// `evidence`, `missing_required` and `conflicts`. The same extraction
-    /// gives the same bytes.
+    /// Writes the extraction as one line of JSON with the keys `schema`
+    /// (`weavon.fields`), `schema_version`, `data`, `evidence`,
+    /// `missing_required` and `conflicts`. The same extraction gives the
+    /// same bytes.
     pub fn to_json(&self) -> String {
         let mut out = JsonWriter::new();
         out.object(|out| {
+            out.field_str("schema", "weavon.fields")
+                .field_str("schema_version", "1.0");
             out.field("data", |out| write_value(out, &self.data));
             out.field("evidence", |out| {
                 out.array(|out| {
@@ -362,7 +364,7 @@ fn found_value(found: &Found) -> FieldValue {
 }
 
 struct Resolver<'a, 's> {
-    path: &'a DocPath,
+    path: &'a str,
     document: &'a DocumentText,
     fields: &'a Fields<'s>,
     scan: Scan,
@@ -383,7 +385,7 @@ impl Resolver<'_, '_> {
         Evidence {
             pointer: pointer.to_owned(),
             value,
-            locator: format!("{}#{}", self.path.as_str(), block.locator.as_str()),
+            locator: address(self.path, block.locator.as_str()),
             text: block.text.get(span.clone()).unwrap_or_default().to_owned(),
             span,
         }

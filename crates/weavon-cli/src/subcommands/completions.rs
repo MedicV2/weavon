@@ -164,6 +164,7 @@ fn model() -> Model {
     commands.extend(
         Subcommand::ALL
             .iter()
+            .filter(|command| super::index::built(**command))
             .map(|command| (command.name(), command.summary())),
     );
     if cfg!(feature = "server") {

@@ -79,6 +79,9 @@ lua = ["dep:weavon-lua", "weavon-server?/lua"]
 server = ["dep:weavon-server"]
 next = ["weavon/next"]
 pdf-edit = ["weavon-cos/document", "dep:weavon-font"]
+# `index`, `grep`, `read`, `build DIR --to vault`, `inspect DIR --citations`
+# and `extract --schema`.
+index = ["dep:weavon-index"]
 office-edit = []
 
 [dependencies]
@@ -95,6 +98,7 @@ weavon-data = { workspace = true }
 weavon-docx = { workspace = true }
 weavon-font = { workspace = true, optional = true }
 weavon-highlight = { workspace = true }
+weavon-index = { workspace = true, optional = true }
 weavon-layout = { workspace = true }
 weavon-native = { workspace = true }
 weavon-office = { workspace = true }

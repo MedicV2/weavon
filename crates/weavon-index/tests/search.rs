@@ -8,8 +8,8 @@ mod common;
 use common::build_index;
 use weavon_core::CancelToken;
 use weavon_index::{
-    Bm25Params, CorpusIndex, IndexConfig, IndexError, IndexLimits, Interrupt, Query, QueryMode,
-    SearchHit,
+    BlockKind, Bm25Params, CorpusIndex, IndexConfig, IndexError, IndexLimits, Interrupt, Query,
+    QueryMode, SearchHit,
 };
 
 fn paths<'a>(hits: &[SearchHit<'a>]) -> Vec<&'a str> {
@@ -193,10 +193,39 @@ fn a_long_block_gives_a_short_snippet_around_the_first_match() {
     let text = format!("Long\n{filler}needle {filler}");
     let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
     let hit = &search(&index, "needle")[0];
-    assert_eq!(hit.snippet.chars().count(), 200);
+    assert_eq!(hit.snippet.chars().count(), 196);
+    assert!(hit.snippet.starts_with("word word"), "{}", hit.snippet);
+    assert!(hit.snippet.ends_with("word word"), "{}", hit.snippet);
     assert_eq!(hit.highlights.len(), 1);
     assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
     assert_eq!(hit.highlights[0].start, 60);
+}
+
+#[test]
+fn a_snippet_starts_and_ends_with_a_whole_word() {
+    let before = "abcdefg ".repeat(40);
+    let after = "hijklmn ".repeat(40);
+    let text = format!("Long\n{before}needle {after}");
+    let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
+    let hit = &search(&index, "needle")[0];
+    assert_eq!(
+        hit.snippet,
+        format!(
+            "{}needle {}hijklmn",
+            "abcdefg ".repeat(7),
+            "hijklmn ".repeat(15)
+        )
+    );
+    assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
+}
+
+#[test]
+fn a_word_that_the_snippet_would_cut_is_left_out() {
+    let text = format!("Long\n{} needle {}", "y".repeat(400), "x".repeat(400));
+    let index = build_index(&IndexConfig::default(), &[("a.txt", &text)]);
+    let hit = &search(&index, "needle")[0];
+    assert_eq!(hit.snippet, "needle");
+    assert_eq!(&hit.snippet[hit.highlights[0].clone()], "needle");
 }
 
 #[test]
@@ -404,4 +433,48 @@ fn zero_weights_and_zero_saturation_give_finite_scores() {
     let hits = index.search(&query, &Interrupt::none()).unwrap();
     assert_eq!(paths(&hits), ["b.txt", "a.txt"]);
     assert!(hits[0].score > 0.0 && hits[1].score == 0.0, "{hits:?}");
+}
+
+#[test]
+fn a_kind_matches_and_shows_only_blocks_of_that_field() {
+    let index = build_index(
+        &IndexConfig::default(),
+        &[
+            (
+                "body.txt",
+                "Notes\n# Summary\n\nThe payment terms are net 30.",
+            ),
+            ("head.txt", "Notes\n# Payment terms\n\nSee the schedule."),
+            (
+                "split.txt",
+                "Notes\n# Payment\n\nThe terms are in the schedule.",
+            ),
+            ("title.txt", "Payment terms\nNothing here."),
+        ],
+    );
+    let by_kind = |kind| {
+        let query = Query {
+            kind: Some(kind),
+            ..Query::new("payment terms")
+        };
+        index.search(&query, &Interrupt::none()).unwrap()
+    };
+    let headings = by_kind(BlockKind::Heading);
+    assert_eq!(paths(&headings), ["head.txt"]);
+    assert_eq!(headings[0].locator, Some("b1"));
+    assert_eq!(headings[0].kind, BlockKind::Heading);
+    assert!(headings[0].phrase);
+    let bodies = by_kind(BlockKind::Body);
+    assert_eq!(paths(&bodies), ["body.txt"]);
+    assert_eq!(bodies[0].locator, Some("b2"));
+    assert_eq!(bodies[0].kind, BlockKind::Body);
+    let titles = by_kind(BlockKind::Title);
+    assert_eq!(paths(&titles), ["title.txt"]);
+    assert_eq!(
+        (titles[0].locator, titles[0].kind),
+        (None, BlockKind::Title)
+    );
+    let mut all = paths(&search(&index, "payment terms"));
+    all.sort_unstable();
+    assert_eq!(all, ["body.txt", "head.txt", "split.txt", "title.txt"]);
 }

@@ -8,8 +8,8 @@ mod common;
 
 use common::{build_index, extract_text};
 use weavon_index::{
-    BlockKind, ByteCounter, DocPath, DocumentText, IndexConfig, Interrupt, OmissionKind,
-    TokenCounter, read_within,
+    BlockKind, ByteCounter, DocumentText, IndexConfig, Interrupt, OmissionKind, TokenCounter,
+    read_within,
 };
 
 const FIXTURES: [(&str, &str); 3] = [
@@ -34,8 +34,7 @@ fn thirds(text: &str) -> usize {
 }
 
 fn read(name: &str, text: &DocumentText, budget: usize, counter: &dyn TokenCounter) -> String {
-    let path = DocPath::new(name).unwrap();
-    read_within(&path, text, budget, counter, &Interrupt::none())
+    read_within(name, text, budget, counter, &Interrupt::none())
         .unwrap()
         .text
 }
@@ -44,12 +43,11 @@ fn read(name: &str, text: &DocumentText, budget: usize, counter: &dyn TokenCount
 fn a_document_that_fits_comes_back_whole() {
     for (name, source) in FIXTURES {
         let text = extract_text(source);
-        let path = DocPath::new(name).unwrap();
-        let whole =
-            read_within(&path, &text, usize::MAX, &ByteCounter, &Interrupt::none()).unwrap();
+        let path = name;
+        let whole = read_within(path, &text, usize::MAX, &ByteCounter, &Interrupt::none()).unwrap();
         assert!(whole.is_complete());
         let exact =
-            read_within(&path, &text, whole.tokens, &ByteCounter, &Interrupt::none()).unwrap();
+            read_within(path, &text, whole.tokens, &ByteCounter, &Interrupt::none()).unwrap();
         assert_eq!(exact, whole);
         assert!(whole.text.starts_with(&format!("# {}", text.title)));
         for block in &text.blocks {
@@ -73,18 +71,12 @@ fn no_budget_gives_more_tokens_than_its_limit() {
     let mut reads = 0;
     for (name, text) in &documents {
         for (label, counter) in counters {
-            let full = read_within(
-                &DocPath::new(*name).unwrap(),
-                text,
-                usize::MAX,
-                counter,
-                &Interrupt::none(),
-            )
-            .unwrap()
-            .tokens;
+            let full = read_within(name, text, usize::MAX, counter, &Interrupt::none())
+                .unwrap()
+                .tokens;
             for budget in (0..=full + 1).step_by(full / 97 + 1) {
-                let path = DocPath::new(*name).unwrap();
-                let first = read_within(&path, text, budget, counter, &Interrupt::none()).unwrap();
+                let path = *name;
+                let first = read_within(path, text, budget, counter, &Interrupt::none()).unwrap();
                 assert!(first.tokens <= budget, "{name} {label} {budget}");
                 assert_eq!(first.tokens, counter.count(&first.text));
                 assert_eq!(
@@ -92,7 +84,7 @@ fn no_budget_gives_more_tokens_than_its_limit() {
                     budget >= full,
                     "{name} {label} {budget}"
                 );
-                let again = read_within(&path, text, budget, counter, &Interrupt::none()).unwrap();
+                let again = read_within(path, text, budget, counter, &Interrupt::none()).unwrap();
                 assert_eq!(again, first);
                 reads += 1;
             }
@@ -105,13 +97,13 @@ fn no_budget_gives_more_tokens_than_its_limit() {
 fn each_marker_names_the_blocks_that_it_leaves_out() {
     let (name, source) = FIXTURES[0];
     let text = extract_text(source);
-    let path = DocPath::new(name).unwrap();
-    let full = read_within(&path, &text, usize::MAX, &ByteCounter, &Interrupt::none())
+    let path = name;
+    let full = read_within(path, &text, usize::MAX, &ByteCounter, &Interrupt::none())
         .unwrap()
         .tokens;
     let mut kinds = Vec::new();
     for budget in (0..full).step_by(41) {
-        let result = read_within(&path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
+        let result = read_within(path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
         let markers: Vec<&str> = result
             .text
             .match_indices(" -> read ")
@@ -175,7 +167,7 @@ fn each_marker_names_the_blocks_that_it_leaves_out() {
 fn headings_go_last_and_first_sentences_come_before_whole_paragraphs() {
     for (name, source) in FIXTURES {
         let text = extract_text(source);
-        let path = DocPath::new(name).unwrap();
+        let path = name;
         let shortens: Vec<bool> = text
             .blocks
             .iter()
@@ -185,17 +177,17 @@ fn headings_go_last_and_first_sentences_come_before_whole_paragraphs() {
                     ..DocumentText::default()
                 };
                 let budget = block.text.len() - 1;
-                let read = read_within(&path, &alone, budget, &ByteCounter, &Interrupt::none());
+                let read = read_within(path, &alone, budget, &ByteCounter, &Interrupt::none());
                 read.unwrap().omissions[0].kind == OmissionKind::Rest
             })
             .collect();
         assert!(shortens.contains(&true), "{name}");
-        let full = read_within(&path, &text, usize::MAX, &ByteCounter, &Interrupt::none())
+        let full = read_within(path, &text, usize::MAX, &ByteCounter, &Interrupt::none())
             .unwrap()
             .tokens;
         for budget in (0..full).step_by(17) {
             let result =
-                read_within(&path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
+                read_within(path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
             let mut omitted = vec![None; text.blocks.len()];
             for omission in &result.omissions {
                 let Some((_, locator)) = omission.retry.split_once('#') else {
@@ -261,13 +253,21 @@ fn a_long_table_keeps_its_header_and_its_first_and_last_rows() {
 #[test]
 fn a_budget_too_small_for_a_marker_gives_no_text() {
     let text = extract_text(FIXTURES[0].1);
-    let path = DocPath::new("msa.txt").unwrap();
-    let result = read_within(&path, &text, 5, &ByteCounter, &Interrupt::none()).unwrap();
+    let result = read_within("msa.txt", &text, 5, &ByteCounter, &Interrupt::none()).unwrap();
     assert_eq!(result.text, "");
     assert_eq!(result.tokens, 0);
     assert_eq!(result.omissions[0].kind, OmissionKind::Title);
     assert_eq!(result.omissions[1].retry, "msa.txt#b1");
     assert_eq!(result.omissions[1].count, text.blocks.len());
+}
+
+#[test]
+fn a_marker_escapes_the_hash_and_percent_of_the_path() {
+    let text = extract_text(FIXTURES[0].1);
+    let path = "/tmp/q1#2 50%.txt";
+    let result = read_within(path, &text, 5, &ByteCounter, &Interrupt::none()).unwrap();
+    assert_eq!(result.omissions[0].retry, path);
+    assert_eq!(result.omissions[1].retry, "/tmp/q1%232 50%25.txt#b1");
 }
 
 #[test]
@@ -298,9 +298,9 @@ fn a_long_document_fits_each_budget() {
     }
     let text = extract_text(&source);
     assert_eq!(text.blocks.len(), 5_000);
-    let path = DocPath::new("report.md").unwrap();
+    let path = "report.md";
     for budget in [0, 2_000, 30_000, 300_000] {
-        let result = read_within(&path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
+        let result = read_within(path, &text, budget, &ByteCounter, &Interrupt::none()).unwrap();
         assert!(result.tokens <= budget);
         assert_eq!(result.text.is_empty(), budget == 0);
         assert!(!result.is_complete());

@@ -8,7 +8,7 @@ use std::ops::Range;
 use weavon_ast::json::JsonWriter;
 
 use self::parse::{Entry, Word};
-use crate::document::{BlockKind, DocumentText};
+use crate::document::{BlockKind, DocumentText, address};
 use crate::entity::{EntityKind, extract_entities};
 use crate::error::IndexError;
 use crate::index::CorpusIndex;
@@ -353,12 +353,16 @@ impl CitationGraph {
         Ok(graph)
     }
 
-    /// Writes the graph as one line of JSON with the keys `documents`,
-    /// `citations`, `cross_references` and `unresolved`. The same graph
-    /// gives the same bytes.
+    /// Writes the graph as one line of JSON with the keys `schema`
+    /// (`weavon.citations`), `schema_version`, `documents`, `citations`,
+    /// `cross_references` and `unresolved`. A document with no DOI or no
+    /// arXiv identifier has no `doi` or `arxiv` key. The same graph gives
+    /// the same bytes.
     pub fn to_json(&self) -> String {
         let mut out = JsonWriter::new();
         out.object(|out| {
+            out.field_str("schema", "weavon.citations")
+                .field_str("schema_version", "1.0");
             out.field("documents", |out| {
                 out.array(|out| {
                     for document in &self.documents {
@@ -366,8 +370,12 @@ impl CitationGraph {
                             out.object(|out| {
                                 out.field_str("path", &document.path);
                                 out.field_str("title", &document.title);
-                                out.field_opt_str("doi", document.doi.as_deref());
-                                out.field_opt_str("arxiv", document.arxiv.as_deref());
+                                if let Some(doi) = &document.doi {
+                                    out.field_str("doi", doi);
+                                }
+                                if let Some(arxiv) = &document.arxiv {
+                                    out.field_str("arxiv", arxiv);
+                                }
                             });
                         });
                     }
@@ -523,7 +531,11 @@ fn unique(keys: impl Iterator<Item = Option<String>>) -> HashMap<String, usize> 
 fn own_ids(text: &DocumentText) -> (Option<String>, Option<String>) {
     let mut doi = None;
     let mut arxiv = None;
-    for block in text.blocks.iter().take(OWN_ID_BLOCKS) {
+    let front = text
+        .blocks
+        .iter()
+        .skip_while(|block| block.text == text.title);
+    for block in front.take(OWN_ID_BLOCKS) {
         for line in block.text.lines() {
             let lower = line.trim_start().to_ascii_lowercase();
             if lower.starts_with("doi") || lower.starts_with("https://doi.org/") {
@@ -570,7 +582,7 @@ impl Reader<'_> {
     fn place(&self, block: usize, span: Range<usize>) -> Place {
         let block = &self.text.blocks[block];
         Place {
-            locator: format!("{}#{}", self.path(), block.locator.as_str()),
+            locator: address(self.path(), block.locator.as_str()),
             text: block.text.get(span.clone()).unwrap_or_default().to_owned(),
             span,
         }
@@ -758,7 +770,7 @@ impl Reader<'_> {
                             path: self.path().to_owned(),
                             key: key.to_owned(),
                             from: place,
-                            to: format!("{}#{}", self.path(), blocks[heading].locator.as_str()),
+                            to: address(self.path(), blocks[heading].locator.as_str()),
                         })
                     }
                     Some(_) => {}

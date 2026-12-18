@@ -24,7 +24,7 @@ use weavon_core::{
 use crate::WEAVON_VERSION;
 use crate::formats;
 use crate::pipeline::read_bytes;
-use crate::rag::estimate_tokens;
+pub use crate::rag::upper_token_estimate;
 use crate::shield::{EnvelopeMeta, UntrustedEnvelope};
 
 /// The source name of an input that has no name.
@@ -449,27 +449,6 @@ fn plain(inlines: &Vec<Inline>) -> String {
         _ => {}
     });
     out
-}
-
-/// Returns an estimate of the tokens of `text` that is at least the estimate
-/// of a word tokenizer.
-pub fn upper_token_estimate(text: &str) -> usize {
-    let mut words_and_marks = 0;
-    let mut in_word = false;
-    for c in text.chars() {
-        let word = c.is_ascii_alphanumeric();
-        words_and_marks += match c {
-            _ if word => usize::from(!in_word),
-            _ if c.is_whitespace() => 0,
-            _ if c.is_ascii() => 1,
-            _ => c.len_utf8() - 1,
-        };
-        in_word = word;
-    }
-    text.len()
-        .div_ceil(4)
-        .max(words_and_marks)
-        .max(estimate_tokens(text))
 }
 
 #[derive(Debug, PartialEq)]

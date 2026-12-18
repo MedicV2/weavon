@@ -12,7 +12,7 @@ mod split;
 mod tokens;
 
 pub use clean::{clean_ast_for_llm, resolve_relative_urls, resolve_url};
-pub use tokens::estimate_tokens;
+pub use tokens::{estimate_tokens, upper_token_estimate};
 
 use std::collections::BTreeMap;
 

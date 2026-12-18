@@ -237,7 +237,12 @@ opt-level = 3
 # `opt-level = 3` while keeping comfortable speed wins and lowering peak RSS).
 # For `weavon-highlight`, `"s"` adds 98 KB and makes the tokenizer about 35%
 # faster than `"z"` (measured on 2026-12-05),
-# and `zlib-rs` keeps `opt-level = 3` for fast decompression. The program crate `weavon-cli` must stay at `"z"`: fat LTO
+# and `zlib-rs` keeps `opt-level = 3` for fast decompression. `weavon-index`
+# uses `"s"` because `weavon grep --index` opens the whole index each time.
+# For the index of 10,000 files, one `weavon grep --index` run retires 347
+# million instructions at `"z"` and 211 million at `"s"` (measured on
+# 2026-12-17). Only a build with the `index` feature has the crate.
+# The program crate `weavon-cli` must stay at `"z"`: fat LTO
 # optimizes the merged code with its level. `panic = "abort"` removes the
 # unwind tables and landing pads (about 2.2 MB). The program installs a panic
 # hook that keeps the exit code 62 of Pandoc. Lua errors do not unwind Rust
@@ -303,3 +308,6 @@ opt-level = "s"
 
 [profile.dist.package.zlib-rs]
 opt-level = 3
+
+[profile.dist.package.weavon-index]
+opt-level = "s"

@@ -11,6 +11,7 @@ authors.workspace = true
 exclude = ["tests/", "tools/", "examples/"]
 
 [dependencies]
+flate2 = { workspace = true, features = ["runtime_detection"] }
 weavon-ast = { workspace = true }
 weavon-core = { workspace = true }
 

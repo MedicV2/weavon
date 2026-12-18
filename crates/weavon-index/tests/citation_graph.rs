@@ -10,7 +10,9 @@ use std::collections::BTreeSet;
 
 use weavon_ast::json::parse_value;
 use weavon_core::CancelToken;
-use weavon_index::{CitationGraph, CorpusIndex, IndexConfig, IndexError, Interrupt};
+use weavon_index::{
+    CitationGraph, CorpusIndex, DocumentText, IndexBuilder, IndexConfig, IndexError, Interrupt,
+};
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/citations/");
 
@@ -161,6 +163,14 @@ fn json_and_dot_are_stable_and_well_formed() {
     assert_eq!(graph, again);
     let json = graph.to_json();
     assert_eq!(json, again.to_json());
+    assert!(json.starts_with(r#"{"schema":"weavon.citations","schema_version":"1.0","#));
+    assert!(
+        graph
+            .documents
+            .iter()
+            .any(|document| document.doi.is_none())
+    );
+    assert!(!json.contains("null"), "{json}");
     let tape = parse_value(&json, 64).unwrap();
     let count = |key: &str| tape.root().lookup(key).unwrap().items().count();
     assert_eq!(count("citations"), graph.citations.len());
@@ -195,6 +205,40 @@ fn dot_labels_escape_quotes_and_backslashes() {
         "{dot}"
     );
     assert!(dot.contains("\"a.txt\" -> \"b.txt\""));
+}
+
+#[test]
+fn a_first_block_that_repeats_the_title_is_not_a_block_of_the_front_matter() {
+    let title = "Curriculum Learning Models";
+    let mut cited = common::source_document("a.txt", "");
+    cited.text = DocumentText::from_plain_text(
+        "text",
+        title,
+        "Curriculum Learning Models\n\nKim, Lima\n\nDOI: 10.5555/wv.1\n\narXiv:1105.10148\n\nText.",
+    );
+    let citing = common::source_document(
+        "b.txt",
+        "Other Paper\n\nSee [1].\n\n# References\n\n[1] K. Kim. A Paper. arXiv:1105.10148",
+    );
+    let mut builder = IndexBuilder::new(IndexConfig::default());
+    builder.insert(cited).unwrap();
+    builder.insert(citing).unwrap();
+    let index = builder.build(&Interrupt::none()).unwrap();
+    let graph = CitationGraph::build(&index, &Interrupt::none()).unwrap();
+    assert_eq!(graph.documents[0].doi.as_deref(), Some("10.5555/wv.1"));
+    assert_eq!(graph.documents[0].arxiv.as_deref(), Some("1105.10148"));
+    let edges: Vec<_> = graph
+        .citations
+        .iter()
+        .map(|citation| {
+            (
+                citation.from.as_str(),
+                citation.to.as_str(),
+                citation.by.name(),
+            )
+        })
+        .collect();
+    assert_eq!(edges, [("b.txt", "a.txt", "arxiv")]);
 }
 
 #[test]

@@ -228,7 +228,7 @@ impl Reader<'_, '_> {
             let filled: Vec<Range<usize>> = cells
                 .iter()
                 .filter(|cell| !cell.is_empty())
-                .cloned()
+                .flat_map(|cell| self.split_at_field_labels(&scopes, text, cell.clone()))
                 .collect();
             if cells.len() >= 2 {
                 table.push(cells);
@@ -292,6 +292,49 @@ impl Reader<'_, '_> {
             }
         }
         self.table(index, text, &table);
+    }
+
+    fn split_at_field_labels(
+        &self,
+        scopes: &[usize],
+        text: &str,
+        cell: Range<usize>,
+    ) -> Vec<Range<usize>> {
+        let body = &text[cell.clone()];
+        let words = words(body);
+        let mut starts = vec![0];
+        let mut last_label = None;
+        for (index, word) in words.iter().enumerate() {
+            let Some(label_end) = body[word.clone()]
+                .strip_suffix([':', '\u{FF1A}'])
+                .map(|label| word.start + label.len())
+            else {
+                continue;
+            };
+            let Some(previous) = last_label else {
+                last_label = Some(index);
+                continue;
+            };
+            let first = (previous + 2).max((index + 1).saturating_sub(MAX_LABEL_WORDS));
+            let longest = (first..=index).find(|&start| {
+                body[words[start].clone()].starts_with(char::is_alphabetic)
+                    && matches!(
+                        self.find(scopes, &body[words[start].start..label_end]),
+                        Some((_, Class::Exact))
+                    )
+            });
+            if let Some(start) = longest {
+                starts.push(words[start].start);
+                last_label = Some(index);
+            }
+        }
+        starts.push(body.len());
+        starts
+            .windows(2)
+            .map(|part| {
+                cell.start + part[0]..cell.start + part[0] + body[part[0]..part[1]].trim_end().len()
+            })
+            .collect()
     }
 
     fn find(&self, scopes: &[usize], label: &str) -> Option<(usize, Class)> {
@@ -408,9 +451,12 @@ impl Reader<'_, '_> {
             }) {
                 rest.start += link.len();
             }
+            let whole = value::trimmed(&text[rest.clone()], true);
             if let Some((value, part)) =
                 value::parse(scalar, &text[rest.clone()], self.decimal_comma)
-                && part.len() == value::trimmed(&text[rest.clone()], true).len()
+                && part.start == whole.start
+                && (part.end == whole.end
+                    || value::is_remark(&text[rest.start + part.end..rest.start + whole.end]))
             {
                 let span = rest.start + part.start..rest.start + part.end;
                 self.hit(
@@ -674,11 +720,20 @@ fn label_value(cell: &str) -> Option<(Range<usize>, Range<usize>)> {
 fn sentences(line: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
-    for (at, mark) in line.match_indices(['.', ';', '!', '?']) {
-        let next = line[at + mark.len()..].trim_start();
-        if line[at + mark.len()..].starts_with(' ') && next.starts_with(char::is_uppercase) {
-            out.push(start..at + mark.len());
-            start = line.len() - next.len();
+    let mut depth = 0usize;
+    for (at, mark) in line.char_indices() {
+        match mark {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            '.' | ';' | '!' | '?' if depth == 0 => {
+                let after = &line[at + 1..];
+                let next = after.trim_start();
+                if after.starts_with(' ') && next.starts_with(char::is_uppercase) {
+                    out.push(start..at + 1);
+                    start = line.len() - next.len();
+                }
+            }
+            _ => {}
         }
     }
     out.push(start..line.len());
@@ -760,5 +815,11 @@ mod tests {
         let line = "Due on Mar. 1, 2024. The Total is 5.";
         let parts: Vec<&str> = sentences(line).into_iter().map(|s| &line[s]).collect();
         assert_eq!(parts, ["Due on Mar. 1, 2024.", "The Total is 5."]);
+        let line = "Total due 5 EUR (incl. VAT). Paid (by card. Visa)";
+        let parts: Vec<&str> = sentences(line).into_iter().map(|s| &line[s]).collect();
+        assert_eq!(
+            parts,
+            ["Total due 5 EUR (incl. VAT).", "Paid (by card. Visa)"]
+        );
     }
 }

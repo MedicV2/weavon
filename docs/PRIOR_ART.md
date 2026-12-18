@@ -119,7 +119,7 @@ The versions below come from [`Cargo.lock`](../Cargo.lock).
 | --- | --- | --- | --- | --- |
 | `mlua`, `mlua-sys` | 0.12.2, 0.13.0 | MIT | Run time on native targets | `weavon-lua` (ADR 11) |
 | `zip` | 9.5.0 | MIT | Test tool | `weavon-harness` (ADR 9) |
-| `flate2` | 1.1.11 | MIT OR Apache-2.0 | Run time | `weavon-embed` for gzip decoding, and through `zip` (ADR 9) |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | Run time | `weavon-embed` for gzip decoding, `weavon-index` for the CRC-32 of the index file, and through `zip` (ADR 9) |
 | `zlib-rs` | 0.6.8 | Zlib | Run time | Through `flate2` (ADR 9) |
 | `nix` | 0.31.3 | MIT | Run time and tests on Unix | `weavon-core` (features `fs`, `mount`, `signal`, `time` and `user`). Tests in `weavon-native`, `weavon-citeproc`, and `weavon-org`. |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | Run time and test tool | `weavon-cli`, `weavon-highlight`, `weavon-ipynb`, `weavon-server`, and `weavon-harness` |

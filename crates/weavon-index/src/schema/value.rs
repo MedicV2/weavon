@@ -161,14 +161,21 @@ pub(super) fn parse(
     text: &str,
     decimal_comma: bool,
 ) -> Option<(Value, Range<usize>)> {
-    let span = trimmed(text, scalar.kind != Kind::String);
+    let mut span = trimmed(text, scalar.kind != Kind::String);
     let body = &text[span.clone()];
     if body.is_empty() {
         return None;
     }
     let value = match scalar.kind {
         Kind::Number | Kind::Integer => {
-            let number = parse_number(body, decimal_comma, scalar.money)?;
+            let number = match parse_number(body, decimal_comma, scalar.money) {
+                Some(number) => number,
+                None => {
+                    let end = before_remark(body)?;
+                    span.end = span.start + end;
+                    parse_number(&body[..end], decimal_comma, scalar.money)?
+                }
+            };
             if scalar.kind == Kind::Integer && !number.is_integer() {
                 return None;
             }
@@ -218,6 +225,19 @@ fn parse_string(scalar: &Scalar, text: &str, span: Range<usize>) -> Option<(Valu
         .iter()
         .find(|choice| fold(choice) == folded)?;
     Some((Value::Text(choice.clone()), span))
+}
+
+fn before_remark(body: &str) -> Option<usize> {
+    let open = body.rfind('(')?;
+    let before = body[..open].trim_end();
+    (!before.is_empty() && before.len() < open && is_remark(&body[open..])).then_some(before.len())
+}
+
+pub(super) fn is_remark(text: &str) -> bool {
+    text.trim_start()
+        .strip_prefix('(')
+        .and_then(|rest| rest.strip_suffix(')'))
+        .is_some_and(|inner| !inner.contains(['(', ')']))
 }
 
 pub(super) fn trimmed(text: &str, strip_period: bool) -> Range<usize> {

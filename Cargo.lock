@@ -794,6 +794,7 @@ dependencies = [
  "weavon-font",
  "weavon-harness",
  "weavon-highlight",
+ "weavon-index",
  "weavon-layout",
  "weavon-lua",
  "weavon-native",
@@ -1012,6 +1013,7 @@ dependencies = [
 name = "weavon-index"
 version = "0.3.1"
 dependencies = [
+ "flate2",
  "nix",
  "weavon-ast",
  "weavon-core",

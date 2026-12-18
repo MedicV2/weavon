@@ -174,8 +174,9 @@ impl IndexStore {
         let Some(file) = opened else {
             return Ok(None);
         };
-        check_limit("max_index_bytes", file.metadata()?.len(), max)?;
-        let mut bytes = Vec::new();
+        let len = file.metadata()?.len();
+        check_limit("max_index_bytes", len, max)?;
+        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
         file.take(max.saturating_add(1)).read_to_end(&mut bytes)?;
         check_limit("max_index_bytes", bytes.len() as u64, max)?;
         Ok(Some(bytes))
