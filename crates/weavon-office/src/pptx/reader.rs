@@ -196,7 +196,8 @@ impl SlideReader<'_, '_> {
                     ]
                 }
             });
-        let hidden = xml.root.attr_unqualified("show") == Some("0");
+        let show = xml.root.attr_unqualified("show");
+        let hidden = show == Some("0") || (self.native && show == Some("false"));
         let classes = if hidden {
             vec![weavon_core::shared::text_from("hidden")]
         } else {

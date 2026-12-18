@@ -373,6 +373,7 @@ fn plain_item(text: &str) -> Vec<Block> {
 }
 
 mod pptx;
+mod pptx_slide_visibility;
 mod pptx_smartart;
 mod pptx_table_header;
 mod xlsx;
