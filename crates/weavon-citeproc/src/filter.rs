@@ -291,7 +291,7 @@ fn process_citations_inner(
             })
             .collect();
         if !entries.is_empty() {
-            insert_bibliography(doc, &style, entries);
+            insert_bibliography(doc, &style, entries, context.compat_mode().is_native());
         }
     }
     Ok(())
@@ -299,7 +299,7 @@ fn process_citations_inner(
 
 /// Puts the bibliography into the div `refs`, or at the end of the
 /// document after the `reference-section-title` heading.
-fn insert_bibliography(doc: &mut Pandoc, style: &Style, entries: Vec<Block>) {
+fn insert_bibliography(doc: &mut Pandoc, style: &Style, entries: Vec<Block>, native: bool) {
     let tf = weavon_core::shared::text_from;
     let to = weavon_core::shared::text_owned;
     let mut classes: Vec<weavon_ast::Text> = vec![tf("references"), tf("csl-bib-body")];
@@ -313,16 +313,50 @@ fn insert_bibliography(doc: &mut Pandoc, style: &Style, entries: Vec<Block>) {
     if let Some(n) = style.options.line_spacing {
         attributes.push((tf("line-spacing"), to(n.to_string())));
     }
-    // Each div `refs` gets the entries (oracle).
+    let mut owners = std::collections::HashMap::new();
+    let mut groups = Vec::new();
+    if native {
+        walk::walk_blocks_mut(&mut doc.blocks, |block| {
+            if let Block::Div(b) = block
+                && let Some(ids) = b.0.get("x_jats_refs")
+            {
+                for id in ids.split_whitespace() {
+                    owners.entry(id.to_owned()).or_insert(groups.len());
+                }
+                groups.push(Vec::new());
+            }
+        });
+    }
+    if !groups.is_empty() {
+        for entry in &entries {
+            if let Block::Div(b) = entry
+                && let Some(id) = b.0.id.strip_prefix("ref-")
+            {
+                groups[owners.get(id).copied().unwrap_or(0)].push(entry);
+            }
+        }
+    }
+    let mut scoped = groups.into_iter();
+    // An unscoped div `refs` gets the full bibliography (oracle).
     let mut found = false;
     walk::walk_blocks_mut(&mut doc.blocks, |block| {
         if let Block::Div(b) = block
-            && b.0.id == "refs"
+            && (b.0.id == "refs" || native && b.0.get("x_jats_refs").is_some())
         {
             let (attr, content) = &mut **b;
+            let source = if native && attr.get("x_jats_refs").is_some() {
+                attr.attributes.retain(|(key, _)| key != "x_jats_refs");
+                scoped.next()
+            } else {
+                None
+            };
             attr.classes.extend(classes.iter().cloned());
             attr.attributes.extend(attributes.iter().cloned());
-            content.extend(entries.iter().cloned());
+            if let Some(source) = source {
+                content.extend(source.into_iter().cloned());
+            } else {
+                content.extend(entries.iter().cloned());
+            }
             found = true;
         }
     });

@@ -216,14 +216,21 @@ impl<'a> Read<'a, '_> {
         out: &mut Vec<Block>,
     ) -> Result<()> {
         let mut refs = Vec::new();
+        let scoped = self.context.compat_mode().is_native() && self.reference_lists > 1;
+        let mut ids = String::new();
         for reference in el.children_local("ref") {
             let id = attr(reference, "id");
+            let id = id.strip_prefix("ref-").unwrap_or(id);
+            if scoped && !id.is_empty() {
+                if !ids.is_empty() {
+                    ids.push(' ');
+                }
+                ids.push_str(id);
+            }
             let mut map = BTreeMap::new();
             map.insert(
                 weavon_core::shared::text_from("id"),
-                MetaValue::MetaString(weavon_core::shared::text_from(
-                    id.strip_prefix("ref-").unwrap_or(id),
-                )),
+                MetaValue::MetaString(weavon_core::shared::text_from(id)),
             );
             if let Some(citation) = reference
                 .elements()
@@ -313,7 +320,18 @@ impl<'a> Read<'a, '_> {
             }
             refs.push(MetaValue::MetaMap(map));
         }
-        self.meta.insert("references", MetaValue::MetaList(refs));
+        let mut placeholder = Attr::new("refs", Vec::new(), Vec::new());
+        if scoped {
+            placeholder
+                .attributes
+                .push(("x_jats_refs".into(), ids.into()));
+        }
+        if scoped && let Some(MetaValue::MetaList(all)) = self.meta.0.get_mut("references") {
+            all.extend(refs);
+            placeholder.id = Default::default();
+        } else {
+            self.meta.insert("references", MetaValue::MetaList(refs));
+        }
         if let Some(title) = el.child_local("title") {
             out.push(Block::header(
                 1,
@@ -321,10 +339,7 @@ impl<'a> Read<'a, '_> {
                 self.inlines(&title.children, depth)?,
             ));
         }
-        out.push(Block::div(
-            Attr::new("refs", Vec::new(), Vec::new()),
-            Vec::new(),
-        ));
+        out.push(Block::div(placeholder, Vec::new()));
         Ok(())
     }
 }

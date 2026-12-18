@@ -189,6 +189,42 @@ fn docbook_comment_with_dbfo_marker_preserves_table_widths() {
 }
 
 #[test]
+fn native_jats_keeps_references_from_separate_lists() {
+    let source = r#"<article><back>
+<ref-list><title>References</title><ref id="survey"><element-citation publication-type="journal">
+<article-title>Shoreline survey results</article-title></element-citation></ref></ref-list>
+<ref-list><title>Further reading</title><ref id="handbook"><element-citation publication-type="book">
+<source>Estuary field handbook</source></element-citation></ref></ref-list>
+</back></article>"#;
+    let Reader::Text(reader) = crate::reader("jats").unwrap() else {
+        unreachable!();
+    };
+    let parsed = reader
+        .read(
+            &Sources::from_text(source),
+            &ReaderOptions::default(),
+            &mut Context::pure().with_compat(weavon_core::CompatMode::Native),
+        )
+        .unwrap();
+    let Some(MetaValue::MetaList(references)) = parsed.meta.get("references") else {
+        panic!("expected references");
+    };
+    let ids = references
+        .iter()
+        .map(|reference| {
+            let MetaValue::MetaMap(fields) = reference else {
+                panic!("expected reference metadata");
+            };
+            let Some(MetaValue::MetaString(id)) = fields.get("id") else {
+                panic!("expected reference ID");
+            };
+            id.as_str()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["survey", "handbook"]);
+}
+
+#[test]
 fn jats_reference_id_removes_one_prefix() {
     let parsed = read(
         "jats",

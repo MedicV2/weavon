@@ -110,6 +110,7 @@ fn read_xml_inner(
         table_cells_left: context.limits.max_table_cells,
         table_widths: Vec::new(),
         reference_labels: Vec::new(),
+        reference_lists: 0,
         depth: budget.limits.max_depth,
         context,
         meta: Meta::default(),
@@ -140,6 +141,7 @@ pub(crate) struct Read<'a, 'c> {
     pub(crate) table_cells_left: usize,
     pub(crate) table_widths: Vec<(*const Element, f64)>,
     reference_labels: Vec<((&'a str, bool), String)>,
+    reference_lists: usize,
     depth: usize,
     pub(crate) context: &'c mut Context,
     meta: Meta,
@@ -328,6 +330,9 @@ impl<'a> Read<'a, '_> {
         while let Some(children) = pending.last_mut() {
             match children.next() {
                 Some(Node::Element(el)) => {
+                    if name(el) == "ref-list" {
+                        self.reference_lists += 1;
+                    }
                     if let Some(&(_, width)) =
                         raw_table_widths.iter().find(|&&(idx, _)| idx == elem_index)
                     {
