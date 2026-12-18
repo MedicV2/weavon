@@ -76,6 +76,8 @@ pub struct PackFile {
 /// One recognition model and its languages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recognizer {
+    /// The model accepts different padding widths without changes to the text.
+    pub width_buckets: bool,
     /// The BCP 47 tags of the languages that the model reads.
     pub languages: Vec<String>,
     /// The path of the model in the pack.
@@ -87,6 +89,8 @@ pub struct Recognizer {
 /// The parts of an OCR pack, from `ocr.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OcrConfig {
+    /// The runner accepts the dual-model session protocol.
+    pub session: bool,
     /// The path of the ONNX runner in the pack.
     pub runtime: String,
     /// Devices that the pack supports in addition to the CPU, in preference order.
@@ -168,7 +172,20 @@ pub fn check_dir(dir: &Path) -> Result<CheckedPack> {
                 file.path
             )));
         }
-        verify_file(dir, file)?;
+    }
+    let verify = |group: &[PackFile]| group.iter().try_for_each(|file| verify_file(dir, file));
+    if files.len() > 1 && files.iter().any(|file| file.size >= 4 << 20) {
+        let (left, right) = files.split_at(files.len() / 2);
+        std::thread::scope(|scope| {
+            let Ok(job) = std::thread::Builder::new().spawn_scoped(scope, || verify(right)) else {
+                return verify(&files);
+            };
+            let first = verify(left);
+            let second = job.join().map_err(|_| refused("The pack check stopped."))?;
+            first.and(second)
+        })?;
+    } else {
+        verify(&files)?;
     }
     let source = Folder(dir.to_owned());
     let (config, dictionaries) = check_contents(&files, &source)?;
@@ -317,6 +334,10 @@ impl CheckedPack {
             && devices.contains(&device)
         {
             backend.device = device;
+        }
+        backend.width_buckets = recognizer.width_buckets;
+        if self.config.session {
+            backend.start_session()?;
         }
         Ok(backend)
     }
@@ -504,6 +525,15 @@ fn check_contents(
     Ok((config, dictionaries))
 }
 
+fn flag(object: JsonValue<'_>, name: &str) -> Result<bool> {
+    match object.lookup(name) {
+        None => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| refused(format!("{CONFIG}: {name} must be a boolean."))),
+    }
+}
+
 fn parse_config(bytes: &[u8]) -> Result<OcrConfig> {
     let text_of =
         std::str::from_utf8(bytes).map_err(|_| refused(format!("{CONFIG} is not UTF-8.")))?;
@@ -532,6 +562,7 @@ fn parse_config(bytes: &[u8]) -> Result<OcrConfig> {
                 })
                 .collect::<Result<Vec<_>>>()?;
             Ok(Recognizer {
+                width_buckets: flag(item, "width_buckets")?,
                 languages,
                 model: text(item, "model", CONFIG)?.to_owned(),
                 dictionary: text(item, "dictionary", CONFIG)?.to_owned(),
@@ -553,6 +584,7 @@ fn parse_config(bytes: &[u8]) -> Result<OcrConfig> {
         }
     }
     Ok(OcrConfig {
+        session: flag(root, "session")?,
         accelerators,
         runtime: text(root, "runtime", CONFIG)?.to_owned(),
         detector: text(root, "detector", CONFIG)?.to_owned(),

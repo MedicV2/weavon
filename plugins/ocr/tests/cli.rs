@@ -1173,3 +1173,123 @@ fn a_changed_large_model_fails_the_pack_check() {
     assert_eq!(output.status.code(), Some(5));
     assert!(String::from_utf8_lossy(&output.stderr).contains("SHA-256"));
 }
+
+#[test]
+fn batch_pages_match_the_single_page_results_in_order() {
+    let work = Work::new();
+    let (dictionary, entries) = dictionary(&["first page", "second page"]);
+    let dict = work.put("dict.txt", entries);
+    let args = ["--runtime", "reference", "--dict", dict.to_str().unwrap()];
+    let first = one_line_page(&dictionary, "first page");
+    let second = one_line_page(&dictionary, "second page");
+    let pages = [pgm(&first), pgm(&second)];
+    let mut expected = Vec::new();
+    let mut frames = Vec::new();
+    for page in &pages {
+        let single = run(&args, page, None);
+        assert!(single.status.success());
+        expected.extend(single.stdout);
+        frames.extend((page.len() as u32).to_le_bytes());
+        frames.extend(page);
+    }
+    let batch = [&args[..], &["--batch"]].concat();
+    for input in [&frames, &scanned_pdf(&[raw(&first), raw(&second)])] {
+        let output = run(&batch, input, None);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert_eq!(output.stdout, expected);
+    }
+    for input in [&[][..], &[1, 0], &[0; 4], &frames[..frames.len() - 1]] {
+        assert_eq!(run(&batch, input, None).status.code(), Some(3));
+    }
+    assert_eq!(run(&batch, &[255; 4], None).status.code(), Some(4));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_session_reuses_models_and_restores_line_order_across_width_groups() {
+    use weavon_ocr::backend::OcrBackend;
+    use weavon_ocr::ctc::greedy_decode;
+    use weavon_ocr::pack::check_dir;
+    use weavon_ocr::tensor::LineTensor;
+
+    let work = Work::new();
+    let mut files = pack_files("a\nb\n");
+    files[0].1 = br#"{"session":true,"runtime":"bin/runner","detector":"models/det.onnx","recognizers":[{"width_buckets":true,"languages":["en"],"model":"models/rec.onnx","dictionary":"dicts/test.txt"}]}"#.to_vec();
+    files[1].1 = br#"#!/usr/bin/env python3
+import math, os, struct, sys
+from pathlib import Path
+assert sys.argv[1] == "--session" and len(sys.argv) == 4
+log = (Path(sys.argv[2]).parent.parent / "log").open("a")
+device = os.environ["WEAVON_OCR_DEVICE"]
+print(device, file=log)
+read = sys.stdin.buffer.read
+while model := read(1):
+    assert read(6) == b"WOTR\x01\x04"
+    dims = struct.unpack("<4I", read(16))
+    data = read(math.prod(dims)*4)
+    n, _, _, w = dims
+    print(model[0], n, w, file=log)
+    if model == b"\x00":
+        out = struct.pack("<B4I4f", 4, 1, 1, 2, 2, *([1.0]*4))
+    elif device == "metal":
+        out = struct.pack("<B3I", 3, n, 2**31, 4)
+    else:
+        row = [0., 1., 0., 0.] if w < 100 else [0., 0., 1., 0.]
+        out = struct.pack("<B3I", 3, n, 1, 4) + struct.pack("<4f", *row)*n
+    sys.stdout.buffer.write(b"WOTR\x01" + out)
+    sys.stdout.buffer.flush()
+print("closed", file=log)
+"#
+    .to_vec();
+    let dir = write_pack(&work, &files);
+    let mut backend = check_dir(&dir).unwrap().backend(None).unwrap();
+    let lines = [400, 35, 32, 400].map(|w| LineTensor::from_crop(&Gray::new(w, 48, 255)));
+    let results = backend.recognize(&lines).unwrap();
+    let text: Vec<_> = results
+        .iter()
+        .map(|p| greedy_decode(p, backend.dictionary()).unwrap().text)
+        .collect();
+    assert_eq!(text, ["b", "a", "a", "b"]);
+    drop(backend);
+    assert_eq!(
+        fs::read_to_string(dir.join("log")).unwrap(),
+        "cpu\n1 2 35\n1 2 400\nclosed\n"
+    );
+
+    files[0]
+        .1
+        .splice(1..1, br#""accelerators":["metal"],"#.iter().copied());
+    let dir = write_pack(&work, &files);
+    work.put("pack/log", "");
+    let page = pgm(&Gray::new(100, 100, 255));
+    let frame = [&(page.len() as u32).to_le_bytes()[..], &page].concat();
+    let output = run(
+        &["--pack", dir.to_str().unwrap(), "--batch"],
+        &frame.repeat(2),
+        None,
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let log = fs::read_to_string(dir.join("log")).unwrap();
+    let cpu = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        assert!(String::from_utf8_lossy(&output.stderr).contains("CPU"));
+        log.strip_prefix("metal\n0 1 96\n1 1 48\nclosed\ncpu\n")
+            .unwrap()
+    } else {
+        log.strip_prefix("cpu\n0 1 96\n").unwrap()
+    };
+    assert_eq!(cpu, "1 1 48\n0 1 96\n1 1 48\nclosed\n");
+    let pages: Vec<_> = std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .collect();
+    assert_eq!(pages.len(), 2);
+    assert_eq!(pages[0], pages[1]);
+    assert_eq!(
+        blocks(&weavon_ast::json::from_json(pages[0]).unwrap()),
+        ["p a"]
+    );
+}

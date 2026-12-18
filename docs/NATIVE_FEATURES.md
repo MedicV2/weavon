@@ -815,13 +815,15 @@ Output formats (`-t` or inferred from `-o`) are `criticmarkup` (default), `html`
 
 ### `weavon extract --ocr`
 
-The PDF reader does no optical character recognition (OCR). A page with images and no text is a scanned page. `weavon extract --ocr CMD` runs the program `CMD` for each scanned page and uses the output of the program as the content of the page.
+The PDF reader does no optical character recognition (OCR). A page with images and no text is a scanned page. `weavon extract --ocr CMD` uses the output of `CMD` as the content of each scanned page.
 
 ```sh
 weavon extract scan.pdf --ocr ./ocr-tesseract.sh --ocr-max-pages 50 --timeout 600 -o scan.md
 ```
 
-Weavon starts `CMD` one time for each scanned page:
+For two or more selected scans, Weavon tries to start `weavon-ocr` once with `--batch`. Each scan goes to the program as a separate one-page PDF in the [batch format](../plugins/ocr/README.md#command-line). The program returns one Pandoc JSON document per line. If the batch fails, Weavon retries one page at a time. This also works with older versions of `weavon-ocr`.
+
+For other programs and single pages, Weavon starts `CMD` once per scan.
 
 - The standard input is a PDF file with only that page. The page keeps its media box, crop box, rotation, resources, and content streams.
 - `WEAVON_OCR_PAGE` is the number of the page in the input file. The first page is 1. `WEAVON_OCR_WIDTH_PT` and `WEAVON_OCR_HEIGHT_PT` give the size of the media box in points, and `WEAVON_OCR_IMAGE_COUNT` gives the number of images on the page.

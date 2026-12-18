@@ -326,3 +326,57 @@ fn ocr_bridge_max_pages_limits_the_runs() {
     assert!(!alone.status.success());
     assert!(String::from_utf8_lossy(&alone.stderr).contains("Use --ocr-max-pages with --ocr."));
 }
+
+#[cfg(unix)]
+#[test]
+fn weavon_ocr_batches_only_selected_scans_and_retries_older_programs() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let work = Work::new();
+    work.put("scan.pdf", scanned_pdf(4));
+    let program = work.0.join("weavon-ocr");
+    work.put(
+        "weavon-ocr",
+        r#"#!/bin/sh
+if [ "$1" = --batch ]; then
+    echo batch >> calls
+    cat > frames
+    test -f legacy && exit 2
+    for word in First Second; do
+        printf '{"pandoc-api-version":[1,23,1],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Str","c":"%s"}]}]}\n' "$word"
+    done
+else
+    cat > "page-$WEAVON_OCR_PAGE"
+    echo "$WEAVON_OCR_PAGE" >> calls
+    echo "Legacy $WEAVON_OCR_PAGE"
+fi
+"#,
+    );
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("make executable");
+    let args = [
+        "scan.pdf",
+        "--ocr",
+        program.to_str().expect("path"),
+        "--ocr-max-pages=2",
+    ];
+    let json = work.json(&args);
+    assert_eq!(json["markdown"], "First\n\nSecond\n");
+    let calls = || fs::read_to_string(work.0.join("calls")).expect("calls");
+    assert_eq!(calls(), "batch\n");
+    let batch = fs::read(work.0.join("frames")).expect("batch input");
+    let mut frames = &batch[..];
+    for number in 1..=2 {
+        let (len, rest) = frames.split_first_chunk::<4>().expect("frame size");
+        let (pdf, rest) = rest.split_at(u32::from_le_bytes(*len) as usize);
+        assert_eq!(weavon_pdf::pdf_page_count(pdf).expect("one page"), 1);
+        assert!(contains(pdf, &format!("image of page {number};")));
+        frames = rest;
+    }
+    assert!(frames.is_empty());
+    work.put("legacy", "");
+    assert_eq!(work.json(&args)["markdown"], "Legacy 1\n\nLegacy 2\n");
+    assert_eq!(calls(), "batch\nbatch\n1\n2\n");
+    work.put("scan.pdf", scanned_pdf(1));
+    assert_eq!(work.json(&args)["markdown"], "Legacy 1\n");
+    assert_eq!(calls(), "batch\nbatch\n1\n2\n1\n");
+}

@@ -1,9 +1,6 @@
 //! The offline OCR program of the Weavon OCR pack.
 //!
-//! `weavon extract --ocr` starts the program once for each scanned page. The
-//! program reads a one-page PDF file (or a PNG, JPEG or PNM image) on standard
-//! input and writes the page as Pandoc JSON on standard output. The run has
-//! these steps:
+//! The program reads scanned pages and writes Pandoc JSON.
 //!
 //! 1. [`decode`] reads the page image.
 //! 2. [`preprocess`] thresholds it, removes the skew, the specks, the scan
@@ -45,8 +42,58 @@ use crate::tensor::LineTensor;
 ///
 /// The [`Failure`] of the first step that failed.
 pub fn read_page(input: &[u8], page: usize, backend: &mut dyn OcrBackend) -> Result<Pandoc> {
-    let image = decode::decode(input, page)?;
-    let prepared = preprocess::prepare(&image);
+    recognize(preprocess::prepare(&decode::decode(input, page)?), backend)
+}
+
+/// Reads a scanned PDF or a sequence of pages with little-endian u32 byte counts.
+/// Calls `send` once for each page in input order.
+///
+/// # Errors
+///
+/// Returns the first frame, page or output error.
+pub fn read_batch(
+    input: &[u8],
+    backend: &mut dyn OcrBackend,
+    mut send: impl FnMut(Pandoc) -> Result<()>,
+) -> Result<()> {
+    std::thread::scope(|scope| {
+        let (tx, rx) = std::sync::mpsc::sync_channel(0);
+        let producer = scope.spawn(move || {
+            batch_images(input, |image| {
+                tx.send(preprocess::prepare(&image))
+                    .map_err(|_| Failure::Backend("The batch stopped.".to_owned()))
+            })
+        });
+        for page in rx {
+            send(recognize(page, backend)?)?;
+        }
+        producer
+            .join()
+            .map_err(|_| Failure::Input("The page decoder stopped.".to_owned()))?
+    })
+}
+
+fn batch_images(mut input: &[u8], mut send: impl FnMut(image::Gray) -> Result<()>) -> Result<()> {
+    if input.starts_with(b"%PDF-") {
+        return decode::pdf::images(input, send);
+    }
+    loop {
+        let truncated = || Failure::Input("The batch has an incomplete page.".to_owned());
+        let (length, rest) = input.split_first_chunk::<4>().ok_or_else(truncated)?;
+        let size = u32::from_le_bytes(*length) as usize;
+        if size > 256 << 20 {
+            return Err(Failure::Limit("The batch page exceeds 256 MiB.".to_owned()));
+        }
+        let (page, rest) = rest.split_at_checked(size).ok_or_else(truncated)?;
+        send(decode::decode(page, 1)?)?;
+        if rest.is_empty() {
+            return Ok(());
+        }
+        input = rest;
+    }
+}
+
+fn recognize(prepared: preprocess::PreparedPage, backend: &mut dyn OcrBackend) -> Result<Pandoc> {
     let map = backend.detect(&prepared)?;
     let boxes = detect::text_boxes(&map, prepared.gray.width(), prepared.gray.height());
     let lines: Vec<LineTensor> = boxes

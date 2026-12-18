@@ -1,6 +1,6 @@
 # Offline OCR program
 
-`weavon-ocr` reads the text of a scanned page with no network. It is the program of the OCR pack, a signed pack of kind `executable` ([ADR 0013](../../docs/adr/0013-pack-signatures.md)). `weavon extract --ocr` starts it once for each scanned page, in a separate process. The `weavon` program does not link it, so the OCR pack adds no bytes to `weavon`.
+`weavon-ocr` reads the text of a scanned page with no network. It is the program of the OCR pack, a signed pack of kind `executable` ([ADR 0013](../../docs/adr/0013-pack-signatures.md)). The `weavon` program does not link it, so the OCR pack adds no bytes to `weavon`.
 
 This folder is its own Cargo workspace. The root `Cargo.toml` and its `Cargo.lock` do not build it.
 
@@ -10,13 +10,13 @@ This folder is its own Cargo workspace. The root `Cargo.toml` and its `Cargo.loc
 weavon extract scan.pdf --ocr "weavon-ocr --pack PACK_DIR" -o scan.md
 ```
 
-Weavon writes each scanned page to the standard input of `weavon-ocr` as a one-page PDF file. The program writes the page as Pandoc JSON on standard output. [`docs/NATIVE_FEATURES.md`](../../docs/NATIVE_FEATURES.md) tells how `weavon extract --ocr` works.
+Weavon sends each selected scan to `weavon-ocr` as a one-page PDF. For two or more scans, Weavon tries one `--batch` command. If the batch fails, Weavon sends each scan separately. The program writes one Pandoc JSON document per page. [`docs/NATIVE_FEATURES.md`](../../docs/NATIVE_FEATURES.md) tells how `weavon extract --ocr` works.
 
 ## Command line
 
 ```text
-weavon-ocr --pack DIR [--lang TAG] [--device auto|cpu|metal|coreml] < PAGE
-weavon-ocr --runtime reference --dict FILE < PAGE
+weavon-ocr --pack DIR [--lang TAG] [--device auto|cpu|metal|coreml] [--batch] < PAGE
+weavon-ocr --runtime reference --dict FILE [--batch] < PAGE
 weavon-ocr pack-check DIR
 weavon-ocr pack-check FILE.wvpk --root-key HEX --index FILE --index-sig FILE
 weavon-ocr self-test
@@ -24,6 +24,7 @@ weavon-ocr self-test
 
 - `PAGE` is a PDF file, a PNG image, a JPEG image, or a binary PNM image (`P4`, `P5`, or `P6`). The program finds the format from the first bytes.
 - In a PDF file with more than one page, `WEAVON_OCR_PAGE` selects the page. The first page is 1. A one-page PDF file always gives its page, because Weavon sends one page with the number of the page in the original file.
+- `--batch` reads all pages of a scanned PDF in order. It ignores `WEAVON_OCR_PAGE`. You can also give a sequence of separate pages. Before each page, write its byte count as a little-endian unsigned 32-bit integer. The same input size limit applies to a batch and a single page.
 - `--lang` selects the recognizer of the pack for a language tag, for example `ja`. With no `--lang`, the first recognizer of `ocr.json` reads the page.
 - `--device` overrides `WEAVON_OCR_DEVICE`. Both apply only to `--pack`. The default is `auto`.
 - `--runtime reference` reads the reference glyphs with no model. The tests and the benchmark use it.
@@ -38,7 +39,7 @@ weavon-ocr self-test
 | 5 | The pack does not pass a check. |
 | 6 | The ONNX runner failed or gave output of the wrong shape. |
 
-On failure, standard output is empty. Diagnostics start with `weavon-ocr:` on standard error.
+On failure, a batch can have output for earlier pages. A failed single page has no output. Diagnostics start with `weavon-ocr:` on standard error.
 
 ## Select a device
 
@@ -60,7 +61,13 @@ If you request an unavailable device, the program reports the change to CPU. If 
 
 ## Output
 
-The output is one Pandoc JSON document. The blocks are in reading order. Columns read one after the other, and a ruled table keeps its place in the page.
+The output is one Pandoc JSON document per page. A batch writes one document per line.
+
+```sh
+weavon-ocr --pack PACK_DIR --batch < scan.pdf > pages.jsonl
+```
+
+The program checks the pack once per command. The blocks are in reading order. Columns read one after the other, and a ruled table keeps its place in the page.
 
 Each block has the class `ocr` and two attributes.
 
@@ -85,6 +92,7 @@ An OCR pack folder holds the files of the pack, `manifest.json`, and `ocr.json`.
 ```json
 {
   "runtime": "bin/onnx.cjs",
+  "session": true,
   "accelerators": ["metal"],
   "detector": "models/det.onnx",
   "recognizers": [
@@ -103,13 +111,17 @@ An OCR pack folder holds the files of the pack, `manifest.json`, and `ocr.json`.
 - Each model starts as an ONNX model, and each dictionary passes the dictionary rules.
 - No language has two recognizers.
 - The runner is executable.
+- Set `session` to `true` for a runner that supports `--session`. If you omit it, the program starts the runner for each model call.
+- Set `width_buckets` to `true` in a recognizer only after you verify that narrower padding preserves its output. Some models use the padding to predict characters. The default pads each line to the longest line on the page.
 - The optional `accelerators` array lists `metal` or `coreml` in preference order. Each name can occur once.
 
 Before a run, `--pack DIR` does the folder check again. A run also needs a pack target that agrees with the machine. On Apple silicon, the program uses `/usr/bin/openssl` to check the SHA-256 of large files. If the system tool fails, the Rust implementation checks the entire file.
 
 ## The ONNX runner
 
-The runner is a program in the pack, built against ONNX Runtime. `weavon-ocr` never loads ONNX Runtime into its own process. It starts the runner once for each model call as `RUNNER MODEL.onnx`, and writes one tensor frame to the standard input of the runner. The runner writes one tensor frame to standard output and exits with 0. When it fails, it exits with another code and writes a message to standard error.
+The runner is a program in the pack, built against ONNX Runtime. `weavon-ocr` never loads ONNX Runtime into its own process. For a pack without sessions, it starts the runner as `RUNNER MODEL.onnx`, and writes one tensor frame to the standard input of the runner. The runner writes one tensor frame to standard output and exits with 0. When it fails, it exits with another code and writes a message to standard error.
+
+In session mode, the command is `RUNNER --session DETECTOR.onnx RECOGNIZER.onnx`. The runner loads both models once. Each request starts with one byte, 0 for detection or 1 for recognition. One input tensor follows. The runner writes one output tensor per request. It exits at the end of input. If the accelerator fails, the program replaces the session and retries the failed request on the CPU.
 
 The runner gets `WEAVON_OCR_DEVICE` with a value of `cpu`, `metal` or `coreml`. The command and tensor format stay the same for CPU packs.
 
@@ -119,7 +131,7 @@ The [pack runner](runner/onnx.cjs) uses the native Node.js binding of ONNX Runti
 
 1. Copy `runner/onnx.cjs` into `bin/` in the pack. Give the file execute permission.
 2. Put `onnxruntime_binding.node` and `libonnxruntime.1.dylib` in the same folder. Use the matching macOS arm64 binaries from `onnxruntime-node` 1.31.1. The runner uses the native interface of that version.
-3. Set `runtime` and `accelerators` as in the example. Include each file, its SHA-256 and the necessary licence notices in the manifest.
+3. Set `runtime`, `session` and `accelerators` as in the example. Include each file, its SHA-256 and the necessary licence notices in the manifest.
 4. Run `weavon-ocr pack-check PACK_DIR`. Compare each language and accelerator with the CPU before you sign the pack.
 
 Core ML can change text and bounding boxes with some models. Include a device only when the comparison passes for all models in the pack. A valid tensor shape alone cannot establish equal accuracy. Repeat the comparison when you change a model or the runtime.
@@ -143,9 +155,11 @@ A tensor frame has these parts, in this order.
 | Model | Input | Output |
 | --- | --- | --- |
 | Detection | `[1, 3, H, W]`. The page is scaled so that its longest side is 960 at most, and each side is a multiple of 32. The values are normalized with the ImageNet mean and standard deviation. | `[1, 1, H', W']`, the text probability of each pixel |
-| Recognition | `[N, 3, 48, W]`, all text lines of the page in one batch. Each value is `(gray / 255 - 0.5) / 0.5`. A shorter line is padded with paper. | `[N, T, C]`, the class probabilities of each time step. `C` is the class count of the dictionary. |
+| Recognition | `[N, 3, 48, W]`, the text lines of one width group. Each value is `(gray / 255 - 0.5) / 0.5`. A shorter line is padded with paper. | `[N, T, C]`, the class probabilities of each time step. `C` is the class count of the dictionary. |
 
-The Metal runner splits a dynamic batch into groups of at most 16 lines. Each group keeps the padded width of the page batch. The runner writes the rows in their original order in one frame.
+With `width_buckets`, the program divides the width range into four equal parts. It pads each line to the longest line in its group and restores the original line order after recognition. Without this option, all lines form one group.
+
+The Metal runner processes a dynamic batch in sets of up to eight lines. It writes the rows in their original order in one frame.
 
 The detection step uses the pixel threshold 0.3, the box threshold 0.6, and the unclip ratio 1.5.
 
@@ -176,7 +190,6 @@ The reference runtime reads a synthetic script with no model. The tests and the 
 - An image with more than 100,000,000 pixels gives exit code 4. A JPEG image that needs more memory to decode than `MAX_DECODE_BYTES` in `src/decode/mod.rs` also gives exit code 4.
 - The PNG decoder does not read interlaced images.
 - A table must have ruling lines. The program reads a table with no ruling lines as paragraphs.
-- Each page needs a pack check and a new runner process for detection. A page with text boxes needs a second process for recognition. Each process loads its model.
 
 ## Build and test
 

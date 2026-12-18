@@ -202,7 +202,25 @@ fn read_document(
             limits: context.limits,
             cancel: context.cancel_token().cloned(),
             host: Context::new(Box::new(NativeHost)),
+            batch: Vec::new(),
         };
+        if max_pages > 1
+            && let Some(program) = ocr.argv.first()
+            && matches!(
+                std::path::Path::new(program.as_str())
+                    .file_name()
+                    .and_then(|n| n.to_str()),
+                Some("weavon-ocr" | "weavon-ocr.exe")
+            )
+        {
+            let mut pages = Scans(Vec::new());
+            let mut preview = ocr.context();
+            read_pdf_with_fallback(&bytes, &options, &mut preview, Some(&mut pages))?;
+            pages.0.truncate(max_pages);
+            if pages.0.len() > 1 {
+                ocr.batch = ocr.batch_pages(&pages.0, &preview).unwrap_or_default();
+            }
+        }
         let mut doc = read_pdf_with_fallback(&bytes, &options, context, Some(&mut ocr))?;
         if ocr.skipped > 0 {
             let plural = if ocr.skipped == 1 { "" } else { "s" };
@@ -268,6 +286,15 @@ impl Host for RemoteHost {
     }
 }
 
+struct Scans(Vec<usize>);
+
+impl PdfPageFallback for Scans {
+    fn extract_page(&mut self, page: &PdfPageInfo) -> Option<Vec<Block>> {
+        self.0.push(page.page_number);
+        None
+    }
+}
+
 struct Ocr<'a> {
     argv: Vec<Text>,
     pages_left: usize,
@@ -277,22 +304,61 @@ struct Ocr<'a> {
     limits: Limits,
     cancel: Option<CancelToken>,
     host: Context,
+    batch: Vec<String>,
 }
 
-impl PdfPageFallback for Ocr<'_> {
-    fn extract_page(&mut self, page: &PdfPageInfo) -> Option<Vec<Block>> {
-        let (program, arguments) = self.argv.split_first()?;
-        let number = page.page_number;
-        if self.pages_left == 0 {
-            self.skipped += 1;
-            return None;
-        }
+impl Ocr<'_> {
+    fn context(&self) -> Context {
         let mut context = Context::pure();
         context.limits = self.limits;
         context.set_compat_mode(CompatMode::Native);
         context.set_deadline(Some(self.deadline));
         context.set_cancel_token(self.cancel.clone());
-        let input = match copy_pdf_page(self.bytes, number, &context) {
+        context
+    }
+
+    fn batch_pages(&mut self, pages: &[usize], context: &Context) -> Option<Vec<String>> {
+        let mut input = Vec::new();
+        for &number in pages {
+            let page = copy_pdf_page(self.bytes, number, context).ok()?;
+            if input.len() + 4 + page.len() > 256 << 20 {
+                return None;
+            }
+            input.extend_from_slice(&(page.len() as u32).to_le_bytes());
+            input.extend_from_slice(&page);
+        }
+        self.argv.push("--batch".into());
+        let output = self.host.host().run_process_until(
+            &ProcessRequest {
+                program: &self.argv[0],
+                arguments: &self.argv[1..],
+                environment: &[],
+                input: &input,
+                working_directory: None,
+                max_stdout_bytes: Some((pages.len().min(64) as u64) << 20),
+                max_stderr_bytes: Some(64 << 10),
+            },
+            Some(self.deadline),
+            self.cancel.as_ref(),
+        );
+        self.argv.pop();
+        let output = output.ok().filter(|out| out.exit_code == 0)?;
+        let text = std::str::from_utf8(&output.stdout).ok()?;
+        let mut lines = Vec::new();
+        for line in text.lines() {
+            if lines.len() == pages.len() || line.len() > 1 << 20 || !line.starts_with('{') {
+                return None;
+            }
+            lines.push(line.to_owned());
+        }
+        lines.reverse();
+        (lines.len() == pages.len()).then_some(lines)
+    }
+
+    fn single_page(&mut self, page: &PdfPageInfo, context: &Context) -> Option<String> {
+        let (program, arguments) = self.argv.split_first()?;
+        let number = page.page_number;
+        let input = match copy_pdf_page(self.bytes, number, context) {
             Ok(input) => input,
             Err(error) => {
                 note(&weavon::ast::join_text!(
@@ -363,6 +429,24 @@ impl PdfPageFallback for Ocr<'_> {
             ));
             return None;
         };
+        Some(text)
+    }
+}
+
+impl PdfPageFallback for Ocr<'_> {
+    fn extract_page(&mut self, page: &PdfPageInfo) -> Option<Vec<Block>> {
+        if self.pages_left == 0 {
+            self.skipped += 1;
+            return None;
+        }
+        let mut context = self.context();
+        let text = if let Some(line) = self.batch.pop() {
+            self.pages_left -= 1;
+            line
+        } else {
+            self.single_page(page, &context)?
+        };
+        let number = page.page_number;
         match ocr_blocks(&text, &mut context) {
             Ok(blocks) => (!blocks.is_empty()).then_some(blocks),
             Err(error) => {

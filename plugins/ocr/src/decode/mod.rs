@@ -3,7 +3,7 @@
 
 mod ccitt;
 mod jpeg;
-mod pdf;
+pub(crate) mod pdf;
 mod png;
 mod pnm;
 

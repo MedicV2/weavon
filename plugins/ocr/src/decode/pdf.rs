@@ -773,6 +773,22 @@ pub(super) fn page_image(bytes: &[u8], page: usize) -> Result<Gray> {
             ))
         })?,
     };
+    image(&document, chosen)
+}
+
+pub(crate) fn images(bytes: &[u8], mut send: impl FnMut(Gray) -> Result<()>) -> Result<()> {
+    let document = Document::parse(bytes);
+    let pages = document.pages();
+    if pages.is_empty() {
+        return Err(malformed("It has no page."));
+    }
+    for page in pages {
+        send(image(&document, &page)?)?;
+    }
+    Ok(())
+}
+
+fn image(document: &Document, chosen: &Page<'_>) -> Result<Gray> {
     let (dict, data) = document
         .largest_image(chosen.resources, 0)
         .ok_or_else(|| Failure::Input("The page has no image to read.".to_owned()))?;

@@ -2,19 +2,16 @@
 //!
 //! The pack holds a runner program, built against ONNX Runtime (MIT), and
 //! the PP-OCRv5 models. This program never loads ONNX Runtime into its own
-//! process. It starts the runner once for each model call, as
-//! `RUNNER MODEL.onnx`, writes one input tensor to the standard input of the
-//! runner, and reads one output tensor from its standard output.
+//! process. A session shares a runner across the two models and all pages.
+//! Other runners read one input tensor and write one output tensor per call.
 //!
 //! A tensor frame is the bytes `WOTR`, the version byte 1, the dimension
 //! count `n`, `n` dimensions as little-endian `u32`, and the values as
-//! little-endian `f32`, row-major. The runner exits with 0 after it writes
-//! the output, and with another code and a message on standard error when
-//! it fails.
+//! little-endian `f32`, row-major.
 
-use std::io::{Read as _, Write as _};
+use std::io::{self, Read, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::str::FromStr;
 
 use crate::backend::OcrBackend;
@@ -150,13 +147,74 @@ impl FromStr for Device {
 
 #[derive(Clone, Copy)]
 enum Model {
-    Detection,
-    Recognition,
+    Detection = 0,
+    Recognition = 1,
+}
+
+struct Session(Child);
+
+impl Session {
+    fn request(&mut self, model: Model, frame: &[u8]) -> io::Result<Tensor> {
+        let child = &mut self.0;
+        let stdin = child.stdin.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        stdin.write_all(&[model as u8])?;
+        stdin.write_all(frame)?;
+        let stdout = child.stdout.as_mut().ok_or(io::ErrorKind::BrokenPipe)?;
+        let mut header = [0; 6];
+        stdout.read_exact(&mut header)?;
+        if &header[..4] != MAGIC || header[4] != VERSION || !matches!(header[5], 3 | 4) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let mut dims = Vec::new();
+        let mut count = 1usize;
+        for _ in 0..header[5] {
+            let mut bytes = [0; 4];
+            stdout.read_exact(&mut bytes)?;
+            let size = u32::from_le_bytes(bytes) as usize;
+            count = count
+                .checked_mul(size)
+                .filter(|n| (1..=MAX_VALUES).contains(n))
+                .ok_or(io::ErrorKind::InvalidData)?;
+            dims.push(size);
+        }
+        let mut values = Vec::with_capacity(count.min(1 << 20));
+        let mut buf = [0; 16384];
+        while values.len() < count {
+            let n = (count - values.len()).min(buf.len() / 4);
+            stdout.read_exact(&mut buf[..4 * n])?;
+            values.extend(
+                buf[..4 * n]
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&b| f32::from_le_bytes(b)),
+            );
+        }
+        Ok(Tensor { dims, data: values })
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        let child = &mut self.0;
+        drop(child.stdin.take());
+        drop(child.stdout.take());
+        for _ in 0..100 {
+            if let Ok(Some(_)) = child.try_wait() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 /// The backend that runs the PP-OCRv5 models through the runner of a pack.
 pub struct OnnxBackend {
     pub(crate) device: Device,
+    session: Option<Session>,
+    pub(crate) width_buckets: bool,
     runner: PathBuf,
     detector: PathBuf,
     recognizer: PathBuf,
@@ -174,6 +232,8 @@ impl OnnxBackend {
     ) -> OnnxBackend {
         OnnxBackend {
             device: Device::Cpu,
+            session: None,
+            width_buckets: false,
             runner,
             detector,
             recognizer,
@@ -186,14 +246,33 @@ impl OnnxBackend {
         self.device
     }
 
+    pub(crate) fn start_session(&mut self) -> Result<()> {
+        let child = Command::new(&self.runner)
+            .arg("--session")
+            .arg(&self.detector)
+            .arg(&self.recognizer)
+            .env("WEAVON_OCR_DEVICE", self.device.name())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| Failure::Backend(format!("The ONNX runner did not start. {e}")))?;
+        self.session = Some(Session(child));
+        Ok(())
+    }
+
     fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor> {
         let frame = input.encode();
-        let attempt = |backend: &Self| {
+        let attempt = |backend: &mut Self| {
             let path = match model {
                 Model::Detection => &backend.detector,
                 Model::Recognition => &backend.recognizer,
             };
-            let output = backend.invoke(path, &frame)?;
+            let output = match &mut backend.session {
+                Some(session) => session.request(model, &frame).map_err(|error| {
+                    Failure::Backend(format!("The ONNX session failed. {error}"))
+                })?,
+                None => backend.invoke(path, &frame)?,
+            };
             let valid = match (model, output.dims()) {
                 (Model::Detection, [1, 1, _, _]) => true,
                 (Model::Recognition, [count, _, classes]) => {
@@ -222,6 +301,9 @@ impl OnnxBackend {
                     self.device.name()
                 );
                 self.device = Device::Cpu;
+                if self.session.take().is_some() {
+                    self.start_session()?;
+                }
                 attempt(self)
             }
             result => result,
@@ -320,29 +402,46 @@ impl OcrBackend for OnnxBackend {
             return Ok(Vec::new());
         }
         let widest = lines.iter().map(LineTensor::width).max().unwrap_or(1);
-        let stride = 3 * LINE_HEIGHT * widest;
-        if lines.len() > MAX_VALUES / stride {
-            return Err(Failure::Limit(
-                "The lines are too large for one batch.".to_owned(),
-            ));
+        let mut order: Vec<usize> = (0..lines.len()).collect();
+        let bucket = |&i: &usize| lines[i].width().div_ceil(widest.div_ceil(4));
+        if self.width_buckets {
+            order.sort_by_key(bucket);
         }
-        let mut data = Vec::with_capacity(lines.len() * stride);
-        for line in lines {
-            for row in line.data().chunks_exact(line.width()) {
-                data.extend_from_slice(row);
-                data.resize(data.len() + widest - line.width(), 1.0);
+        let mut results = vec![None; lines.len()];
+        let classes = self.dictionary.class_count();
+        let mut remaining = MAX_VALUES;
+        let grouped = self.width_buckets;
+        for group in order.chunk_by(|a, b| !grouped || bucket(a) == bucket(b)) {
+            let width = group.iter().map(|&i| lines[i].width()).max().unwrap_or(1);
+            let stride = 3 * LINE_HEIGHT * width;
+            if group.len() > remaining / stride {
+                return Err(Failure::Limit(
+                    "The lines are too large for one page.".to_owned(),
+                ));
+            }
+            remaining -= group.len() * stride;
+            let mut data = Vec::with_capacity(group.len() * stride);
+            for &i in group {
+                let line = &lines[i];
+                for row in line.data().chunks_exact(line.width()) {
+                    data.extend_from_slice(row);
+                    data.resize(data.len() + width - line.width(), 1.0);
+                }
+            }
+            let input = Tensor {
+                dims: vec![group.len(), 3, LINE_HEIGHT, width],
+                data,
+            };
+            let output = self.run(Model::Recognition, &input)?;
+            let steps = output.dims[1];
+            for (&i, row) in group.iter().zip(output.data.chunks_exact(steps * classes)) {
+                results[i] = ClassProbs::new(steps, classes, row.to_vec());
             }
         }
-        let input = Tensor::new(vec![lines.len(), 3, LINE_HEIGHT, widest], data)
-            .ok_or_else(|| Failure::Limit("The lines are too large for one batch.".to_owned()))?;
-        let classes = self.dictionary.class_count();
-        let output = self.run(Model::Recognition, &input)?;
-        let steps = output.dims[1];
-        Ok(output
-            .data
-            .chunks_exact(steps * classes)
-            .filter_map(|chunk| ClassProbs::new(steps, classes, chunk.to_vec()))
-            .collect())
+        results
+            .into_iter()
+            .collect::<Option<_>>()
+            .ok_or_else(|| Failure::Backend("Missing recognition output.".to_owned()))
     }
 
     fn dictionary(&self) -> &Dictionary {
