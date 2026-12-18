@@ -17,7 +17,7 @@ import workflow_yaml
 LEDGER = ROOT / "tools/measure/size_ledger.py"
 CALL = '$(python -B tools/measure/dist_build.py rustflags "$TARGET")'
 OUTLINER = "-Cllvm-args=-enable-machine-outliner"
-SIZE_FLAG = re.compile(r"-Cllvm-args=\S+")
+SIZE_FLAG = re.compile(r"-C(?:llvm-args|force-frame-pointers)=\S+")
 BUILD_STEPS = {
     ".github/workflows/release.yml": "Build the stripped binary",
     ".github/workflows/benchmarks.yml": "Build stripped Weavon dist binary",
@@ -202,6 +202,24 @@ class PublishedBuildFlags(unittest.TestCase):
                        "x86_64-pc-windows-msvc"):
             with self.subTest(target=target):
                 self.assertNotIn(flag, measured_flags(target))
+
+    def test_apple_silicon_keeps_two_inline_stores_per_copy(self) -> None:
+        target = "aarch64-apple-darwin"
+        flag = "-Cllvm-args=-max-store-memcpy=2"
+        self.assertIn(flag, measured_flags(target))
+        self.assertNotIn(flag, dist_build.rustflags(target, without="apple-silicon-copies"))
+        self.assertNotIn(flag, measured_flags("aarch64-unknown-linux-gnu"))
+
+    def test_linux_x86_64_gnu_keeps_short_sequences_inline_with_frame_pointers(self) -> None:
+        flags = ("-Cforce-frame-pointers=yes", "-Cllvm-args=-outliner-benefit-threshold=12")
+        _, targets = build_step(".github/workflows/release.yml")
+        for target in targets:
+            measured = measured_flags(target)
+            without = dist_build.rustflags(target, without="linux-frame-pointers")
+            for flag in flags:
+                with self.subTest(target=target, flag=flag):
+                    self.assertEqual(flag in measured, target == "x86_64-unknown-linux-gnu")
+                    self.assertNotIn(flag, without)
 
     def test_the_x86_64_linux_release_turns_on_the_machine_outliner(self) -> None:
         run, _ = build_step(".github/workflows/release.yml")

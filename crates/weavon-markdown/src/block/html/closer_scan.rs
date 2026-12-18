@@ -270,7 +270,7 @@ impl<'a> CloserScan<'a> {
     /// Tells what the opening tag `tag` of the element `name` starts in the
     /// content of an element, as `Parser::html_element_block` reads it.
     fn nested(self, name: &str, tag: &str, markdown_inside: bool) -> Option<Nested> {
-        if !BLOCK_TAGS.contains(&name) {
+        if !weavon_ast::is_name!(name, in BLOCK_TAGS) {
             return None;
         }
         if name == "div" && self.ext(Extension::NativeDivs) {

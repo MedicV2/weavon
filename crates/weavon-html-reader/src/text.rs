@@ -506,7 +506,7 @@ impl<'a> std::ops::Deref for CleanAttrs<'a> {
 #[inline]
 fn clean_attr_key(key: &str) -> &str {
     match key.strip_prefix("data-") {
-        Some(rest) if HTML_ATTRIBUTES.binary_search(&rest).is_err() => rest,
+        Some(rest) if !weavon_ast::is_name!(rest, in HTML_ATTRIBUTES) => rest,
         _ if key == "xml:lang" => "lang",
         _ => key,
     }

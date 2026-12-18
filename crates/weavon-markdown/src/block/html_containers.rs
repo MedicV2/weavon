@@ -284,7 +284,7 @@ impl Cold<'_> {
         let Some((name, closing)) = html_tag_name(s) else {
             return Ok(None);
         };
-        if !BLOCK_TAGS.contains(&name.as_str()) {
+        if !weavon_ast::is_name!(name.as_str(), in BLOCK_TAGS) {
             return Ok(None);
         }
         if first.indent() > 0 && !is_mid_line_block_tag_name(s) {

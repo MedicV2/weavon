@@ -56,7 +56,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     fn match_delimited(&self, delimiters: &[Delimiter]) -> Result<DelimitedMatch, DelimiterMiss> {
         let mut tokens = self.scan().skip(1).peekable();
         let mut used = 0usize;
-        while tokens.next_if(|tok| tok.kind() == Kind::Space).is_some() {
+        while tokens.next_if(|tok| tok.tag() == KindTag::Space).is_some() {
             used += 1;
         }
         let (prefix, rest) = delimiters.split_first().ok_or(DelimiterMiss::Mismatch)?;
@@ -75,7 +75,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let mut argument = Vec::new();
             if delimiter.tokens.is_empty() {
                 if carry.is_none() {
-                    while tokens.next_if(|tok| tok.kind() == Kind::Space).is_some() {
+                    while tokens.next_if(|tok| tok.tag() == KindTag::Space).is_some() {
                         used += 1;
                     }
                 }
@@ -138,7 +138,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     let Some(&tok) = tokens.next() else {
                         return Err(DelimiterMiss::End(used));
                     };
-                    if self.restricted_inlines && tok.kind() == Kind::Par {
+                    if self.restricted_inlines && tok.tag() == KindTag::Par {
                         return Err(DelimiterMiss::Paragraph);
                     }
                     if nesting == 0 {
@@ -194,7 +194,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let grouped = self
             .tokens
             .get(start..start + used)
-            .is_none_or(|range| range.iter().any(|tok| tok.kind() == Kind::Open));
+            .is_none_or(|range| range.iter().any(|tok| tok.tag() == KindTag::Open));
         if in_input && !grouped {
             self.failed_delimiters.insert(key, (start, start + used));
         }
@@ -224,7 +224,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let grouped = self
             .tokens
             .get(start..start + examined)
-            .is_none_or(|range| range.iter().any(|tok| tok.kind() == Kind::Open));
+            .is_none_or(|range| range.iter().any(|tok| tok.tag() == KindTag::Open));
         if !ahead && in_input && !grouped {
             self.failed_arguments = Some((start, start + examined, found));
         }

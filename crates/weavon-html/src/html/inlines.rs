@@ -790,7 +790,7 @@ pub(crate) const MATH_ENVIRONMENTS: &[&str] = &[
 pub(super) fn starts_math_environment(text: &str) -> bool {
     text.strip_prefix("\\begin{")
         .and_then(|rest| rest.split_once('}'))
-        .is_some_and(|(name, _)| MATH_ENVIRONMENTS.binary_search(&name).is_ok())
+        .is_some_and(|(name, _)| weavon_ast::is_name!(name, in MATH_ENVIRONMENTS))
 }
 
 /// Selects an HTML element for the type of media in an image target.

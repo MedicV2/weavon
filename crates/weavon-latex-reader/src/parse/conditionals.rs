@@ -11,7 +11,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let flag = self
                 .ahead()
                 .skip(1)
-                .find(|tok| tok.kind() != Kind::Space)
+                .find(|tok| tok.tag() != KindTag::Space)
                 .and_then(|tok| self.tok_word(tok))
                 .and_then(|word| word.strip_prefix("if"))
                 .map(Text::from);
@@ -124,7 +124,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             };
             let in_true = else_at.is_none_or(|at| offset < at);
             let in_false = else_at.is_some_and(|at| offset > at);
-            let skipped = after_word && tok.kind() == Kind::Space;
+            let skipped = after_word && tok.tag() == KindTag::Space;
             after_word = Some(offset) == else_at || skipped;
             if !skipped && ((value && in_true) || (!value && in_false)) {
                 let mut next = tok;
@@ -167,7 +167,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         while self
             .tokens
             .get(after_fi)
-            .is_some_and(|tok| tok.kind() == Kind::Space)
+            .is_some_and(|tok| tok.tag() == KindTag::Space)
         {
             after_fi += 1;
         }
@@ -282,7 +282,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             while self
                 .tokens
                 .get(after_fi)
-                .is_some_and(|tok| tok.kind() == Kind::Space)
+                .is_some_and(|tok| tok.tag() == KindTag::Space)
             {
                 after_fi += 1;
             }
@@ -355,7 +355,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             .at(..at)
             .iter()
             .rev()
-            .find(|token| token.kind() != Kind::Space);
+            .find(|token| token.tag() != KindTag::Space);
         if let Some(prev) = previous {
             let ends_line = match prev.kind() {
                 Kind::Newline => true,
@@ -368,8 +368,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         if let Some(next) = self.tokens[at + 1..]
             .iter_mut()
-            .find(|token| token.kind() != Kind::Space)
-            && next.kind() == Kind::Newline
+            .find(|token| token.tag() != KindTag::Space)
+            && next.tag() == KindTag::Newline
         {
             next.set_kind(Kind::Par);
         }
@@ -459,7 +459,7 @@ pub(super) fn match_conditionals(
     let mut in_verb_comment = false;
     for (index, tok) in tokens.iter().enumerate() {
         if in_verb_comment {
-            if matches!(tok.kind(), Kind::Newline | Kind::Par) {
+            if matches!(tok.tag(), KindTag::Newline | KindTag::Par) {
                 in_verb_comment = false;
             }
             continue;

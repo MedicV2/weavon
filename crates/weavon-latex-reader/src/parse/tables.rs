@@ -9,7 +9,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         if name == "tabular*" {
             self.skip_spaces();
-            if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+            if !self
+                .peek_raw()
+                .is_some_and(|tok| tok.tag() == KindTag::Open)
+            {
                 return Err(Stop::Unexpected(
                     "Expected table column specification".into_text(),
                 ));
@@ -191,8 +194,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     .iter()
                     .find(|tok| {
                         !matches!(
-                            tok.kind(),
-                            Kind::Space | Kind::Newline | Kind::Par | Kind::Comment
+                            tok.tag(),
+                            KindTag::Space | KindTag::Newline | KindTag::Par | KindTag::Comment
                         )
                     })
                     .is_some_and(|tok| self.is_word(tok, "caption"));
@@ -293,7 +296,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                         if !starred
                             && cells.len() == 1
                             && cells.at(0).is_empty()
-                            && self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open)
+                            && self
+                                .peek_raw()
+                                .is_some_and(|tok| tok.tag() == KindTag::Open)
                         {
                             continue;
                         }
@@ -316,7 +321,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     if !starred
                         && cells.len() == 1
                         && cells.at(0).is_empty()
-                        && self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open)
+                        && self
+                            .peek_raw()
+                            .is_some_and(|tok| tok.tag() == KindTag::Open)
                     {
                         continue;
                     }
@@ -643,7 +650,7 @@ pub(super) fn read_token_group<'a>(
             _ if nesting == 0 => return,
             _ => {}
         }
-        if nesting != 1 || tok.kind() != Kind::Open {
+        if nesting != 1 || tok.tag() != KindTag::Open {
             read(tok);
         }
     }

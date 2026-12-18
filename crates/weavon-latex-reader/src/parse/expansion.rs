@@ -202,7 +202,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             if word && tok_text.starts_with(char::is_alphabetic) {
                 text.push(' ');
             }
-            word = tok.kind() == Kind::Word && tok_text.ends_with(char::is_alphabetic);
+            word = tok.tag() == KindTag::Word && tok_text.ends_with(char::is_alphabetic);
             text.push_str(tok_text);
         }
         Ok(text)
@@ -434,7 +434,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let recorded = self.recorders.mark();
             let call = self.take_call_origin();
             let token = self.bump();
-            if token.is_some_and(|tok| tok.kind() == Kind::Word) {
+            if token.is_some_and(|tok| tok.tag() == KindTag::Word) {
                 self.skip_word_spaces();
             }
             let arguments =
@@ -467,7 +467,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         };
         self.skip_word_spaces();
         let mut expanded = self.expand_tokens(vec![second])?;
-        if next.kind() == Kind::Word
+        if next.tag() == KindTag::Word
             && let Some(first) = expanded.first().copied()
             && first.kind() == Kind::Letters
             && self.tok_text(&first).chars().all(char::is_alphabetic)
@@ -602,7 +602,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let pool = &self.pool;
         for tok in &mut out {
             tok.depth = next_depth;
-            if tok.kind() == Kind::Word {
+            if tok.tag() == KindTag::Word {
                 if tok.is_word("bgroup", input, pool) {
                     tok.set_group_word(true);
                 } else if tok.is_word("egroup", input, pool) {
@@ -713,8 +713,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let opens_with_line_end = self.block_start
             && all
                 .iter()
-                .find(|token| token.kind() != Kind::Space)
-                .is_some_and(|token| token.kind() == Kind::Newline);
+                .find(|token| token.tag() != KindTag::Space)
+                .is_some_and(|token| token.tag() == KindTag::Newline);
         if !declaration && !opens_with_line_end {
             let open = self.synthetic(Kind::Open, "{")?;
             let close = self.synthetic(Kind::Close, "}")?;

@@ -235,7 +235,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             _ => Ok(None),
         };
         self.skip_spaces();
-        let has_keys_group = self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open);
+        let has_keys_group = self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open);
         let keys = self.citation_keys_text()?;
         if !has_keys_group && keys.is_empty() {
             self.recorders.discard();
@@ -410,7 +412,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// unexpanded control sequences and special TeX tokens as Pandoc does.
     pub(super) fn citation_keys_text(&mut self) -> R<Text> {
         self.skip_spaces();
-        if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+        if !self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open)
+        {
             return Ok(self.argument_source_text());
         }
         self.bump();
@@ -439,7 +444,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 }
                 _ => {
                     if let Some(tok) = self.bump()
-                        && tok.kind() != Kind::Comment
+                        && tok.tag() != KindTag::Comment
                     {
                         text.push_str(self.tok_text(&tok));
                     }
@@ -476,9 +481,12 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// longer than `MAX_OPTION_TOKENS` ends the command, so that a run of
     /// unclosed options is linear.
     fn key_group_ahead(&self) -> bool {
-        let mut tokens = self
-            .scan()
-            .skip_while(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment));
+        let mut tokens = self.scan().skip_while(|tok| {
+            matches!(
+                tok.tag(),
+                KindTag::Space | KindTag::Newline | KindTag::Comment
+            )
+        });
         for _ in 0..3 {
             match tokens.next().map(|tok| tok.kind()) {
                 Some(Kind::Open) => return true,
@@ -490,7 +498,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     let mut rest = tokens.clone().peekable();
                     while rest
                         .peek()
-                        .is_some_and(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline))
+                        .is_some_and(|tok| matches!(tok.tag(), KindTag::Space | KindTag::Newline))
                     {
                         rest.next();
                         tokens.next();

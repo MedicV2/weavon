@@ -81,8 +81,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                         }
                         while tokens.last().is_some_and(|tok| {
                             matches!(
-                                tok.kind(),
-                                Kind::Space | Kind::Newline | Kind::Par | Kind::Comment
+                                tok.tag(),
+                                KindTag::Space | KindTag::Newline | KindTag::Par | KindTag::Comment
                             )
                         }) {
                             tokens.pop();
@@ -135,7 +135,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let mut look = tokens.clone();
             let mut gap = 0usize;
             while look.peek().is_some_and(|tok| {
-                matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment)
+                matches!(
+                    tok.tag(),
+                    KindTag::Space | KindTag::Newline | KindTag::Comment
+                )
             }) {
                 look.next();
                 gap += 1;
@@ -157,17 +160,19 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     tokens.nth(end);
                     while tokens
                         .peek()
-                        .is_some_and(|tok| matches!(tok.kind(), Kind::Space))
+                        .is_some_and(|tok| matches!(tok.tag(), KindTag::Space))
                     {
                         tokens.next();
                     }
                 }
             }
         }
-        while tokens
-            .peek()
-            .is_some_and(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment))
-        {
+        while tokens.peek().is_some_and(|tok| {
+            matches!(
+                tok.tag(),
+                KindTag::Space | KindTag::Newline | KindTag::Comment
+            )
+        }) {
             tokens.next();
         }
         if tokens
@@ -187,7 +192,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if integer || decimal {
             let _ = tokens.next_if(is_digits);
         }
-        while tokens.next_if(|tok| tok.kind() == Kind::Space).is_some() {}
+        while tokens.next_if(|tok| tok.tag() == KindTag::Space).is_some() {}
         let Some(tok) = tokens.next() else {
             return false;
         };
@@ -359,7 +364,7 @@ fn append_measurement_unit(
     input: &str,
     pool: &TextPool,
 ) {
-    if !tokens.iter().any(|token| token.kind() == Kind::Word) {
+    if !tokens.iter().any(|token| token.tag() == KindTag::Word) {
         let mut tokens = tokens.iter().peekable();
         while let Some(token) = tokens.next() {
             match token.kind() {
@@ -375,7 +380,7 @@ fn append_measurement_unit(
                         value.push(if ch == '-' { '−' } else { ch });
                     }
                     let text = vec![Inline::Str(value)];
-                    out.push(if token.kind() == Kind::Sup {
+                    out.push(if token.tag() == KindTag::Sup {
                         Inline::Superscript(text)
                     } else {
                         Inline::Subscript(text)
@@ -389,7 +394,7 @@ fn append_measurement_unit(
     }
     let mut tokens = tokens
         .iter()
-        .filter(|tok| tok.kind() != Kind::Comment)
+        .filter(|tok| tok.tag() != KindTag::Comment)
         .peekable();
     let mut first = true;
     while tokens.peek().is_some() {
@@ -399,7 +404,7 @@ fn append_measurement_unit(
                 .is_some()
         };
         while tokens
-            .next_if(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Par))
+            .next_if(|tok| matches!(tok.tag(), KindTag::Space | KindTag::Newline | KindTag::Par))
             .is_some()
         {}
         if tokens.peek().is_none() {
@@ -479,7 +484,7 @@ fn unit_power<'a>(
     input: &str,
     pool: &TextPool,
 ) -> Text {
-    if tokens.next_if(|tok| tok.kind() == Kind::Open).is_none() {
+    if tokens.next_if(|tok| tok.tag() == KindTag::Open).is_none() {
         return tokens
             .next()
             .map_or_else(Text::default, |tok| text_from(tok.text(input, pool)));

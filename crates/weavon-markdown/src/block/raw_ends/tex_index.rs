@@ -296,7 +296,7 @@ const CHECKED_ENVIRONMENTS: &[&str] = &[
 /// `\end{center}` is one raw block, but not with a space after
 /// `\begin{center}`).
 pub(crate) fn checks_nesting(name: &str, after: &str) -> bool {
-    CHECKED_ENVIRONMENTS.binary_search(&name).is_ok()
+    weavon_ast::is_name!(name, in CHECKED_ENVIRONMENTS)
         && !(after.starts_with("\\begin{") || after.starts_with("\\end{"))
 }
 

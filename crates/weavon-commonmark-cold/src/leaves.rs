@@ -155,7 +155,7 @@ pub fn html_block_start(
         r.iter().take_while(|b| b.is_ascii_alphanumeric()).count()
     });
     let name = lower.get(name_start..name_start + name_len).unwrap_or("");
-    if BLOCK_TAGS.contains(&name) {
+    if weavon_ast::is_name!(name, in BLOCK_TAGS) {
         let after = bytes.get(name_start + name_len..).unwrap_or(&[]);
         if matches!(after.first(), None | Some(b' ' | b'\t' | b'>')) || after.starts_with(b"/>") {
             return Some(6);

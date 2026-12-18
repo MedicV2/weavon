@@ -41,7 +41,7 @@ impl<'a, 'c> Parser<'a, 'c> {
 
     #[inline]
     pub fn tok_word_cow(&self, tok: &Tok) -> Option<std::borrow::Cow<'a, str>> {
-        if tok.kind() != Kind::Word {
+        if tok.tag() != KindTag::Word {
             return None;
         }
         if tok.span.is_source() {
@@ -684,7 +684,7 @@ pub fn match_environments(tokens: &[Tok], input: &str, pool: &TextPool) -> HashS
     let mut open: HashMap<Text, Vec<usize>> = HashMap::new();
     let mut closed = HashSet::new();
     for (index, tok) in tokens.iter().enumerate() {
-        if tok.kind() != Kind::Word {
+        if tok.tag() != KindTag::Word {
             continue;
         }
         let begins = tok.is_word("begin", input, pool);
@@ -842,12 +842,12 @@ pub fn offset_line_column_in(
 }
 
 pub fn after_document(tokens: &[Tok], input: &str, pool: &TextPool) -> Option<usize> {
-    let first = tokens.iter().position(|tok| tok.kind() != Kind::Space)?;
+    let first = tokens.iter().position(|tok| tok.tag() != KindTag::Space)?;
     match tokens.get(first..first + 3)? {
         [open, name, close]
-            if open.kind() == Kind::Open
+            if open.tag() == KindTag::Open
                 && name.text(input, pool) == "document"
-                && close.kind() == Kind::Close =>
+                && close.tag() == KindTag::Close =>
         {
             Some(first + 3)
         }

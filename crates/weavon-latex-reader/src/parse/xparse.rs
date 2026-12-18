@@ -261,7 +261,7 @@ fn spec_tokens(tokens: Vec<Tok>, input: &str, pool: &TextPool) -> Vec<Tok> {
 
 fn spec_argument(tokens: &mut impl Iterator<Item = Tok>) -> Option<Vec<Tok>> {
     let token = tokens.find(|tok| !blank(tok))?;
-    if token.kind() != Kind::Open {
+    if token.tag() != KindTag::Open {
         return Some(vec![token]);
     }
     let mut level = 0usize;
@@ -318,8 +318,8 @@ impl ProcessorExt for Processor {
 
 fn blank(tok: &Tok) -> bool {
     matches!(
-        tok.kind(),
-        Kind::Space | Kind::Newline | Kind::Comment | Kind::Par
+        tok.tag(),
+        KindTag::Space | KindTag::Newline | KindTag::Comment | KindTag::Par
     )
 }
 
@@ -528,7 +528,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     let Some(tokens) = self.argument_tokens() else {
                         return Ok(None);
                     };
-                    if !parameter.long && tokens.iter().any(|tok| tok.kind() == Kind::Par) {
+                    if !parameter.long && tokens.iter().any(|tok| tok.tag() == KindTag::Par) {
                         return Ok(None);
                     }
                     Argument::Value(tokens)
@@ -608,7 +608,12 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         self.scan()
             .take(max)
             .enumerate()
-            .find(|(_, tok)| !matches!(tok.kind(), Kind::Space | Kind::Comment | Kind::Newline))
+            .find(|(_, tok)| {
+                !matches!(
+                    tok.tag(),
+                    KindTag::Space | KindTag::Comment | KindTag::Newline
+                )
+            })
             .filter(|(_, tok)| marker.matches_marker(tok, self.input, &self.pool))
             .map(|(gap, _)| gap)
     }
@@ -665,7 +670,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let Some(&start) = self.peek_raw() else {
             return Ok(Vec::new());
         };
-        let text = if start.kind() == Kind::Open {
+        let text = if start.tag() == KindTag::Open {
             self.argument_source_text()
         } else {
             let start_text = self.tok_text(&start);
@@ -688,7 +693,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 text.push_str(&part);
                 if self
                     .peek_raw()
-                    .is_none_or(|tok| matches!(tok.kind(), Kind::Newline | Kind::Par))
+                    .is_none_or(|tok| matches!(tok.tag(), KindTag::Newline | KindTag::Par))
                 {
                     break;
                 }

@@ -71,9 +71,7 @@ pub(crate) fn write_with_slides(
         None
     };
     let mut writer = Html::new(options, version, context, min_level.unwrap_or(1));
-    if writer.native {
-        writer.taken_note_ids = Some(footnote_like_ids(&doc.blocks));
-    }
+    writer.note_source = &doc.blocks;
     let slides = format.map(|format| Slides {
         format,
         level: options
@@ -276,9 +274,7 @@ fn render_fragment(
         },
     );
     writer.registry = weavon_highlight::load_registry(options)?;
-    if writer.native {
-        writer.taken_note_ids = Some(footnote_like_ids(blocks));
-    }
+    writer.note_source = blocks;
     let width = match options.wrap_text {
         WrapOption::WrapAuto if !writer.epub() => usize::try_from(options.columns).ok(),
         _ => None,
@@ -473,9 +469,8 @@ pub(crate) struct Html<'a> {
     /// `true` in native mode: the writer renders callouts and tracked
     /// changes with their own elements. Compat mode keeps the Pandoc output.
     pub(crate) native: bool,
-    /// In native mode, the identifiers that a notes section must not take:
-    /// those of the document and those of the notes sections so far. Compat
-    /// mode has `None` and keeps the Pandoc identifiers.
+    /// The first notes section checks the identifiers of the entire document.
+    note_source: &'a [Block],
     taken_note_ids: Option<Vec<Text>>,
     /// Reusable buffer for MathML serialization across formulas.
     pub(crate) math_buf: String,
@@ -538,6 +533,7 @@ impl<'a> Html<'a> {
             code_blocks: 0,
             wrote_highlighting: false,
             native: options.native_features,
+            note_source: &[],
             taken_note_ids: None,
             math_buf: String::new(),
             code_buf: String::new(),

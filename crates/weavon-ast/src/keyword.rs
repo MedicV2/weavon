@@ -174,8 +174,14 @@ macro_rules! match_name {
 #[macro_export]
 macro_rules! is_name {
     ($key:expr, $($name:literal)|+ $(,)?) => {
-        $crate::match_name!($key, $($name)|+ => true, _ => false)
+        $crate::is_name!($key, in &[$($name),+])
     };
+    ($key:expr, in $names:expr $(,)?) => {{
+        const GROUPS: &[&[&str]] = &[$names];
+        const TABLE: $crate::keyword::Names =
+            $crate::keyword::pack::<{ $crate::keyword::size(GROUPS) }>(GROUPS).names();
+        TABLE.lookup($key) == 0
+    }};
 }
 
 #[cfg(test)]
@@ -218,6 +224,14 @@ mod tests {
         assert_eq!(result, 9);
         assert!(crate::is_name!("", ""));
         assert!(crate::is_name!("xy", "x" | "xy" | "xyz"));
+    }
+
+    #[test]
+    fn membership_accepts_unsorted_names_and_rejects_partial_matches() {
+        const TAGS: &[&str] = &["table", "h2", "tr", "hr", "td", "th", "h1", "h3", "heading"];
+        for name in TAGS.iter().copied().chain(["h", "tr ", "H2", "head", ""]) {
+            assert_eq!(crate::is_name!(name, in TAGS), TAGS.contains(&name));
+        }
     }
 
     #[test]

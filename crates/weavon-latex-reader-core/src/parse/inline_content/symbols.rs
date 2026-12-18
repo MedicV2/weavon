@@ -145,7 +145,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 out.push_str(NBSP);
                 while self
                     .peek_raw()
-                    .is_some_and(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline))
+                    .is_some_and(|tok| matches!(tok.tag(), KindTag::Space | KindTag::Newline))
                 {
                     self.bump();
                 }
@@ -154,7 +154,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             '\\' => {
                 self.skip_spaces();
                 if self.peek_raw().is_some_and(|tok| {
-                    tok.kind() == Kind::Par
+                    tok.tag() == KindTag::Par
                         && self.tok_text(tok).bytes().filter(|&b| b == b'\n').count() > 1
                 }) {
                     self.bump();
@@ -174,7 +174,9 @@ impl<'a, 'c> Parser<'a, 'c> {
             }
             '^' | '~'
                 if self.code_text > 0
-                    && self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Close) =>
+                    && self
+                        .peek_raw()
+                        .is_some_and(|tok| tok.tag() == KindTag::Close) =>
             {
                 out.push_char(c);
             }
@@ -187,11 +189,11 @@ impl<'a, 'c> Parser<'a, 'c> {
     pub(super) fn dollar_math(&mut self, out: &mut Inlines) -> R<()> {
         if self
             .peek_raw()
-            .is_some_and(|tok| tok.kind() == Kind::Dollar)
+            .is_some_and(|tok| tok.tag() == KindTag::Dollar)
         {
             if self.field.is_none()
                 && self.macros.is_empty()
-                && !self.scan().skip(1).any(|tok| tok.kind() == Kind::Dollar)
+                && !self.scan().skip(1).any(|tok| tok.tag() == KindTag::Dollar)
             {
                 self.bump();
                 out.push(Inline::Math(MathType::InlineMath, Text::default()));
@@ -201,7 +203,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             let text = self.math_until(|kind| kind == Kind::Dollar)?;
             if !self
                 .peek_raw()
-                .is_some_and(|tok| tok.kind() == Kind::Dollar)
+                .is_some_and(|tok| tok.tag() == KindTag::Dollar)
             {
                 return Err(self.unexpected());
             }
@@ -249,7 +251,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             if previous_word && tok.kind() == Kind::Letters {
                 text.push(' ');
             }
-            previous_word = tok.depth > 0 && tok.kind() == Kind::Word;
+            previous_word = tok.depth > 0 && tok.tag() == KindTag::Word;
             text.push_str(self.tok_text(&tok));
             if matches!(tok.kind(), Kind::Symbol(' ' | '\n' | '\t')) {
                 escaped_space_end = text.len();
@@ -281,7 +283,9 @@ impl<'a, 'c> Parser<'a, 'c> {
         };
         self.skip_spaces();
         self.expand()?;
-        let grouped = self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open);
+        let grouped = self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open);
         let tokens = self.argument_tokens().unwrap_or_default();
         let tokens = (self.cold.expand_tokens)(self, tokens)?;
         let ends = match_groups(&tokens);
@@ -293,10 +297,15 @@ impl<'a, 'c> Parser<'a, 'c> {
         }
         let tokens: Vec<_> = tokens.into_iter().skip(from).take(to - from).collect();
         if grouped
-            && tokens.first().is_some_and(|tok| tok.kind() == Kind::Space)
-            && !tokens
-                .iter()
-                .all(|tok| matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment))
+            && tokens
+                .first()
+                .is_some_and(|tok| tok.tag() == KindTag::Space)
+            && !tokens.iter().all(|tok| {
+                matches!(
+                    tok.tag(),
+                    KindTag::Space | KindTag::Newline | KindTag::Comment
+                )
+            })
         {
             out.append(Inlines(self.inlines_of(tokens)?));
             return Ok(());
@@ -326,7 +335,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             return Ok(());
         }
         let text = match tokens.as_slice() {
-            [tok] if tok.kind() == Kind::Word => {
+            [tok] if tok.tag() == KindTag::Word => {
                 let word = self.tok_word_cow(tok).unwrap_or_default();
                 if !grouped {
                     self.skip_word_spaces();

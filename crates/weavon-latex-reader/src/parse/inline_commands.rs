@@ -242,7 +242,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             "vbox" if self.raw_tex() => self.unknown_inline(source, out)?,
             "vbox" => {
                 self.skip_word_spaces();
-                if self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+                if self
+                    .peek_raw()
+                    .is_some_and(|tok| tok.tag() == KindTag::Open)
+                {
                     let mut content = self.argument_inlines_buf()?;
                     out.append_from(&mut content);
                     self.recycle_inlines(content);
@@ -540,7 +543,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         match self.peek_raw() {
             Some(tok) if matches!(tok.kind(), Kind::Verb { .. }) => {}
             Some(tok)
-                if matches!(tok.kind(), Kind::Newline | Kind::Par)
+                if matches!(tok.tag(), KindTag::Newline | KindTag::Par)
                     && self.tok_text(tok).starts_with('\n') =>
             {
                 return Err(self.error_at(tok, "unexpected \n"));
@@ -695,7 +698,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let mut saw_newline = false;
             if self
                 .peek_raw()
-                .is_some_and(|tok| matches!(tok.kind(), Kind::Newline | Kind::Par))
+                .is_some_and(|tok| matches!(tok.tag(), KindTag::Newline | KindTag::Par))
             {
                 self.bump();
                 self.skip_word_spaces();
@@ -712,7 +715,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                         closed = true;
                         break;
                     }
-                    if matches!(tok.kind(), Kind::Newline | Kind::Par) {
+                    if matches!(tok.tag(), KindTag::Newline | KindTag::Par) {
                         break;
                     }
                 }
@@ -741,7 +744,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     closed = true;
                     break;
                 }
-                if matches!(tok.kind(), Kind::Newline | Kind::Par) {
+                if matches!(tok.tag(), KindTag::Newline | KindTag::Par) {
                     break;
                 }
             }
@@ -753,11 +756,11 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         if had_option {
             match self.peek_raw() {
-                Some(tok) if tok.kind() == Kind::Newline => {
+                Some(tok) if tok.tag() == KindTag::Newline => {
                     self.bump();
                     self.skip_word_spaces();
                 }
-                Some(tok) if tok.kind() == Kind::Par => {
+                Some(tok) if tok.tag() == KindTag::Par => {
                     self.bump();
                     self.skip_word_spaces();
                     return match self.peek_raw() {
@@ -771,7 +774,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         if name == "mintinline" {
             match self.peek_raw() {
-                Some(tok) if tok.kind() == Kind::Open => {
+                Some(tok) if tok.tag() == KindTag::Open => {
                     self.bump();
                     if !self.skip_until_close_or_end() {
                         return self.ends_inside("unexpected end of input");
@@ -793,10 +796,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             } else {
                 "unexpected end of input"
             }),
-            Some(tok) if matches!(tok.kind(), Kind::Newline | Kind::Par) => {
+            Some(tok) if matches!(tok.tag(), KindTag::Newline | KindTag::Par) => {
                 Err(self.error_at(tok, "unexpected \n"))
             }
-            Some(tok) if tok.kind() == Kind::Space => Err(self.error_at(tok, "unexpected  ")),
+            Some(tok) if tok.tag() == KindTag::Space => Err(self.error_at(tok, "unexpected  ")),
             Some(tok) => {
                 let first = self.tok_first_text(tok);
                 if first.chars().next().is_some_and(char::is_alphanumeric) {

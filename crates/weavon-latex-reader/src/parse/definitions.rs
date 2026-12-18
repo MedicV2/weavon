@@ -91,7 +91,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let Some(mut target) = self.bump() else {
             return self.ends_inside("unexpected end of input");
         };
-        if target.kind() == Kind::Word {
+        if target.tag() == KindTag::Word {
             self.skip_word_spaces();
         }
         if self.field.is_some() {
@@ -127,7 +127,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
     fn def_definition(&mut self, command: &str, level: u32, global: bool) -> R<()> {
         let name = self.defined_name()?;
-        while self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Space) {
+        while self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Space)
+        {
             self.bump();
         }
         let mut parameters = 0;
@@ -375,7 +378,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let Some(tok) = self.bump() else {
             return;
         };
-        if tok.kind() != Kind::Verbatim {
+        if tok.tag() != KindTag::Verbatim {
             return;
         }
         let body = self.tok_text(&tok);

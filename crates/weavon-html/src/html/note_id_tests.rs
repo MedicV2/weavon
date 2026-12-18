@@ -79,6 +79,24 @@ fn native_notes_section_leaves_the_footnotes_identifier_to_the_heading() {
 }
 
 #[test]
+fn the_first_notes_section_reserves_identifiers_from_later_sections() {
+    let page = html(
+        vec![
+            heading("intro", "Intro"),
+            noted("Claim."),
+            heading("footnotes", "Footnotes"),
+        ],
+        true,
+        ReferenceLocation::EndOfSection,
+    );
+    assert_eq!(
+        ids(&page),
+        ["intro", "fnref1", "footnotes-1", "fn1", "footnotes"],
+        "{page}"
+    );
+}
+
+#[test]
 fn native_numbered_notes_sections_skip_taken_identifiers() {
     let blocks = || {
         vec![

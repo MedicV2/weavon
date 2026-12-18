@@ -345,36 +345,25 @@ pub fn line_break_opportunities_with(
     out
 }
 
-/// The scripts that need a complex shaper (reordering, conjuncts or mark
-/// positioning) that this crate does not have.
-const COMPLEX: &[(u32, u32, &str)] = &[
-    (0x0900, 0x097F, "Devanagari"),
-    (0x0980, 0x09FF, "Bengali"),
-    (0x0A00, 0x0A7F, "Gurmukhi"),
-    (0x0A80, 0x0AFF, "Gujarati"),
-    (0x0B00, 0x0B7F, "Oriya"),
-    (0x0B80, 0x0BFF, "Tamil"),
-    (0x0C00, 0x0C7F, "Telugu"),
-    (0x0C80, 0x0CFF, "Kannada"),
-    (0x0D00, 0x0D7F, "Malayalam"),
-    (0x0D80, 0x0DFF, "Sinhala"),
-    (0x0E00, 0x0E7F, "Thai"),
-    (0x0E80, 0x0EFF, "Lao"),
-    (0x0F00, 0x0FFF, "Tibetan"),
-    (0x1000, 0x109F, "Myanmar"),
-    (0x1780, 0x17FF, "Khmer"),
-    (0x19E0, 0x19FF, "Khmer"),
-    (0xA8E0, 0xA8FF, "Devanagari"),
-    (0xA9E0, 0xA9FF, "Myanmar"),
-    (0xAA60, 0xAA7F, "Myanmar"),
-];
-
 /// Returns the name of the script of `c` if that script needs a complex
 /// shaper (Indic and Southeast Asian scripts), else `None`.
 pub fn needs_complex_shaper(c: char) -> Option<&'static str> {
-    let cp = u32::from(c);
-    COMPLEX
-        .iter()
-        .find(|(lo, hi, _)| (*lo..=*hi).contains(&cp))
-        .map(|(_, _, name)| *name)
+    Some(match u32::from(c) {
+        0x0900..=0x097F | 0xA8E0..=0xA8FF => "Devanagari",
+        0x0980..=0x09FF => "Bengali",
+        0x0A00..=0x0A7F => "Gurmukhi",
+        0x0A80..=0x0AFF => "Gujarati",
+        0x0B00..=0x0B7F => "Oriya",
+        0x0B80..=0x0BFF => "Tamil",
+        0x0C00..=0x0C7F => "Telugu",
+        0x0C80..=0x0CFF => "Kannada",
+        0x0D00..=0x0D7F => "Malayalam",
+        0x0D80..=0x0DFF => "Sinhala",
+        0x0E00..=0x0E7F => "Thai",
+        0x0E80..=0x0EFF => "Lao",
+        0x0F00..=0x0FFF => "Tibetan",
+        0x1000..=0x109F | 0xA9E0..=0xA9FF | 0xAA60..=0xAA7F => "Myanmar",
+        0x1780..=0x17FF | 0x19E0..=0x19FF => "Khmer",
+        _ => return None,
+    })
 }

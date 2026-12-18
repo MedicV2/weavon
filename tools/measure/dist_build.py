@@ -74,6 +74,12 @@ SIZE_STEPS = (
     SizeStep("merge-functions", "x86_64-unknown-linux-gnu", MERGE_FUNCTIONS),
     SizeStep("apple-silicon-icf", "aarch64-apple-darwin", apple_icf),
     SizeStep("aarch64-outliner", "aarch64-", ("-Cllvm-args=-homogeneous-prolog-epilog", "-Cllvm-args=-machine-outliner-reruns=1")),
+    SizeStep("apple-silicon-copies", "aarch64-apple-darwin", ("-Cllvm-args=-max-store-memcpy=2",)),
+    SizeStep(
+        "linux-frame-pointers",
+        "x86_64-unknown-linux-gnu",
+        ("-Cforce-frame-pointers=yes", "-Cllvm-args=-outliner-benefit-threshold=12"),
+    ),
     SizeStep("x86-64-linux-outliner", "x86_64-unknown-linux-", ("-Cllvm-args=-enable-machine-outliner",)),
 )
 

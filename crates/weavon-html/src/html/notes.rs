@@ -126,23 +126,20 @@ impl Html<'_> {
         })
     }
 
-    /// Returns the prefixed identifier of a notes section: `wanted`, as
-    /// Pandoc writes it, when no element has it. Else native mode takes the
-    /// first free `footnotes-N`, so that a heading keeps its identifier.
-    fn notes_section_id(&mut self, wanted: String) -> String {
-        let id = match &mut self.taken_note_ids {
-            None => wanted,
-            Some(taken) => {
-                let mut id = wanted;
-                let mut number = 0;
-                while taken.iter().any(|used| *used == id) {
-                    number += 1;
-                    id = weavon_ast::join_text!("footnotes-", number);
-                }
-                taken.push(weavon_core::shared::text_from(id.as_str()));
-                id
+    /// In native mode, use the first free `footnotes-N` if a document
+    /// element or an earlier notes section already uses `id`.
+    fn notes_section_id(&mut self, mut id: String) -> String {
+        if self.native {
+            let taken = self
+                .taken_note_ids
+                .get_or_insert_with(|| footnote_like_ids(self.note_source));
+            let mut number = 0;
+            while taken.iter().any(|used| *used == id) {
+                number += 1;
+                id = weavon_ast::join_text!("footnotes-", number);
             }
-        };
+            taken.push(weavon_core::shared::text_from(id.as_str()));
+        }
         self.prefixed(&id)
     }
 

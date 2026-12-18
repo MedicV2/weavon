@@ -9,8 +9,8 @@ impl<'a, 'c> Parser<'a, 'c> {
         self.skip_spaces();
         let first_non_blank = self.scan().find(|tok| {
             !matches!(
-                tok.kind(),
-                Kind::Par | Kind::Space | Kind::Newline | Kind::Comment
+                tok.tag(),
+                KindTag::Par | KindTag::Space | KindTag::Newline | KindTag::Comment
             )
         });
         if first_non_blank.is_some_and(|tok| match tok.kind() {

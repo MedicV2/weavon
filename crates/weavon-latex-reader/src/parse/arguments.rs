@@ -9,7 +9,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// The blocks of a required argument, read in place.
     pub(super) fn argument_blocks(&mut self) -> R<Vec<Block>> {
         self.skip_spaces();
-        if self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+        if self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open)
+        {
             self.bump();
             self.skip_stream_noops();
             let blocks = if self.whole_group_after(0) {
@@ -28,7 +31,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 impl<'a, 'c> ColdRef<'_, 'a, 'c> {
     /// True for the line end at the end of the input.
     fn ends_input(&self, tok: &Tok) -> bool {
-        tok.kind() == Kind::Par && self.tok_text(tok) == "\n"
+        tok.tag() == KindTag::Par && self.tok_text(tok) == "\n"
     }
 
     pub(super) fn check_argument_slow(&self, name: &str, skip: usize) -> R<()> {
@@ -43,15 +46,16 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         }
         let mut tokens = self.scan().skip(skip).peekable();
         let blank = |tok: &&Tok| {
-            matches!(tok.kind(), Kind::Space)
-                || (!grammar.spaces_only && matches!(tok.kind(), Kind::Newline | Kind::Comment))
+            matches!(tok.tag(), KindTag::Space)
+                || (!grammar.spaces_only
+                    && matches!(tok.tag(), KindTag::Newline | KindTag::Comment))
         };
         if grammar.star {
             // Pandoc reads the star of `\label` also after spaces.
             let mut after_star = tokens.clone();
             if name == "label" {
                 while after_star
-                    .next_if(|tok| tok.kind() == Kind::Space)
+                    .next_if(|tok| tok.tag() == KindTag::Space)
                     .is_some()
                 {}
             }
@@ -151,7 +155,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             }
             return self.ends_inside(grammar.at_end);
         };
-        if tok.kind() == Kind::Par
+        if tok.tag() == KindTag::Par
             && (!grammar.spaces_only
                 || (grammar.options == ArgumentOptions::Graphics && options > 0))
         {
@@ -185,10 +189,12 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             }
             ArgumentRule::Name if is_name(tok) => return Ok(()),
             ArgumentRule::NameOrGroup if is_name(tok) => return Ok(()),
-            ArgumentRule::NameOrGroup if tok.kind() == Kind::Open => {
+            ArgumentRule::NameOrGroup if tok.tag() == KindTag::Open => {
                 let blank = |tok: &&Tok| {
-                    matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment)
-                        || self.ends_input(tok)
+                    matches!(
+                        tok.tag(),
+                        KindTag::Space | KindTag::Newline | KindTag::Comment
+                    ) || self.ends_input(tok)
                 };
                 while tokens.next_if(blank).is_some() {}
                 let Some(inner) = tokens.next() else {
@@ -200,7 +206,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
                     let Some(after) = tokens.next() else {
                         return Ok(());
                     };
-                    if after.kind() == Kind::Close {
+                    if after.tag() == KindTag::Close {
                         return Ok(());
                     }
                     tok = after;
@@ -208,7 +214,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             }
             _ => {}
         }
-        if self.expands(tok) || (matches!(tok.kind(), Kind::Par) && !grammar.spaces_only) {
+        if self.expands(tok) || (matches!(tok.tag(), KindTag::Par) && !grammar.spaces_only) {
             return Ok(());
         }
         if let Some((call, origin, with_note)) = &self.expansion_call {
@@ -221,7 +227,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             _ => text_from(tok_text),
         };
         if kind(tok) == Kind::Word
-            && let Some(space) = tokens.next().filter(|next| next.kind() == Kind::Space)
+            && let Some(space) = tokens.next().filter(|next| next.tag() == KindTag::Space)
         {
             shown.push_str(self.tok_text(space));
         }
@@ -236,8 +242,8 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         let mut tokens = self.scan().peekable();
         if allow_gap {
             let blank = |tok: &&Tok| {
-                matches!(tok.kind(), Kind::Space)
-                    || (!spaces_only && matches!(tok.kind(), Kind::Newline | Kind::Comment))
+                matches!(tok.tag(), KindTag::Space)
+                    || (!spaces_only && matches!(tok.tag(), KindTag::Newline | KindTag::Comment))
             };
             while tokens.next_if(blank).is_some() {}
         }
@@ -247,10 +253,10 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             }
             return self.ends_inside("unexpected ()");
         };
-        if tok.kind() == Kind::Open || self.expands(tok) {
+        if tok.tag() == KindTag::Open || self.expands(tok) {
             return Ok(());
         }
-        if tok.kind() == Kind::Par && allow_gap && !spaces_only {
+        if tok.tag() == KindTag::Par && allow_gap && !spaces_only {
             if !self.tok_text(tok).contains("\n\n") && tokens.next().is_none() {
                 return self.ends_inside("unexpected ()");
             }
@@ -269,8 +275,8 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             Kind::Comment => tok_text.trim_end_matches('\n').into_text(),
             _ => text_from(tok_text),
         };
-        if tok.kind() == Kind::Word
-            && let Some(space) = tokens.next().filter(|next| next.kind() == Kind::Space)
+        if tok.tag() == KindTag::Word
+            && let Some(space) = tokens.next().filter(|next| next.tag() == KindTag::Space)
         {
             shown.push_str(self.tok_text(space));
         }
@@ -462,7 +468,12 @@ fn graphics_option_misfit<'t>(
         let input_ends = tokens.clone().nth(MAX_OPTION_TOKENS).is_none();
         input_ends.then_some(Misfit::End(message))
     };
-    let blank = |tok: &&Tok| matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment);
+    let blank = |tok: &&Tok| {
+        matches!(
+            tok.tag(),
+            KindTag::Space | KindTag::Newline | KindTag::Comment
+        )
+    };
     let is_key = |tok: &&Tok| matches!(tok.kind(), Kind::Letters | Kind::Other('-') | Kind::Sub);
     let mut tokens = tokens.clone().take(MAX_OPTION_TOKENS).peekable();
     let at_end = |rest: &std::iter::Peekable<_>| {
@@ -489,7 +500,7 @@ fn graphics_option_misfit<'t>(
             .is_some()
         {
             while tokens.next_if(blank).is_some() {}
-            let braced = tokens.peek().is_some_and(|tok| tok.kind() == Kind::Open);
+            let braced = tokens.peek().is_some_and(|tok| tok.tag() == KindTag::Open);
             let mut empty = true;
             loop {
                 if at_end(&tokens) {

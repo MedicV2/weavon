@@ -107,7 +107,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 Some(tok) if self.is_word(tok, "end") => {
                     return Err(self.error_at(tok, "unexpected \\end"));
                 }
-                Some(tok) if tok.kind() == Kind::Open => {
+                Some(tok) if tok.tag() == KindTag::Open => {
                     self.bump();
                     if !self.tokens_until_close_or_end().1 {
                         self.ends_inside("unexpected ()")?;
@@ -136,11 +136,14 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 look.next();
             }
             while look.peek().is_some_and(|tok| {
-                matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment)
+                matches!(
+                    tok.tag(),
+                    KindTag::Space | KindTag::Newline | KindTag::Comment
+                )
             }) {
                 look.next();
             }
-            if look.peek().is_some_and(|tok| tok.kind() == Kind::Open) {
+            if look.peek().is_some_and(|tok| tok.tag() == KindTag::Open) {
                 look.next();
                 let mut depth = 1usize;
                 for tok in look.by_ref() {
@@ -157,13 +160,13 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 }
                 while look.peek().is_some_and(|tok| {
                     matches!(
-                        tok.kind(),
-                        Kind::Space | Kind::Newline | Kind::Comment | Kind::Par
+                        tok.tag(),
+                        KindTag::Space | KindTag::Newline | KindTag::Comment | KindTag::Par
                     )
                 }) {
                     look.next();
                 }
-                look.peek().is_none_or(|tok| tok.kind() == Kind::Open)
+                look.peek().is_none_or(|tok| tok.tag() == KindTag::Open)
             } else {
                 true
             }
@@ -223,7 +226,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         // Pandoc reads one token as the caption, and a `}` is not one.
         match self.peek_raw() {
             None => self.ends_inside("unexpected end of input")?,
-            Some(tok) if !self.native_features && tok.literal_kind() == Kind::Close => {
+            Some(tok) if !self.native_features && tok.literal_tag() == KindTag::Close => {
                 return Err(self.error_at(tok, "unexpected }"));
             }
             Some(_) => {}
@@ -363,7 +366,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         if matches!(
             self.scan()
-                .find(|tok| tok.kind() != Kind::Space)
+                .find(|tok| tok.tag() != KindTag::Space)
                 .map(|tok| tok.kind()),
             None | Some(Kind::Newline | Kind::Par)
         ) && let [Inline::RawInline(b)] = content.0.as_mut_slice()
@@ -449,7 +452,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         self.skip_spaces();
         if !self
             .peek_raw()
-            .is_some_and(|tok| tok.literal_kind() == Kind::Open)
+            .is_some_and(|tok| tok.literal_tag() == KindTag::Open)
         {
             self.argument_tokens();
             return Ok(true);
@@ -628,7 +631,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
     fn author_meta_value(&mut self) -> R<MetaValue> {
         self.skip_spaces();
-        if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+        if !self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open)
+        {
             let tokens = self.argument_tokens().unwrap_or_default();
             if tokens.is_empty() {
                 return Ok(MetaValue::MetaList(Vec::new()));
@@ -667,14 +673,19 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let mut idx = 0usize;
         while idx < tokens.len() {
             let tok = tokens[idx];
-            if after_and && matches!(tok.kind(), Kind::Space | Kind::Newline | Kind::Comment) {
+            if after_and
+                && matches!(
+                    tok.tag(),
+                    KindTag::Space | KindTag::Newline | KindTag::Comment
+                )
+            {
                 idx += 1;
                 continue;
             }
             if tok.is_word("and", self.input, &self.pool) {
                 let trailing_space = tokens
                     .get(idx + 1)
-                    .is_some_and(|next| next.kind() == Kind::Space);
+                    .is_some_and(|next| next.tag() == KindTag::Space);
                 let msg = if trailing_space {
                     "unexpected \\and "
                 } else {
@@ -783,11 +794,13 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             self.skip_spaces();
         }
         let argument = if self.native_features
-            && self.peek_raw().is_some_and(|tok| tok.kind() != Kind::Open)
+            && self
+                .peek_raw()
+                .is_some_and(|tok| tok.tag() != KindTag::Open)
         {
             self.bare_file_name()
         } else {
-            self.argument_text_with(false, |tok| tok.kind() != Kind::Comment)?
+            self.argument_text_with(false, |tok| tok.tag() != KindTag::Comment)?
         };
         if self.field.is_some() {
             return Ok(());
@@ -849,16 +862,19 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         self.pool
             .commit_source_tokens(&path, &text, &temp_pool, &mut tokens)?;
-        if tokens.last().is_some_and(|tok| tok.kind() == Kind::Newline) {
+        if tokens
+            .last()
+            .is_some_and(|tok| tok.tag() == KindTag::Newline)
+        {
             let merge = {
                 let mut look = self.scan().peekable();
                 let mut spaces = 0usize;
-                while look.peek().is_some_and(|tok| tok.kind() == Kind::Space) {
+                while look.peek().is_some_and(|tok| tok.tag() == KindTag::Space) {
                     look.next();
                     spaces += 1;
                 }
                 look.peek()
-                    .is_some_and(|tok| tok.kind() == Kind::Newline)
+                    .is_some_and(|tok| tok.tag() == KindTag::Newline)
                     .then_some(spaces)
             };
             if let Some(spaces) = merge {
@@ -904,8 +920,8 @@ impl Cold<'_, '_, '_> {
         let mut line_ends = 0;
         while let Some(tok) = self.peek_raw().filter(|tok| {
             matches!(
-                tok.kind(),
-                Kind::Space | Kind::Newline | Kind::Comment | Kind::Par
+                tok.tag(),
+                KindTag::Space | KindTag::Newline | KindTag::Comment | KindTag::Par
             )
         }) {
             line_ends += self.tok_text(tok).matches('\n').count();
@@ -919,7 +935,7 @@ impl Cold<'_, '_, '_> {
             })?;
         }
         let tokens = self.argument_tokens().unwrap_or_default();
-        if let Some(blank) = tokens.iter().find(|tok| tok.kind() == Kind::Par) {
+        if let Some(blank) = tokens.iter().find(|tok| tok.tag() == KindTag::Par) {
             // Pandoc stops at the line after the first blank line.
             let (line, _) = self.tok_position(blank);
             self.stop_at(line + 2, 1, "unexpected ()")?;

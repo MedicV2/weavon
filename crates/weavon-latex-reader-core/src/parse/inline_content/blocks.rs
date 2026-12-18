@@ -345,7 +345,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 let expecting = format!("expecting \\end{{{name}}}");
                 self.skip_spaces();
                 match self.peek_raw() {
-                    Some(tok) if tok.kind() != Kind::Open => self.error_at(
+                    Some(tok) if tok.tag() != KindTag::Open => self.error_at(
                         tok,
                         &format!("unexpected {}\n{expecting}", self.tok_first_text(tok)),
                     ),
@@ -389,7 +389,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         let mut before = after_word;
         for _ in 0..len {
             match self.bump() {
-                Some(tok) if before && tok.kind() == Kind::Space => {
+                Some(tok) if before && tok.tag() == KindTag::Space => {
                     let text = self.tok_text_cow(&tok);
                     self.overlay_spaces.push_str(&text);
                 }
@@ -416,7 +416,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         let mut tokens = self.scan().skip(skip).peekable();
         let mut spaces = 0;
         if after_word {
-            while tokens.next_if(|tok| tok.kind() == Kind::Space).is_some() {
+            while tokens.next_if(|tok| tok.tag() == KindTag::Space).is_some() {
                 spaces += 1;
             }
         }

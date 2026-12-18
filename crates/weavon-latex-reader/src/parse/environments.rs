@@ -371,7 +371,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                         self.skip_options()?;
                         self.commit_body();
                         self.skip_blank();
-                        if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+                        if !self
+                            .peek_raw()
+                            .is_some_and(|tok| tok.tag() == KindTag::Open)
+                        {
                             return Err(self.unexpected_word());
                         }
                     }
@@ -464,8 +467,13 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if name == "minipage" {
             let comments = self
                 .scan()
-                .take_while(|tok| matches!(tok.kind(), Kind::Space | Kind::Comment | Kind::Newline))
-                .filter(|tok| tok.kind() == Kind::Comment)
+                .take_while(|tok| {
+                    matches!(
+                        tok.tag(),
+                        KindTag::Space | KindTag::Comment | KindTag::Newline
+                    )
+                })
+                .filter(|tok| tok.tag() == KindTag::Comment)
                 .count();
             if comments < 2 {
                 if self.bracket_gap().is_some() {
@@ -474,7 +482,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 } else {
                     self.skip_spaces();
                 }
-                if self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+                if self
+                    .peek_raw()
+                    .is_some_and(|tok| tok.tag() == KindTag::Open)
+                {
                     self.argument_tokens();
                 }
             }
@@ -526,8 +537,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 .scan()
                 .find(|tok| {
                     !matches!(
-                        tok.kind(),
-                        Kind::Par | Kind::Space | Kind::Newline | Kind::Comment
+                        tok.tag(),
+                        KindTag::Par | KindTag::Space | KindTag::Newline | KindTag::Comment
                     )
                 })
                 .is_some_and(|tok| tok.kind() == Kind::Other('['))
@@ -601,7 +612,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             if name == "description" && term.is_none() && in_item {
                 let mut gap = self.scan().peekable();
                 skip_option_gap(&mut gap, usize::MAX);
-                if gap.peek().is_some_and(|tok| tok.kind() == Kind::Par) {
+                if gap.peek().is_some_and(|tok| tok.tag() == KindTag::Par) {
                     return Err(Stop::Unexpected("Expected description term".into_text()));
                 }
             }
@@ -667,7 +678,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let mut texts = Vec::new();
         for _ in 0..2 {
             self.skip_spaces();
-            if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+            if !self
+                .peek_raw()
+                .is_some_and(|tok| tok.tag() == KindTag::Open)
+            {
                 return Ok(Counter::Other);
             }
             texts.push(self.argument_text()?);
@@ -1026,11 +1040,12 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             tokens.nth(end);
             skip_option_gap(&mut tokens, usize::MAX);
         }
-        if tokens.peek().is_none_or(|tok| tok.kind() != Kind::Open) {
+        if tokens.peek().is_none_or(|tok| tok.tag() != KindTag::Open) {
             return false;
         }
         read_token_group(&mut tokens, |_| {});
         skip_option_gap(&mut tokens, usize::MAX);
-        tokens.peek().is_some_and(|tok| tok.kind() == Kind::Open) && self.tokens_hold_block(tokens)
+        tokens.peek().is_some_and(|tok| tok.tag() == KindTag::Open)
+            && self.tokens_hold_block(tokens)
     }
 }

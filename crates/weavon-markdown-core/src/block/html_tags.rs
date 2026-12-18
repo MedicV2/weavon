@@ -306,7 +306,7 @@ pub fn html_comment_or_pi_len(s: &str) -> Option<usize> {
 pub fn is_block_tag_name(s: &str) -> bool {
     let mut buf = [0u8; 24];
     ascii_tag_name_lower(s, &mut buf).is_some_and(|(name, _)| {
-        BLOCK_TAGS.contains(&name) && !NON_INTERRUPTING_TAGS.contains(&name)
+        weavon_ast::is_name!(name, in BLOCK_TAGS) && !NON_INTERRUPTING_TAGS.contains(&name)
     })
 }
 
@@ -315,7 +315,7 @@ pub fn is_block_tag_name(s: &str) -> bool {
 pub fn is_mid_line_block_tag_name(s: &str) -> bool {
     let mut buf = [0u8; 24];
     ascii_tag_name_lower(s, &mut buf).is_some_and(|(name, closing)| {
-        BLOCK_TAGS.contains(&name)
+        weavon_ast::is_name!(name, in BLOCK_TAGS)
             && !NON_INTERRUPTING_TAGS.contains(&name)
             && !MID_LINE_INLINE_TAGS.contains(&name)
             && !(closing && name == "script")

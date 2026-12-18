@@ -266,8 +266,9 @@ impl<'a> CloserScan<'a> {
         // `    </div>`, `</div>` puts `</div>` in a code block).
         let orphan_block_close = self.ext(Extension::RawHtml)
             && block_tag_place
-            && html_tag_name(rest)
-                .is_some_and(|(n, closing)| closing && BLOCK_TAGS.contains(&n.as_str()));
+            && html_tag_name(rest).is_some_and(|(n, closing)| {
+                closing && weavon_ast::is_name!(n.as_str(), in BLOCK_TAGS)
+            });
         match tag_end {
             Some(end) if orphan_block_close && end.0 > j => {
                 st.literal_until = Some((

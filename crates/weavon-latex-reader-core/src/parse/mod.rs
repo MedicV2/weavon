@@ -852,7 +852,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         };
         match tok.kind() {
             Kind::Par | Kind::Newline if text.starts_with('\n') => "\n".into(),
-            Kind::Word | Kind::Par => match next.filter(|next| next.kind() == Kind::Space) {
+            Kind::Word | Kind::Par => match next.filter(|next| next.tag() == KindTag::Space) {
                 Some(space) => {
                     let mut out = weavon_core::shared::text_from(text);
                     out.push_str(self.tok_text(space));

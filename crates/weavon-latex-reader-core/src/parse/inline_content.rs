@@ -559,7 +559,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         };
         self.skip_overlay(true);
         let source = self.tok_text_cow(&tok);
-        if tok.kind() == Kind::Close {
+        if tok.tag() == KindTag::Close {
             return self.unknown_inline(&source, out);
         }
         self.context.hold_messages();
@@ -589,7 +589,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             && self
                 .ahead()
                 .nth(2)
-                .is_some_and(|tok| tok.kind() == Kind::Open)
+                .is_some_and(|tok| tok.tag() == KindTag::Open)
     }
 }
 

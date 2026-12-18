@@ -6,11 +6,11 @@
   "reference_record": "benchmarks/results/size-reference/4aad83e-macos-arm64.json",
   "measured_record": "benchmarks/results/0ce1977-macos-arm64.json",
   "targets": {
-    "aarch64-apple-darwin": {"budget": {"default": 10075248, "next": 10075248}, "goal": 9500000, "reference": 8979200, "issue": "I-SIZE-01"},
+    "aarch64-apple-darwin": {"budget": {"default": 10009584, "next": 10009584}, "goal": 9500000, "reference": 8979200, "issue": "I-SIZE-01"},
     "x86_64-apple-darwin": {"budget": {"default": 13800000, "next": 13800000}, "goal": 11821951, "reference": 11821952, "issue": "I-SIZE-01"},
     "aarch64-unknown-linux-gnu": {"budget": {"default": 10750000, "next": 10750000}, "goal": 9999999, "reference": 9195640, "issue": "I-SIZE-01"},
     "aarch64-unknown-linux-musl": {"budget": {"default": 10600000, "next": 10600000}, "goal": 9999999, "reference": 9076176, "issue": "I-SIZE-01"},
-    "x86_64-unknown-linux-gnu": {"budget": {"default": 12867552, "next": 12867552}, "goal": 12000000, "reference": 11938760, "issue": "I-SIZE-01"},
+    "x86_64-unknown-linux-gnu": {"budget": {"default": 12544000, "next": 12544000}, "goal": 12000000, "reference": 11938760, "issue": "I-SIZE-01"},
     "x86_64-unknown-linux-musl": {"budget": {"default": 13500000, "next": 13500000}, "goal": 12000000, "reference": 11821032, "issue": "I-SIZE-01"},
     "x86_64-pc-windows-msvc": {"budget": {"default": 14000000, "next": 14000000}, "goal": 12000000, "reference": 12153856, "issue": "I-SIZE-01"}
   },

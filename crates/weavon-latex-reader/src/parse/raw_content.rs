@@ -5,7 +5,7 @@ use weavon_core::shared::{IntoText, text_from};
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn verbatim(&mut self, name: &str) -> Option<Block> {
         let body = match self.peek_raw().copied() {
-            Some(tok) if tok.kind() == Kind::Verbatim => {
+            Some(tok) if tok.tag() == KindTag::Verbatim => {
                 self.bump();
                 self.tok_text_cow(&tok)
             }
@@ -47,7 +47,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         }
         // A word such as `\bgroup ` that holds its spaces takes no more.
         if !holds_spaces {
-            self.take_raw_while(consumed, |tok| tok.kind() == Kind::Space);
+            self.take_raw_while(consumed, |tok| tok.tag() == KindTag::Space);
         }
         if self
             .peek_raw()
@@ -100,7 +100,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn take_raw_flag(&mut self, consumed: &mut Vec<Tok>) -> Option<Text> {
         let (current, value) = self.flag_assignment(self.tok_word(self.peek_raw()?)?)?;
         self.take_raw(consumed);
-        self.take_raw_while(consumed, |tok| tok.kind() == Kind::Space);
+        self.take_raw_while(consumed, |tok| tok.tag() == KindTag::Space);
         Some(weavon_core::shared::text_owned(format!(
             r"\def\if{current}{{\if{value}}}"
         )))
@@ -116,7 +116,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if is_def {
             self.bump();
             while let Some(tok) = self.peek_raw() {
-                if tok.literal_kind() == Kind::Open {
+                if tok.literal_tag() == KindTag::Open {
                     break;
                 }
                 self.bump();
@@ -205,7 +205,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             self.round(&mut group_rounds)?;
             if self
                 .peek_raw()
-                .is_some_and(|tok| tok.literal_kind() == Kind::Open)
+                .is_some_and(|tok| tok.literal_tag() == KindTag::Open)
             {
                 self.bump();
                 if raw_tex {
@@ -333,7 +333,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// follows after spaces, or a command such as `\startdata`, or a block
     /// command.
     fn raw_blocks_end_ahead(&self) -> bool {
-        let mut ahead = self.scan().skip_while(|tok| tok.kind() == Kind::Space);
+        let mut ahead = self.scan().skip_while(|tok| tok.tag() == KindTag::Space);
         ahead.next().is_some_and(|tok| match tok.kind() {
             Kind::Par | Kind::Newline => true,
             Kind::Word => self.tok_word(tok).is_some_and(|name| {

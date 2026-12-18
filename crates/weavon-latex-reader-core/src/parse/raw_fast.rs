@@ -28,7 +28,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         let star = !after_overlay
             && self
                 .scan()
-                .find(|tok| !(skip_spaces && tok.kind() == Kind::Space))
+                .find(|tok| !(skip_spaces && tok.tag() == KindTag::Space))
                 .is_some_and(|tok| tok.kind() == Kind::Other('*'));
         let space = !after_overlay && self.space_after_expanded(source);
         if !star
@@ -291,7 +291,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             if self
                 .tokens
                 .get(self.position)
-                .is_some_and(|tok| tok.literal_kind() == Kind::Open)
+                .is_some_and(|tok| tok.literal_tag() == KindTag::Open)
             {
                 let mut p = self.position + 1;
                 let mut nesting = 0usize;
@@ -342,12 +342,12 @@ impl<'a, 'c> Parser<'a, 'c> {
     pub fn raw_dimension_tokens(&self) -> Option<usize> {
         let mut iter = self.scan().peekable();
         let mut count = 0usize;
-        while iter.next_if(|tok| tok.kind() == Kind::Space).is_some() {
+        while iter.next_if(|tok| tok.tag() == KindTag::Space).is_some() {
             count += 1;
         }
-        if iter.next_if(|tok| tok.kind() == Kind::Newline).is_some() {
+        if iter.next_if(|tok| tok.tag() == KindTag::Newline).is_some() {
             count += 1;
-            while iter.next_if(|tok| tok.kind() == Kind::Space).is_some() {
+            while iter.next_if(|tok| tok.tag() == KindTag::Space).is_some() {
                 count += 1;
             }
         }
@@ -444,7 +444,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     .scan()
                     .skip(offset + 1)
                     .take(end)
-                    .any(|tok| matches!(tok.kind(), Kind::Newline | Kind::Par))
+                    .any(|tok| matches!(tok.tag(), KindTag::Newline | KindTag::Par))
         })
     }
 }

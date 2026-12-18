@@ -125,7 +125,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     "url"
                         if parser
                             .peek_raw()
-                            .is_some_and(|t| t.literal_kind() == Kind::Open)
+                            .is_some_and(|t| t.literal_tag() == KindTag::Open)
                             && parser.next_group_has_no_backslash() =>
                     {
                         let url = parser.argument_text()?;
@@ -140,7 +140,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     "href"
                         if parser
                             .peek_raw()
-                            .is_some_and(|t| t.literal_kind() == Kind::Open)
+                            .is_some_and(|t| t.literal_tag() == KindTag::Open)
                             && parser.next_group_has_no_backslash() =>
                     {
                         let url = parser.argument_text()?;
@@ -188,7 +188,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             return Ok(());
         }
         if let Some(&tok) = self.peek_raw() {
-            if tok.kind() == Kind::Word {
+            if tok.tag() == KindTag::Word {
                 let source = self.tok_text_cow(&tok);
                 let name = source.strip_prefix('\\').unwrap_or(&source);
                 return self.inline_word(tok, &source, name, out, until);
@@ -316,7 +316,10 @@ impl<'a, 'c> Parser<'a, 'c> {
     fn block_in_argument(&mut self) -> Stop {
         self.bump();
         self.skip_word_spaces();
-        if self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
+        if self
+            .peek_raw()
+            .is_some_and(|tok| tok.tag() == KindTag::Open)
+        {
             let mut depth = self.depth;
             for tok in self.scan() {
                 match tok.kind() {

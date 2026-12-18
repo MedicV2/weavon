@@ -311,6 +311,31 @@ fn main_font() -> Vec<u8> {
 }
 
 #[test]
+fn complex_scripts_include_extensions_and_exclude_gaps() {
+    for (c, name) in [
+        ('\u{0900}', "Devanagari"),
+        ('\u{097F}', "Devanagari"),
+        ('\u{0980}', "Bengali"),
+        ('\u{19E0}', "Khmer"),
+        ('\u{A8FF}', "Devanagari"),
+        ('\u{A9E0}', "Myanmar"),
+        ('\u{AA7F}', "Myanmar"),
+    ] {
+        assert_eq!(needs_complex_shaper(c), Some(name));
+    }
+    for c in [
+        'A',
+        '\u{08FF}',
+        '\u{10A0}',
+        '\u{19DF}',
+        '\u{AA80}',
+        char::MAX,
+    ] {
+        assert_eq!(needs_complex_shaper(c), None);
+    }
+}
+
+#[test]
 fn parses_the_synthetic_font() {
     let data = main_font();
     let face = Face::parse(&data, &FontLimits::default()).expect("parse");
