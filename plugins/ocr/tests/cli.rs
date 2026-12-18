@@ -18,7 +18,7 @@ use weavon_ast::{Block, Pandoc};
 use weavon_core::byte_source::SliceSource;
 use weavon_core::pack::{PackBuilder, PackIndex, PackKind, PackName, SigningKey};
 use weavon_core::revision::Sha256Digest;
-use weavon_ocr::image::{Gray, Rect};
+use weavon_ocr::image::Gray;
 use weavon_ocr::selftest::text;
 
 mod pages;
@@ -63,7 +63,20 @@ impl Drop for Work {
 }
 
 fn run(args: &[&str], input: &[u8], page: Option<&str>) -> Output {
+    run_with_device(args, input, page, None)
+}
+
+fn run_with_device(
+    args: &[&str],
+    input: &[u8],
+    page: Option<&str>,
+    device: Option<&str>,
+) -> Output {
     let mut command = Command::new(PROGRAM);
+    command.env_remove("WEAVON_OCR_DEVICE");
+    if let Some(value) = device {
+        command.env("WEAVON_OCR_DEVICE", value);
+    }
     command
         .args(args)
         .stdin(Stdio::piped())
@@ -493,7 +506,23 @@ fn pack_check_accepts_a_good_pack_and_refuses_each_broken_rule() {
     assert!(String::from_utf8_lossy(&output.stdout).contains("ocr 5.0.0"));
 
     type Change = fn(&mut Vec<(&'static str, Vec<u8>, &'static str, &'static str)>);
-    let changes: [(&str, Change); 6] = [
+    let changes: [(&str, Change); 9] = [
+        ("a duplicate accelerator", |files| {
+            files[0].1.splice(
+                1..1,
+                br#""accelerators":["metal","metal"],"#.iter().copied(),
+            );
+        }),
+        ("an unknown accelerator", |files| {
+            files[0]
+                .1
+                .splice(1..1, br#""accelerators":["mps"],"#.iter().copied());
+        }),
+        ("a string instead of a device array", |files| {
+            files[0]
+                .1
+                .splice(1..1, br#""accelerators":"metal","#.iter().copied());
+        }),
         ("GPL weights", |files| files[2].2 = "GPL-3.0-only"),
         ("a runner with no notice", |files| files[1].3 = ""),
         ("a duplicate dictionary entry", |files| {
@@ -588,6 +617,7 @@ fn pack_check_verifies_a_signed_wvpk_file_against_the_signed_index() {
     assert_eq!(check(&changed_path, &root_key).status.code(), Some(5));
 }
 
+#[cfg(unix)]
 fn frame(dims: &[u32], values: &[f32]) -> Vec<u8> {
     let mut out = b"WOTR\x01".to_vec();
     out.push(dims.len() as u8);
@@ -621,7 +651,7 @@ fn the_onnx_runtime_gets_pp_ocr_tensors_and_its_output_decodes_to_text() {
     .unwrap();
     let mut page = Gray::new(200, 100, 255);
     page.fill(
-        Rect {
+        weavon_ocr::image::Rect {
             x0: 40,
             y0: 40,
             x1: 160,
@@ -1048,4 +1078,98 @@ fn weavon_extract_reads_jpeg_and_ccitt_scans_through_this_program() {
         let scan = work.put(name, scan);
         assert_layout_extract(&extract(&weavon, &work, &dict, &scan), "");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn the_pack_uses_only_declared_devices_and_retries_a_failed_model_on_cpu() {
+    let work = Work::new();
+    let mut files = pack_files("a\nb\n");
+    files[0]
+        .1
+        .splice(1..1, br#""accelerators":["metal"],"#.iter().copied());
+    files[1].1 = br#"#!/bin/sh
+dir=$(dirname "$0")/..
+name=$(basename "$1" .onnx)
+cat > "$dir/$name.in"
+echo "$name $WEAVON_OCR_DEVICE" >> "$dir/log"
+if [ "$WEAVON_OCR_DEVICE" = metal ] && [ -f "$dir/$name.fail" ]; then
+    [ -s "$dir/$name.fail" ] || exit 7
+    cat "$dir/$name.fail"
+    exit 0
+fi
+cat "$dir/$name.out"
+"#
+    .to_vec();
+    let dir = write_pack(&work, &files);
+    work.put("pack/det.out", frame(&[1, 1, 2, 2], &[1.0; 4]));
+    work.put("pack/rec.out", frame(&[1, 1, 4], &[0.0, 1.0, 0.0, 0.0]));
+    let input = pgm(&Gray::new(100, 100, 255));
+    let pack = dir.to_str().unwrap();
+    let invoke = |args: &[&str], device| {
+        work.put("pack/log", "");
+        let output = run_with_device(args, &input, None, device);
+        let log = fs::read_to_string(dir.join("log")).unwrap();
+        (output, log)
+    };
+    let read = |device: &str| invoke(&["--pack", pack, "--device", device], None);
+    let from_env = |device| invoke(&["--pack", pack], Some(device));
+    let (cpu, log) = read("cpu");
+    assert_eq!(blocks(&document(&cpu)), ["p a"]);
+    assert_eq!(log, "det cpu\nrec cpu\n");
+    assert_eq!(read("coreml").1, log);
+    assert_eq!(from_env("cpu").1, log);
+    assert_eq!(
+        invoke(&["--pack", pack, "--device=cpu"], Some("bad")).1,
+        log
+    );
+    assert_eq!(from_env("bad").0.status.code(), Some(2));
+    assert_eq!(read("bad").0.status.code(), Some(2));
+    let (auto, selected) = read("auto");
+    assert_eq!(auto.stdout, cpu.stdout);
+    assert_eq!(from_env("metal").1, selected);
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        assert_eq!(selected, "det metal\nrec metal\n");
+        for invalid in [
+            Vec::new(),
+            b"short".to_vec(),
+            frame(&[1, 1, 3], &[0.0; 3]),
+            frame(&[1, 0, 4], &[]),
+            frame(&[1, 1, 4], &[f32::NAN; 4]),
+            frame(&[1, 1, 4], &[1.5; 4]),
+        ] {
+            work.put("pack/rec.fail", invalid);
+            let (fallback, log) = read("metal");
+            assert_eq!(log, "det metal\nrec metal\nrec cpu\n");
+            assert_eq!(fallback.stdout, cpu.stdout);
+            assert!(String::from_utf8_lossy(&fallback.stderr).contains("CPU"));
+        }
+        work.put("pack/det.fail", frame(&[1, 1, 0, 0], &[]));
+        let (fallback, log) = read("auto");
+        assert_eq!(log, "det metal\ndet cpu\nrec cpu\n");
+        assert_eq!(fallback.stdout, cpu.stdout);
+    } else {
+        assert_eq!(selected, log);
+        assert_eq!(read("metal").1, log);
+    }
+    work.put("pack/det.out", b"broken");
+    let (failure, _) = read("auto");
+    assert_eq!(failure.status.code(), Some(6));
+    assert!(failure.stdout.is_empty());
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn a_changed_large_model_fails_the_pack_check() {
+    let work = Work::new();
+    let mut files = pack_files("a\nb\n");
+    files[2].1.resize(4 << 20, 0);
+    let dir = write_pack(&work, &files);
+    let args = ["pack-check", dir.to_str().unwrap()];
+    assert!(run(&args, b"", None).status.success());
+    files[2].1[1024] = 1;
+    work.put("pack/models/det.onnx", &files[2].1);
+    let output = run(&args, b"", None);
+    assert_eq!(output.status.code(), Some(5));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("SHA-256"));
 }

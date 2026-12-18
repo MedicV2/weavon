@@ -15,6 +15,7 @@
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::str::FromStr;
 
 use crate::backend::OcrBackend;
 use crate::ctc::{ClassProbs, Dictionary};
@@ -114,8 +115,48 @@ impl Tensor {
     }
 }
 
+/// The device requested from the ONNX runner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Device {
+    /// Use the CPU.
+    Cpu,
+    /// Use the WebGPU execution provider on Metal.
+    Metal,
+    /// Use the Core ML execution provider.
+    CoreMl,
+}
+
+impl Device {
+    /// Returns the name for the command line and the runner environment.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Metal => "metal",
+            Self::CoreMl => "coreml",
+        }
+    }
+}
+
+impl FromStr for Device {
+    type Err = String;
+
+    fn from_str(name: &str) -> std::result::Result<Self, String> {
+        [Self::Cpu, Self::Metal, Self::CoreMl]
+            .into_iter()
+            .find(|device| device.name() == name)
+            .ok_or_else(|| format!("Unknown OCR device {name:?}."))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Model {
+    Detection,
+    Recognition,
+}
+
 /// The backend that runs the PP-OCRv5 models through the runner of a pack.
 pub struct OnnxBackend {
+    pub(crate) device: Device,
     runner: PathBuf,
     detector: PathBuf,
     recognizer: PathBuf,
@@ -132,6 +173,7 @@ impl OnnxBackend {
         dictionary: Dictionary,
     ) -> OnnxBackend {
         OnnxBackend {
+            device: Device::Cpu,
             runner,
             detector,
             recognizer,
@@ -139,26 +181,71 @@ impl OnnxBackend {
         }
     }
 
-    fn run(&self, model: &Path, input: &Tensor) -> Result<Tensor> {
+    /// Returns the active device. A failed accelerator switches to the CPU.
+    pub fn device(&self) -> Device {
+        self.device
+    }
+
+    fn run(&mut self, model: Model, input: &Tensor) -> Result<Tensor> {
+        let frame = input.encode();
+        let attempt = |backend: &Self| {
+            let path = match model {
+                Model::Detection => &backend.detector,
+                Model::Recognition => &backend.recognizer,
+            };
+            let output = backend.invoke(path, &frame)?;
+            let valid = match (model, output.dims()) {
+                (Model::Detection, [1, 1, _, _]) => true,
+                (Model::Recognition, [count, _, classes]) => {
+                    *count == input.dims[0] && *classes == backend.dictionary.class_count()
+                }
+                _ => false,
+            };
+            if !valid || output.dims.contains(&0) {
+                return Err(Failure::Backend(format!(
+                    "The model {} gave an invalid output shape {:?}.",
+                    path.display(),
+                    output.dims
+                )));
+            }
+            if output.data.iter().any(|p| !(0.0..=1.0).contains(p)) {
+                return Err(Failure::Backend(
+                    "The ONNX model gave an invalid probability.".to_owned(),
+                ));
+            }
+            Ok(output)
+        };
+        match attempt(self) {
+            Err(error) if self.device != Device::Cpu => {
+                eprintln!(
+                    "weavon-ocr: {} failed. {error} Retrying on the CPU.",
+                    self.device.name()
+                );
+                self.device = Device::Cpu;
+                attempt(self)
+            }
+            result => result,
+        }
+    }
+
+    fn invoke(&self, model: &Path, frame: &[u8]) -> Result<Tensor> {
         let failed = |what: String| Failure::Backend(format!("The ONNX runner failed. {what}"));
         let mut child = Command::new(&self.runner)
             .arg(model)
+            .env("WEAVON_OCR_DEVICE", self.device.name())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|error| failed(format!("It did not start. {error}")))?;
-        let frame = input.encode();
         let (Some(mut stdin), Some(stdout), Some(stderr)) =
             (child.stdin.take(), child.stdout.take(), child.stderr.take())
         else {
             return Err(failed("Its pipes did not open.".to_owned()));
         };
         let limit = (6 + 4 * 255 + 4 * MAX_VALUES) as u64;
-        let (output, message) = std::thread::scope(|scope| {
-            scope.spawn(move || {
-                let _ = stdin.write_all(&frame);
-            });
+        let (write, output, message) = std::thread::scope(|scope| {
+            let writer = scope.spawn(move || stdin.write_all(frame));
             let errors = scope.spawn(move || {
                 let mut message = Vec::new();
                 let _ = stderr.take(64 << 10).read_to_end(&mut message);
@@ -166,7 +253,11 @@ impl OnnxBackend {
             });
             let mut output = Vec::new();
             let read = stdout.take(limit + 1).read_to_end(&mut output);
-            (read.map(|_| output), errors.join().unwrap_or_default())
+            (
+                writer.join(),
+                read.map(|_| output),
+                errors.join().unwrap_or_default(),
+            )
         });
         let status = child
             .wait()
@@ -174,6 +265,9 @@ impl OnnxBackend {
         let message = String::from_utf8_lossy(&message).trim().to_owned();
         if !status.success() {
             return Err(failed(format!("It exited with {status}. {message}")));
+        }
+        if !matches!(write, Ok(Ok(()))) {
+            return Err(failed("The input did not write.".to_owned()));
         }
         let output = output.map_err(|error| failed(format!("Its output did not read. {error}")))?;
         if output.len() as u64 > limit {
@@ -209,18 +303,13 @@ impl OcrBackend for OnnxBackend {
         let input = Tensor::new(vec![1, 3, th, tw], data).ok_or_else(|| {
             Failure::Limit("The page is too large for the detection model.".to_owned())
         })?;
-        let output = self.run(&self.detector, &input)?;
-        let &[1, 1, map_height, map_width] = output.dims() else {
-            return Err(Failure::Backend(format!(
-                "The detection model gave a tensor of shape {:?}, not [1, 1, H, W].",
-                output.dims()
-            )));
-        };
+        let output = self.run(Model::Detection, &input)?;
+        let (map_height, map_width) = (output.dims[2], output.dims[3]);
         Ok(ProbMap {
             width: map_width,
             height: map_height,
-            scale_x: width as f64 / map_width.max(1) as f64,
-            scale_y: height as f64 / map_height.max(1) as f64,
+            scale_x: width as f64 / map_width as f64,
+            scale_y: height as f64 / map_height as f64,
             unclip_ratio: UNCLIP_RATIO,
             data: output.data,
         })
@@ -231,7 +320,13 @@ impl OcrBackend for OnnxBackend {
             return Ok(Vec::new());
         }
         let widest = lines.iter().map(LineTensor::width).max().unwrap_or(1);
-        let mut data = Vec::with_capacity(lines.len() * 3 * LINE_HEIGHT * widest);
+        let stride = 3 * LINE_HEIGHT * widest;
+        if lines.len() > MAX_VALUES / stride {
+            return Err(Failure::Limit(
+                "The lines are too large for one batch.".to_owned(),
+            ));
+        }
+        let mut data = Vec::with_capacity(lines.len() * stride);
         for line in lines {
             for row in line.data().chunks_exact(line.width()) {
                 data.extend_from_slice(row);
@@ -240,23 +335,12 @@ impl OcrBackend for OnnxBackend {
         }
         let input = Tensor::new(vec![lines.len(), 3, LINE_HEIGHT, widest], data)
             .ok_or_else(|| Failure::Limit("The lines are too large for one batch.".to_owned()))?;
-        let output = self.run(&self.recognizer, &input)?;
         let classes = self.dictionary.class_count();
-        let &[count, steps, width] = output.dims() else {
-            return Err(Failure::Backend(format!(
-                "The recognition model gave a tensor of shape {:?}, not [N, T, C].",
-                output.dims()
-            )));
-        };
-        if count != lines.len() || width != classes {
-            return Err(Failure::Backend(format!(
-                "The recognition model gave {count} lines of {width} classes, not {} lines of {classes}.",
-                lines.len()
-            )));
-        }
+        let output = self.run(Model::Recognition, &input)?;
+        let steps = output.dims[1];
         Ok(output
             .data
-            .chunks_exact((steps * classes).max(1))
+            .chunks_exact(steps * classes)
             .filter_map(|chunk| ClassProbs::new(steps, classes, chunk.to_vec()))
             .collect())
     }

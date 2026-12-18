@@ -15,7 +15,7 @@ Weavon writes each scanned page to the standard input of `weavon-ocr` as a one-p
 ## Command line
 
 ```text
-weavon-ocr --pack DIR [--lang TAG] < PAGE
+weavon-ocr --pack DIR [--lang TAG] [--device auto|cpu|metal|coreml] < PAGE
 weavon-ocr --runtime reference --dict FILE < PAGE
 weavon-ocr pack-check DIR
 weavon-ocr pack-check FILE.wvpk --root-key HEX --index FILE --index-sig FILE
@@ -25,6 +25,7 @@ weavon-ocr self-test
 - `PAGE` is a PDF file, a PNG image, a JPEG image, or a binary PNM image (`P4`, `P5`, or `P6`). The program finds the format from the first bytes.
 - In a PDF file with more than one page, `WEAVON_OCR_PAGE` selects the page. The first page is 1. A one-page PDF file always gives its page, because Weavon sends one page with the number of the page in the original file.
 - `--lang` selects the recognizer of the pack for a language tag, for example `ja`. With no `--lang`, the first recognizer of `ocr.json` reads the page.
+- `--device` overrides `WEAVON_OCR_DEVICE`. Both apply only to `--pack`. The default is `auto`.
 - `--runtime reference` reads the reference glyphs with no model. The tests and the benchmark use it.
 - `self-test` reads a page of reference glyphs in 5 scripts through all the steps of the program.
 
@@ -37,7 +38,25 @@ weavon-ocr self-test
 | 5 | The pack does not pass a check. |
 | 6 | The ONNX runner failed or gave output of the wrong shape. |
 
-When the exit code is not 0, the standard output is empty and the standard error has one line that starts with `weavon-ocr:`.
+On failure, standard output is empty. Diagnostics start with `weavon-ocr:` on standard error.
+
+## Select a device
+
+On a Mac with Apple silicon, `auto` uses the first accelerator that the pack lists in `ocr.json`. Other machines and packs without that list use the CPU.
+
+| Device | ONNX Runtime execution provider |
+| --- | --- |
+| `cpu` | CPU only |
+| `metal` | WebGPU on Metal |
+| `coreml` | Core ML. The system selects the compute units. |
+
+For example, use this command to read a scan on the CPU.
+
+```sh
+weavon-ocr --pack PACK_DIR --device cpu < scan.png > scan.json
+```
+
+If you request an unavailable device, the program reports the change to CPU. If the accelerator fails, the program retries the same input once on the CPU. It also retries an invalid frame, shape or probability. The CPU then runs the remaining model calls. A CPU failure gives exit code 6. Pack errors still give exit code 5.
 
 ## Output
 
@@ -65,7 +84,8 @@ An OCR pack folder holds the files of the pack, `manifest.json`, and `ocr.json`.
 
 ```json
 {
-  "runtime": "bin/weavon-ocr-onnx",
+  "runtime": "bin/onnx.cjs",
+  "accelerators": ["metal"],
   "detector": "models/det.onnx",
   "recognizers": [
     {"languages": ["en", "zh-Hans", "zh-Hant", "ja"], "model": "models/rec.onnx", "dictionary": "dicts/ppocrv5.txt"},
@@ -83,12 +103,34 @@ An OCR pack folder holds the files of the pack, `manifest.json`, and `ocr.json`.
 - Each model starts as an ONNX model, and each dictionary passes the dictionary rules.
 - No language has two recognizers.
 - The runner is executable.
+- The optional `accelerators` array lists `metal` or `coreml` in preference order. Each name can occur once.
 
-Before a run, `--pack DIR` does the folder check again. A run also needs a pack target that agrees with the machine.
+Before a run, `--pack DIR` does the folder check again. A run also needs a pack target that agrees with the machine. On Apple silicon, the program uses `/usr/bin/openssl` to check the SHA-256 of large files. If the system tool fails, the Rust implementation checks the entire file.
 
 ## The ONNX runner
 
 The runner is a program in the pack, built against ONNX Runtime. `weavon-ocr` never loads ONNX Runtime into its own process. It starts the runner once for each model call as `RUNNER MODEL.onnx`, and writes one tensor frame to the standard input of the runner. The runner writes one tensor frame to standard output and exits with 0. When it fails, it exits with another code and writes a message to standard error.
+
+The runner gets `WEAVON_OCR_DEVICE` with a value of `cpu`, `metal` or `coreml`. The command and tensor format stay the same for CPU packs.
+
+### Build an Apple silicon pack
+
+The [pack runner](runner/onnx.cjs) uses the native Node.js binding of ONNX Runtime. The Rust build does not install Node.js, the binding or the models. The runner needs a local `node` on `PATH`. It makes no network requests.
+
+1. Copy `runner/onnx.cjs` into `bin/` in the pack. Give the file execute permission.
+2. Put `onnxruntime_binding.node` and `libonnxruntime.1.dylib` in the same folder. Use the matching macOS arm64 binaries from `onnxruntime-node` 1.31.1. The runner uses the native interface of that version.
+3. Set `runtime` and `accelerators` as in the example. Include each file, its SHA-256 and the necessary licence notices in the manifest.
+4. Run `weavon-ocr pack-check PACK_DIR`. Compare each language and accelerator with the CPU before you sign the pack.
+
+Core ML can change text and bounding boxes with some models. Include a device only when the comparison passes for all models in the pack. A valid tensor shape alone cannot establish equal accuracy. Repeat the comparison when you change a model or the runtime.
+
+```sh
+python3 plugins/ocr/runner/bench.py --bin PATH/weavon-ocr --pack PACK_DIR --device metal --lang en page1.png page2.png
+```
+
+The comparison uses the same pack for both devices. It requires text on each page. It checks the provider in both ONNX Runtime profiles during warmup. It then alternates the devices for five runs per page. It reports the median and range for the complete command. It rejects a fallback, a difference in text or layout, or a block confidence difference above 0.001. Use `--baseline PATH` to run the CPU comparison with an earlier binary.
+
+### Tensor frames
 
 A tensor frame has these parts, in this order.
 
@@ -102,6 +144,8 @@ A tensor frame has these parts, in this order.
 | --- | --- | --- |
 | Detection | `[1, 3, H, W]`. The page is scaled so that its longest side is 960 at most, and each side is a multiple of 32. The values are normalized with the ImageNet mean and standard deviation. | `[1, 1, H', W']`, the text probability of each pixel |
 | Recognition | `[N, 3, 48, W]`, all text lines of the page in one batch. Each value is `(gray / 255 - 0.5) / 0.5`. A shorter line is padded with paper. | `[N, T, C]`, the class probabilities of each time step. `C` is the class count of the dictionary. |
+
+The Metal runner splits a dynamic batch into groups of at most 16 lines. Each group keeps the padded width of the page batch. The runner writes the rows in their original order in one frame.
 
 The detection step uses the pixel threshold 0.3, the box threshold 0.6, and the unclip ratio 1.5.
 
@@ -132,7 +176,7 @@ The reference runtime reads a synthetic script with no model. The tests and the 
 - An image with more than 100,000,000 pixels gives exit code 4. A JPEG image that needs more memory to decode than `MAX_DECODE_BYTES` in `src/decode/mod.rs` also gives exit code 4.
 - The PNG decoder does not read interlaced images.
 - A table must have ruling lines. The program reads a table with no ruling lines as paragraphs.
-- The program starts the runner two times for each page, one time for each model. A runner that stays alive across pages would load each model one time for each document. That change needs a request loop in the runner protocol and one `weavon-ocr` process for all pages of `weavon extract`. It is a follow-up for the first build of the runner.
+- Each page needs a pack check and a new runner process for detection. A page with text boxes needs a second process for recognition. Each process loads its model.
 
 ## Build and test
 

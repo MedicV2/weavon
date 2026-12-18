@@ -8,12 +8,13 @@ use std::process::ExitCode;
 use weavon_ocr::backend::{OcrBackend, ReferenceBackend};
 use weavon_ocr::ctc::Dictionary;
 use weavon_ocr::error::{Failure, Result};
+use weavon_ocr::onnx::Device;
 use weavon_ocr::pack::{self, CheckedPack};
 use weavon_ocr::{read_page, selftest};
 
 const USAGE: &str = "\
 Usage:
-  weavon-ocr --pack DIR [--lang TAG] < PAGE
+  weavon-ocr --pack DIR [--lang TAG] [--device auto|cpu|metal|coreml] < PAGE
   weavon-ocr --runtime reference --dict FILE < PAGE
   weavon-ocr pack-check DIR
   weavon-ocr pack-check FILE.wvpk --root-key HEX --index FILE --index-sig FILE
@@ -21,7 +22,8 @@ Usage:
 
 PAGE is a one-page PDF file, a PNG image, a JPEG image or a binary PNM image.
 The program writes the page as Pandoc JSON. WEAVON_OCR_PAGE picks the page of
-a PDF file with more than one page.
+a PDF file with more than one page. --device overrides WEAVON_OCR_DEVICE.
+The default is auto. An unavailable accelerator selects the CPU.
 
 Exit codes: 0 success, 2 usage, 3 input, 4 limit, 5 pack, 6 backend.";
 
@@ -42,6 +44,7 @@ enum Runtime {
     Onnx {
         pack: PathBuf,
         language: Option<String>,
+        device: Option<Device>,
     },
     Reference(PathBuf),
 }
@@ -80,6 +83,7 @@ fn parse(args: Vec<OsString>) -> Result<Command> {
             "pack",
             "dict",
             "lang",
+            "device",
             "root-key",
             "index",
             "index-sig",
@@ -105,6 +109,7 @@ fn parse(args: Vec<OsString>) -> Result<Command> {
                 (None | Some("onnx"), Some(pack), None) => Runtime::Onnx {
                     pack: pack.into(),
                     language: take("lang"),
+                    device: device_option(take("device"))?,
                 },
                 (Some("reference"), None, Some(dict)) => Runtime::Reference(dict.into()),
                 _ => {
@@ -135,6 +140,21 @@ fn parse(args: Vec<OsString>) -> Result<Command> {
     match options.first() {
         Some((name, _)) => Err(usage(format!("The option --{name} does not apply here."))),
         None => Ok(command),
+    }
+}
+
+fn device_option(option: Option<String>) -> Result<Option<Device>> {
+    let value = match option {
+        Some(value) => value,
+        None => match std::env::var("WEAVON_OCR_DEVICE") {
+            Ok(value) => value,
+            Err(std::env::VarError::NotPresent) => return Ok(None),
+            Err(_) => return Err(Failure::Usage("WEAVON_OCR_DEVICE is not UTF-8.".to_owned())),
+        },
+    };
+    match value.as_str() {
+        "auto" => Ok(None),
+        name => name.parse().map(Some).map_err(Failure::Usage),
     }
 }
 
@@ -205,8 +225,22 @@ fn run() -> Result<()> {
         Command::Read(runtime) => {
             let page = page_number()?;
             let mut backend: Box<dyn OcrBackend> = match runtime {
-                Runtime::Onnx { pack, language } => {
-                    Box::new(pack::check_dir(&pack)?.backend(language.as_deref())?)
+                Runtime::Onnx {
+                    pack,
+                    language,
+                    device,
+                } => {
+                    let backend =
+                        pack::check_dir(&pack)?.backend_on(language.as_deref(), device)?;
+                    if let Some(requested) = device
+                        && requested != backend.device()
+                    {
+                        eprintln!(
+                            "weavon-ocr: {} is unavailable. Using the CPU.",
+                            requested.name()
+                        );
+                    }
+                    Box::new(backend)
                 }
                 Runtime::Reference(path) => {
                     let bytes = std::fs::read(&path)
