@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["weavon-plugin-sdk", "weavon-plugin-kit", "mail", "iwork", "ebooks", "exports", "xml"]
+exclude = ["iwork/fuzz", "mail/fuzz", "ebooks/fuzz"]
 
 [workspace.package]
 version = "0.1.0"

@@ -1,0 +1,20 @@
+From: Alice <alice@example.com>
+To: Bob <bob@example.org>
+Subject: Quarterly report
+Date: Tue, 5 Mar 2024 14:30:00 +0000
+Message-ID: <q3@example.com>
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Hello Bob,
+
+The report is attached.
+--b1
+Content-Type: text/csv; name="report.csv"
+Content-Disposition: attachment; filename="report.csv"
+
+quarter,total
+Q3,1200
+--b1--

@@ -9,12 +9,20 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+weavon-archive = { path = "../../weavon-archive" }
 weavon-core = { path = "../../weavon-core" }
 weavon-docx = { path = ".." }
 
 [[bin]]
 name = "docx_read"
 path = "fuzz_targets/docx_read.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "docx_edit"
+path = "fuzz_targets/docx_edit.rs"
 test = false
 doc = false
 bench = false

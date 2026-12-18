@@ -26,5 +26,19 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "zip_overlay"
+path = "fuzz_targets/zip_overlay.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ooxml_splice"
+path = "fuzz_targets/ooxml_splice.rs"
+test = false
+doc = false
+bench = false
+
 # The fuzz crate is not a member of the main workspace.
 [workspace]

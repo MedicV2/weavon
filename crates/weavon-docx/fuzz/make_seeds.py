@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import io
 import pathlib
 import zipfile
 
@@ -61,12 +62,62 @@ def write_zip(path, files, compression):
             archive.writestr(info, text)
 
 
+CONTENT_TYPES = (
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/word/document.xml" '
+    'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+    "</Types>"
+)
+
+EDITABLE_BODY = (
+    '<w:p w14:paraId="00000001"><w:r><w:t xml:space="preserve">One </w:t></w:r>'
+    "<w:r><w:rPr><w:b/></w:rPr><w:t>two {{name}}</w:t></w:r></w:p>"
+    '<w:p w14:paraId="00000002"><w:r><w:t>{{#show}}Visible{{/show}}</w:t></w:r></w:p>'
+    "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Cell1</w:t></w:r></w:p></w:tc>"
+    "<w:tc><w:p><w:r><w:t>Cell2</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
+)
+
+
+def editable_docx_bytes():
+    files = docx(EDITABLE_BODY, {})
+    files["[Content_Types].xml"] = CONTENT_TYPES
+    files["word/document.xml"] = (
+        f'<w:document {NAMESPACES} xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml">'
+        f"<w:body>{EDITABLE_BODY}</w:body></w:document>"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        for name, text in files.items():
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, text)
+    return buf.getvalue()
+
+
 def main():
-    out = pathlib.Path(__file__).resolve().parent / "seeds" / "docx_read"
+    fuzz_dir = pathlib.Path(__file__).resolve().parent
+    out = fuzz_dir / "seeds" / "docx_read"
     out.mkdir(parents=True, exist_ok=True)
     for name, (body, parts) in DOCUMENTS.items():
         for suffix, compression in (("stored", zipfile.ZIP_STORED), ("deflated", zipfile.ZIP_DEFLATED)):
             write_zip(out / f"{name}-{suffix}.docx", docx(body, parts), compression)
+
+    edit_out = fuzz_dir / "seeds" / "docx_edit"
+    edit_out.mkdir(parents=True, exist_ok=True)
+    raw = editable_docx_bytes()
+    for mode, label in (
+        (0, "index"),
+        (1, "replace"),
+        (2, "track"),
+        (3, "comment-text"),
+        (11, "comment-block"),
+        (4, "insert-para"),
+        (12, "insert-row"),
+        (5, "fill"),
+    ):
+        (edit_out / f"{label}.bin").write_bytes(bytes([mode]) + raw)
 
 
 if __name__ == "__main__":

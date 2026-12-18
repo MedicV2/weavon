@@ -1,0 +1,23 @@
+[package]
+name = "weavon-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+weavon = { path = "..", default-features = false, features = ["format-html"] }
+weavon-core = { path = "../../weavon-core" }
+
+[[bin]]
+name = "shield_scan"
+path = "fuzz_targets/shield_scan.rs"
+test = false
+doc = false
+bench = false
+
+# The fuzz crate is not a member of the main workspace.
+[workspace]

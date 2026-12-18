@@ -42,11 +42,31 @@ def page_pdf(content_stream):
     )
 
 
+ENCRYPTED_SEEDS = (
+    ("owner-only-rc4-128.pdf", 0),
+    ("rc4-40.pdf", 1),
+    ("rc4-128.pdf", 2),
+    ("aes-128.pdf", 3),
+    ("aes-256-r5.pdf", 4),
+    ("aes-256-r6.pdf", 5),
+    ("rc4-128-pdfdoc-password.pdf", 6),
+    ("aes-128-bad-padding.pdf", 3),
+)
+
+
 def main():
-    out = pathlib.Path(__file__).resolve().parent / "seeds" / "pdf_read"
+    fuzz_dir = pathlib.Path(__file__).resolve().parent
+    out = fuzz_dir / "seeds" / "pdf_read"
     out.mkdir(parents=True, exist_ok=True)
     (out / "page-plain.pdf").write_bytes(page_pdf(stream(b"", CONTENT)))
     (out / "page-flate.pdf").write_bytes(page_pdf(stream(b"/Filter /FlateDecode", zlib.compress(CONTENT))))
+
+    fixtures = fuzz_dir.parent / "tests" / "fixtures" / "encrypted"
+    decrypt_out = fuzz_dir / "seeds" / "pdf_decrypt"
+    decrypt_out.mkdir(parents=True, exist_ok=True)
+    for name, selector in ENCRYPTED_SEEDS:
+        raw = (fixtures / name).read_bytes()
+        (decrypt_out / f"{name}.bin").write_bytes(bytes([selector]) + raw)
 
 
 if __name__ == "__main__":

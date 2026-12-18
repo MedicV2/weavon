@@ -27,24 +27,46 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - crate: weavon-pdf
+          - dir: crates/weavon-pdf
             target: pdf_read
-          - crate: weavon-docx
+          - dir: crates/weavon-pdf
+            target: pdf_decrypt
+          - dir: crates/weavon-cos
+            target: cos_parse
+          - dir: crates/weavon-docx
             target: docx_read
-          - crate: weavon-archive
+          - dir: crates/weavon-docx
+            target: docx_edit
+          - dir: crates/weavon-archive
             target: zip_read
-          - crate: weavon-archive
+          - dir: crates/weavon-archive
             target: xml_parse
-          - crate: weavon-office
+          - dir: crates/weavon-archive
+            target: zip_overlay
+          - dir: crates/weavon-archive
+            target: ooxml_splice
+          - dir: crates/weavon-office
             target: xlsx_read
-          - crate: weavon-office
+          - dir: crates/weavon-office
+            target: xlsx_edit
+          - dir: crates/weavon-office
             target: pptx_read
-          - crate: weavon-odt
+          - dir: crates/weavon-office
+            target: pptx_edit
+          - dir: crates/weavon-odt
             target: odt_read
-          - crate: weavon-odt
+          - dir: crates/weavon-odt
             target: fodt_read
-          - crate: weavon-epub
+          - dir: crates/weavon-epub
             target: epub_read
+          - dir: crates/weavon
+            target: shield_scan
+          - dir: plugins/packs/iwork
+            target: iwork_read
+          - dir: plugins/packs/mail
+            target: mail_read
+          - dir: plugins/packs/ebooks
+            target: ebooks_read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -53,16 +75,16 @@ jobs:
         run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@401aff9a7a08acb9d27b64936a90db81024cff97 # v2.8.2
         with:
-          workspaces: crates/${{ matrix.crate }}/fuzz -> target
+          workspaces: ${{ matrix.dir }}/fuzz -> target
           key: ${{ matrix.target }}-${{ env.FUZZ_TOOLCHAIN }}
       - name: Install cargo-fuzz
         run: cargo install --locked "$CARGO_FUZZ"
       - name: Fuzz ${{ matrix.target }}
-        run: scripts/fuzz.sh "crates/${{ matrix.crate }}" "${{ matrix.target }}" 600
+        run: scripts/fuzz.sh "${{ matrix.dir }}" "${{ matrix.target }}" 600
       - name: Keep the crash input
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: fuzz-${{ matrix.target }}
-          path: crates/${{ matrix.crate }}/fuzz/artifacts/${{ matrix.target }}/
+          path: ${{ matrix.dir }}/fuzz/artifacts/${{ matrix.target }}/
           if-no-files-found: ignore

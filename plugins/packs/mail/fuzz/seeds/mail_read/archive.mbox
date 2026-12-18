@@ -1,0 +1,11 @@
+From alice@example.com Tue Mar  5 14:30:00 2024
+From: Alice <alice@example.com>
+Subject: First
+
+Body one.
+
+From bob@example.org Tue Mar  5 15:00:00 2024
+From: Bob <bob@example.org>
+Subject: Second
+
+>From quoted line.

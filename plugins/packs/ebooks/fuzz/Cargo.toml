@@ -1,0 +1,23 @@
+[package]
+name = "weavon-plugin-ebooks-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+weavon-plugin-ebooks = { path = ".." }
+weavon-plugin-sdk = { path = "../../weavon-plugin-sdk" }
+
+[[bin]]
+name = "ebooks_read"
+path = "fuzz_targets/ebooks_read.rs"
+test = false
+doc = false
+bench = false
+
+# The fuzz crate is not a member of the plugin packs workspace.
+[workspace]

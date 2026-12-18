@@ -19,5 +19,12 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "pdf_decrypt"
+path = "fuzz_targets/pdf_decrypt.rs"
+test = false
+doc = false
+bench = false
+
 # The fuzz crate is not a member of the main workspace.
 [workspace]
