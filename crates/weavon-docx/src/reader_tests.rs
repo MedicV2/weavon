@@ -1460,6 +1460,29 @@ fn heading(id: &str, inlines: Vec<Inline>) -> Block {
 }
 
 #[test]
+fn native_ruby_keeps_the_base_text() {
+    let bytes = docx(
+        r#"<w:p><w:r><w:t>次は</w:t></w:r>
+           <w:r><w:ruby>
+             <w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="12"/><w:hpsRaise w:val="22"/>
+               <w:hpsBaseText w:val="20"/><w:lid w:val="ja-JP"/></w:rubyPr>
+             <w:rt><w:r><w:t>とうきょう</w:t></w:r></w:rt>
+             <w:rubyBase><w:r><w:t>東</w:t></w:r><w:r><w:t>京</w:t></w:r></w:rubyBase>
+           </w:ruby></w:r><w:r><w:t>駅です。</w:t></w:r></w:p>"#,
+        &Parts::default(),
+    );
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let native =
+        crate::oracle_dump::read_docx(&bytes, &ReaderOptions::default(), &mut context).unwrap();
+    assert_eq!(native.blocks, [para("次は東京駅です。")]);
+    assert_eq!(
+        read_with(&bytes, &ReaderOptions::default()),
+        [para("次は駅です。")]
+    );
+}
+
+#[test]
 fn native_positional_tabs_keep_words_separate() {
     let bytes = docx(
         r#"<w:p><w:r><w:t>Employee</w:t><w:ptab w:alignment="right" w:relativeTo="margin" w:leader="none"/><w:t>42</w:t></w:r></w:p>

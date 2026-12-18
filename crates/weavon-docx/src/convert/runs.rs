@@ -499,6 +499,13 @@ impl<'a, 'b> Converter<'a, 'b> {
             {
                 push_run_atom(&mut self.run_atoms, out, props, RunAtom::Tab);
             }
+            KnownTag::Other
+                if child.local() == "ruby" && self.context.compat_mode().is_native() =>
+            {
+                if let Some(base) = ns.w_child(child, "rubyBase") {
+                    self.parse_inline_children(base, scope, mode, out, extra)?;
+                }
+            }
             KnownTag::Br | KnownTag::Cr => {
                 push_run_atom(&mut self.run_atoms, out, props, RunAtom::LineBreak);
             }
