@@ -95,7 +95,7 @@ GATE_SCRIPTS = {
 }
 
 # The gate calls of each workflow (scripts/workflow_audit.py checks the structure).
-# True: the call must be in a job without `if:`, so each run of the workflow runs it.
+# True requires an unconditional job except for the audited Rust path filter.
 # False: the call may be in a job with `if:`, because that `if:` turns off the
 # publish of the same job too.
 GATE_WORKFLOWS: dict[str, dict[str, bool]] = {
@@ -1468,6 +1468,8 @@ def docs_only_pull_request(ctx: GateContext) -> str | None:
     job of ci.yml still runs them on Linux, and each push to main runs the
     platform profile in full.
     """
+    if os.environ.get("WEAVON_FULL_PLATFORM") == "1":
+        return None
     if ctx.profile != "platform" or os.environ.get("GITHUB_EVENT_NAME") != "pull_request":
         return None
     names, _ = changed_paths(ctx)

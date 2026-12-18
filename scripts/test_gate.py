@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_changes  # noqa: E402
 import gate  # noqa: E402
 import test_linux_packages  # noqa: E402
 
@@ -378,6 +379,50 @@ class WorkflowAuditTests(GateTestCase):
                 reason = self._audit_with(rel, lambda t: t.replace("Fetch the annotated release tag", "Fetch the tag"))
                 self.assertIn("must run the step 'Fetch the annotated release tag' before the gate step", reason)
 
+    def test_ci_filters_only_rust_jobs(self) -> None:
+        workflow = (gate.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        data = gate.workflow_audit.workflow_yaml.loads(workflow)
+        self.assertEqual(data["on"]["push"], {"branches": ["main"], "tags": ["v*"]})
+        jobs = data["jobs"]
+        self.assertNotIn("needs", jobs["check"])
+        self.assertNotIn("if", jobs["check"])
+        self.assertEqual(jobs["linux-packages"]["needs"], "dist-check")
+        self.assertEqual(jobs["changes"]["outputs"]["rust"], "${{ steps.paths.outputs.rust || 'true' }}")
+        self.assertEqual(jobs["changes"]["steps"][-1]["run"], 'python3 -I scripts/ci_changes.py >> "$GITHUB_OUTPUT"')
+        for name in ("platform", "musl", "plugin-packs", "dist-check", "msrv", "semver", "bindings"):
+            with self.subTest(job=name):
+                condition = jobs[name]["if"]
+                self.assertIn("!cancelled()", condition)
+                self.assertIn("needs.changes.result != 'success' || needs.changes.outputs.rust != 'false'", condition)
+                self.assertEqual("needs.check.result == 'success'" in condition, name == "platform")
+                self.assertEqual(jobs[name]["needs"], ["changes", "check"] if name == "platform" else "changes")
+
+    def test_rust_job_paths(self) -> None:
+        for paths in [
+            ["docs/guide.md"], ["tools/site/build_site.py", "site/index.html"],
+            ["packaging/homebrew/weavon.rb", "recipes/example.md"],
+            ["docs/recipes/example.md", "tools/recipes/run_recipes.py"],
+            ["README.md", "CHANGELOG.md", "AGENTS.md", "changelog.d/fix.md"],
+            [".claude/skills/verify/SKILL.md", "skills/weavon/SKILL.md", "devcontainer-feature/install.sh", "Dockerfile"],
+            [".github/workflows/docker.yml", "scripts/ci_retry.py"],
+            ["spec/proof/a.json", "spec/facts-allowlist.json", "spec/commonmark-spec.json"],
+            ["spec/pandoc-testsuite.json", "spec/pandoc-testsuite-baseline.json"],
+        ]:
+            with self.subTest(paths=paths):
+                self.assertFalse(ci_changes.needs_rust(paths))
+        self.assertTrue(ci_changes.needs_rust([]))
+        for path in (
+            "crates/weavon-core/src/lib.rs", "Cargo.lock", "Cargo.toml", "rust-toolchain.toml",
+            ".cargo/config.toml", "bindings/python/pyproject.toml", "plugins/packs/Cargo.lock",
+            "spec/size-budgets.json", "scripts/gate.py", ".github/workflows/ci.yml",
+            ".github/workflows/pages.yml", ".github/workflows/release.yml", "conformance/expected/md.json", "unknown",
+            "docs-not/guide.md", "tools/example.rs", "tools/a/Cargo.toml", "docs/a/.cargo/config",
+            "tools/measure/dist_build.py", "site/install.ps1", "packaging/linux/install-check.sh",
+        ):
+            with self.subTest(path=path):
+                self.assertTrue(ci_changes.needs_rust([path]))
+                self.assertTrue(ci_changes.needs_rust(["docs/guide.md", path]))
+
     def test_platform_runner_routing(self) -> None:
         workflow = (gate.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         job = gate.workflow_audit.workflow_yaml.loads(workflow)["jobs"]["platform"]
@@ -414,11 +459,11 @@ class WorkflowAuditTests(GateTestCase):
                 self.assertEqual(selected, expected)
 
     def test_planted_fault_macos_job_that_does_not_wait_for_check_fails(self) -> None:
-        reason = self._audit_with(".github/workflows/ci.yml", lambda t: t.replace("    needs: [check]\n", "", 1))
+        reason = self._audit_with(".github/workflows/ci.yml", lambda t: t.replace("    needs: [changes, check]\n", "", 1))
         self.assertIn("a macOS job must have `needs: [check]`", reason)
         reason = self._audit_with(
             ".github/workflows/ci.yml",
-            lambda t: t.replace("    needs: [check]\n", "    needs: [check]\n    if: github.event_name == 'push'\n", 1),
+            lambda t: t.replace("needs.check.result == 'success'", "github.event_name == 'push'", 1),
         )
         self.assertIn("a macOS job must not have `if:`", reason)
 
@@ -1001,9 +1046,23 @@ class DocsOnlyPullRequestTests(GateTestCase):
         with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}):
             return {check.name for check in gate.CHECKS if check.not_for and check.not_for(ctx)}
 
+    def test_ci_uses_both_sides_of_a_rename_and_defaults_to_all_jobs(self) -> None:
+        with contextlib.chdir(self.root):
+            self.change("docs/guide.md")
+            self.assertFalse(ci_changes.run_rust_jobs("pull_request", "origin/main", "HEAD"))
+            for event in ("push", "workflow_dispatch", "merge_group"):
+                self.assertTrue(ci_changes.run_rust_jobs(event, "origin/main", "HEAD"))
+            self.assertTrue(ci_changes.run_rust_jobs("pull_request", "HEAD", "HEAD"))
+            self.assertTrue(ci_changes.run_rust_jobs("pull_request", "missing", "HEAD"))
+            self.git("mv", "crates/a/src/lib.rs", "docs/example.md")
+            self.commit("rename")
+            self.assertTrue(ci_changes.run_rust_jobs("pull_request", "origin/main", "HEAD"))
+
     def test_a_docs_and_site_pull_request_does_not_run_the_platform_rust_checks(self) -> None:
         self.change("docs/guide.md", "site/index.html", "changelog.d/fix.md")
         self.assertEqual(self.not_applicable(), self.RUST_CHECKS)
+        with mock.patch.dict(os.environ, {"WEAVON_FULL_PLATFORM": "1"}):
+            self.assertEqual(self.not_applicable(), set())
 
     def test_a_change_outside_the_docs_folders_runs_each_platform_check(self) -> None:
         for name in ("README.md", "crates/a/src/lib.rs", "docs-not/a.md"):

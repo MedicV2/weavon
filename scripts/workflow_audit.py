@@ -4,8 +4,8 @@ The audit reads each workflow with `workflow_yaml` and checks its structure:
 
 - each required gate call (for example `--profile ci` in ci.yml) is a step that
   runs only `python -B scripts/gate.py ...`;
-- no gate step and no job of a required gate step has `if:` or
-  `continue-on-error:`, so nothing can turn the gate off;
+- required gates reject conditions except for the CI path filter on Rust jobs
+  and reject `continue-on-error:`;
 - a workflow with a pull_request trigger has the exact concurrency setting
   below, so a push to main never shares a group with a different push.
 """
@@ -59,7 +59,21 @@ SPEED = ".github/workflows/speed-probe.yml"
 SIZE = ".github/workflows/size.yml"
 CI_RETRY = ".github/workflows/ci-retry.yml"
 _RUST = "setup: installs the Rust toolchain of rust-toolchain.toml"
+RUST_JOBS = {"platform", "musl", "plugin-packs", "dist-check", "msrv", "semver", "bindings"}
+
+
+def rust_filter(rel: str, job_id: str, job: dict) -> bool:
+    check = "needs.check.result == 'success' && " if job_id == "platform" else ""
+    condition = "${{ !cancelled() && " + check + "(needs.changes.result != 'success' || needs.changes.outputs.rust != 'false') }}"
+    return (
+        rel == CI and job_id in RUST_JOBS
+        and job.get("needs") == (["changes", "check"] if job_id == "platform" else "changes")
+        and job.get("if") == condition
+    )
+
+
 NON_CHECK_STEPS: dict[tuple[str, str, str], str] = {
+    (CI, "changes", "Select Rust jobs"): "setup: select the jobs for the changed paths",
     (FUZZ, "fuzz", "Install the pinned nightly toolchain"): "setup: installs the nightly toolchain that cargo-fuzz needs",
     (FUZZ, "fuzz", "Install cargo-fuzz"): "setup: installs the pinned cargo-fuzz",
     (FUZZ, "fuzz", "Fuzz ${{ matrix.target }}"): "build: builds and runs one fuzz target; a crash fails the job and keeps its input",
@@ -261,7 +275,7 @@ def audit_gate_steps(
         for token, unconditional in required.items():
             if f" {token} " in call:
                 found.add(token)
-                if unconditional and "if" in job:
+                if unconditional and "if" in job and not rust_filter(rel, step.job, job):
                     problems.append(f"{step.label}: the job of the required gate call {token!r} must not have `if:`")
     for token in required:
         if token not in found:
@@ -345,8 +359,8 @@ def audit_macos_needs(rel: str, data: dict, problems: list[str]) -> None:
         needs = [needs] if isinstance(needs, str) else needs or []
         if gate_job not in needs:
             problems.append(f"{rel} job {job_id!r}: a macOS job must have `needs: [{gate_job}]`")
-        if "if" in job:
-            problems.append(f"{rel} job {job_id!r}: a macOS job must not have `if:`, so each commit gets a macOS result")
+        if "if" in job and not rust_filter(rel, job_id, job):
+            problems.append(f"{rel} job {job_id!r}: a macOS job must not have `if:` except for the CI path filter")
 
 
 # A POSIX variable such as $TARGET or ${TARGET}. A `${{ }}` expression and a
