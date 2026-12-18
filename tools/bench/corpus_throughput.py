@@ -91,13 +91,25 @@ def compare_outputs(program, reference):
     ]
 
 
+def default_jobs(env):
+    """Count all CPUs except Efficiency cores when macOS reports core types."""
+    jobs = sum(level["cores"] for level in env.get("perflevels", []) if level["name"] != "Efficiency")
+    if jobs:
+        return jobs
+    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else env["cpu_count"]
+    return available or 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--program", required=True, help="Weavon executable")
     parser.add_argument("--oracle", required=True, help="Pandoc 3.14 executable")
     parser.add_argument("--manifest", type=Path, default=corpuslib.MANIFEST)
     parser.add_argument("--corpus", type=Path, default=os.environ.get("WEAVON_CORPUS"))
-    parser.add_argument("--jobs", type=int, help="parallel jobs, by default the number of performance cores")
+    parser.add_argument(
+        "--jobs", "--workers", type=int,
+        help="parallel jobs (default: available CPUs except Efficiency cores on macOS)",
+    )
     parser.add_argument("--runs", type=int, default=5, help="timed runs for each conversion")
     parser.add_argument("--timeout", type=float, default=60.0, help="time limit of one conversion in seconds")
     parser.add_argument("--out", type=Path, required=True, help="JSON file for the results")
@@ -124,8 +136,7 @@ def main(argv=None):
         for doc in documents for target in TARGETS
     ]
     env = run.environment()
-    available = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else env["cpu_count"]
-    jobs = args.jobs or env.get("perflevel0_cores") or available or 1
+    jobs = args.jobs or default_jobs(env)
     record = {
         "schema": 1,
         "kind": "corpus-throughput",

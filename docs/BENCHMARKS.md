@@ -515,7 +515,7 @@ the benchmarks file is relative to the repository root.
 | `schema` | The version of this format. Now 1. |
 | `started`, `finished` | UTC time stamps. |
 | `settings` | The runs, the maximum runs, the time limit, the filter, the benchmarks file, the threshold, the error allowance (`alpha`) and, with `--compare`, the method and the level of each look (`alpha_per_look`). |
-| `environment` | OS, CPU model, core counts (also performance and efficiency cores on macOS), memory, Python version, load average at the start and at the end. |
+| `environment` | OS, CPU model, core counts (including named CPU levels on macOS), memory, Python version, load average at the start and at the end. |
 | `programs` | For `program` and `reference`, the file name, the `--version` lines, the time of the last change of the program file, and the Git state (see below). |
 | `benchmarks` | For each benchmark, the name, arguments, standard input (a file or a text), series, scale, startup benchmark. |
 | `results` | For each program and benchmark, the status, exit code, standard error, output size and hash, the command (`argv`), each timed run (`cpu`, `user`, `sys`, `wall` in seconds, `maxrss` in bytes) and a summary (minimum and median). |
@@ -636,7 +636,7 @@ with these top-level keys:
 | --- | --- |
 | `schema_version`, `kind`, `measured_utc`, `platform_id` | Format version (`2`), file kind, UTC timestamp, and platform slug (`macos-arm64`, `linux-x86_64`). |
 | `weavon` | `version`, 40-char Git `commit`, `short_commit`, `dirty`, build `profile`, `binary_bytes`, `binary_sha256`, and `shared_libs`. |
-| `machine` | `os`, `os_family`, `arch`, `platform`, `cpu_model`, `core_count`, `memory_bytes`, `python`, `load_avg_start`, and `load_avg_end`. |
+| `machine` | `os`, `os_family`, `arch`, `platform`, `cpu_model`, `core_count`, `memory_bytes`, `python`, `load_avg_start`, and `load_avg_end`. On macOS, `perflevels` lists each CPU level by name and logical CPU count when available. |
 | `tools` | Exact `version`, `binary_bytes`, `sha256`, and `shared_libs` for each benchmarked binary (`weavon`, `pandoc`, `typst`, `tectonic`, `node`). |
 | `settings` | Selected `suites`, run and warm-up counts, `interleaved: true`, `timeout_seconds`, and invoking `command`. |
 | `workloads` | Ordered list covering `cold-start`, the <!-- fact:wall_count -->11<!-- /fact --> conversion workloads (`cm-json` through `docx-json`), the 3 five-engine PDF workloads (`pdf-cold-start`, `pdf-short-note`, `pdf-tech-report`), and the 3 WASM speed workloads (`wasm-instantiate`, `wasm-md-html`, `wasm-cm-html`). |

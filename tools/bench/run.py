@@ -562,7 +562,7 @@ def environment():
         "cpu_count": os.cpu_count(),
         "cpu_model": None,
         "memory_bytes": None,
-        "load_average": list(os.getloadavg()),
+        "load_average": list(os.getloadavg()) if hasattr(os, "getloadavg") else [],
         "ghcrts": os.environ.get("GHCRTS"),
     }
     if sys.platform == "darwin":
@@ -572,10 +572,19 @@ def environment():
         env["cpu_model"] = _command_output(["sysctl", "-n", "machdep.cpu.brand_string"])
         memory = _command_output(["sysctl", "-n", "hw.memsize"])
         env["memory_bytes"] = int(memory) if memory else None
-        for level in ("perflevel0", "perflevel1"):
-            cores = _command_output(["sysctl", "-n", f"hw.{level}.physicalcpu"])
-            if cores:
-                env[f"{level}_cores"] = int(cores)
+        levels = []
+        for index in itertools.count():
+            key = f"hw.perflevel{index}"
+            cores = _command_output(["sysctl", "-n", f"{key}.logicalcpu"])
+            if not cores:
+                break
+            name = _command_output(["sysctl", "-n", f"{key}.name"])
+            physical = _command_output(["sysctl", "-n", f"{key}.physicalcpu"])
+            env[f"perflevel{index}_cores"] = int(physical or cores)
+            if name:
+                levels.append({"name": name, "cores": int(cores)})
+        if levels:
+            env["perflevels"] = levels
     else:
         try:
             cpuinfo = pathlib.Path("/proc/cpuinfo").read_text(encoding="utf-8")
@@ -895,7 +904,7 @@ def main(argv=None):
             measurement.run_rounds(benchmarks, args.runs, progress)
         results = measurement.finish()
     record["finished"] = _now()
-    record["environment"]["load_average_end"] = list(os.getloadavg())
+    record["environment"]["load_average_end"] = list(os.getloadavg()) if hasattr(os, "getloadavg") else []
     record["results"] = results
     record["derived"] = {role: derive(benchmarks, r) for role, r in results.items()}
     record["comparison"] = rows

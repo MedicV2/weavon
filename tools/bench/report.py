@@ -100,6 +100,9 @@ def report(paths, version=None):
         data = json.loads(path.read_text(encoding="utf-8"))
         env = data["environment"]
         machine = env.get("cpu_model") or env["machine"]
+        if levels := env.get("perflevels"):
+            topology = " + ".join(f"{level['cores']} {level['name']}" for level in levels)
+            machine += f" ({topology})"
         commit = data["programs"]["program"].get("worktree_commit") or "unknown"
         date = data["started"][:10]
         if data["programs"]["program"].get("worktree_dirty"):

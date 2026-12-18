@@ -523,10 +523,13 @@ def collect_machine_info() -> dict:
     }
     if env.get("model"):
         info["hardware_model"] = env["model"]
-    if env.get("perflevel0_cores"):
-        info["perf_cores"] = env["perflevel0_cores"]
-    if env.get("perflevel1_cores"):
-        info["efficiency_cores"] = env["perflevel1_cores"]
+    if levels := env.get("perflevels"):
+        info["perflevels"] = levels
+        for level in levels:
+            if level["name"] == "Performance":
+                info["perf_cores"] = level["cores"]
+            elif level["name"] == "Efficiency":
+                info["efficiency_cores"] = level["cores"]
     runner_os = os.environ.get("ImageOS") or os.environ.get("RUNNER_NAME")
     if runner_os:
         info["ci_runner"] = runner_os
