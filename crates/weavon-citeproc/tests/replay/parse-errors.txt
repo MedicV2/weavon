@@ -1,3 +1,4 @@
+# Oracle: pandoc 3.14
 # Oracle results of broken and accepted CSL styles. Fields: NAME, EXIT, STYLE, RESULT.
 # Written by tools/record_parse_errors.py. The styles are new; none is copied.
 ok-minimal	0	<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0"><citation><layout><text variable="title"/></layout></citation></style>	ok

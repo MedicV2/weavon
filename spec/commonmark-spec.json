@@ -9,7 +9,7 @@
   "-t",
   "json"
  ],
- "program_sha256": "2a661d791c600835368e25e21407c5a6b23f30a0ade1be9a9ad26e04925d14e3",
+ "program_sha256": "290083b00f1682bd82a53c4388faaeeca39eb2b8f8c6d16cab1e041d3030c1df",
  "oracle_sha256": "42ee145b4b12d449c6aa13cb3d7f8be31d6f3cc1637ef45d06fc68fa86b7fd98",
  "timeout_seconds": 20.0,
  "examples": 652,

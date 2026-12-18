@@ -961,22 +961,10 @@
       "reason": "source code, header, or tool constant, limit, or example"
     },
     {
-      "path": "crates/weavon-citeproc/tools/document_cases.py",
-      "text": "filter of the oracle (Pandoc 3.14). For each case: the identifier, the",
-      "class": "record",
-      "reason": "Pandoc 3.14 oracle compatibility note, kept as a record when branch fix/pandoc-3.14-proof merged"
-    },
-    {
       "path": "crates/weavon-citeproc/tools/record_parse_errors.py",
       "text": "at a time with a time limit of 60 seconds, and writes EXIT and RESULT again.",
       "class": "not-a-fact",
       "reason": "tool, binding, or test timeout, repetition count, or diagnostic wording (60 seconds)"
-    },
-    {
-      "path": "crates/weavon-citeproc/tools/wave10_engine.py",
-      "text": "\"\"\"Record synthetic Wave 10 citation filter replays with Pandoc 3.14.",
-      "class": "record",
-      "reason": "Pandoc 3.14 oracle compatibility note, kept as a record when branch fix/pandoc-3.14-proof merged"
     },
     {
       "path": "crates/weavon-cli/build.rs",

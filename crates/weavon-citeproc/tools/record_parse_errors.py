@@ -11,8 +11,12 @@ Usage: record_parse_errors.py [REPLAY_FILE]
 Environment: WEAVON_ORACLE_PANDOC, TMPDIR.
 """
 import os
+from pathlib import Path
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from oracle import checked_oracle
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT = os.path.join(HERE, "..", "tests", "replay", "parse-errors.txt")
@@ -57,15 +61,18 @@ def run(oracle, workdir, style):
 
 def main():
     replay = sys.argv[1] if len(sys.argv) > 1 else DEFAULT
-    oracle = os.environ["WEAVON_ORACLE_PANDOC"]
+    oracle = os.environ.get("WEAVON_ORACLE_PANDOC")
+    version = checked_oracle(oracle)
     workdir = os.path.join(os.environ.get("TMPDIR", "/tmp"), "citeproc-record")
     os.makedirs(workdir, exist_ok=True)
     with open(os.path.join(workdir, "refs.json"), "w", encoding="utf-8") as handle:
         handle.write(REFS)
-    lines = []
+    lines = [f"# Oracle: {version}"]
     with open(replay, encoding="utf-8") as handle:
         for line in handle:
             line = line.rstrip("\n")
+            if line.startswith("# Oracle:"):
+                continue
             if not line or line.startswith("#"):
                 lines.append(line)
                 continue

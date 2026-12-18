@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes tests/replay/document.txt: whole documents through the citation
-filter of the oracle (Pandoc 3.14). For each case: the identifier, the
-style, the input document as Pandoc JSON (from the oracle's Markdown
-reader) and the document after `--citeproc` (Pandoc JSON).
+"""Record the citation filter output of the declared oracle in tests/replay/document.txt.
+
+Each row gives the case identifier, the style, and the document as Pandoc
+JSON before and after `--citeproc`.
 
 The styles, the locale and the references are new and written for this
 test; none is copied. Each style holds the locale of
@@ -15,9 +15,13 @@ Usage (from the crate folder):
 
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+from oracle import checked_oracle
 
 LOCALE = (
     '<locale xmlns="http://purl.org/net/xbiblio/csl" version="1.0" xml:lang="en-US">'
@@ -200,6 +204,7 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     pandoc = sys.argv[1]
+    version = checked_oracle(pandoc)
     with open("tests/replay/document-locale.xml", "w", encoding="utf-8") as f:
         f.write(LOCALE + "\n")
     with open("tests/replay/document-refs.json", "w", encoding="utf-8") as f:
@@ -208,7 +213,8 @@ def main():
     with open("tests/replay/document-abbreviations.json", "w", encoding="utf-8") as f:
         json.dump(ABBREVIATIONS, f)
         f.write("\n")
-    lines = ["# Oracle results of the citation filter. Fields: ID, STYLE, INPUT (JSON), OUTPUT (JSON).",
+    lines = [f"# Oracle: {version}",
+             "# Oracle results of the citation filter. Fields: ID, STYLE, INPUT (JSON), OUTPUT (JSON).",
              "# Written by tools/document_cases.py. The styles, the locale and the references are new; none is copied."]
     with tempfile.TemporaryDirectory() as tmp:
         with open(os.path.join(tmp, "refs.json"), "w", encoding="utf-8") as f:
