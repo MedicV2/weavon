@@ -1450,6 +1450,8 @@ _STRUCTURED_WEAVON_FILES: tuple[str, ...] = (
     "docs/INTEGRATIONS.md",
     "install.ps1",
     "install.sh",
+    "packaging/mcp/docker-catalog.yaml",
+    "packaging/mcp/server.json",
     "packaging/update_manifests.py",
     "plugins/vscode/README.md",
     "tools/bench/test_suite.py",

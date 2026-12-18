@@ -1,0 +1,16 @@
+{
+  "name": "weavon",
+  "title": "Weavon",
+  "type": "server",
+  "image": "ghcr.io/weavon/weavon:v0.3.1",
+  "description": "Find, inspect, read, edit, check, and convert local documents.",
+  "command": ["mcp"],
+  "tools": [
+    {"name": "find"},
+    {"name": "inspect"},
+    {"name": "read"},
+    {"name": "edit"},
+    {"name": "check"},
+    {"name": "convert"}
+  ]
+}

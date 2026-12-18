@@ -11,6 +11,8 @@ A recipe is a tested way to do one job with the `weavon` commands of today. Each
 | [Finance workbook](finance-workbook.md) | Write an account list to XLSX with typed columns, and reconcile a statement with a ledger |
 | [Writing tools](writing-tools.md) | Anki cards, a chapter report, a table of authorities, and preview cards |
 | [Clip and dates](clip-and-dates.md) | Clipboard text to Markdown, and the dates of a document to a calendar |
+| [Booklets, handouts, and labels](booklets-and-labels.md) | Arrange text on A4 sheets for folding or cutting |
+| [FOIA disclosure kit](foia-kit.md) | Redact transcripts and verify a PDF for each recipient |
 
 The scripts need Python 3.11 or later and use only its standard library, so they run on macOS, Linux, and Windows. Run the commands of a page from the root of the repository, or change `tools/recipes/` to the folder where you keep the files.
 

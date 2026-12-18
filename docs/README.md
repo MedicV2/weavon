@@ -13,7 +13,7 @@ first.
 | [Citations](CITATIONS.md) | Built-in citation data, style and locale selection, and optional upstream CSL files |
 | [HTTP and CGI server](SERVER.md) | `weavon server` and `pandoc-server` routes, limits, and production panic profiles |
 | [Integrations](INTEGRATIONS.md) | How to use Weavon with GitHub Actions, Homebrew, Scoop, Docker, pre-commit, editors, Quarto, Python, and Node.js |
-| [Recipes](recipes/README.md) | Tested ways to do one job with `weavon`: a hot folder, device profiles, code tangle, an RSS digest, a finance workbook, writing tools, and clipboard and calendar tools |
+| [Recipes](recipes/README.md) | Tested ways to do one job with `weavon`: a hot folder, device profiles, code tangle, an RSS digest, a finance workbook, writing tools, clipboard and calendar tools, printed sheets, and redacted disclosures |
 | [Changelog](../CHANGELOG.md) | Changes by release |
 | [Security policy](../SECURITY.md) | Vulnerability reporting, response times, and security boundaries |
 | [Governance](../GOVERNANCE.md) | Roles, decisions, and maintainer rules |
@@ -94,6 +94,10 @@ first.
 
 | Path | Purpose |
 | --- | --- |
+| [`docker/`](../docker/sandbox/README.md) | Agent sandbox and GitHub Actions runner Dockerfiles |
+| [`devcontainer-feature/`](../devcontainer-feature/weavon/README.md) | Install Weavon in a Linux development container |
+| [`packaging/mcp/`](../packaging/mcp/README.md) | MCP Registry and Docker MCP Catalog manifests |
+| [`skills/`](../skills/weavon/SKILL.md) | How an agent uses the CLI and MCP tools |
 | [`packaging/homebrew/weavon.rb`](../packaging/homebrew/weavon.rb) | Homebrew formula for the `weavon/homebrew-tap` repository, with macOS and Linux archives for Arm and Intel |
 | [`packaging/homebrew-core/weavon.rb`](../packaging/homebrew-core/weavon.rb) | Source-build Homebrew formula for submission to `homebrew-core` |
 | [`packaging/scoop/weavon.json`](../packaging/scoop/weavon.json) | Scoop manifest for the 64-bit Windows archive |

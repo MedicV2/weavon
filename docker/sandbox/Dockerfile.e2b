@@ -1,0 +1,10 @@
+FROM python:3.12-slim-bookworm
+ARG WEAVON_VERSION
+ARG WEAVON_SHA256
+COPY devcontainer-feature/weavon/install.sh /tmp/install-weavon.sh
+RUN VERSION="$WEAVON_VERSION" sh /tmp/install-weavon.sh \
+    && rm /tmp/install-weavon.sh \
+    && weavon --version
+RUN useradd --create-home --shell /bin/bash user
+USER user
+WORKDIR /home/user

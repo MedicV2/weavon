@@ -1,0 +1,35 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.weavon/weavon",
+  "title": "Weavon",
+  "description": "Find, inspect, read, edit, check, and convert local documents.",
+  "version": "0.3.1",
+  "repository": {
+    "url": "https://github.com/weavon/weavon",
+    "source": "github"
+  },
+  "websiteUrl": "https://weavon.org/weavon-mcp.html",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/weavon/weavon:v0.3.1",
+      "runtimeHint": "docker",
+      "transport": {"type": "stdio"},
+      "packageArguments": [{"type": "positional", "value": "mcp"}]
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "tools": ["find", "inspect", "read", "edit", "check", "convert"],
+      "binary": {
+        "url": "https://github.com/weavon/weavon/releases/tag/v0.3.1",
+        "command": "weavon",
+        "args": ["mcp"]
+      },
+      "bindings": [
+        {"registryType": "npm", "identifier": "weavon", "version": "0.3.1"},
+        {"registryType": "pypi", "identifier": "weavon", "version": "0.3.1"}
+      ]
+    }
+  }
+}

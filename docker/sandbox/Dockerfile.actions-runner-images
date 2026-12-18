@@ -1,0 +1,9 @@
+FROM ghcr.io/actions/actions-runner:latest
+USER root
+ARG WEAVON_VERSION
+ARG WEAVON_SHA256
+COPY devcontainer-feature/weavon/install.sh /tmp/install-weavon.sh
+RUN VERSION="$WEAVON_VERSION" sh /tmp/install-weavon.sh \
+    && rm /tmp/install-weavon.sh \
+    && weavon --version
+USER runner

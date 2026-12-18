@@ -62,7 +62,8 @@ FROM binary-${WEAVON_SOURCE} AS binary
 # nonroot user, and no shell or package manager.
 FROM gcr.io/distroless/cc-debian12:nonroot
 ARG WEAVON_VERSION
-LABEL org.opencontainers.image.title="Weavon" \
+LABEL io.modelcontextprotocol.server.name="io.github.weavon/weavon" \
+      org.opencontainers.image.title="Weavon" \
       org.opencontainers.image.description="Convert documents between formats. The pandoc command runs Weavon in Pandoc 3.14 mode." \
       org.opencontainers.image.source="https://github.com/weavon/weavon" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0" \

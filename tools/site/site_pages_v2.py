@@ -365,27 +365,25 @@ weavon chunk safe.md --max-tokens 512 -o chunks.jsonl</code></pre>
 
     weavon_mcp = {
         "title": "Weavon MCP server for AI coding agents and document tools",
-        "description": "Run weavon mcp over stdio or Streamable HTTP to give Claude, Cursor, and MCP agents 8 sandboxed local tools for convert, extract, chunk, diff, lint, and citations.",
+        "description": "Run weavon mcp over stdio or Streamable HTTP to give Claude, Cursor, and MCP agents six tools to find, inspect, read, edit, check, and convert local documents.",
         "h1": "Connect AI agents to documents with weavon mcp",
         "crumb": "Weavon MCP",
         "graph": GRAPH_HOWTO,
         "art": "coding",
-        "answer": "Run `weavon mcp` to expose eight sandboxed document tools over stdio or Streamable HTTP so Claude, Cursor, and MCP clients convert, extract, chunk, diff, and lint locally.",
+        "answer": "Run `weavon mcp` to expose six document tools over stdio or Streamable HTTP for local files.",
         "body": f"""<section id="tools" aria-labelledby="tools-title">
-<h2 id="tools-title">Eight local document tools in one MCP server</h2>
+<h2 id="tools-title">Six local document tools in one MCP server</h2>
 {_cmds([
+    ("find", "Search a file or folder and limit the number of matches."),
+    ("inspect", "Get the document outline and available block addresses."),
+    ("read", "Read a document or a selected part within a token limit."),
+    ("edit", "Preview a text replacement. With write access, save a copy or replace a checked revision."),
+    ("check", "Get lint findings and their locations."),
     ("convert", f"Convert between {D.NATIVE_INPUT_FORMATS} input formats and {D.NATIVE_OUTPUT_FORMATS} output formats in native mode ({D._REPO['inputFormats']['total']} and {D._REPO['outputFormats']['total']} in compat mode), including embedded PDF."),
-    ("extract", "Extract Office, PDF, HTML, or allowed URLs to clean Markdown or chunks."),
-    ("chunk", "Split long documents into heading-aware JSON Lines retrieval chunks."),
-    ("diff", "Compare two document versions semantically into redlines or JSON."),
-    ("lint", "Run accessibility and DocOps lint checks with structured diagnostics."),
-    ("inspect", "Inspect detected format, enabled extensions, and document AST summary."),
-    ("fmt", "Format Markdown while refusing any change to the parsed AST."),
-    ("resolve_citations", "Resolve DOI, arXiv, PMID, and ISBN keys into a citation lockfile."),
 ])}
 </section>
 <section id="security" aria-labelledby="security-title">
-<h2 id="security-title">Sandboxed by default over stdio or HTTP</h2>
+<h2 id="security-title">File access over stdio or HTTP</h2>
 <p class="prose">By default <code>weavon mcp</code> restricts file reads to <code>--root DIR</code>, disables disk writes and network fetches, and enforces a 30-second tool timeout.</p>
 <pre><code>{{
   "mcpServers": {{
@@ -427,7 +425,7 @@ weavon chunk safe.md --max-tokens 512 -o chunks.jsonl</code></pre>
         "faqs": [
             ("Which MCP transports does weavon mcp support?", "`weavon mcp` serves standard stdio by default and Streamable HTTP at `/mcp` when you pass `--http ADDR`."),
             ("Can an AI agent read files outside my project folder?", "No. `--root DIR` restricts file paths to the chosen folder, and `--sandbox` disables filesystem access altogether."),
-            ("Which tools are exposed by weavon mcp?", "It exposes `convert`, `extract`, `chunk`, `diff`, `lint`, `inspect`, `fmt`, and `resolve_citations`."),
+            ("Which tools are exposed by weavon mcp?", "It exposes `find`, `inspect`, `read`, `edit`, `check`, and `convert`."),
             ("Does weavon mcp require Node.js or Python?", "No. The MCP server is compiled directly into the single Weavon Rust binary, which is [[weavon_mb]] in [[binary_release]]."),
         ],
     }
@@ -472,7 +470,7 @@ weavon lsp --preview --format pdf</code></pre>
 <!--steps-->
 </section>
 {_related([
-    ("./weavon-mcp.html", "Weavon MCP server", "Give AI coding agents eight sandboxed document tools."),
+    ("./weavon-mcp.html", "Weavon MCP server", "Give AI coding agents six document tools."),
     ("./better-pandoc.html", "Native workflows", "Multi-target books, live CSV includes, and starter templates."),
     ("./install.html", "Install Weavon", "CLI installers, VS Code extension, and Neovim plugin."),
 ])}""",

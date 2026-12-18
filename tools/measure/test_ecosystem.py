@@ -759,10 +759,13 @@ class LinuxPackageTest(unittest.TestCase):
         for path in sorted(PACKAGING_DIR.rglob("*")):
             if path.suffix in (".rb", ".json", ".yaml") and not path.name.startswith("._"):
                 text = path.read_text(encoding="utf-8")
-                versions = set(re.findall(r'(?:version "|"version": "|PackageVersion: |/v|weavon-v)(\d+\.\d+\.\d+)', text))
+                versions = set(re.findall(r'(?:version "|"version": "|PackageVersion: |/v|weavon-v|ghcr.io/weavon/weavon:v)(\d+\.\d+\.\d+)', text))
                 with self.subTest(recipe=path.name):
                     self.assertEqual(len(versions), 1, versions)
-                found[path.relative_to(ROOT).as_posix()] = versions
+                if path.parent == PACKAGING_DIR / "mcp":
+                    self.assertEqual(versions, {self.workspace["version"]})
+                else:
+                    found[path.relative_to(ROOT).as_posix()] = versions
                 licences += re.findall(r'^\s*"?license"?\b.*$', text, re.I | re.M)
         self.assertTrue(found)
         self.assertTrue(licences)

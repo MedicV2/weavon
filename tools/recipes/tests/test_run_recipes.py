@@ -19,8 +19,10 @@ VERSION = "import sys\nprint('weavon 9.9.9 (stub)')\n"
 
 class RunRecipesTests(unittest.TestCase):
     def test_each_recipe_page_has_a_test_module(self) -> None:
-        self.assertEqual(len(run_recipes.recipes()), 7)
+        self.assertEqual(len(run_recipes.recipes()), 9)
+        index = (run_recipes.PAGES / "README.md").read_text(encoding="utf-8")
         for recipe in run_recipes.recipes():
+            self.assertIn(f"]({recipe}.md)", index)
             self.assertTrue((RECIPES / "tests" / f"{run_recipes.test_module(recipe)}.py").is_file(), recipe)
 
     def test_planted_failure_skip_and_missing_test_each_fail_the_run(self) -> None:

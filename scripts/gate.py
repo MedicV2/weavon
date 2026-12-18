@@ -1234,10 +1234,19 @@ def check_ecosystem_tests(ctx: GateContext) -> Result:
     if err or binary is None:
         return failed(err or "no weavon binary")
     env = {"PYTHONDONTWRITEBYTECODE": "1", "WEAVON_BIN": str(binary.resolve())}
-    for script in ("tools/measure/test_installers.py", "tools/measure/test_ecosystem.py"):
-        code, _ = run_cmd([PYTHON, "-B", "-m", "unittest", script], ctx, env=env)
+    suites = [
+        ("tools/measure", "test_installers.py"),
+        ("tools/measure", "test_ecosystem.py"),
+        ("packaging/mcp", "test_mcp_manifests.py"),
+        ("docker/sandbox", "test_sandbox.py"),
+    ]
+    if os.name == "posix":
+        suites.append(("devcontainer-feature", "test_feature.py"))
+    for folder, pattern in suites:
+        command = [PYTHON, "-B", "-m", "unittest", "discover", "-s", folder, "-p", pattern]
+        code, _ = run_cmd(command, ctx, env=env)
         if code != 0:
-            return failed(f"{script} failed (exit {code})")
+            return failed(f"{folder}/{pattern} failed (exit {code})")
     return PASSED
 
 

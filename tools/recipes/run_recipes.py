@@ -62,14 +62,15 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["WEAVON_BIN"] = weavon
     sys.path.insert(0, str(TESTS))
     failed = []
-    for recipe in recipes():
+    pages = recipes()
+    for recipe in pages:
         outcome = run(recipe)
         print(f"{recipe}: {'pass' if outcome.passed else 'fail'} ({outcome.summary})", flush=True)
         if not outcome.passed:
             failed.append(recipe)
             sys.stderr.write(outcome.details)
-    print(f"run_recipes: {len(recipes()) - len(failed)} of {len(recipes())} recipes pass", flush=True)
-    return 1 if failed or not recipes() else 0
+    print(f"run_recipes: {len(pages) - len(failed)} of {len(pages)} recipes pass", flush=True)
+    return 1 if failed or not pages else 0
 
 
 if __name__ == "__main__":

@@ -36,7 +36,7 @@
 - [DOCX to Markdown](https://weavon.org/docx-to-markdown.html) covers fast Word conversion, tracked changes, lossless round-trip, and Git diffs.
 - [PDF to Markdown in Rust](https://weavon.org/pdf-to-markdown-rust.html) covers structure-tree and XY-cut multi-column PDF extraction with an optional OCR hook.
 - [MarkItDown alternative](https://weavon.org/markitdown-alternative.html) compares single-binary Rust extraction, chunking, and PII redaction with MarkItDown.
-- [Weavon MCP server](https://weavon.org/weavon-mcp.html) gives AI agents eight sandboxed document tools over stdio and Streamable HTTP.
+- [Weavon MCP server](https://weavon.org/weavon-mcp.html) gives AI agents six document tools over stdio and Streamable HTTP.
 - [Weavon LSP and preview](https://weavon.org/weavon-lsp.html) covers editor diagnostics, outline, hover, completion, and live hot-reload preview.
 - [Migration guide](https://weavon.org/pandoc-replacement.html) shows how to run Weavon as pandoc, and where the output can differ.
 - [Performance deep dive](https://weavon.org/faster-pandoc.html) has the speed and memory results on a GitHub Actions macOS ARM64 runner.
