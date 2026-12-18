@@ -6,7 +6,7 @@ use weavon_archive::xml::XmlElement;
 use weavon_ast::{
     Attr, Block, Cell, Inline, Pandoc, Row, SortCold as _, Target, json::show_double,
 };
-use weavon_core::{BinaryReader, Context, ReaderOptions};
+use weavon_core::{BinaryReader, Context, FormatId, ReaderOptions};
 
 use crate::package::{Package, internal_target, rel_attr, rel_index, rel_kind, table};
 
@@ -192,15 +192,36 @@ fn read_xlsx_inner(bytes: &[u8], context: &mut Context, tables: Tables) -> Resul
                     if let (Some(position), Some(rel)) = (position, relationship)
                         && rel.external
                         && rel_kind(rel, "hyperlink")
-                        && link.attr_unqualified("location").is_none_or(str::is_empty)
                         && rel.target.split_once("://").is_some_and(|(scheme, rest)| {
                             !rest.is_empty()
                                 && (scheme.eq_ignore_ascii_case("https")
                                     || scheme.eq_ignore_ascii_case("http"))
                         })
                     {
-                        let title = link.attr_unqualified("tooltip").unwrap_or_default();
-                        links.insert(position, (rel.target.as_str(), title));
+                        let location = link.attr_unqualified("location").unwrap_or_default();
+                        let fragment = location.strip_prefix('#').unwrap_or(location);
+                        if !location.is_empty() {
+                            let path = rel.target.split('?').next().unwrap_or_default();
+                            let html = path
+                                .split_once("://")
+                                .and_then(|(_, rest)| rest.split_once('/'))
+                                .and_then(|(_, path)| path.rsplit_once('.'))
+                                .is_some_and(|(_, ext)| {
+                                    ext.eq_ignore_ascii_case(FormatId::Html.as_str())
+                                        || ext.eq_ignore_ascii_case("htm")
+                                });
+                            if !html || rel.target.contains('#') || fragment.is_empty() {
+                                continue;
+                            }
+                        }
+                        links.insert(
+                            position,
+                            CellLink {
+                                url: rel.target.as_str(),
+                                title: link.attr_unqualified("tooltip").unwrap_or_default(),
+                                fragment,
+                            },
+                        );
                     }
                 }
             }
@@ -255,6 +276,32 @@ fn shared_text(element: &XmlElement, ns: &str) -> String {
 }
 
 type CellPos = (usize, usize);
+
+struct CellLink<'a> {
+    url: &'a str,
+    title: &'a str,
+    fragment: &'a str,
+}
+
+impl CellLink<'_> {
+    fn target(&self, package: &Package<'_>, remaining_text: &mut u64) -> Result<Target> {
+        let bytes = self.url.len().saturating_add(self.title.len());
+        let bytes = if self.fragment.is_empty() {
+            bytes
+        } else {
+            bytes.saturating_add(self.fragment.len()).saturating_add(1)
+        };
+        *remaining_text = remaining_text
+            .checked_sub(bytes as u64)
+            .ok_or_else(|| package.error("Cell link exceeds the output limit"))?;
+        let url = if self.fragment.is_empty() {
+            weavon_core::shared::text_from(self.url)
+        } else {
+            weavon_core::shared::text_owned(weavon_data::concat3(self.url, "#", self.fragment))
+        };
+        Ok(Target::new(url, self.title))
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct MergeRect {
@@ -357,7 +404,7 @@ fn sheet_table(
     ns: &str,
     strings: &[SharedText],
     styles: &[Font],
-    links: &HashMap<(usize, usize), (&str, &str)>,
+    links: &HashMap<CellPos, CellLink<'_>>,
     date1904: bool,
     native: bool,
     remaining_cells: &mut usize,
@@ -439,15 +486,9 @@ fn sheet_table(
             }
         }
         if !inlines.is_empty() {
-            if has_text && let Some(&(url, title)) = links.get(&(row, col)) {
-                *remaining_text = remaining_text
-                    .checked_sub(url.len().saturating_add(title.len()) as u64)
-                    .ok_or_else(|| package.error("Cell link exceeds the output limit"))?;
-                inlines = vec![Inline::link(
-                    Attr::default(),
-                    inlines,
-                    Target::new(url, title),
-                )];
+            if has_text && let Some(link) = links.get(&(row, col)) {
+                let target = link.target(package, remaining_text)?;
+                inlines = vec![Inline::link(Attr::default(), inlines, target)];
             }
             contents.push(((row, col), inlines));
         }
@@ -834,6 +875,34 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn native_xlsx_preserves_the_location_of_an_external_web_link() {
+        let sheet = format!(
+            r#"<worksheet xmlns="{S}" xmlns:r="{R}"><sheetData>
+<row r="1"><c r="A1" t="str"><v>Reference</v></c></row>
+<row r="2"><c r="A2" t="str"><v>Calibration guide</v></c></row>
+</sheetData><hyperlinks><hyperlink ref="A2" r:id="rId1" location="calibration" tooltip="Calibration"/></hyperlinks></worksheet>"#
+        );
+        let rels = format!(
+            r#"<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{R}/hyperlink" Target="https://example.com/manual.html" TargetMode="External"/></Relationships>"#
+        );
+        let bytes =
+            build_workbook_with_parts(&sheet, &[("xl/worksheets/_rels/sheet1.xml.rels", &rels)]);
+        let table = read_xlsx_table(
+            &bytes,
+            &mut Context::pure().with_compat(weavon_core::CompatMode::Native),
+        )
+        .unwrap()
+        .unwrap();
+        let [Block::Plain(inlines)] = table.bodies[0].body[0].cells[0].content.as_slice() else {
+            panic!("expected label");
+        };
+        assert_eq!(weavon_core::shared::stringify(inlines), "Calibration guide");
+        assert!(matches!(inlines.as_slice(), [Inline::Link(link)]
+            if link.2.url == "https://example.com/manual.html#calibration"
+                && link.2.title == "Calibration"));
     }
 
     fn cell_text(cell: &Cell) -> String {
