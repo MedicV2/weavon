@@ -25,7 +25,6 @@ esac
 case $package in
   *.deb)
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
     # Minimal images such as ubuntu:26.04 exclude /usr/share/doc/* in /etc/dpkg/dpkg.cfg.d/.
     apt-get install -y -qq --no-install-recommends -o 'DPkg::Options::=--path-include=/usr/share/doc/weavon/*' "$package"
     installed=$(dpkg-query -W -f '${Version}' weavon) || fail "apt installed no package named weavon"
@@ -35,7 +34,7 @@ case $package in
     licence_folder=/usr/share/doc/weavon
     ;;
   *.rpm)
-    dnf install -y -q "$package"
+    dnf install -y -q --disablerepo='*' "$package"
     installed=$(rpm -q --qf '%{VERSION}' weavon) || fail "dnf installed no package named weavon"
     owner=$(rpm -qf --qf '%{NAME}' /usr/bin/weavon) || fail "no package owns /usr/bin/weavon"
     licence=$(rpm -q --qf '%{LICENSE}' weavon)
