@@ -112,10 +112,21 @@ impl RichText<'_> {
     /// Returns the blocks of a table cell: one `Plain` for one paragraph,
     /// else one `Para` for each paragraph with content.
     pub(super) fn cell(&self, body: &XmlElement) -> Vec<Block> {
+        if self.native {
+            let mut blocks = Vec::new();
+            self.body(body, false, &mut blocks);
+            if blocks.len() == 1
+                && let Some(block) = blocks.first_mut()
+                && let Block::Para(inlines) = block
+            {
+                *block = Block::Plain(std::mem::take(inlines));
+            }
+            return blocks;
+        }
+
         let mut paragraphs: Vec<_> = body
             .children_ns(A, "p")
             .map(|para| without_end_space(self.paragraph(para)))
-            .filter(|inlines| !self.native || !inlines.is_empty())
             .collect();
         match paragraphs.len() {
             0 => Vec::new(),
