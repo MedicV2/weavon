@@ -989,6 +989,8 @@ mod tests {
             ("ar", "arabic", "provide=*"),
             ("he", "hebrew", "provide=*"),
             ("ru", "russian", "provide=*"),
+            ("hy", "armenian", "provide=*"),
+            ("gez", "ethiopic", "provide=*"),
             ("de", "ngerman", ""),
             ("fr", "french", ""),
             ("en", "english", ""),

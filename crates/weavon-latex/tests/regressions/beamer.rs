@@ -23,6 +23,283 @@ x \\
 }
 
 #[test]
+fn beamer_column_headings_above_the_slide_level() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Div", "c": [["x", [], []], [{"t": "Header", "c": [1, ["y", ["column"], []], [{"t": "Str", "c": "A"}]]}, {"t": "Header", "c": [2, ["b", [], []], [{"t": "Str", "c": "B"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}]]}, {"t": "Div", "c": [["p", [], []], [{"t": "Header", "c": [1, ["q", ["notes", "column"], []], [{"t": "Str", "c": "C"}]]}, {"t": "Header", "c": [2, ["d", [], []], [{"t": "Str", "c": "D"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}]]}, {"t": "Div", "c": [["t", [], [["lang", "de"]]], [{"t": "Header", "c": [1, ["u", ["columns"], []], [{"t": "Str", "c": "G"}]]}, {"t": "Header", "c": [2, ["h", [], []], [{"t": "Str", "c": "H"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}]]}, {"t": "Header", "c": [1, ["i", ["column"], [["width", "2cm"], ["align", "bottom"]]], [{"t": "Str", "c": "I"}]]}, {"t": "Header", "c": [2, ["j", ["columns", "onlytextwidth"], [["align", "center"], ["totalwidth", "8em"]]], [{"t": "Str", "c": "J"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}]}"###;
+    let expected = r###"\protect\phantomsection\label{x}
+\begin{column}{0.48\linewidth}
+\section{A}\label{y}
+
+\begin{frame}{B}
+\protect\phantomsection\label{b}
+text
+\end{frame}
+\end{column}
+
+\note{\begin{column}{0.48\linewidth}
+\section{C}\label{q}
+
+\begin{frame}{D}
+\protect\phantomsection\label{d}
+text
+\end{frame}
+\end{column}}
+
+\protect\phantomsection\label{t}
+\begin{columns}[T]
+\begin{otherlanguage}{ngerman}
+
+\section{G}\label{u}
+
+\begin{frame}{H}
+\protect\phantomsection\label{h}
+text
+\end{frame}
+
+\end{otherlanguage}
+\end{columns}
+
+\begin{column}[b]{2cm\linewidth}
+\section{I}\label{i}
+
+\begin{frame}{J}
+\protect\phantomsection\label{j}
+\begin{columns}[c,totalwidth=8em,onlytextwidth]
+text
+\end{columns}
+\end{frame}
+\end{column}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_column_headings_of_frames_and_blocks() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["a", [], []], [{"t": "Str", "c": "A"}]]}, {"t": "Header", "c": [2, ["b", ["columns"], [["lang", "de"]]], [{"t": "Str", "c": "B"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}, {"t": "Header", "c": [2, ["c", ["column", "notes"], []], [{"t": "Str", "c": "C"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}, {"t": "Header", "c": [2, ["e", [], []], [{"t": "Str", "c": "E"}]]}, {"t": "Header", "c": [3, ["f", ["column"], []], [{"t": "Str", "c": "F"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}, {"t": "Header", "c": [3, ["g", ["columns", "alert", "notes"], []], [{"t": "Str", "c": "G"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}]}"###;
+    let expected = r###"\section{A}\label{a}
+
+\begin{frame}{B}
+\protect\phantomsection\label{b}
+\begin{columns}[T]
+\begin{otherlanguage}{ngerman}
+
+text
+
+\end{otherlanguage}
+\end{columns}
+\end{frame}
+
+\begin{frame}{C}
+\protect\phantomsection\label{c}
+\begin{column}{0.48\linewidth}
+text
+\end{column}
+\end{frame}
+
+\begin{frame}{E}
+\protect\phantomsection\label{e}
+\begin{column}{0.48\linewidth}
+\begin{block}{F}
+\protect\phantomsection\label{f}
+text
+\end{block}
+\end{column}
+
+\begin{columns}[T]
+\begin{alertblock}{G}
+\protect\phantomsection\label{g}
+text
+\end{alertblock}
+\end{columns}
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_column_heading_with_a_frame_of_its_own() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["a", ["column"], [["lang", "de"]]], [{"t": "Str", "c": "A"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "text"}]}, {"t": "Header", "c": [2, ["b", [], []], [{"t": "Str", "c": "B"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "more"}]}, {"t": "Header", "c": [1, ["c", ["columns", "notes"], []], [{"t": "Str", "c": "C"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "t2"}]}, {"t": "HorizontalRule"}, {"t": "Para", "c": [{"t": "Str", "c": "t3"}]}]}"###;
+    let expected = r###"\begin{column}{0.48\linewidth}
+\begin{otherlanguage}{ngerman}
+
+\section{A}\label{a}
+
+\begin{frame}{A}
+\begin{column}{0.48\linewidth}
+\begin{otherlanguage}{ngerman}
+
+text
+
+\end{otherlanguage}
+\end{column}
+\end{frame}
+
+\begin{frame}{B}
+\protect\phantomsection\label{b}
+more
+\end{frame}
+
+\end{otherlanguage}
+\end{column}
+
+\note{\begin{columns}[T]
+\section{C}\label{c}
+
+\begin{frame}{C}
+\begin{columns}[T]
+t2
+\end{columns}
+\end{frame}
+
+\begin{frame}
+t3
+\end{frame}
+\end{columns}}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+            options.slide_level = Some(2);
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_lone_column_heading() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [3, ["", ["column"], []], [{"t": "Str", "c": "C"}]]}]}"###;
+    let expected = r###"\begin{column}{0.48\linewidth}
+\subsubsection{C}
+\end{column}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_divs_with_notes_and_columns() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Div", "c": [["", ["columns", "column"], []], [{"t": "Para", "c": [{"t": "Str", "c": "x"}]}]]}, {"t": "Div", "c": [["", ["columns", "notes"], []], [{"t": "Para", "c": [{"t": "Str", "c": "y"}]}]]}, {"t": "Div", "c": [["", ["notes", "column"], []], [{"t": "Para", "c": [{"t": "Str", "c": "z"}]}]]}]}"###;
+    let expected = r###"\begin{frame}
+\begin{columns}[T]
+\begin{column}{0.48\linewidth}
+x
+\end{column}
+\end{columns}
+
+\note{\begin{columns}[T]
+y
+\end{columns}}
+
+\note{\begin{column}{0.48\linewidth}
+z
+\end{column}}
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_notes_in_emphasis() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Strikeout", "c": [{"t": "Str", "c": "a"}, {"t": "Note", "c": [{"t": "OrderedList", "c": [[1, {"t": "Decimal"}, {"t": "OneParen"}], [[{"t": "Plain", "c": [{"t": "Str", "c": "i"}]}]]]}]}, {"t": "Str", "c": "b"}]}]}, {"t": "Para", "c": [{"t": "Strong", "c": [{"t": "Str", "c": "a"}, {"t": "Emph", "c": [{"t": "Str", "c": "c"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "x"}]}, {"t": "Para", "c": [{"t": "Str", "c": "y"}]}]}]}, {"t": "Str", "c": "b"}]}]}, {"t": "Para", "c": [{"t": "Underline", "c": [{"t": "Note", "c": [{"t": "OrderedList", "c": [[1, {"t": "Decimal"}, {"t": "OneParen"}], [[{"t": "Plain", "c": [{"t": "Str", "c": "i"}]}]]]}]}]}]}]}"###;
+    let expected = r###"\begin{frame}
+\st{a\footnote<\value{beamerpauses}->[frame]{\begin{enumerate}
+  [1)]
+  \tightlist
+  \item
+    i
+  \end{enumerate}}b}
+
+\textbf{a\emph{c\footnote<\value{beamerpauses}->[frame]{x
+
+  y}}b}
+
+\ul{\footnote<\value{beamerpauses}->[frame]{\begin{enumerate}
+  [1)]
+  \tightlist
+  \item
+    i
+  \end{enumerate}}}
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_incremental_sections() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Div", "c": [["", ["incremental"], []], [{"t": "Header", "c": [1, ["s", [], []], [{"t": "Str", "c": "S"}]]}, {"t": "Header", "c": [2, ["f", [], []], [{"t": "Str", "c": "F"}]]}, {"t": "BulletList", "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "a"}]}], [{"t": "Plain", "c": [{"t": "Str", "c": "b"}]}]]}]]}, {"t": "Header", "c": [1, ["t", ["incremental"], []], [{"t": "Str", "c": "T"}]]}, {"t": "Header", "c": [2, ["g", [], []], [{"t": "Str", "c": "G"}]]}, {"t": "BulletList", "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "c"}]}], [{"t": "Plain", "c": [{"t": "Str", "c": "d"}]}]]}, {"t": "Header", "c": [1, ["u", ["incremental"], []], [{"t": "Str", "c": "U"}]]}, {"t": "Div", "c": [["", ["nonincremental"], []], [{"t": "Header", "c": [2, ["h", [], []], [{"t": "Str", "c": "H"}]]}, {"t": "BulletList", "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "e"}]}], [{"t": "Plain", "c": [{"t": "Str", "c": "f"}]}]]}]]}, {"t": "Header", "c": [1, ["", ["incremental"], []], [{"t": "Str", "c": "s"}, {"t": "Note", "c": [{"t": "BulletList", "c": [[{"t": "Plain", "c": [{"t": "Str", "c": "x"}]}], [{"t": "Plain", "c": [{"t": "Str", "c": "y"}]}]]}]}]]}]}"###;
+    let expected = r###"\section{S}\label{s}
+
+\begin{frame}{F}
+\protect\phantomsection\label{f}
+\begin{itemize}[<+->]
+\tightlist
+\item
+  a
+\item
+  b
+\end{itemize}
+\end{frame}
+
+\section{T}\label{t}
+
+\begin{frame}{G}
+\protect\phantomsection\label{g}
+\begin{itemize}[<+->]
+\tightlist
+\item
+  c
+\item
+  d
+\end{itemize}
+\end{frame}
+
+\section{U}\label{u}
+
+\begin{frame}{H}
+\protect\phantomsection\label{h}
+\begin{itemize}[<+->]
+\tightlist
+\item
+  e
+\item
+  f
+\end{itemize}
+\end{frame}
+
+\section[s]{\texorpdfstring{s\footnote<.->[frame]{\begin{itemize}[<+->]
+  \tightlist
+  \item
+    x
+  \item
+    y
+  \end{itemize}}}{s}}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+            options.slide_level = Some(2);
+        }),
+        expected
+    );
+}
+
+#[test]
 fn beamer_section_frame_options() {
     let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["", ["allowframebreaks"], []], [{"t": "Str", "c": "A"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "x"}]}]}"###;
     let expected = r###"\section{A}
@@ -806,6 +1083,131 @@ text
         render(input, "beamer", |options| {
             let _ = &options;
             options.slide_level = Some(3);
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_rule_before_a_section_div() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "HorizontalRule"}, {"t": "Div", "c": [["", [], []], [{"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "E"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "z"}]}]]}]}"###;
+    let expected = r###"\begin{frame}
+\end{frame}
+
+\begin{frame}{E}
+z
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_rule_in_a_slide_before_a_section_div() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "S"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "x"}]}, {"t": "HorizontalRule"}, {"t": "Div", "c": [["d", [], []], [{"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "E"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "z"}]}]]}]}"###;
+    let expected = r###"\begin{frame}{S}
+x
+\end{frame}
+
+\begin{frame}
+\end{frame}
+
+\begin{frame}{E}
+\protect\phantomsection\label{d}
+z
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_heading_language_in_a_list_and_a_quote() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "S"}]]}, {"t": "BulletList", "c": [[{"t": "Header", "c": [3, ["", [], [["lang", "fr"]]], [{"t": "Str", "c": "T"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "x"}]}]]}, {"t": "BlockQuote", "c": [{"t": "Header", "c": [3, ["", [], [["dir", "rtl"]]], [{"t": "Str", "c": "Q"}]]}]}]}"###;
+    let expected = r###"\begin{frame}{S}
+\begin{itemize}
+\item ~
+  \subsubsection{T}
+
+  x
+\end{itemize}
+
+\begin{quote}
+\mbox{}%
+\subsubsection{Q}
+\end{quote}
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_notes_in_notes_in_frame_and_section_titles() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Header", "c": [1, ["", [], []], [{"t": "Str", "c": "s"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "x"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "ns"}]}]}]}]}]]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "f"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "p"}]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "t"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "x"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "nt"}]}]}]}]}]]}, {"t": "Para", "c": [{"t": "Str", "c": "body"}]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "u"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "x"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "nu"}]}]}]}]}]]}, {"t": "Figure", "c": [["", [], []], [null, [{"t": "Plain", "c": [{"t": "Str", "c": "c"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "nc"}]}]}]}]], [{"t": "Plain", "c": [{"t": "Str", "c": "b"}]}]]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "w"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "x"}, {"t": "Note", "c": [{"t": "Para", "c": [{"t": "Str", "c": "nw"}]}]}]}]}]]}]}"###;
+    let expected = r###"\section[s]{\texorpdfstring{s\footnote<\value{beamerpauses}->[frame]{x\pandocfootnotemark{1}}}{s}}
+\pandocfootnotetext{1}{ns}
+
+\begin{frame}{f}
+p
+\end{frame}
+
+\begin{frame}{t\footnote<\value{beamerpauses}->[frame]{x\pandocfootnotemark{2}}}
+body
+\pandocfootnotetext{2}{nt}
+\end{frame}
+
+\begin{frame}{u\footnote<\value{beamerpauses}->[frame]{x\pandocfootnotemark{3}}}
+\begin{figure}
+\centering
+b
+\caption[c]{c\pandocfootnotemark{4}}
+\end{figure}
+\pandocfootnotetext{3}{nu}
+\pandocfootnotetext{4}{nc}
+\end{frame}
+
+\begin{frame}{w\footnote<\value{beamerpauses}->[frame]{x\pandocfootnotemark{5}}}
+\end{frame}
+\pandocfootnotetext{5}{nw}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
+        }),
+        expected
+    );
+}
+
+#[test]
+fn beamer_line_break_after_code_in_section_and_block_titles() {
+    let input = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Para", "c": [{"t": "Str", "c": "w"}]}, {"t": "Header", "c": [1, ["", [], []], [{"t": "Code", "c": [["", [], []], "x"]}, {"t": "Space"}, {"t": "LineBreak"}, {"t": "Str", "c": "a"}]]}, {"t": "Header", "c": [2, ["", [], []], [{"t": "Str", "c": "s"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "p"}]}, {"t": "Header", "c": [3, ["", [], []], [{"t": "Code", "c": [["", [], []], "x"]}, {"t": "Space"}, {"t": "LineBreak"}, {"t": "Str", "c": "b"}]]}, {"t": "Para", "c": [{"t": "Str", "c": "q"}]}]}"###;
+    let expected = r###"\begin{frame}
+w
+\end{frame}
+
+\section{\texorpdfstring{\texttt{x} \strut \\
+a}{x  a}}
+
+\begin{frame}[fragile]{s}
+p
+
+\begin{block}{\texttt{x} \strut \\
+b}
+q
+\end{block}
+\end{frame}"###;
+    assert_eq!(
+        render(input, "beamer", |options| {
+            let _ = &options;
         }),
         expected
     );

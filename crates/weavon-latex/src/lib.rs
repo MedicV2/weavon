@@ -136,6 +136,7 @@ fn write(
         } else {
             LatexSink::new(width, usize::MAX)
         };
+        writer.language_sections = !beamer;
         if beamer {
             let blocks = body_blocks(&doc.blocks, options.cite_method);
             writer.out.reserve(blocks.len().saturating_mul(192));
@@ -250,14 +251,9 @@ pub(crate) struct LatexWriter<'a> {
     pub(crate) skip_invalid: bool,
     /// `true` when the writer skips notes, for a short caption.
     pub(crate) skip_notes: bool,
-    /// Set when the writer meets a note, an image or a span with an identifier.
-    pub(crate) saw_invalid: bool,
-    /// Set when the writer meets a note.
-    pub(crate) saw_note: bool,
     /// Set when the writer meets code, which makes a Beamer frame fragile.
     pub(crate) saw_code: bool,
-    /// The texts of notes in notes, which follow the enclosing block.
-    pub(crate) block_notes: Vec<(usize, Tape)>,
+    pub(crate) pending_notes: Vec<(usize, Tape)>,
     /// `true` inside a footnote.
     pub(crate) in_note: bool,
     /// `true` inside a table or a minipage, where footnotes become marks.
@@ -269,10 +265,10 @@ pub(crate) struct LatexWriter<'a> {
     /// `true` in a cell of a table with no widths, where a line break gives
     /// a box of lines.
     pub(crate) box_lines: bool,
-    /// `true` in an entry of the table of contents, where a link is a group.
-    pub(crate) links_as_groups: bool,
-    /// `true` while the head of a table is written a second time.
-    pub(crate) repeated_head: bool,
+    pub(crate) links_as_spans: bool,
+    /// `true` while the head of a table is written a second time, where a
+    /// note is an empty group.
+    pub(crate) notes_as_groups: bool,
     /// `true` inside a `minipage` environment of a table cell.
     pub(crate) in_minipage_env: bool,
     /// `true` inside a table cell, where display math is inline math.
@@ -298,14 +294,13 @@ pub(crate) struct LatexWriter<'a> {
     pub(crate) in_cite: bool,
     /// `true` inside a block quote.
     pub(crate) in_quote: bool,
+    pub(crate) language_sections: bool,
     /// `true` at the start of a line, for `\strut` before a line break.
     pub(crate) empty_line: bool,
     /// The nesting level of ordered lists.
     pub(crate) enum_level: usize,
     /// `true` when lists show one item at a time (Beamer).
     pub(crate) incremental: bool,
-    /// The footnote texts that wait for the end of a table.
-    pub(crate) table_notes: Vec<(usize, Tape)>,
     /// Counter for unique `\pandocfootnotemark{n}` / `\pandocfootnotetext{n}` IDs.
     pub(crate) next_note_id: usize,
     /// The addresses of the emphasis commands that the writer searched for
@@ -350,17 +345,15 @@ impl<'a> LatexWriter<'a> {
             depth: 0,
             skip_invalid: false,
             skip_notes: false,
-            saw_invalid: false,
-            saw_note: false,
             saw_code: false,
-            block_notes: Vec::new(),
+            pending_notes: Vec::new(),
             in_note: false,
             in_minipage: false,
             in_figure_body: false,
             in_references: false,
             box_lines: false,
-            links_as_groups: false,
-            repeated_head: false,
+            links_as_spans: false,
+            notes_as_groups: false,
             in_minipage_env: false,
             in_cell: false,
             in_soul: false,
@@ -372,10 +365,10 @@ impl<'a> LatexWriter<'a> {
             in_caption: false,
             in_cite: false,
             in_quote: false,
+            language_sections: false,
             empty_line: true,
             enum_level: 0,
             incremental: options.incremental,
-            table_notes: Vec::new(),
             next_note_id: 0,
             emphasis_seen: HashSet::new(),
             emphasis_split: HashSet::new(),
@@ -409,8 +402,15 @@ impl<'a> LatexWriter<'a> {
         self.out.recycle(tape);
     }
 
-    /// Writes `\pandocfootnotetext{id}{...}` commands for deferred notes.
-    pub(crate) fn write_footnote_texts(&mut self, notes: Vec<(usize, Tape)>) {
+    pub(crate) fn flush_pending_notes(&mut self) {
+        if !self.pending_notes.is_empty() {
+            self.out.cr();
+            self.write_pending_notes();
+        }
+    }
+
+    pub(crate) fn write_pending_notes(&mut self) {
+        let notes = std::mem::take(&mut self.pending_notes);
         for (index, (id, note)) in notes.into_iter().enumerate() {
             if index > 0 {
                 self.out.cr();
@@ -479,18 +479,14 @@ impl<'a> LatexWriter<'a> {
         }
     }
 
-    /// Renders with footnotes as marks and returns the recorded footnote tapes.
     pub(crate) fn with_note_marks<T>(
         &mut self,
         render: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<(T, Vec<(usize, Tape)>)> {
-        let was_in_minipage = self.in_minipage;
-        let outer_notes = std::mem::take(&mut self.table_notes);
-        self.in_minipage = true;
+    ) -> Result<T> {
+        let was_in_minipage = std::mem::replace(&mut self.in_minipage, true);
         let result = render(self);
         self.in_minipage = was_in_minipage;
-        let notes = std::mem::replace(&mut self.table_notes, outer_notes);
-        Ok((result?, notes))
+        result
     }
 }
 

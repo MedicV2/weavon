@@ -58,27 +58,29 @@ impl LatexWriter<'_> {
         result
     }
 
-    /// Renders `\emph`, `\textbf`, `\ul` or `\st`. A note that is not one
-    /// paragraph goes after the command, and the command starts again after
-    /// the note, as in Pandoc.
+    /// Renders `\emph`, `\textbf`, `\ul` or `\st`. Out of Beamer, a note
+    /// that is not one paragraph goes after the command, and the command
+    /// starts again after the note, as in Pandoc.
     pub(super) fn write_emphasis(
         &mut self,
         name: &str,
         inline: &Inline,
         inlines: &[Inline],
     ) -> Result<()> {
-        if inlines.iter().all(|child| {
-            matches!(
-                child,
-                Inline::Str(_)
-                    | Inline::Space
-                    | Inline::SoftBreak
-                    | Inline::LineBreak
-                    | Inline::Code(..)
-                    | Inline::Math(..)
-                    | Inline::RawInline(..)
-            )
-        }) {
+        if self.beamer
+            || inlines.iter().all(|child| {
+                matches!(
+                    child,
+                    Inline::Str(_)
+                        | Inline::Space
+                        | Inline::SoftBreak
+                        | Inline::LineBreak
+                        | Inline::Code(..)
+                        | Inline::Math(..)
+                        | Inline::RawInline(..)
+                )
+            })
+        {
             return self.write_emphasis_command(name, inlines);
         }
         let key = std::ptr::from_ref(inline) as usize;

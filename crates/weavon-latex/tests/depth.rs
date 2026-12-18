@@ -28,6 +28,8 @@ const KINDS: &[&str] = &[
     "span",
     "link",
     "image-description",
+    "image-in-a-cell-heading",
+    "image-in-a-caption",
     "sections",
 ];
 
@@ -46,6 +48,14 @@ fn nested_inlines(kind: &str, depth: usize) -> Inline {
         };
     }
     inline
+}
+
+fn image(depth: usize) -> Inline {
+    Inline::image(
+        Attr::default(),
+        vec![nested_inlines("emphasis", depth)],
+        Target::new("a.png", ""),
+    )
 }
 
 fn one_cell(content: Block) -> Block {
@@ -70,11 +80,20 @@ fn document(kind: &str, depth: usize) -> Pandoc {
         "emphasis" | "span" | "link" | "note" => {
             vec![Block::Para(vec![nested_inlines(kind, depth)])]
         }
-        "image-description" => vec![Block::Para(vec![Inline::image(
+        "image-description" => vec![Block::Para(vec![image(depth)])],
+        "image-in-a-cell-heading" => vec![one_cell(Block::header(
+            1,
             Attr::default(),
-            vec![nested_inlines("emphasis", depth)],
-            Target::new("a.png", ""),
-        )])],
+            vec![Inline::LineBreak, image(depth)],
+        ))],
+        "image-in-a-caption" => vec![Block::figure(
+            Attr::default(),
+            Caption {
+                short: None,
+                long: vec![Block::Plain(vec![image(depth)])],
+            },
+            vec![Block::Para(vec![text()])],
+        )],
         "sections" => {
             let mut blocks: Vec<Block> = (1..=depth)
                 .map(|level| Block::header(level as i64, Attr::default(), vec![text()]))
@@ -142,7 +161,7 @@ fn very_deep_input_gives_the_depth_error() {
                     assert!(result.is_ok(), "flat headings at depth {depth}");
                     continue;
                 }
-                if *kind == "image-description" {
+                if kind.starts_with("image") {
                     // The shared `stringify` walks the description with a heap stack.
                     let output = result.unwrap_or_default();
                     assert!(

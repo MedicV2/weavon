@@ -277,7 +277,6 @@ impl LatexWriter<'_> {
             self.out.cr();
             self.out.ascii("\\tightlist");
         }
-        let mut notes: Vec<Vec<(usize, Tape)>> = Vec::new();
         for (term, definitions) in items {
             let plain_term =
                 !self.options.prefer_ascii && self.depth < self.max_depth && is_plain_term(term);
@@ -290,18 +289,15 @@ impl LatexWriter<'_> {
                 res?;
                 self.out.ascii("]");
             } else {
-                let has_equals = term
-                    .iter()
-                    .any(|inline| matches!(inline, Inline::Str(text) if text.contains('=')));
+                let braced = term.iter().any(|inline| match inline {
+                    Inline::Str(text) => text.contains('='),
+                    Inline::Link(link) => link.2.url.starts_with('#'),
+                    _ => false,
+                });
                 let was_in_term = std::mem::replace(&mut self.in_term, true);
                 let term = self.with_note_marks(|writer| writer.record(|w| w.write_inlines(term)));
                 self.in_term = was_in_term;
-                let (term_tape, term_notes) = term?;
-                if !term_notes.is_empty() {
-                    notes.push(term_notes);
-                }
-                // A closing bracket or an equals sign can change how LaTeX reads the label.
-                let braced = has_equals || has_unescaped_close_bracket(&term_tape.render(None));
+                let term_tape = term?;
                 if braced {
                     self.out.text("\\item[{");
                     self.emit(term_tape);
@@ -321,12 +317,16 @@ impl LatexWriter<'_> {
             let was_in_definition = self.in_definition;
             for (index, definition) in definitions.iter().enumerate() {
                 // Each list in the first block of the first definition follows `\\hfill`.
-                let split = usize::from(!definition.is_empty());
+                let (first, rest) = definition.split_at(usize::from(!definition.is_empty()));
                 self.in_definition = index == 0;
-                let first_res = self.write_blocks_after(&mut wrote, &definition[..split]);
+                let first_res = match first {
+                    [block] if index == 0 => {
+                        self.write_vsep_item(&mut wrote, |w| w.write_block_on_line(block))
+                    }
+                    _ => self.write_blocks_after(&mut wrote, first),
+                };
                 self.in_definition = false;
-                let rest_res = first_res
-                    .and_then(|()| self.write_blocks_after(&mut wrote, &definition[split..]));
+                let rest_res = first_res.and_then(|()| self.write_blocks_after(&mut wrote, rest));
                 if let Err(err) = rest_res {
                     self.in_definition = was_in_definition;
                     self.out.end_deferred_cr(deferred);
@@ -338,10 +338,6 @@ impl LatexWriter<'_> {
         }
         self.out.cr();
         self.out.ascii("\\end{description}");
-        for term_notes in notes {
-            self.out.cr();
-            self.write_footnote_texts(term_notes);
-        }
         Ok(())
     }
 }

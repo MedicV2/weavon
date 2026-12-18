@@ -38,7 +38,11 @@ mod beamer;
 mod bibliography;
 #[path = "regressions/blocks_and_inlines.rs"]
 mod blocks_and_inlines;
+#[path = "regressions/cells_and_figures.rs"]
+mod cells_and_figures;
 #[path = "regressions/data_uri_images.rs"]
 mod data_uri_images;
+#[path = "regressions/headings.rs"]
+mod headings;
 #[path = "regressions/tables.rs"]
 mod tables;

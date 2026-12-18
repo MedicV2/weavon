@@ -20,14 +20,11 @@ impl LatexWriter<'_> {
     pub(crate) fn write_table(&mut self, table: &Table) -> Result<()> {
         // One table level uses the stack of several block levels.
         self.enter_levels(TABLE_LEVELS)?;
-        let columns = columns(table);
+        let columns = columns(table, self.box_lines);
         let result = self.with_note_marks(|writer| writer.write_table_body(table, &columns));
         self.leave_levels(TABLE_LEVELS);
-        let ((), notes) = result?;
-        if !notes.is_empty() {
-            self.out.cr();
-            self.write_footnote_texts(notes);
-        }
+        result?;
+        self.flush_pending_notes();
         Ok(())
     }
 
@@ -36,9 +33,13 @@ impl LatexWriter<'_> {
         let unnumbered = table.attr.has_class("unnumbered");
         let floating = table.attr.has_class("float");
         let repeat_caption = table.attr.has_class("repeat-caption");
-        let has_caption = !table.caption.long.is_empty()
-            || table.caption.short.is_some()
-            || (!table.attr.id.is_empty() && !unnumbered);
+        // A long caption with no inlines gives no caption, also with a short caption.
+        let long_has_inlines = match table.caption.long.as_slice() {
+            [] => false,
+            [Block::Plain(inlines) | Block::Para(inlines)] => !inlines.is_empty(),
+            _ => true,
+        };
+        let has_caption = long_has_inlines || (!table.attr.id.is_empty() && !unnumbered);
         let caption_above = self.options.table_caption_position == CaptionPosition::CaptionAbove;
         let uncaptioned = !has_caption || unnumbered;
         let has_head = table.head.rows.iter().any(|row| !row.cells.is_empty());
@@ -89,7 +90,7 @@ impl LatexWriter<'_> {
             }
             return Ok(());
         }
-        self.out.ascii_parts(&["\\begin{longtable}[]", &spec]);
+        self.out.text_parts(&["\\begin{longtable}[]", &spec]);
         if has_caption && caption_above {
             self.out.cr();
             self.write_caption(&table.caption, &table.attr.id)?;
@@ -105,10 +106,10 @@ impl LatexWriter<'_> {
             }
             if has_head || repeat_caption {
                 // The repeated head gives no second note mark.
-                let was_repeating = std::mem::replace(&mut self.repeated_head, true);
+                let was_repeating = std::mem::replace(&mut self.notes_as_groups, true);
                 self.out.cr();
                 let res = self.write_table_head(table, columns, has_head);
-                self.repeated_head = was_repeating;
+                self.notes_as_groups = was_repeating;
                 res?;
             }
             self.out.cr();
@@ -230,7 +231,7 @@ impl LatexWriter<'_> {
             && !self.skip_invalid
             && !self.in_soul
             && !self.in_caption
-            && !self.links_as_groups
+            && !self.links_as_spans
             && !self.options.listings
             && self.depth + 3 < self.max_depth
         {
@@ -340,7 +341,8 @@ impl LatexWriter<'_> {
     /// Renders the blocks of a cell. A line break in a table with no widths
     /// gives a box of lines.
     fn write_cell_contents(&mut self, cell: &Cell, explicit_widths: bool) -> Result<()> {
-        let was_boxing = std::mem::replace(&mut self.box_lines, !explicit_widths);
+        let boxing = self.box_lines || !explicit_widths;
+        let was_boxing = std::mem::replace(&mut self.box_lines, boxing);
         let result = self.write_blocks(&cell.content);
         self.box_lines = was_boxing;
         result
@@ -364,11 +366,9 @@ impl LatexWriter<'_> {
             .content
             .iter()
             .all(|block| matches!(block, Block::Plain(_) | Block::Para(_)));
-        let has_line_break = cell.content.iter().any(|block| {
-            matches!(block, Block::Plain(_) | Block::Para(_))
-                && blocks_have_line_break(std::slice::from_ref(block), MAX_SCAN_DEPTH)
-        });
-        let minipage = !header && sized && (!simple || has_line_break) && span == 1;
+        let unboxed_line_break =
+            !self.box_lines && blocks_have_line_break(&cell.content, MAX_SCAN_DEPTH);
+        let minipage = !header && sized && (!simple || unboxed_line_break) && span == 1;
         let header_minipage = header && sized && span == 1;
         let in_minipage_env = minipage || header_minipage;
         if span > 1 {
@@ -422,14 +422,16 @@ impl LatexWriter<'_> {
                 .text_parts(&["\\begin{minipage}[t]{\\linewidth}", align_command(align)]);
             self.out.cr();
         }
-        // Display math needs a minipage in a cell.
-        let was_in_cell = std::mem::replace(&mut self.in_cell, !in_minipage_env);
+        // Display math needs a minipage in a cell, and a cell with no width
+        // around it writes inline math also in a minipage.
+        let inline_math = !in_minipage_env || self.box_lines;
+        let was_in_cell = std::mem::replace(&mut self.in_cell, inline_math);
         let was_in_env = std::mem::replace(&mut self.in_minipage_env, in_minipage_env);
         let result = self.write_cell_contents(cell, first.is_some_and(|c| c.explicit));
         self.in_cell = was_in_cell;
         self.in_minipage_env = was_in_env;
         result?;
-        if has_line_break && in_minipage_env {
+        if unboxed_line_break && in_minipage_env {
             self.out.text("\\strut");
         }
         if minipage {
@@ -450,13 +452,13 @@ impl LatexWriter<'_> {
     }
 }
 
-fn columns(table: &Table) -> Vec<Column> {
+fn columns(table: &Table, boxing: bool) -> Vec<Column> {
     let count = table.col_specs.len();
     let explicit = table
         .col_specs
         .iter()
         .any(|spec| matches!(spec.width, ColWidth::ColWidth(_)));
-    let all_simple = explicit || all_cells_simple(table);
+    let all_simple = explicit || all_cells_simple(table, boxing);
     table
         .col_specs
         .iter()
@@ -625,9 +627,10 @@ fn blocks_have_line_break(blocks: &[Block], depth: usize) -> bool {
     false
 }
 
-fn all_cells_simple(table: &Table) -> bool {
+fn all_cells_simple(table: &Table, boxing: bool) -> bool {
     let simple = |cell: &Cell| match cell.content.as_slice() {
         [] => true,
+        [Block::Plain(_) | Block::Para(_)] if boxing => true,
         [Block::Plain(inlines) | Block::Para(inlines)] => {
             for inline in inlines {
                 match inline {

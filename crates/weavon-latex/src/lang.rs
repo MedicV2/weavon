@@ -129,7 +129,7 @@ fn base_name(language: &str) -> Option<&'static str> {
         "ta" => "tamil",
         "te" => "telugu",
         "th" => "thai",
-        "ti" => "ethiopic",
+        "ti" | "gez" => "ethiopic",
         "tk" => "turkmen",
         "tr" => "turkish",
         "uk" => "ukrainian",
@@ -150,6 +150,7 @@ pub(crate) fn babel_needs_provide(babel_name: &str) -> bool {
         "amharic"
             | "ancientgreek"
             | "arabic"
+            | "armenian"
             | "assamese"
             | "asturian"
             | "bengali"
