@@ -583,3 +583,47 @@ fn tei_formula_keeps_the_tex_unescaped_in_compat_mode() {
         "<p><formula notation=\"TeX\">\\text{\\&quot;{A}} &lt; x &amp; y</formula></p>"
     );
 }
+
+#[test]
+fn jats_native_keeps_linked_supplements() {
+    let source = r#"<article xmlns:xlink="http://www.w3.org/1999/xlink">
+<body><sec><title>Results</title>
+<p>See <xref ref-type="supplementary-material" rid="data">Supplement 1</xref>.</p>
+<supplementary-material id="data" xlink:href="shoreline-data.csv" xlink:title="Raw data">
+<label>Supplement 1</label><caption><title>Measurements</title><p>Unrounded readings.</p></caption>
+</supplementary-material>
+<p>Before <supplementary-material xlink:href="protocol.pdf"/> after.</p>
+<supplementary-material id="no-link"><caption><p>Caption without a file.</p></caption></supplementary-material>
+</sec></body></article>"#;
+    let Reader::Text(reader) = crate::reader("jats").unwrap() else {
+        unreachable!();
+    };
+    let parse = |mode| {
+        reader
+            .read(
+                &Sources::from_text(source),
+                &ReaderOptions::default(),
+                &mut Context::pure().with_compat(mode),
+            )
+            .unwrap()
+    };
+    let native = parse(weavon_core::CompatMode::Native);
+    let Block::Div(supplement) = &native.blocks[2] else {
+        panic!("missing supplement: {:?}", native.blocks);
+    };
+    assert_eq!(supplement.0.id, "data");
+    let Block::Para(link) = &supplement.1[0] else {
+        panic!("missing download link");
+    };
+    let [Inline::Link(link)] = link.as_slice() else {
+        panic!("expected a download link");
+    };
+    assert_eq!(link.2.url, "shoreline-data.csv");
+    assert_eq!(link.2.title, "Raw data");
+    assert!(matches!(supplement.1[1], Block::Div(_)));
+    assert!(matches!(&native.blocks[4], Block::Div(block)
+        if matches!(&block.1[0], Block::Para(inlines)
+            if matches!(inlines.as_slice(), [Inline::Link(link)] if link.2.url == "protocol.pdf"))));
+    let compat = parse(weavon_core::CompatMode::Pandoc3_14);
+    assert!(matches!(&compat.blocks[2], Block::Div(caption) if caption.0.id.is_empty()));
+}

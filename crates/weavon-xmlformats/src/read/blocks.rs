@@ -1,5 +1,7 @@
 use super::*;
 
+const XLINK: &str = "http://www.w3.org/1999/xlink";
+
 impl<'a> Read<'a, '_> {
     pub(crate) fn blocks(
         &mut self,
@@ -140,7 +142,9 @@ impl<'a> Read<'a, '_> {
             _ => None,
         };
         if let Some(container) = paragraph
-            && el.elements().any(|child| container.is_block(child))
+            && el
+                .elements()
+                .any(|child| container.is_block(child) || self.supplement_href(child).is_some())
         {
             return self.split_children(el, level, depth, out, container);
         }
@@ -252,6 +256,26 @@ impl<'a> Read<'a, '_> {
     ) -> Result<bool> {
         let docbook = self.dialect.docbook();
         let tag = name(el);
+        if let Some(href) = self.supplement_href(el) {
+            let mut label = match el.child_local("label") {
+                Some(label) => self.inlines(&label.children, depth)?,
+                None => Vec::new(),
+            };
+            if label.is_empty() {
+                label.push(Inline::Str(href.into()));
+            }
+            let title = el.attr(XLINK, "title").unwrap_or_default();
+            let link = Inline::link(Attr::default(), label, Target::new(href, title));
+            let mut children = vec![Block::Para(vec![link])];
+            children.extend(self.blocks_skipping(
+                &el.children,
+                level,
+                depth,
+                &["label", "title"],
+            )?);
+            out.push(Block::div(id(el), children));
+            return Ok(true);
+        }
         let block = match tag {
             "info" | "articleinfo" | "bookinfo" if docbook => {
                 self.docbook_meta(el, depth)?;
@@ -317,6 +341,15 @@ impl<'a> Read<'a, '_> {
         };
         out.push(block);
         Ok(true)
+    }
+
+    fn supplement_href(&self, el: &'a Element) -> Option<&'a str> {
+        (name(el) == "supplementary-material"
+            && self.dialect.jats()
+            && self.context.compat_mode().is_native())
+        .then(|| el.attr(XLINK, "href"))
+        .flatten()
+        .filter(|href| !href.trim().is_empty())
     }
 
     fn inline_block(&mut self, el: &'a Element, depth: usize, out: &mut Vec<Block>) -> Result<()> {
@@ -400,7 +433,7 @@ impl<'a> Read<'a, '_> {
         let mut start = 0;
         for (index, node) in el.children.iter().enumerate() {
             if let Node::Element(child) = node
-                && container.is_block(child)
+                && (container.is_block(child) || self.supplement_href(child).is_some())
             {
                 let inlines =
                     self.inlines(el.children.get(start..index).unwrap_or_default(), depth)?;
