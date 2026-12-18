@@ -19,6 +19,10 @@ impl Sink for Output<'_> {
         self.bytes.extend_from_slice(bytes);
         Ok(())
     }
+
+    fn check_fits(&self, _: usize) -> Result<(), DocxEditError> {
+        Ok(())
+    }
 }
 
 fn paragraphs(part: &str) -> Vec<Range<usize>> {
@@ -32,7 +36,13 @@ fn paragraphs(part: &str) -> Vec<Range<usize>> {
 fn read(part: &str) -> Runs {
     let ranges = paragraphs(part);
     let group = groups(&ranges).into_iter().next().unwrap();
-    Runs::read(part.as_bytes(), "part.xml", &group).unwrap()
+    Runs::read(
+        part.as_bytes(),
+        "part.xml",
+        &scan_part(part.as_bytes()).unwrap(),
+        &group,
+    )
+    .unwrap()
 }
 
 fn group_ranges(ranges: &[Range<usize>]) -> Vec<Range<usize>> {
@@ -171,6 +181,14 @@ impl Sink for Limited {
             .ok_or_else(|| DocxEditError::verify(None, "the sink is full"))?;
         self.bytes.extend_from_slice(bytes);
         Ok(())
+    }
+
+    fn check_fits(&self, len: usize) -> Result<(), DocxEditError> {
+        if len <= self.left {
+            Ok(())
+        } else {
+            Err(DocxEditError::verify(None, "the sink is full"))
+        }
     }
 }
 

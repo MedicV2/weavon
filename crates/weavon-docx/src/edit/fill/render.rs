@@ -87,6 +87,10 @@ impl Sink for NewParaIds<'_> {
     fn push(&mut self, bytes: &[u8]) -> Result<(), DocxEditError> {
         self.out.push(bytes)
     }
+
+    fn check_fits(&self, len: usize) -> Result<(), DocxEditError> {
+        self.out.check_fits(len)
+    }
 }
 
 pub(super) fn render_part(

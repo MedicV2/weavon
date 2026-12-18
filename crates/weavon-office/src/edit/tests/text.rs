@@ -141,3 +141,19 @@ fn replace_text_counts_only_the_paragraphs_that_it_changes() {
         assert_eq!(paras(outcome.bytes(), SLIDE1)[0], format!("{with} Report"));
     }
 }
+
+#[test]
+fn replacement_uses_the_drawing_namespace_of_the_slide() {
+    let base = deck(TRANSITIONAL);
+    for (binding, prefix) in [("xmlns:d", "d:"), ("xmlns", "")] {
+        let slide = part(&base, SLIDE1)
+            .replace("xmlns:a=", &format!("{binding}="))
+            .replace("a:", prefix);
+        let input = patched(&base, &[(SLIDE1, Some(&slide))]);
+        let output = edit(&input, &replace(1, "Quarterly", "Annual", false));
+        assert_eq!(
+            part(output.bytes(), SLIDE1),
+            slide.replace("Quarterly", "Annual")
+        );
+    }
+}

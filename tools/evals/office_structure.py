@@ -188,6 +188,22 @@ def data_sheet(pick: Picker, rows: int, totals: bool, strings: list[str]) -> str
     return "".join(xml_rows)
 
 
+def build_xlsx_delete_row(pick: Picker) -> Built:
+    rows = pick.int("rows", 3, 8)
+    strings: list[str] = []
+    sheet, _ = text.numbers_sheet(pick, rows, strings)
+    sheet = sheet.replace(' t="s"', ' s="1" t="s"')
+    notes = text.notes_sheet(pick, strings)
+    data = o.write_package(o.xlsx_package(f"Book {pick.key}", [("Data", o.sheet_xml(sheet)), ("Notes", notes)], strings, bold=True))
+    at = pick.int("at", 2, rows)
+    return Built(
+        (data,), {"sheet": "Data", "at": at},
+        {"touched": ["xl/worksheets/sheet1.xml"], "added": [],
+         "cells": {}, "deleted_row": {"Data": at}},
+        {"format": "xlsx", "family": "structure"},
+    )
+
+
 def build_xlsx_insert_row(pick: Picker) -> Built:
     rows = pick.int("rows", 3, 8)
     append = pick.int("append", 0, 1) == 1
@@ -212,18 +228,30 @@ def build_xlsx_insert_row(pick: Picker) -> Built:
     )
 
 
+def apply_xlsx_delete_row(inputs: tuple[bytes, ...], params: dict) -> bytes:
+    return apply_row(inputs, params, -1)
+
+
 def apply_xlsx_insert_row(inputs: tuple[bytes, ...], params: dict) -> bytes:
+    return apply_row(inputs, params, 1)
+
+
+def apply_row(inputs: tuple[bytes, ...], params: dict, delta: int) -> bytes:
     parts = o.read_package(inputs[0])
     part = o.xlsx_sheets(parts)[params["sheet"]]
     sheet = parts[part].decode()
     at = params["at"]
-    sheet = re.sub(r'(<row r=")(\d+)', lambda m: f"{m[1]}{int(m[2]) + (int(m[2]) >= at)}", sheet)
-    sheet = re.sub(r'(<c r=")([A-Z]+\d+)', lambda m: m[1] + text.shift_formula(m[2], at), sheet)
-    sheet = re.sub(r"(<f>)(.*?)(</f>)", lambda m: m[1] + text.shift_formula(m[2], at) + m[3], sheet)
-    cells = text.cell_xml(f"A{at}", "string", params["values"][0])
-    cells += "".join(text.cell_xml(f"{letter}{at}", "number", value) for letter, value in zip("BCD", params["values"][1:]))
-    new_row = f'<row r="{at}">{cells}</row>'
-    following = re.search(rf'<row r="{at + 1}"', sheet)
-    position = following.start() if following else sheet.index("</sheetData>")
-    parts[part] = (sheet[:position] + new_row + sheet[position:]).encode()
-    return o.write_package(parts)
+    if delta < 0:
+        sheet = re.sub(rf'<row r="{at}">.*?</row>', "", sheet)
+    sheet = re.sub(r'(<row r=")(\d+)', lambda m: f"{m[1]}{int(m[2]) + delta * (int(m[2]) >= at)}", sheet)
+    sheet = re.sub(r'(<c r=")([A-Z]+\d+)', lambda m: m[1] + text.shift_formula(m[2], at, delta), sheet)
+    sheet = re.sub(r"(<f>)(.*?)(</f>)", lambda m: m[1] + text.shift_formula(m[2], at, delta) + m[3], sheet)
+    if delta > 0:
+        cells = text.cell_xml(f"A{at}", "string", params["values"][0])
+        cells += "".join(text.cell_xml(f"{letter}{at}", "number", value) for letter, value in zip("BCD", params["values"][1:]))
+        new_row = f'<row r="{at}">{cells}</row>'
+        following = re.search(rf'<row r="{at + 1}"', sheet)
+        position = following.start() if following else sheet.index("</sheetData>")
+        sheet = sheet[:position] + new_row + sheet[position:]
+    parts[part] = sheet.encode()
+    return text.recalculate(parts) if delta > 0 else o.write_package(parts)

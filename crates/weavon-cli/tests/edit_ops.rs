@@ -33,7 +33,7 @@ impl Work {
     }
 
     #[cfg(feature = "office-edit")]
-    fn with_book(name: &str) -> Self {
+    fn with_book(name: &str, sheet_name: &str) -> Self {
         let work = Self::new(name);
         let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -73,7 +73,7 @@ impl Work {
             (
                 "xl/workbook.xml",
                 format!(
-                    r#"<workbook xmlns="{main}" xmlns:r="{rel}"><sheets><sheet name="Sales" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+                    r#"<workbook xmlns="{main}" xmlns:r="{rel}"><sheets><sheet name="{sheet_name}" sheetId="1" r:id="rId1"/></sheets></workbook>"#
                 ),
             ),
             (
@@ -108,9 +108,15 @@ impl Work {
     }
 
     fn run_with(&self, args: &[&str], stdin: &[u8]) -> Output {
+        self.run_env(args, stdin, &[])
+    }
+
+    fn run_env(&self, args: &[&str], stdin: &[u8], env: &[(&str, &str)]) -> Output {
         let mut child = Command::new(env!("CARGO_BIN_EXE_weavon"))
             .current_dir(&self.0)
             .env_remove("WEAVON_COMPAT")
+            .env_remove("SOURCE_DATE_EPOCH")
+            .envs(env.iter().copied())
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -156,6 +162,34 @@ impl Work {
     }
 
     #[cfg(feature = "office-edit")]
+    fn native(&self, name: &str, track_changes: &str) -> String {
+        self.ok(&[
+            name,
+            "-t",
+            "native",
+            &format!("--track-changes={track_changes}"),
+        ])
+    }
+
+    #[cfg(feature = "office-edit")]
+    fn check_package(&self, name: &str) {
+        let checker = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tools/check_ooxml_package.py");
+        let result = Command::new("python3")
+            .arg("-I")
+            .arg(&checker)
+            .arg(self.0.join(name))
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{name}: {}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+
+    #[cfg(feature = "office-edit")]
     fn leftovers(&self) -> Vec<String> {
         fs::read_dir(&self.0)
             .unwrap()
@@ -190,6 +224,10 @@ fn compat_mode_reads_edit_as_an_input_file() {
     }
     assert_eq!(
         work.ok(&["--help"]).contains("    edit "),
+        cfg!(feature = "office-edit")
+    );
+    assert_eq!(
+        work.ok(&["completions", "zsh"]).contains("'edit:"),
         cfg!(feature = "office-edit")
     );
     assert_eq!(work.ok(&["help", "edit"]), work.ok(&["edit", "--help"]));
@@ -289,6 +327,65 @@ fn an_in_place_edit_needs_the_current_sha256_and_keeps_an_undo_copy() {
     assert_eq!(work.leftovers(), Vec::<String>::new());
 }
 
+#[cfg(all(unix, feature = "office-edit"))]
+#[test]
+fn edits_preserve_permissions_and_keep_the_undo_copy_private() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let work = Work::new("permissions");
+    let input = work.0.join("doc.docx");
+    let hash = sha256_hex(&work.read("doc.docx"));
+    let undo = input.with_extension(format!("{hash}.undo"));
+    fs::set_permissions(&input, fs::Permissions::from_mode(0o644)).unwrap();
+
+    work.ok(&[
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "Net",
+        "--replace",
+        "Gross",
+    ]);
+    work.ok(&[
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "Net",
+        "--replace",
+        "Gross",
+        "-o",
+        "out.docx",
+    ]);
+    for name in ["doc.edited.docx", "out.docx"] {
+        let permissions = work.0.join(name).metadata().unwrap().permissions();
+        assert_eq!(permissions.mode() & 0o7777, 0o644, "{name}");
+    }
+
+    work.ok(&[
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "Net revenue",
+        "--replace",
+        "Gross revenue",
+        "--in-place",
+        "--expect-sha256",
+        &hash,
+    ]);
+
+    assert_eq!(
+        undo.metadata().unwrap().permissions().mode() & 0o7777,
+        0o600
+    );
+    assert_eq!(
+        input.metadata().unwrap().permissions().mode() & 0o7777,
+        0o644
+    );
+}
+
 #[cfg(feature = "office-edit")]
 #[test]
 fn an_in_place_edit_stops_while_another_edit_holds_the_lock() {
@@ -322,7 +419,7 @@ fn an_in_place_edit_stops_while_another_edit_holds_the_lock() {
 #[cfg(feature = "office-edit")]
 #[test]
 fn a_spec_applies_each_operation_or_none() {
-    let work = Work::with_book("spec");
+    let work = Work::with_book("spec", "Sales");
     let book = work.read("book.xlsx");
     let spec = br#"[
         {"op": "insert-row", "sheet": "Sales", "row": 2},
@@ -383,7 +480,7 @@ fn a_spec_applies_each_operation_or_none() {
 #[cfg(feature = "office-edit")]
 #[test]
 fn each_format_edits_through_its_engine() {
-    let work = Work::with_book("formats");
+    let work = Work::with_book("formats", "Sales");
     work.ok(&[
         "edit",
         "insert-paragraph",
@@ -516,4 +613,388 @@ fn each_format_edits_through_its_engine() {
         "t.xlsx",
     ]);
     assert!(work.plain("t.xlsx").contains("West"));
+}
+
+#[cfg(feature = "office-edit")]
+const ADA: [&str; 4] = ["--author", "Ada", "--date", "2026-12-17T09:30:00Z"];
+
+#[cfg(feature = "office-edit")]
+fn tracked_replace<'a>(file: &'a str, find: &'a str, replace: &'a str) -> Vec<&'a str> {
+    let mut args = vec![
+        "edit",
+        "replace-text",
+        file,
+        "--find",
+        find,
+        "--replace",
+        replace,
+        "--track-changes",
+    ];
+    args.extend(ADA);
+    args
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn a_tracked_replacement_accepts_to_the_edit_and_rejects_to_the_source() {
+    let work = Work::new("track");
+    let doc = work.read("doc.docx");
+    work.ok(&tracked_replace("doc.docx", "Net revenue", "Gross income"));
+    assert_eq!(work.read("doc.docx"), doc);
+    work.check_package("doc.edited.docx");
+    work.ok(&[
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "Net revenue",
+        "--replace",
+        "Gross income",
+        "-o",
+        "plain.docx",
+    ]);
+    assert_eq!(
+        work.native("doc.edited.docx", "accept"),
+        work.native("plain.docx", "accept")
+    );
+    assert_eq!(
+        work.native("doc.edited.docx", "reject"),
+        work.native("doc.docx", "reject")
+    );
+    let all = work.native("doc.edited.docx", "all");
+    for class in ["deletion", "insertion"] {
+        let span = all.find(&format!(r#"[ "{class}" ]"#)).unwrap();
+        let attributes = &all[span..span + 120];
+        assert!(
+            attributes.contains(r#"( "author" , "Ada" )"#)
+                && attributes.contains(r#"( "date" , "2026-12-17T09:30:00Z" )"#),
+            "{all}"
+        );
+    }
+
+    let hash = sha256_hex(&doc);
+    work.ok(&[
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "the total",
+        "--replace",
+        "the sum",
+        "--track-changes",
+        "--author",
+        "Ada",
+        "--date",
+        "2026-12-17",
+        "--in-place",
+        "--expect-sha256",
+        &hash,
+    ]);
+    assert_eq!(work.read(&format!("doc.{hash}.undo")), doc);
+    work.check_package("doc.docx");
+    assert!(
+        work.plain("doc.docx")
+            .contains("Dear {{name}}, the sum is due.")
+    );
+    assert!(
+        work.ok(&["doc.docx", "-t", "plain", "--track-changes=reject"])
+            .contains("Dear {{name}}, the total is due.")
+    );
+    assert_eq!(work.leftovers(), Vec::<String>::new());
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn a_second_tracked_replacement_keeps_each_revision_and_comment() {
+    let work = Work::new("track-twice");
+    work.ok(&tracked_replace("doc.docx", "Net revenue", "Gross income"));
+    let mut comment = vec![
+        "edit",
+        "comment",
+        "doc.edited.docx",
+        "--find",
+        "rose",
+        "--text",
+        "Since when?",
+        "-o",
+        "commented.docx",
+    ];
+    comment.extend(ADA);
+    work.ok(&comment);
+    let second = [
+        "edit",
+        "replace-text",
+        "commented.docx",
+        "--find",
+        "income rose",
+        "--replace",
+        "income fell",
+        "--track-changes",
+        "--author",
+        "Bob",
+        "--date",
+        "2026-12-18T10:00:00Z",
+        "-o",
+        "twice.docx",
+    ];
+    work.ok(&second);
+    work.check_package("twice.docx");
+    let all = work.native("twice.docx", "all");
+    assert!(all.contains(r#"( "author" , "Bob" )"#), "{all}");
+    assert_eq!(all.matches(r#"[ "comment-start" ]"#).count(), 1, "{all}");
+    assert_eq!(all.matches(r#"[ "deletion" ]"#).count(), 4, "{all}");
+    assert_eq!(all.matches(r#"[ "insertion" ]"#).count(), 2, "{all}");
+    assert!(
+        work.plain("twice.docx").contains("Gross income fell."),
+        "{}",
+        work.plain("twice.docx")
+    );
+    assert!(
+        work.ok(&["twice.docx", "-t", "plain", "--track-changes=reject"])
+            .contains("Net revenue rose.")
+    );
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn a_comment_marks_text_or_a_paragraph_and_keeps_each_comment() {
+    let work = Work::new("comment");
+    let doc = work.read("doc.docx");
+    let mut first = vec![
+        "edit",
+        "comment",
+        "doc.docx",
+        "--find",
+        "total",
+        "--text",
+        "Add the tax.",
+    ];
+    first.extend(ADA);
+    work.ok(&first);
+    assert_eq!(work.read("doc.docx"), doc);
+    work.check_package("doc.edited.docx");
+    assert_eq!(
+        work.native("doc.edited.docx", "accept"),
+        work.native("doc.docx", "accept")
+    );
+    let spec = br#"[
+        {"op": "comment", "at": "b1", "text": "Which year?", "author": "Bob", "date": "2026-12-18"},
+        {"op": "replace-text", "find": "Pens", "replace": "Pencils", "track-changes": true, "author": "Bob", "date": "2026-12-18"}
+    ]"#;
+    work.write("ops.json", spec);
+    work.ok(&[
+        "edit",
+        "doc.edited.docx",
+        "--ops",
+        "ops.json",
+        "-o",
+        "two.docx",
+    ]);
+    work.check_package("two.docx");
+    let all = work.native("two.docx", "all");
+    let starts: Vec<usize> = all
+        .match_indices(r#"[ "comment-start" ]"#)
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(starts.len(), 2, "{all}");
+    assert!(
+        all[starts[0]..].contains(r#"( "author" , "Ada" )"#),
+        "{all}"
+    );
+    assert!(
+        all[starts[1]..].contains(r#"( "author" , "Bob" )"#),
+        "{all}"
+    );
+    assert!(
+        all.contains(r#"Str "Add" , Space , Str "the" , Space , Str "tax.""#),
+        "{all}"
+    );
+    assert!(
+        all.contains(r#"Str "Which" , Space , Str "year?""#),
+        "{all}"
+    );
+    assert!(all.contains(r#"[ "insertion" ]"#), "{all}");
+    let entry = |name: &str, part: &str| {
+        let bytes = work.read(name);
+        let mut archive = weavon_archive::zip::Archive::open(
+            &bytes,
+            weavon_archive::zip::ArchiveLimits::default(),
+        )
+        .unwrap();
+        String::from_utf8(archive.read(part).unwrap().unwrap()).unwrap()
+    };
+    let one = entry("doc.edited.docx", "word/comments.xml");
+    let two = entry("two.docx", "word/comments.xml");
+    assert!(
+        two.starts_with(one.trim_end_matches("</w:comments>")),
+        "{one}\n{two}"
+    );
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn the_default_date_is_source_date_epoch() {
+    let work = Work::new("epoch");
+    let args = [
+        "edit",
+        "comment",
+        "doc.docx",
+        "--at",
+        "b2",
+        "--text",
+        "Whole paragraph.",
+        "--author",
+        "Ada",
+    ];
+    let result = work.run_env(&args, b"", &[("SOURCE_DATE_EPOCH", "1797499800")]);
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let all = work.native("doc.edited.docx", "all");
+    assert!(
+        all.contains(r#"( "date" , "2026-12-17T09:30:00Z" )"#),
+        "{all}"
+    );
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn tracking_and_comment_fields_are_checked_before_any_write() {
+    let work = Work::new("collab-fields");
+    let doc = work.read("doc.docx");
+    let replace = [
+        "edit",
+        "replace-text",
+        "doc.docx",
+        "--find",
+        "Net",
+        "--replace",
+        "Gross",
+    ];
+    let comment = ["edit", "comment", "doc.docx", "--text", "Note."];
+    for (extra, base, message) in [
+        (
+            &["--author", "Ada"][..],
+            &replace[..],
+            "Give author and date only with track-changes.",
+        ),
+        (
+            &["--date", "2026-12-17"],
+            &replace,
+            "Give author and date only with track-changes.",
+        ),
+        (&["--track-changes"], &replace, "Give author."),
+        (
+            &["--track-changes", "--author", "Ada", "--date", "17/12/2026"],
+            &replace,
+            "is not an ISO 8601 date",
+        ),
+        (
+            &["--track-changes", "--author", ""],
+            &replace,
+            "the author is empty",
+        ),
+        (&["--author", "Ada"], &comment, "Give find, at or para-id."),
+        (&["--find", "Net"], &comment, "Give author."),
+        (
+            &[
+                "--find",
+                "Net",
+                "--author",
+                "Ada",
+                "--part",
+                "word/header1.xml",
+            ],
+            &comment,
+            "no field part",
+        ),
+        (
+            &["--find", "Absent", "--author", "Ada"],
+            &comment,
+            "the text to find does not occur",
+        ),
+    ] {
+        let mut args = base.to_vec();
+        args.extend(extra);
+        let error = work.fails(&args);
+        assert!(error.contains(message), "{extra:?}: {error}");
+    }
+    assert_eq!(work.read("doc.docx"), doc);
+    assert!(!work.exists("doc.edited.docx"));
+    assert_eq!(work.leftovers(), Vec::<String>::new());
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn sheet_names_accept_literal_and_encoded_number_signs() {
+    let work = Work::with_book("number-sign", "Sales #1");
+    for (at, name) in [
+        ("Sales #1/A2", "raw.xlsx"),
+        ("Sales %231/A2:A2", "encoded.xlsx"),
+    ] {
+        work.ok(&[
+            "edit",
+            "set-cell",
+            "book.xlsx",
+            "--at",
+            at,
+            "--value",
+            "West",
+            "-o",
+            name,
+        ]);
+        assert!(work.plain(name).contains("West"));
+    }
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn inline_flags_accept_only_boolean_values() {
+    let work = Work::new("booleans");
+    let mut args = tracked_replace("doc.docx", "Net", "Gross");
+    args[7] = "--track-changes=true";
+    args.push("--all=true");
+    work.ok(&args);
+    assert!(work.native("doc.edited.docx", "reject").contains("Net"));
+    assert!(work.native("doc.edited.docx", "accept").contains("Gross"));
+    let plain = &args[..7];
+    work.ok(&[
+        plain,
+        &["--track-changes=false", "--all=false", "-o", "plain.docx"],
+    ]
+    .concat());
+    assert!(work.native("plain.docx", "reject").contains("Gross"));
+    let result = work.run_with(&[plain, &["--all=1"]].concat(), b"");
+    assert_eq!(result.status.code(), Some(6));
+}
+
+#[cfg(feature = "office-edit")]
+#[test]
+fn inline_notes_flag_selects_the_notes_or_the_slide() {
+    let work = Work::new("notes");
+    let mut args = [
+        "edit",
+        "replace-text",
+        "deck.pptx",
+        "--slide",
+        "1",
+        "--shape",
+        "3",
+        "--find",
+        "Net",
+        "--replace",
+        "Gross",
+        "--notes=true",
+    ];
+    let notes = work.run_with(&args, b"");
+    assert_eq!(notes.status.code(), Some(4));
+    assert!(String::from_utf8_lossy(&notes.stderr).contains("no notes"));
+    args[11] = "--notes=false";
+    work.ok(&args);
+    assert!(
+        work.plain("deck.edited.pptx")
+            .contains("Gross revenue rose.")
+    );
 }

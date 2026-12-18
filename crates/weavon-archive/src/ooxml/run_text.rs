@@ -7,7 +7,7 @@ use crate::zip::crc32_bytes;
 mod edit;
 mod scan;
 
-pub use scan::extract_run_text;
+pub use scan::{extract_run_text, extract_run_text_with_namespaces};
 
 /// The XML vocabulary of a part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

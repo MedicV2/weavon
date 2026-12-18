@@ -8,7 +8,10 @@
 
 use std::path::{Path, PathBuf};
 
-use weavon_archive::zip::ArchiveWriter;
+use weavon_archive::zip::{Archive, ArchiveLimits, ArchiveWriter};
+use weavon_ast::{Block, Inline, Pandoc, walk::query_inlines};
+use weavon_core::shared::{stringify, stringify_blocks};
+use weavon_core::{Context, Reader, ReaderOptions, TrackChanges};
 
 pub(crate) const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -319,4 +322,91 @@ pub(crate) fn check_fixtures(fixtures: &[(&str, Vec<u8>)]) {
             "tests/data/edit/{name} is not the output of its builder. Run the test with WEAVON_UPDATE_SNAPSHOTS=1 to write it again"
         );
     }
+}
+
+pub(crate) fn read_docx_with(bytes: &[u8], mode: TrackChanges) -> Pandoc {
+    let Some(Reader::Binary(reader)) = weavon_docx::reader("docx") else {
+        panic!("the DOCX reader is a binary reader");
+    };
+    let mut options = ReaderOptions::default();
+    options.track_changes = mode;
+    reader.read(bytes, &options, &mut Context::pure()).unwrap()
+}
+
+pub(crate) fn block_texts(document: &Pandoc) -> Vec<String> {
+    document
+        .blocks
+        .iter()
+        .map(|block| stringify_blocks(std::slice::from_ref::<Block>(block)).to_string())
+        .collect()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Span {
+    pub(crate) class: String,
+    pub(crate) attributes: Vec<(String, String)>,
+    pub(crate) text: String,
+}
+
+pub(crate) fn spans(document: &Pandoc) -> Vec<Span> {
+    let mut spans = Vec::new();
+    query_inlines(document, |inline| {
+        if let Inline::Span(span) = inline {
+            let (attr, content) = &**span;
+            spans.push(Span {
+                class: attr.classes.join(" "),
+                attributes: attr
+                    .attributes
+                    .iter()
+                    .map(|(key, value)| (key.to_string(), value.to_string()))
+                    .collect(),
+                text: stringify(content).to_string(),
+            });
+        }
+    });
+    spans
+}
+
+pub(crate) fn entry_text(bytes: &[u8], path: &str) -> String {
+    let data = Archive::open(bytes, ArchiveLimits::default())
+        .unwrap()
+        .read(path)
+        .unwrap()
+        .unwrap_or_else(|| panic!("the package has no {path}"));
+    String::from_utf8(data).unwrap()
+}
+
+pub(crate) fn assert_copies(
+    source: &[u8],
+    output: &[u8],
+    modified: &[String],
+    added: &[String],
+) -> usize {
+    let limits = ArchiveLimits::default();
+    let old = Archive::open(source, limits).unwrap();
+    let new = Archive::open(output, limits).unwrap();
+    assert_eq!(old.len() + added.len(), new.len());
+    let mut copies = 0;
+    for at in 0..old.len() {
+        let (a, b) = (old.raw_entry(at).unwrap(), new.raw_entry(at).unwrap());
+        assert_eq!(a.name(), b.name());
+        let name = String::from_utf8(a.name().to_vec()).unwrap();
+        if modified.contains(&name) {
+            assert_ne!(a.data(), b.data(), "{name} is a modified part");
+            continue;
+        }
+        assert_eq!(a.local_header(), b.local_header(), "local header of {name}");
+        assert_eq!(a.data(), b.data(), "data of {name}");
+        assert_eq!(
+            a.data_descriptor(),
+            b.data_descriptor(),
+            "descriptor of {name}"
+        );
+        copies += 1;
+    }
+    let names: Vec<String> = (old.len()..new.len())
+        .map(|at| String::from_utf8(new.raw_entry(at).unwrap().name().to_vec()).unwrap())
+        .collect();
+    assert_eq!(names, added);
+    copies
 }

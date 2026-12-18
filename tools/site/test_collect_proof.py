@@ -236,7 +236,9 @@ class CollectProofTest(unittest.TestCase):
         self.assertEqual(code, 1, out)
         tika = len(SERVICES["tika"].contract)
         self.assertIn(f"fail compat-tika.json: stale: the suite has {tika} checks now, the receipt counts 20", out)
-        self.assertIn("fail eval-office-edits.json: stale: the receipt names no corpus 0a75003f5d8c of office_corpus.lock", out)
+        office_lock = json.loads((EVALS / "office_corpus.lock").read_text(encoding="utf-8"))
+        digest = office_lock["corpus_sha256"][:12]
+        self.assertIn(f"fail eval-office-edits.json: stale: the receipt names no corpus {digest} of office_corpus.lock", out)
         self.assertIn("fail eval-agents.json: stale: the receipt names no task file", out)
         self.assertIn("fail eval-shield.json: stale: corpus.lock has 1800 cases, the receipt counts 500", out)
 

@@ -7,7 +7,12 @@ use weavon::{Error, Result};
 use super::USAGE;
 
 const MAX_SPEC_BYTES: usize = 16 << 20;
-const FLAGS: [&str; 2] = ["all", "notes"];
+const FLAGS: [&str; 3] = ["all", "notes", "track-changes"];
+
+enum Field<'a> {
+    Text(&'a str),
+    Flag(bool),
+}
 
 pub(super) enum Destination<'a> {
     Copy(PathBuf),
@@ -35,7 +40,7 @@ fn set<'a>(slot: &mut Option<&'a str>, value: &'a str) -> Result<()> {
 pub(super) fn parse(args: &[String]) -> Result<Job<'_>> {
     let mut args = args.iter().map(String::as_str);
     let mut positional = Vec::new();
-    let mut fields: Vec<(&str, Option<&str>)> = Vec::new();
+    let mut fields = Vec::new();
     let (mut output, mut expected, mut ops, mut replace) = (None, None, None, false);
     while let Some(arg) = args.next() {
         if arg == "--" {
@@ -53,10 +58,13 @@ pub(super) fn parse(args: &[String]) -> Result<Job<'_>> {
             "--in-place" if !replace && inline.is_none() => replace = true,
             "--in-place" => return Err(usage()),
             _ => match key.strip_prefix("--").filter(|name| !name.is_empty()) {
-                Some(name) if FLAGS.contains(&name) && inline.is_none() => {
-                    fields.push((name, None));
+                Some(name) if FLAGS.contains(&name) => {
+                    let enabled = inline.unwrap_or("true").parse::<bool>().map_err(|_| {
+                        Error::Option(format!("Use true or false for --{name}.").into())
+                    })?;
+                    fields.push((name, Field::Flag(enabled)));
                 }
-                Some(name) => fields.push((name, Some(value()?))),
+                Some(name) => fields.push((name, Field::Text(value()?))),
                 None if arg.starts_with('-') => return Err(usage()),
                 None => positional.push(arg),
             },
@@ -89,14 +97,14 @@ pub(super) fn parse(args: &[String]) -> Result<Job<'_>> {
     })
 }
 
-fn fields_json(op: &str, fields: &[(&str, Option<&str>)]) -> String {
+fn fields_json(op: &str, fields: &[(&str, Field<'_>)]) -> String {
     let mut json = JsonWriter::new();
     json.object(|json| {
         json.field_str("op", op);
-        for &(key, value) in fields {
+        for (key, value) in fields {
             match value {
-                Some(value) => json.field_str(key, value),
-                None => json.field_bool(key, true),
+                Field::Text(value) => json.field_str(key, value),
+                Field::Flag(enabled) => json.field_bool(key, *enabled),
             };
         }
     });

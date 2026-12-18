@@ -109,6 +109,27 @@ def relationships(parts: Parts, source: str) -> dict[str, Rel]:
     return found
 
 
+def add_types(parts: Parts, overrides: dict[str, str], defaults: dict[str, str]) -> None:
+    types = parts[CONTENT_TYPES].decode()
+    for extension, kind in defaults.items():
+        if f'Extension="{extension}"' not in types:
+            types = types.replace("<Override", f'<Default Extension="{extension}" ContentType="{kind}"/><Override', 1)
+    added = "".join(f'<Override PartName="/{name}" ContentType="{kind}"/>' for name, kind in overrides.items())
+    parts[CONTENT_TYPES] = types.replace("</Types>", added + "</Types>").encode()
+
+
+def add_relationship(parts: Parts, source: str, kind: str, target: str) -> str:
+    name = rels_name(source)
+    if name not in parts:
+        parts[name] = rels([("rId1", kind, target)])
+        return "rId1"
+    document = parts[name].decode()
+    rel_id = "rId" + str(1 + max(int(n) for n in re.findall(r'Id="rId(\d+)"', document)))
+    entry = f'<Relationship Id="{rel_id}" Type="{REL_TYPE}{kind}" Target="{target}"/>'
+    parts[name] = document.replace("</Relationships>", entry + "</Relationships>").encode()
+    return rel_id
+
+
 def content_type(parts: Parts, name: str) -> str | None:
     tree = xml(parts[CONTENT_TYPES])
     for override in tree.iter(q(CT, "Override")):
@@ -471,15 +492,20 @@ def pptx_package(title: str, slides: list[bytes]) -> Parts:
 
 
 SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml."
-STYLES = (
-    f'{DECLARATION}<styleSheet xmlns="{S}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
-    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-    '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
-    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-    '<cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>'
-    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
-).encode()
+
+
+def styles(bold: bool) -> bytes:
+    extra = '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' if bold else ""
+    return (
+        f'{DECLARATION}<styleSheet xmlns="{S}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>'
+        '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        f'<cellXfs count="{1 + int(bold)}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+        f'{extra}</cellXfs>'
+        '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
+    ).encode()
 
 
 def sheet_xml(rows: str) -> bytes:
@@ -494,7 +520,7 @@ def shared_strings_xml(items: list[str]) -> bytes:
     return f'{DECLARATION}<sst xmlns="{S}" count="{len(items)}" uniqueCount="{len(items)}">{body}</sst>'.encode()
 
 
-def xlsx_package(title: str, sheets: list[tuple[str, bytes]], strings: list[str]) -> Parts:
+def xlsx_package(title: str, sheets: list[tuple[str, bytes]], strings: list[str], *, bold: bool = False) -> Parts:
     overrides = {
         "xl/workbook.xml": SHEET_TYPE + "sheet.main+xml",
         "xl/styles.xml": SHEET_TYPE + "styles+xml",
@@ -511,7 +537,7 @@ def xlsx_package(title: str, sheets: list[tuple[str, bytes]], strings: list[str]
             [("rId1", "styles", "styles.xml"), ("rId2", "sharedStrings", "sharedStrings.xml")]
             + [(f"rId{n + 2}", "worksheet", f"worksheets/sheet{n}.xml") for n in range(1, len(sheets) + 1)]
         ),
-        "xl/styles.xml": STYLES,
+        "xl/styles.xml": styles(bold),
         "xl/sharedStrings.xml": shared_strings_xml(strings),
     }
     for n, (_, data) in enumerate(sheets, 1):

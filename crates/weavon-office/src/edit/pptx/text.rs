@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use weavon_archive::ooxml::{Dialect, ReplaceError, extract_run_text};
+use weavon_archive::ooxml::{Dialect, ReplaceError, extract_run_text_with_namespaces};
 use weavon_archive::xml::Splice;
 use weavon_core::locator::PageNo;
 use weavon_core::revision::EditChange;
@@ -126,6 +126,7 @@ fn edit_paragraph(
     op: &TextOp<'_>,
 ) -> EditResult<Option<Vec<u8>>> {
     let outer = tree.outer(node);
+    let bindings = super::deck::bindings(tree, node);
     let fields: Vec<usize> = match op {
         TextOp::Set(_) => tree
             .children(node)
@@ -152,11 +153,11 @@ fn edit_paragraph(
     match op {
         TextOp::Set(text) => {
             if !old.is_empty() {
-                replace_in(&mut bytes, old, text)?;
+                replace_in(&mut bytes, &bindings, old, text)?;
             }
         }
         TextOp::Replace { find, replace } => {
-            replace_in(&mut bytes, find, replace)?;
+            replace_in(&mut bytes, &bindings, find, replace)?;
         }
         TextOp::Fill(values) => {
             let mut found: Vec<(&str, &String)> = Vec::new();
@@ -171,18 +172,23 @@ fn edit_paragraph(
             let texts = std::iter::once(old).chain(found.iter().map(|(_, value)| value.as_str()));
             let ch = fill::marker_char(texts)?;
             for (idx, (exact, _)) in found.iter().enumerate() {
-                replace_in(&mut bytes, exact, &fill::marker(ch, idx))?;
+                replace_in(&mut bytes, &bindings, exact, &fill::marker(ch, idx))?;
             }
             for (idx, (_, value)) in found.iter().enumerate() {
-                replace_in(&mut bytes, &fill::marker(ch, idx), value)?;
+                replace_in(&mut bytes, &bindings, &fill::marker(ch, idx), value)?;
             }
         }
     }
     Ok(Some(bytes))
 }
 
-fn replace_in(bytes: &mut Vec<u8>, old: &str, new: &str) -> EditResult<()> {
-    let text = extract_run_text(bytes, 0..bytes.len(), Dialect::Drawing)
+fn replace_in(
+    bytes: &mut Vec<u8>,
+    bindings: &[(&str, &str)],
+    old: &str,
+    new: &str,
+) -> EditResult<()> {
+    let text = extract_run_text_with_namespaces(bytes, 0..bytes.len(), Dialect::Drawing, bindings)
         .map_err(|error| parse_error(format!("A paragraph is not valid: {error}")))?;
     let plan = match text.plan_replace(bytes, old, new, true) {
         Ok(plan) => plan,

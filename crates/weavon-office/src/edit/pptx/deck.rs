@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use weavon_archive::ooxml::{Dialect, extract_run_text};
+use weavon_archive::ooxml::{Dialect, extract_run_text_with_namespaces};
 use weavon_core::locator::{BlockNo, PageNo, Part};
 
 use crate::edit::opc::Rels;
@@ -140,13 +140,18 @@ impl SlideText {
     }
 
     pub(super) fn texts(&self) -> EditResult<Vec<String>> {
+        let slide = self.slide.tree();
+        let notes = self.notes.as_ref().map(XmlPart::tree);
         self.paras
             .iter()
             .map(|para| {
-                let part = self
-                    .part(para.holder)
-                    .ok_or_else(|| parse_error("A paragraph has no part"))?;
-                paragraph_text(&part.bytes, para.range.clone())
+                let tree = match para.holder {
+                    Holder::Slide => &slide,
+                    Holder::Notes => notes
+                        .as_ref()
+                        .ok_or_else(|| parse_error("A paragraph has no part"))?,
+                };
+                paragraph_text(tree, para.node)
             })
             .collect()
     }
@@ -214,10 +219,29 @@ pub(super) fn block(page: PageNo, idx: usize) -> EditResult<Part> {
     Ok(Part::Block { page, block })
 }
 
-pub(super) fn paragraph_text(bytes: &[u8], range: Range<usize>) -> EditResult<String> {
-    extract_run_text(bytes, range, Dialect::Drawing)
-        .map(|text| text.text().to_owned())
-        .map_err(|error| parse_error(format!("A paragraph is not valid: {error}")))
+pub(super) fn bindings<'a>(tree: &Tree<'a>, node: usize) -> Vec<(&'a str, &'a str)> {
+    let mut bindings = Vec::new();
+    for el in tree.ancestors(node).filter_map(|idx| tree.el(idx)) {
+        bindings.extend(
+            el.ns_decls
+                .iter()
+                .rev()
+                .map(|(prefix, uri)| (prefix.as_deref().unwrap_or_default(), uri.as_ref())),
+        );
+    }
+    bindings.reverse();
+    bindings
+}
+
+fn paragraph_text(tree: &Tree<'_>, node: usize) -> EditResult<String> {
+    extract_run_text_with_namespaces(
+        tree.bytes,
+        tree.outer(node),
+        Dialect::Drawing,
+        &bindings(tree, node),
+    )
+    .map(|text| text.text().to_owned())
+    .map_err(|error| parse_error(format!("A paragraph is not valid: {error}")))
 }
 
 const SHAPES: [&str; 4] = ["sp", "graphicFrame", "cxnSp", "pic"];

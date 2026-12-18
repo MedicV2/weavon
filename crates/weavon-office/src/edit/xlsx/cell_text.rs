@@ -202,7 +202,17 @@ fn add_strings(
         let edits = cut(&tree, item, find, replace)?;
         added.extend(markup::apply_within(&tree, tree.outer(item), edits)?);
     }
-    let mut edits = vec![markup::append_child(&tree, 0, &added)];
+    let insert = match tree.child(0, Vocab::Spreadsheet, "extLst") {
+        Some(ext) => {
+            let at = tree.outer(ext).start;
+            Splice {
+                range: at..at,
+                bytes: added,
+            }
+        }
+        None => markup::append_child(&tree, 0, &added),
+    };
+    let mut edits = vec![insert];
     if tree.attr(0, "uniqueCount").is_some() {
         let unique = items.len() + new_index.len();
         edits.push(markup::set_attr(

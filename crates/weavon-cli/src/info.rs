@@ -316,7 +316,6 @@ fn push_grouped_commands(text: &mut String) {
                 S::Audit,
                 S::Inspect,
                 S::Pdf,
-                #[cfg(feature = "office-edit")]
                 S::Edit,
             ],
         ),
@@ -340,7 +339,7 @@ fn push_grouped_commands(text: &mut String) {
     ];
     for &(heading, items) in groups.iter().filter(|(_, items)| !items.is_empty()) {
         text.push_str(heading);
-        for &command in items {
+        for &command in items.iter().filter(|command| !command.hidden()) {
             push_cmd_line(text, command.name(), command.summary());
         }
     }

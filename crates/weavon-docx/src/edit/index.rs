@@ -11,7 +11,7 @@ use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
 use super::SEGMENTATION_VERSION;
 use super::error::DocxEditError;
 use super::runs::{Runs, groups};
-use super::scan::{PartTree, ScanError, scan_part};
+use super::scan::{MAX_ANNOTATION_ID, PartTree, ScanError, scan_part};
 
 const FALLBACK_MAIN_PART: &str = "word/document.xml";
 const PACKAGE_RELATIONSHIPS: &str = "_rels/.rels";
@@ -149,6 +149,31 @@ impl FreshParaIds {
             Some(part),
             "the package has no free w14:paraId",
         ))
+    }
+}
+
+pub(super) struct FreshIds {
+    used: BTreeSet<u32>,
+    next: u32,
+    wrapped: bool,
+}
+
+impl FreshIds {
+    pub(super) fn take(&mut self) -> Result<u32, DocxEditError> {
+        loop {
+            while self.next <= MAX_ANNOTATION_ID {
+                let id = self.next;
+                self.next += 1;
+                if self.used.insert(id) {
+                    return Ok(id);
+                }
+            }
+            if self.wrapped {
+                return Err(DocxEditError::verify(None, "the package has no free w:id"));
+            }
+            self.wrapped = true;
+            self.next = 0;
+        }
     }
 }
 
@@ -315,6 +340,27 @@ impl<'a> Package<'a> {
             .ok_or_else(|| DocxEditError::verify(None, "the package has no main part"))
     }
 
+    pub(super) fn fresh_ids(&self) -> FreshIds {
+        let used: BTreeSet<u32> = self
+            .parts
+            .iter()
+            .flat_map(|part| part.tree.annotation_ids.iter().copied())
+            .collect();
+        FreshIds {
+            next: used.last().map_or(0, |last| last.saturating_add(1)),
+            used,
+            wrapped: false,
+        }
+    }
+
+    pub(super) fn read_entry(&mut self, path: &str) -> Result<Option<Vec<u8>>, DocxEditError> {
+        Ok(self.archive.read(path)?)
+    }
+
+    pub(super) fn has_entry(&self, path: &str) -> bool {
+        self.archive.contains(path)
+    }
+
     pub(super) fn paragraphs(&self, part: &PackagePart) -> &[DocxParagraph] {
         self.index
             .paragraphs
@@ -371,7 +417,7 @@ pub(super) fn index_part(
     let ranges: Vec<_> = nodes.iter().map(|node| node.range.clone()).collect();
     let mut paragraphs = Vec::with_capacity(nodes.len());
     for group in groups(&ranges) {
-        let runs = Runs::read(bytes, path, &group)?;
+        let runs = Runs::read(bytes, path, &tree, &group)?;
         for (at, node) in nodes
             .get(group.paragraphs.clone())
             .unwrap_or_default()

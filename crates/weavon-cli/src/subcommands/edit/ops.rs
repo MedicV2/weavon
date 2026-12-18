@@ -6,12 +6,13 @@ use std::path::Path;
 use weavon::ast::json::{DEFAULT_MAX_DEPTH, JsonKind, JsonValue, parse_value};
 use weavon::formats::format_from_extension;
 use weavon::locator::{BlockNo, Locator, PageNo, Part, RowNo};
-use weavon::{Error, FormatId, Limits, Result};
+use weavon::shared::archive_timestamp;
+use weavon::{Context, Error, FormatId, Limits, Result};
 use weavon_archive::zip::ArchiveLimits;
 use weavon_docx::edit::{
-    DocxEditError, DocxEditOutput, DocxInsert, EditScope, EditTarget, FillOptions,
-    MissingKeyPolicy, ParaIdMatch, ParagraphAnchor, TemplateValue, TextEdit, edit_docx_text,
-    fill_docx_template, index_docx, insert_docx,
+    Attribution, CommentAnchor, DocxComment, DocxEditError, DocxEditOutput, DocxInsert, EditScope,
+    EditTarget, FillOptions, MissingKeyPolicy, ParaIdMatch, ParagraphAnchor, TemplateValue,
+    TextEdit, comment_docx, edit_docx_text, fill_docx_template, index_docx, insert_docx,
 };
 use weavon_office::charts::{ChartKind, ChartSpec, embed_pptx_chart, embed_xlsx_range_chart};
 use weavon_office::edit::{
@@ -64,12 +65,23 @@ pub(super) enum DocxTarget {
     Paragraph(Paragraph),
 }
 
+pub(super) enum CommentOn {
+    Paragraph(Paragraph),
+    Text { target: DocxTarget, find: String },
+}
+
 pub(super) enum Op {
     DocxReplace {
         target: DocxTarget,
         find: String,
         replace: String,
         all: bool,
+        track: Option<Attribution>,
+    },
+    DocxComment {
+        on: CommentOn,
+        text: String,
+        by: Attribution,
     },
     DocxParagraph {
         after: Paragraph,
@@ -126,18 +138,46 @@ fn op(format: Format, f: &Fields<'_>) -> Found<Op> {
     let name = f.need("op")?;
     Ok(match (format, name) {
         (Format::Docx, "replace-text") => {
-            f.only(&["find", "replace", "all", "at", "para-id", "part"])?;
-            let target = match (f.paragraph()?, f.text("part")?) {
-                (Some(_), Some(_)) => return Err("Give one of at, para-id and part.".into()),
-                (Some(paragraph), None) => DocxTarget::Paragraph(paragraph),
-                (None, Some(part)) => DocxTarget::Part(part.to_owned()),
-                (None, None) => DocxTarget::Body,
+            f.only(&[
+                "find",
+                "replace",
+                "all",
+                "at",
+                "para-id",
+                "part",
+                "track-changes",
+                "author",
+                "date",
+            ])?;
+            let track = if f.flag("track-changes")? {
+                Some(f.attribution()?)
+            } else if f.one("author")?.is_some() || f.one("date")?.is_some() {
+                return Err("Give author and date only with track-changes.".into());
+            } else {
+                None
             };
             Op::DocxReplace {
-                target,
+                target: f.docx_target()?,
                 find: f.owned("find")?,
                 replace: f.owned("replace")?,
                 all: f.flag("all")?,
+                track,
+            }
+        }
+        (Format::Docx, "comment") => {
+            f.only(&["text", "author", "date", "find", "at", "para-id"])?;
+            let on = match (f.text("find")?, f.paragraph()?) {
+                (Some(find), paragraph) => CommentOn::Text {
+                    target: paragraph.map_or(DocxTarget::Body, DocxTarget::Paragraph),
+                    find: find.to_owned(),
+                },
+                (None, Some(paragraph)) => CommentOn::Paragraph(paragraph),
+                (None, None) => return Err("Give find, at or para-id.".into()),
+            };
+            Op::DocxComment {
+                on,
+                text: f.owned("text")?,
+                by: f.attribution()?,
             }
         }
         (Format::Docx, "insert-paragraph") => {
@@ -353,6 +393,24 @@ impl<'t> Fields<'t> {
         PageNo::new(number).ok_or_else(|| "slide is 0, and it counts from 1.".into())
     }
 
+    fn docx_target(&self) -> Found<DocxTarget> {
+        Ok(match (self.paragraph()?, self.text("part")?) {
+            (Some(_), Some(_)) => return Err("Give one of at, para-id and part.".into()),
+            (Some(paragraph), None) => DocxTarget::Paragraph(paragraph),
+            (None, Some(part)) => DocxTarget::Part(part.to_owned()),
+            (None, None) => DocxTarget::Body,
+        })
+    }
+
+    fn attribution(&self) -> Found<Attribution> {
+        let author = self.need("author")?;
+        match self.text("date")? {
+            Some(date) => Attribution::new(author, date),
+            None => Attribution::at_unix_time(author, archive_timestamp(&mut Context::native())),
+        }
+        .map_err(|error| error.to_string())
+    }
+
     fn paragraph(&self) -> Found<Option<Paragraph>> {
         match (self.text("at")?, self.text("para-id")?) {
             (Some(_), Some(_)) => Err("Give at or para-id, not both.".into()),
@@ -372,8 +430,15 @@ impl<'t> Fields<'t> {
     fn cells(&self) -> Found<CellTarget> {
         let at = self.need("at")?;
         let range = match at.rsplit_once('/') {
-            Some((_, cell)) if !at.contains(':') => format!("{at}:{cell}"),
-            _ => at.to_owned(),
+            Some((sheet, cells)) => {
+                let sheet = sheet.replace('#', "%23");
+                if cells.contains(':') {
+                    format!("{sheet}/{cells}")
+                } else {
+                    format!("{sheet}/{cells}:{cells}")
+                }
+            }
+            None => at.to_owned(),
         };
         match locator_part(&range)? {
             part @ Part::Range { .. } => Ok(CellTarget::Part(part)),
@@ -465,6 +530,16 @@ fn template_value(value: JsonValue<'_>) -> Found<TemplateValue> {
     })
 }
 
+impl DocxTarget {
+    fn target(&self, bytes: &[u8], source: &str) -> Found<EditTarget> {
+        Ok(match self {
+            DocxTarget::Body => EditTarget::WholeDocument(EditScope::Body),
+            DocxTarget::Part(part) => EditTarget::Part(part.clone()),
+            DocxTarget::Paragraph(paragraph) => paragraph.target(bytes, source)?,
+        })
+    }
+}
+
 impl Paragraph {
     fn text_sha256(id: u32, bytes: &[u8], source: &str) -> Found<weavon::revision::Sha256Digest> {
         let index = index_docx(bytes, source, ArchiveLimits::default())
@@ -515,14 +590,25 @@ pub(super) fn apply(op: &Op, bytes: &[u8], source: &str) -> Found<Vec<u8>> {
             find,
             replace,
             all,
+            track,
         } => {
-            let target = match target {
-                DocxTarget::Body => EditTarget::WholeDocument(EditScope::Body),
-                DocxTarget::Part(part) => EditTarget::Part(part.clone()),
-                DocxTarget::Paragraph(paragraph) => paragraph.target(bytes, source)?,
-            };
-            let edit = TextEdit::new(target, find, replace).with_replace_all(*all);
+            let target = target.target(bytes, source)?;
+            let mut edit = TextEdit::new(target, find, replace).with_replace_all(*all);
+            edit.track.clone_from(track);
             docx(edit_docx_text(bytes, source, &edit, limits))
+        }
+        Op::DocxComment { on, text, by } => {
+            let anchor = match on {
+                CommentOn::Paragraph(paragraph) => {
+                    CommentAnchor::Paragraph(paragraph.anchor(bytes, source)?)
+                }
+                CommentOn::Text { target, find } => CommentAnchor::Text {
+                    target: target.target(bytes, source)?,
+                    find: find.clone(),
+                },
+            };
+            let comment = DocxComment::new(anchor, text.as_str(), by.clone());
+            docx(comment_docx(bytes, source, &comment, limits))
         }
         Op::DocxParagraph { after, text } => {
             let insert = DocxInsert::Paragraph {

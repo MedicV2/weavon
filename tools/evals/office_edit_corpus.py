@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The 1,000-case Office edit gate (claims M11c, M11f and M39).
 
-750 text cases replace text across run boundaries in DOCX, PPTX and XLSX or
-set a cell. 200 structural cases insert a paragraph, a table row, a slide or
-a sheet row. 50 chart cases add an editable chart to a slide or a sheet.
+750 text cases replace text, track changes, add comments or set a cell.
+200 structural cases insert paragraphs, table rows, slides or sheet rows,
+or delete sheet rows. 50 chart cases add an editable chart to a slide or a sheet.
 
 A case passes when the output passes tools/check_ooxml_package.py, each
 untouched part keeps its bytes, the edit gives the expected text or cells,
@@ -36,14 +36,17 @@ HERE = Path(__file__).resolve().parent
 GATE = Gate(
     "office",
     (
-        Op("docx.replace_text", "docx", 250, text.build_docx_replace, text.apply_docx_replace, text.check_docx_paragraphs),
+        Op("docx.replace_text", "docx", 200, text.build_docx_replace, text.apply_docx_replace, text.check_docx_paragraphs),
+        Op("docx.track_changes", "docx", 25, text.build_tracked, text.apply_review, text.check_docx_paragraphs),
+        Op("docx.comment", "docx", 25, text.build_comment, text.apply_review, text.check_docx_paragraphs),
         Op("pptx.replace_text", "pptx", 250, text.build_pptx_replace, text.apply_pptx_replace, text.check_pptx_shapes),
         Op("xlsx.replace_text", "xlsx", 125, text.build_xlsx_replace, text.apply_xlsx_replace, text.check_xlsx_cells),
         Op("xlsx.set_cell", "xlsx", 125, text.build_xlsx_set_cell, text.apply_xlsx_set_cell, text.check_xlsx_cells),
         Op("docx.insert_paragraph", "docx", 50, structure.build_docx_insert_paragraph, structure.apply_docx_insert_paragraph, text.check_docx_paragraphs),
         Op("docx.insert_table_row", "docx", 50, structure.build_docx_insert_row, structure.apply_docx_insert_row, text.check_docx_paragraphs),
         Op("pptx.insert_slide", "pptx", 50, structure.build_pptx_insert_slide, structure.apply_pptx_insert_slide, structure.check_pptx_slides),
-        Op("xlsx.insert_row", "xlsx", 50, structure.build_xlsx_insert_row, structure.apply_xlsx_insert_row, text.check_xlsx_cells),
+        Op("xlsx.delete_row", "xlsx", 25, structure.build_xlsx_delete_row, structure.apply_xlsx_delete_row, text.check_xlsx_cells),
+        Op("xlsx.insert_row", "xlsx", 25, structure.build_xlsx_insert_row, structure.apply_xlsx_insert_row, text.check_xlsx_cells),
         *charts.chart_ops(),
     ),
     HERE / "office_corpus.lock",
@@ -68,8 +71,15 @@ def chart_block(chart: dict) -> str:
 
 
 def edit_spec(op: str, p: dict) -> list[dict]:
-    if op == "docx.replace_text":
-        return [{"op": "replace-text", "para-id": p["locator"], "find": p["old"], "replace": p["new"]}]
+    if op in ("docx.replace_text", "docx.track_changes", "docx.comment"):
+        fields = {"para-id": p["locator"], "find": p["old"]}
+        if op != "docx.replace_text":
+            fields.update(author=p["author"], date=p["date"])
+        if op == "docx.comment":
+            return [{"op": "comment", **fields, "text": p["comment"]}]
+        if op == "docx.track_changes":
+            fields["track-changes"] = True
+        return [{"op": "replace-text", **fields, "replace": p["new"]}]
     if op == "docx.insert_paragraph":
         return [{"op": "insert-paragraph", "para-id": p["after"], "text": p["text"]}]
     if op == "docx.insert_table_row":
@@ -84,6 +94,8 @@ def edit_spec(op: str, p: dict) -> list[dict]:
         return [{"op": "replace-text", "at": f"{p['sheet']}/{p['cell']}", "find": p["old"], "replace": p["new"]}]
     if op == "xlsx.set_cell":
         return [{"op": "set-cell", "at": f"{p['sheet']}/{p['cell']}", "value": p["value"], "type": CELL_TYPES[p["type"]]}]
+    if op == "xlsx.delete_row":
+        return [{"op": "delete-row", "sheet": p["sheet"], "row": p["at"]}]
     if op == "xlsx.insert_row":
         cells = [
             {"op": "set-cell", "at": f"{p['sheet']}/{column}{p['at']}", "value": value, "type": "number" if index else "text"}

@@ -10,6 +10,8 @@ pub(super) const USAGE: &str = r#"Usage: weavon edit OPERATION FILE [--FIELD VAL
 
 DOCX operations:
   replace-text --find TEXT --replace TEXT [--all] [--at bN | --para-id ID | --part PATH]
+               [--track-changes --author NAME [--date DATE]]
+  comment --text TEXT --author NAME [--date DATE] [--find TEXT] [--at bN | --para-id ID]
   insert-paragraph --text TEXT (--at bN | --para-id ID)
   insert-table-row --table N --after-row N --cell TEXT [--cell TEXT]...
   fill --data FILE [--missing error|keep|empty]
@@ -29,6 +31,9 @@ Each FIELD is also a key of a JSON operation, for example
 for standard input, with one operation or a list of operations. The edit
 writes no file when one operation fails. CHART is a chart block in YAML or
 JSON. The data of fill is a JSON file or, in SPEC, a JSON object.
+With --track-changes, replace-text writes a tracked deletion and insertion.
+A comment marks the one match of --find, or the paragraph without --find.
+DATE is an ISO 8601 date and time. The default is SOURCE_DATE_EPOCH or now.
 Edits of input.docx create input.edited.docx. Use -o OUT to select a new file.
 To replace the input, use --in-place --expect-sha256 HASH.
 The undo copy is input.HASH.undo. Each job accepts up to 256 MiB.

@@ -172,6 +172,7 @@ fn apply(bytes: &[u8], edit: &XlsxEdit, options: &EditOptions) -> EditResult<Edi
             let located = session.locator(area.part(&sheet.name)?)?;
             let written = cell_text::apply(&mut session, &book, &sheet, area, find, replace, *all)
                 .map_err(|error| error.at(located))?;
+            book::recalculate(&mut session, &book, false)?;
             return session.finish(read_without_tables, bytes, |output, limits| {
                 check_cells(output, limits, &[written])
             });

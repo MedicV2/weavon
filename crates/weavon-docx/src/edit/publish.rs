@@ -20,6 +20,8 @@ pub struct DocxEditOutput {
     pub receipt: Receipt,
     /// The changed parts, in archive order.
     pub modified_parts: Vec<String>,
+    /// The new parts, in archive order after the source entries.
+    pub added_parts: Vec<String>,
     /// The number of ZIP entries that are byte copies of the source.
     pub untouched_entries: usize,
 }
@@ -33,7 +35,7 @@ pub(super) struct Origin {
 pub(super) struct PartEdit<'p> {
     pub(super) path: String,
     pub(super) kind: PartKind,
-    pub(super) base_bytes: &'p [u8],
+    pub(super) source_bytes: Option<&'p [u8]>,
     pub(super) base: &'p [DocxParagraph],
     pub(super) bytes: Vec<u8>,
     pub(super) origins: Vec<Origin>,
@@ -55,9 +57,14 @@ pub(super) fn publish(
 ) -> Result<DocxEditOutput, DocxEditError> {
     let edits: Vec<_> = edits
         .into_iter()
-        .filter(|edit| edit.bytes != edit.base_bytes)
+        .filter(|edit| edit.source_bytes != Some(edit.bytes.as_slice()))
         .collect();
     let paths: BTreeSet<String> = edits.iter().map(|edit| edit.path.clone()).collect();
+    let added: BTreeSet<String> = edits
+        .iter()
+        .filter(|edit| edit.source_bytes.is_none())
+        .map(|edit| edit.path.clone())
+        .collect();
     if paths.len() != edits.len() {
         return Err(DocxEditError::verify(
             None,
@@ -70,13 +77,16 @@ pub(super) fn publish(
         let PartEdit {
             path,
             kind,
+            source_bytes,
             base,
             bytes,
             origins,
-            ..
         } = edit;
         let digest = Sha256Digest::of(&bytes);
-        overlay.replace(path.clone(), bytes)?;
+        match source_bytes {
+            Some(_) => overlay.replace(path.clone(), bytes)?,
+            None => overlay.add(path.clone(), bytes)?,
+        }
         parts.push(Written {
             path,
             kind,
@@ -87,15 +97,18 @@ pub(super) fn publish(
     }
     let output = overlay.write()?;
     let changed: BTreeSet<&str> = output.changed_parts.iter().map(String::as_str).collect();
+    let new: BTreeSet<&str> = output.added_parts.iter().map(String::as_str).collect();
+    let added: BTreeSet<&str> = added.iter().map(String::as_str).collect();
     let paths: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
-    if changed != paths || !output.added_parts.is_empty() || !output.removed_parts.is_empty() {
+    let replaced: BTreeSet<&str> = paths.difference(&added).copied().collect();
+    if changed != replaced || new != added || !output.removed_parts.is_empty() {
         return Err(DocxEditError::verify(
             None,
             "the written package does not change exactly the edited parts",
         ));
     }
     let mut written = Archive::open(&output.bytes, limits)?;
-    let untouched_entries = check_copies(source, &written, &paths, limits)?;
+    let untouched_entries = check_copies(source, &written, &replaced, &output.added_parts, limits)?;
     if untouched_entries != output.kept_count {
         return Err(DocxEditError::verify(
             None,
@@ -116,6 +129,7 @@ pub(super) fn publish(
         bytes: output.bytes,
         receipt,
         modified_parts: output.changed_parts,
+        added_parts: output.added_parts,
         untouched_entries,
     })
 }
@@ -124,18 +138,28 @@ fn check_copies(
     source: &[u8],
     written: &Archive<'_>,
     changed: &BTreeSet<&str>,
+    added: &[String],
     limits: ArchiveLimits,
 ) -> Result<usize, DocxEditError> {
     let source = Archive::open(source, limits)?;
-    if source.len() != written.len() {
+    if source.len() + added.len() != written.len() {
         return Err(DocxEditError::verify(
             None,
             format!(
-                "the written package has {} entries, and the source has {}",
+                "the written package has {} entries, and the source has {} and the edit adds {}",
                 written.len(),
-                source.len()
+                source.len(),
+                added.len()
             ),
         ));
+    }
+    for (entry, name) in written.raw_entries().skip(source.len()).zip(added) {
+        if entry?.name() != name.as_bytes() {
+            return Err(DocxEditError::verify(
+                Some(name),
+                "an added part is not after the source entries",
+            ));
+        }
     }
     let mut untouched = 0;
     for (old, new) in source.raw_entries().zip(written.raw_entries()) {

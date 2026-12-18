@@ -7,6 +7,7 @@ use super::error::DocxEditError;
 pub(super) trait Sink {
     fn copy(&mut self, range: Range<usize>) -> Result<(), DocxEditError>;
     fn push(&mut self, bytes: &[u8]) -> Result<(), DocxEditError>;
+    fn check_fits(&self, len: usize) -> Result<(), DocxEditError>;
 }
 
 pub(super) struct Budget {
@@ -46,7 +47,17 @@ impl PartOutput<'_> {
         self.bytes
     }
 
-    pub(super) fn check_fits(&self, len: usize) -> Result<(), DocxEditError> {
+    fn take(&mut self, len: usize) -> Result<(), DocxEditError> {
+        self.check_fits(len)?;
+        let len = u64::try_from(len).unwrap_or(u64::MAX);
+        self.entry_left -= len;
+        self.budget.total_left -= len;
+        Ok(())
+    }
+}
+
+impl Sink for PartOutput<'_> {
+    fn check_fits(&self, len: usize) -> Result<(), DocxEditError> {
         let len = u64::try_from(len).unwrap_or(u64::MAX);
         let limits = self.budget.limits;
         if len > self.entry_left {
@@ -65,16 +76,6 @@ impl PartOutput<'_> {
         Ok(())
     }
 
-    fn take(&mut self, len: usize) -> Result<(), DocxEditError> {
-        self.check_fits(len)?;
-        let len = u64::try_from(len).unwrap_or(u64::MAX);
-        self.entry_left -= len;
-        self.budget.total_left -= len;
-        Ok(())
-    }
-}
-
-impl Sink for PartOutput<'_> {
     fn copy(&mut self, range: Range<usize>) -> Result<(), DocxEditError> {
         let source = self.source;
         let bytes = source.get(range).ok_or_else(|| {

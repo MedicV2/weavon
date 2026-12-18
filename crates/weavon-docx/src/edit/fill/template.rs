@@ -165,7 +165,7 @@ fn read_units(
         {
             continue;
         }
-        let Ok(runs) = Runs::read(&part.bytes, &part.path, &group) else {
+        let Ok(runs) = Runs::read(&part.bytes, &part.path, &part.tree, &group) else {
             continue;
         };
         let mut tags = Vec::new();

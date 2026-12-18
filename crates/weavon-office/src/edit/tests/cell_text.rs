@@ -113,3 +113,24 @@ fn replace_text_refuses_a_missing_a_repeated_or_an_unsafe_match() {
         "E_UNSUPPORTED_EDIT"
     );
 }
+
+#[test]
+fn replace_text_requests_recalculation_on_open() {
+    let input = workbook(TRANSITIONAL, true);
+    let output = edit(&input, &replace("Sales/A1:A1", "Region", "Area", false));
+    let book = part(output.bytes(), "xl/workbook.xml");
+    assert!(book.contains(r#"fullCalcOnLoad="1""#), "{book}");
+}
+
+#[test]
+fn replace_text_inserts_shared_strings_before_extensions() {
+    let base = workbook(TRANSITIONAL, false);
+    let strings = part(&base, STRINGS).replace("</sst>", "<extLst/></sst>");
+    let input = patched(&base, &[(STRINGS, Some(&strings))]);
+    let output = edit(&input, &replace("Sales/A1:A1", "Region", "Area", false));
+    let strings = part(output.bytes(), STRINGS);
+    assert!(
+        strings.ends_with("<si><t>Area</t></si><extLst/></sst>"),
+        "{strings}"
+    );
+}

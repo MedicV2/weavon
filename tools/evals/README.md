@@ -13,9 +13,9 @@ This folder holds the release checks that measure an editor and an agent, and no
 | `corpus.py` | The case record, the command line, and the report that both edit gates share |
 | `ooxml.py` | ZIP and XML helpers that read and write OOXML packages and compare their parts |
 | `office_text.py` | Text cases that replace a phrase split across runs in DOCX, PPTX, and XLSX, and cases that set a cell |
-| `office_structure.py` | Cases that insert a paragraph, a table row, a slide, or a sheet row |
+| `office_structure.py` | Cases that insert a paragraph, a table row, a slide, or a sheet row and cases that delete a sheet row |
 | `office_charts.py` | Cases that add an editable chart to a slide or a sheet |
-| `office_edit_corpus.py` | The Office gate, with 18 operations and 1,000 cases |
+| `office_edit_corpus.py` | The Office gate, with 21 operations and 1,000 cases |
 | `office_corpus.lock` | The frozen SHA-256 of the Office cases and their inputs |
 | `pdf_syntax.py` | A PDF object parser and writer, incremental updates, and page text |
 | `pdf_reference.py` | The reference edit of each PDF operation |
@@ -79,6 +79,9 @@ An Office case passes when each item of this list is true.
 - Each part that the operation does not touch has the same bytes as in the input.
 - The edit gives the expected text, cells, rows, slides, or chart.
 - Each untouched paragraph, shape, slide, and cell keeps its locator (`w14:paraId`, shape id, slide id, or cell address).
+- Text edits keep run formatting, bookmarks, proofing marks, and cell styles.
+- Tracked changes and comments identify the author, date, and selected text.
+- A workbook with formulas requests recalculation when it opens after a cell or row edit.
 - A chart takes its values from sheet cells through a formula, and the cells equal the cached values.
 
 A PDF case passes when each item of this list is true.

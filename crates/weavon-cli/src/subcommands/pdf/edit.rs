@@ -273,6 +273,9 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
     }
     match job.dest {
         Destination::Copy(_) => {
+            #[cfg(unix)]
+            super::super::copy_access_mode(input, &staged.0)
+                .map_err(io(input, "setPermissions"))?;
             fs::hard_link(&staged.0, dest).map_err(io(dest, "createFileLink"))?
         }
         Destination::Replace(hash) => {
@@ -293,6 +296,9 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
             if read(input, sources[0].0.len())? != sources[0].0 {
                 return Err(failed("The source changed before replacement."));
             }
+            #[cfg(unix)]
+            super::super::copy_access_mode(input, &staged.0)
+                .map_err(io(input, "setPermissions"))?;
             fs::rename(&staged.0, input).map_err(io(input, "renameFile"))?;
             sync_parent(input)?;
             if matches!(job.op, Edit::Redact(_)) {

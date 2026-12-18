@@ -114,27 +114,6 @@ def chart_xml(spec: dict, sheet: str, external: bool) -> bytes:
     ).encode()
 
 
-def add_types(parts: o.Parts, overrides: dict[str, str], defaults: dict[str, str]) -> None:
-    types = parts[o.CONTENT_TYPES].decode()
-    for extension, kind in defaults.items():
-        if f'Extension="{extension}"' not in types:
-            types = types.replace("<Override", f'<Default Extension="{extension}" ContentType="{kind}"/><Override', 1)
-    added = "".join(f'<Override PartName="/{name}" ContentType="{kind}"/>' for name, kind in overrides.items())
-    parts[o.CONTENT_TYPES] = types.replace("</Types>", added + "</Types>").encode()
-
-
-def add_relationship(parts: o.Parts, source: str, kind: str, target: str) -> str:
-    name = o.rels_name(source)
-    if name not in parts:
-        parts[name] = o.rels([("rId1", kind, target)])
-        return "rId1"
-    rels = parts[name].decode()
-    rel_id = "rId" + str(1 + max(int(n) for n in re.findall(r'Id="rId(\d+)"', rels)))
-    entry = f'<Relationship Id="{rel_id}" Type="{o.REL_TYPE}{kind}" Target="{target}"/>'
-    parts[name] = rels.replace("</Relationships>", entry + "</Relationships>").encode()
-    return rel_id
-
-
 def chart_frame(rel_id: str, shape_id: int, prefix: str) -> str:
     graphic = f'<a:graphic><a:graphicData uri="{CHART_URI}"><c:chart xmlns:c="{o.C}" r:id="{rel_id}"/></a:graphicData></a:graphic>'
     if prefix == "p":
@@ -183,8 +162,8 @@ def apply_pptx_chart(inputs: tuple[bytes, ...], params: dict) -> bytes:
     parts[workbook] = o.write_package(o.xlsx_package("Chart data", [("Sheet1", sheet)], strings))
     parts[chart] = chart_xml(spec, "Sheet1", external=True)
     parts[o.rels_name(chart)] = o.rels([("rId1", "package", f"../embeddings/Microsoft_Excel_Worksheet{number}.xlsx")])
-    add_types(parts, {chart: CHART_TYPE}, {"xlsx": WORKBOOK_TYPE})
-    rel_id = add_relationship(parts, slide, "chart", f"../charts/chart{number}.xml")
+    o.add_types(parts, {chart: CHART_TYPE}, {"xlsx": WORKBOOK_TYPE})
+    rel_id = o.add_relationship(parts, slide, "chart", f"../charts/chart{number}.xml")
     document = parts[slide].decode()
     shape_id = 1 + max(int(n) for n in re.findall(r'<p:cNvPr id="(\d+)"', document))
     parts[slide] = document.replace("</p:spTree>", chart_frame(rel_id, shape_id, "p") + "</p:spTree>").encode()
@@ -241,8 +220,8 @@ def apply_xlsx_chart(inputs: tuple[bytes, ...], params: dict) -> bytes:
         f'{o.DECLARATION}<xdr:wsDr xmlns:xdr="{o.XDR}" xmlns:a="{o.A}" xmlns:r="{o.R}">{chart_frame("rId1", 2, "xdr")}</xdr:wsDr>'
     ).encode()
     parts[o.rels_name(drawing)] = o.rels([("rId1", "chart", "../charts/chart1.xml")])
-    add_types(parts, {drawing: DRAWING_TYPE, chart: CHART_TYPE}, {})
-    rel_id = add_relationship(parts, sheet_part, "drawing", "../drawings/drawing1.xml")
+    o.add_types(parts, {drawing: DRAWING_TYPE, chart: CHART_TYPE}, {})
+    rel_id = o.add_relationship(parts, sheet_part, "drawing", "../drawings/drawing1.xml")
     document = parts[sheet_part].decode()
     parts[sheet_part] = document.replace("</worksheet>", f'<drawing r:id="{rel_id}"/></worksheet>').encode()
     return o.write_package(parts)

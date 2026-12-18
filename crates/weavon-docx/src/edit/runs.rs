@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
-use weavon_archive::ooxml::{Dialect, RunPiece, RunText, RunTextError, extract_run_text};
+use weavon_archive::ooxml::{
+    Dialect, RunPiece, RunText, RunTextError, extract_run_text_with_namespaces,
+};
 use weavon_archive::xml::escape_xml_text;
 use weavon_core::shared::xml_scan::{self, Attributes, Kind, Scanner};
 
@@ -88,10 +90,21 @@ pub(super) fn groups(ranges: &[Range<usize>]) -> Vec<Group<'_>> {
 }
 
 impl Runs {
-    pub(super) fn read(part: &[u8], path: &str, group: &Group<'_>) -> Result<Self, DocxEditError> {
+    pub(super) fn read(
+        part: &[u8],
+        path: &str,
+        tree: &super::scan::PartTree,
+        group: &Group<'_>,
+    ) -> Result<Self, DocxEditError> {
         let paragraphs = group.ranges;
         let scope = paragraphs.first().cloned().unwrap_or_default();
-        let run_text = extract_run_text(part, scope.clone(), Dialect::Word).map_err(|error| {
+        let run_text = extract_run_text_with_namespaces(
+            part,
+            scope.clone(),
+            Dialect::Word,
+            &tree.bindings(scope.start),
+        )
+        .map_err(|error| {
             let (offset, detail) = match error {
                 RunTextError::Syntax { offset, detail } => (offset, detail.to_owned()),
                 other => (scope.start, other.to_string()),
@@ -544,6 +557,10 @@ fn text_wrapping(body: &str, name_len: usize) -> bool {
     }
     true
 }
+
+mod split;
+
+pub(super) use split::{Markup, comment_end, comment_start};
 
 #[cfg(test)]
 mod tests;

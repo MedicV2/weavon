@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from html import unescape
+from xml.etree import ElementTree
 
 import ooxml as o
 from corpus import Built, Picker
@@ -126,7 +127,7 @@ def build_docx_replace(pick: Picker) -> Built:
             runs.append('<w:proofErr w:type="spellStart"/>')
         if marks == "bookmark" and index == 1:
             runs.append('<w:bookmarkStart w:id="0" w:name="_Ref1"/>')
-        runs.append(o.w_run(piece, pick.choice(f"props{index}", W_PROPS)))
+        runs.append(o.w_run(piece, pick.choice(f"props{index}", W_PROPS if index else W_PROPS[1:])))
     runs.append({"none": "", "proof": '<w:proofErr w:type="spellEnd"/>', "bookmark": '<w:bookmarkEnd w:id="0"/>'}[marks])
     prefix = pick.choice("prefix", ("The ", "", "Section 2: "))
     suffix = pick.choice("suffix", (" stays as agreed.", " rose by four points.", ""))
@@ -151,7 +152,8 @@ def build_docx_replace(pick: Picker) -> Built:
     return Built(
         (data,),
         {"part": part, "locator": ids[0], "old": old, "new": new},
-        {"touched": [part], "added": [], "part": part, "changed": {ids[0]: prefix + new + suffix}},
+        {"touched": [part], "added": [], "part": part, "changed": {ids[0]: prefix + new + suffix},
+         "styles": edited_styles(target_xml, o.W, "w:t", old, new)},
         {"format": "docx", "family": "text", "marks": marks, "place": place},
     )
 
@@ -162,6 +164,112 @@ def apply_docx_replace(inputs: tuple[bytes, ...], params: dict) -> bytes:
     span = element_span(document, rf'<w:p [^>]*w14:paraId="{params["locator"]}"', "</w:p>")
     parts[params["part"]] = splice(document, span, "w:t", params["old"], params["new"]).encode()
     return o.write_package(parts)
+
+
+def markup(element: ElementTree.Element) -> list:
+    return [element.tag, sorted([k, v] for k, v in element.items()), [markup(child) for child in element]]
+
+
+def run_styles(root: ElementTree.Element, ns: str) -> list:
+    styles = []
+    for run in root.iter(o.q(ns, "r")):
+        value = run.findtext(o.q(ns, "t")) or run.findtext(o.q(ns, "delText"))
+        if value:
+            props = run.find(o.q(ns, "rPr"))
+            styles.append([value, markup(props) if props is not None else None])
+    return styles
+
+
+def edited_styles(fragment: str, ns: str, tag: str, old: str, new: str) -> list:
+    edited = replace_in_runs(fragment, tag, old, new)
+    return run_styles(ElementTree.fromstring(
+        f'<root xmlns="{ns}" xmlns:w="{o.W}" xmlns:w14="{o.W14}" xmlns:a="{o.A}">{edited}</root>'
+    ), ns)
+
+
+def build_tracked(pick: Picker) -> Built:
+    return build_review(pick, comment=False)
+
+
+def build_comment(pick: Picker) -> Built:
+    return build_review(pick, comment=True)
+
+
+def build_review(pick: Picker, comment: bool) -> Built:
+    old, new = phrase(pick)
+    note = "Vérifier le taux & la date."
+    locator, other = para_ids(pick, 2)
+    part = "word/document.xml"
+    props = pick.choice("props", W_PROPS[1:])
+    body = o.w_paragraph(locator, o.w_run(old, props)) + o.w_paragraph(other, o.w_run(sentence(pick, "other")))
+    data = o.write_package(o.docx_package(f"Review {pick.key}", body))
+    review = {"author": "Zoë", "date": "2026-01-02T03:04:05Z", "old": old, "locator": locator}
+    expect = {"touched": [part], "added": [], "part": part, "review": review}
+    if comment:
+        review["comment"] = note
+        expect["touched"] += [o.CONTENT_TYPES, o.rels_name(part)]
+        expect["added"] = ["word/comments.xml"]
+    else:
+        review["new"] = new
+        expect["changed"] = {locator: new}
+    return Built((data,), {**review, "props": props}, expect, {"format": "docx", "family": "text"})
+
+
+def apply_review(inputs: tuple[bytes, ...], params: dict) -> bytes:
+    parts = o.read_package(inputs[0])
+    part = "word/document.xml"
+    old = o.w_run(params["old"], params["props"])
+    by = f'w:author={o.attr(params["author"])} w:date={o.attr(params["date"])}'
+    if "comment" in params:
+        o.add_types(parts, {"word/comments.xml": o.WORD_TYPE + "comments+xml"}, {})
+        o.add_relationship(parts, part, "comments", "comments.xml")
+        parts["word/comments.xml"] = (
+            f'<w:comments xmlns:w="{o.W}"><w:comment w:id="0" {by}><w:p>'
+            f'{o.w_run(params["comment"])}</w:p></w:comment></w:comments>'
+        ).encode()
+        marked = (f'<w:commentRangeStart w:id="0"/>{old}<w:commentRangeEnd w:id="0"/>'
+                  '<w:r><w:commentReference w:id="0"/></w:r>')
+    else:
+        deleted = old.replace("w:t>", "w:delText>")
+        inserted = o.w_run(params["new"], params["props"])
+        marked = f'<w:del w:id="0" {by}>{deleted}</w:del><w:ins w:id="1" {by}>{inserted}</w:ins>'
+    parts[part] = parts[part].replace(old.encode(), marked.encode(), 1)
+    return o.write_package(parts)
+
+
+def review_faults(after: o.Parts, paragraph: ElementTree.Element, review: dict) -> list[str]:
+    def attributed(node: ElementTree.Element) -> bool:
+        return all(node.get(o.q(o.W, field)) == review[field] for field in ("author", "date"))
+
+    identifier = o.q(o.W, "id")
+    if "comment" in review:
+        path = "word/comments.xml"
+        if path not in after:
+            return ["The comments part is missing"]
+        comments = o.xml(after[path]).findall(o.q(o.W, "comment"))
+        if len(comments) != 1 or not attributed(comments[0]) or o.paragraph_text(comments[0]) != review["comment"]:
+            return ["The comment text or attribution changed"]
+        key = comments[0].get(identifier)
+        markers = ("commentRangeStart", "commentRangeEnd", "commentReference")
+        found = [node for node in paragraph.iter() if node.tag in {o.q(o.W, name) for name in markers}]
+        if not key or [(node.tag, node.get(identifier)) for node in found] != [(o.q(o.W, name), key) for name in markers]:
+            return ["The comment markers do not match the comment"]
+        nodes = list(paragraph.iter())
+        selected = "".join(n.text or "" for n in nodes[nodes.index(found[0]):nodes.index(found[1])] if n.tag == o.q(o.W, "t"))
+        if selected != review["old"]:
+            return ["The comment marks the wrong text"]
+    else:
+        ids = set()
+        for tag, text, field in (("del", "delText", "old"), ("ins", "t", "new")):
+            nodes = paragraph.findall(o.q(o.W, tag))
+            if len(nodes) != 1 or not attributed(nodes[0]):
+                return [f"The tracked {tag} or its attribution is missing"]
+            if "".join(t.text or "" for t in nodes[0].iter(o.q(o.W, text))) != review[field]:
+                return [f"The tracked {tag} has the wrong text"]
+            ids.add(nodes[0].get(identifier))
+        if len(ids) != 2 or not all(ids):
+            return ["Each revision needs a distinct identifier"]
+    return []
 
 
 def check_docx_paragraphs(case, inputs: tuple[bytes, ...], output: bytes) -> list[str]:
@@ -175,6 +283,25 @@ def check_docx_paragraphs(case, inputs: tuple[bytes, ...], output: bytes) -> lis
     inserted = {int(index): value for index, value in expect.get("inserted", {}).items()}
     want = expected_paragraphs(old, expect.get("changed", {}), inserted)
     faults += paragraph_faults(part, old, o.docx_paragraphs(after[part]), want)
+    paragraphs = {p.get(o.q(o.W14, "paraId")): p for p in o.xml(after[part]).iter(o.q(o.W, "p"))}
+    marks = {o.q(o.W, tag) for tag in ("bookmarkStart", "bookmarkEnd", "proofErr")}
+    for source in o.xml(before[part]).iter(o.q(o.W, "p")):
+        locator = source.get(o.q(o.W14, "paraId"))
+        target = paragraphs.get(locator)
+        if target is None:
+            continue
+        if [markup(n) for n in source.iter() if n.tag in marks] != [markup(n) for n in target.iter() if n.tag in marks]:
+            faults.append(f"{part}: paragraph {locator} lost annotations")
+        styles = run_styles(source, o.W)
+        review = expect.get("review")
+        if review and locator == review["locator"]:
+            faults += review_faults(after, target, review)
+            if "new" in review:
+                styles.append([review["new"], styles[0][1]])
+        elif locator in expect.get("changed", {}):
+            styles = expect["styles"]
+        if run_styles(target, o.W) != styles:
+            faults.append(f"{part}: paragraph {locator} has different run formatting")
     if "rows" in expect and o.docx_table_rows(after[part]) != expect["rows"]:
         faults.append(f"{part}: table rows {o.docx_table_rows(after[part])}, expected {expect['rows']}")
     return faults
@@ -189,7 +316,7 @@ def build_pptx_replace(pick: Picker) -> Built:
     prefix = pick.choice("prefix", ("", "Update: "))
     suffix = pick.choice("suffix", ("", " is on track"))
     target_runs = (o.a_run(prefix) if prefix else "") + "".join(
-        o.a_run(piece, pick.choice(f"props{i}", A_PROPS)) for i, piece in enumerate(pieces)
+        o.a_run(piece, pick.choice(f"props{i}", A_PROPS if i else A_PROPS[1:])) for i, piece in enumerate(pieces)
     ) + (o.a_run(suffix) if suffix else "")
     distractor = pick.int("distractor", 0, 1)
     slides, expected_text = [], ""
@@ -212,7 +339,8 @@ def build_pptx_replace(pick: Picker) -> Built:
     return Built(
         (data,),
         {"part": part, "shape": str(target_shape), "old": old, "new": new},
-        {"touched": [part], "added": [], "part": part, "shapes": {str(target_shape): expected_text}},
+        {"touched": [part], "added": [], "part": part, "shapes": {str(target_shape): expected_text},
+         "styles": run_styles(o.xml(replace_in_runs(slides[target_slide - 1].decode(), "a:t", old, new).encode()), o.A)},
         {"format": "pptx", "family": "text"},
     )
 
@@ -237,6 +365,8 @@ def check_pptx_shapes(case, inputs: tuple[bytes, ...], output: bytes) -> list[st
     faults = o.package_faults(output) + o.untouched_faults(before, after, expect["touched"], expect["added"])
     part = expect["part"]
     old_shapes, new_shapes = o.slide_shapes(before[part]), o.slide_shapes(after[part])
+    if run_styles(o.xml(after[part]), o.A) != expect["styles"]:
+        faults.append(f"{part}: the slide has different run formatting")
     want = {**old_shapes, **expect["shapes"]}
     if list(new_shapes) != list(want):
         faults.append(f"{part}: shape ids {list(new_shapes)}, expected {list(want)}")
@@ -281,19 +411,22 @@ def build_xlsx_replace(pick: Picker) -> Built:
     rows, _ = numbers_sheet(pick, pick.int("rows", 3, 8), strings)
     pieces = split_points(pick, old)
     strings.append("".join(
-        f"<r>{f'<rPr>{props}</rPr>' if (props := pick.choice(f'props{i}', S_PROPS)) else ''}{o.t_element('t', piece)}</r>"
+        f"<r>{f'<rPr>{props}</rPr>' if (props := pick.choice(f'props{i}', S_PROPS if i else S_PROPS[1:])) else ''}{o.t_element('t', piece)}</r>"
         for i, piece in enumerate(pieces)
     ))
     note_row = rows.count("<row ") + 2
-    rows += f'<row r="{note_row}"><c r="A{note_row}" t="s"><v>{len(strings) - 1}</v></c></row>'
+    styles = edited_styles(strings[-1], o.S, "t", old, new)
+    rows += (f'<row r="{note_row}"><c r="A{note_row}" s="1" t="s"><v>{len(strings) - 1}</v></c>'
+             f'<c r="B{note_row}"><f>LEN(A{note_row})</f><v>{len(old)}</v></c></row>')
     notes = notes_sheet(pick, strings)
-    data = o.write_package(o.xlsx_package(f"Book {pick.key}", [("Summary", o.sheet_xml(rows)), ("Notes", notes)], strings))
+    data = o.write_package(o.xlsx_package(f"Book {pick.key}", [("Summary", o.sheet_xml(rows)), ("Notes", notes)], strings, bold=True))
     address = f"A{note_row}"
     return Built(
         (data,),
         {"sheet": "Summary", "cell": address, "old": old, "new": new},
         {
-            "touched": ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml"],
+            "touched": ["xl/sharedStrings.xml", "xl/worksheets/sheet1.xml", "xl/workbook.xml"],
+            "rich_text": {"Summary": {address: styles}},
             "added": [],
             "cells": {"Summary": {address: {"kind": "s", "value": new}}},
         },
@@ -308,6 +441,13 @@ def shared_index(sheet: str, address: str) -> int:
     return int(match.group(1))
 
 
+def recalculate(parts: o.Parts) -> bytes:
+    parts["xl/workbook.xml"] = parts["xl/workbook.xml"].replace(
+        b"</workbook>", b'<calcPr fullCalcOnLoad="1"/></workbook>'
+    )
+    return o.write_package(parts)
+
+
 def apply_xlsx_replace(inputs: tuple[bytes, ...], params: dict) -> bytes:
     parts = o.read_package(inputs[0])
     sheet = parts[o.xlsx_sheets(parts)[params["sheet"]]].decode()
@@ -315,7 +455,7 @@ def apply_xlsx_replace(inputs: tuple[bytes, ...], params: dict) -> bytes:
     strings = parts["xl/sharedStrings.xml"].decode()
     items = [match.span() for match in re.finditer(r"<si>.*?</si>", strings, re.S)]
     parts["xl/sharedStrings.xml"] = splice(strings, items[index], "t", params["old"], params["new"]).encode()
-    return o.write_package(parts)
+    return recalculate(parts)
 
 
 CELL_VALUES = (
@@ -383,7 +523,7 @@ def apply_xlsx_set_cell(inputs: tuple[bytes, ...], params: dict) -> bytes:
     part = o.xlsx_sheets(parts)[params["sheet"]]
     new_cell = cell_xml(params["cell"], params["type"], params["value"])
     parts[part] = set_cell(parts[part].decode(), params["cell"], new_cell).encode()
-    return o.write_package(parts)
+    return recalculate(parts) if params["type"] == "formula" else o.write_package(parts)
 
 
 def normal_formula(value: str | None) -> str | None:
@@ -411,15 +551,17 @@ def cell_faults(sheet: str, after: dict[str, o.Cell], expected: dict[str, dict])
 REFERENCE = re.compile(r"(?<![A-Za-z_])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])")
 
 
-def shift_formula(formula: str, at: int) -> str:
-    return REFERENCE.sub(lambda m: f"{m[1]}{m[2]}{m[3]}{int(m[4]) + (int(m[4]) >= at)}", formula)
+def shift_formula(formula: str, at: int, delta: int = 1) -> str:
+    return REFERENCE.sub(lambda m: f"{m[1]}{m[2]}{m[3]}{int(m[4]) + delta * (int(m[4]) >= at)}", formula)
 
 
-def shift_cells(cells: dict[str, o.Cell], at: int) -> dict[str, o.Cell]:
+def shift_cells(cells: dict[str, o.Cell], at: int, delta: int) -> dict[str, o.Cell]:
     shifted = {}
     for address, cell in cells.items():
-        formula = None if cell.formula is None else shift_formula(cell.formula, at)
-        shifted[shift_formula(address, at)] = o.Cell(cell.kind, cell.value, formula)
+        if delta < 0 and o.split_address(address)[1] == at:
+            continue
+        formula = None if cell.formula is None else shift_formula(cell.formula, at, delta)
+        shifted[shift_formula(address, at, delta)] = o.Cell(cell.kind, cell.value, formula)
     return shifted
 
 
@@ -434,12 +576,37 @@ def check_xlsx_cells(case, inputs: tuple[bytes, ...], output: bytes) -> list[str
     old_sheets, new_sheets = o.xlsx_sheets(before), o.xlsx_sheets(after)
     if list(old_sheets) != list(new_sheets):
         return faults + [f"sheets {list(new_sheets)}, expected {list(old_sheets)}"]
+    formulas = False
     for name, part in old_sheets.items():
         changes = expect["cells"].get(name, {})
         old_cells = o.xlsx_cells(before, part)
-        if name in expect.get("inserted_row", {}):
-            old_cells = shift_cells(old_cells, expect["inserted_row"][name])
+        at = expect.get("inserted_row", {}).get(name) or expect.get("deleted_row", {}).get(name)
+        delta = -1 if "deleted_row" in expect else 1
+        if at:
+            old_cells = shift_cells(old_cells, at, delta)
         want = {address: cell_expectation(cell) for address, cell in old_cells.items()}
         want.update(changes)
         faults += cell_faults(name, o.xlsx_cells(after, new_sheets[name]), want)
+        formulas |= any("formula" in cell for cell in want.values())
+        cells = {cell.get("r"): cell for cell in o.xml(after[new_sheets[name]]).iter(o.q(o.S, "c"))}
+        for cell in o.xml(before[part]).iter(o.q(o.S, "c")):
+            address = cell.get("r")
+            if at and delta < 0 and o.split_address(address)[1] == at:
+                continue
+            target = shift_formula(address, at, delta) if at else address
+            if target in cells and cells[target].get("s") != cell.get("s"):
+                faults.append(f"{name}!{target}: the cell style changed")
+        for address, styles in expect.get("rich_text", {}).get(name, {}).items():
+            cell = cells.get(address)
+            if cell is None or cell.get("t") != "s":
+                faults.append(f"{name}!{address}: the shared string is missing")
+                continue
+            items = o.xml(after["xl/sharedStrings.xml"]).findall(o.q(o.S, "si"))
+            index = int(cell.findtext(o.q(o.S, "v")))
+            if run_styles(items[index], o.S) != styles:
+                faults.append(f"{name}!{address}: the rich text formatting changed")
+    if formulas:
+        calc = o.xml(after["xl/workbook.xml"]).find(o.q(o.S, "calcPr"))
+        if calc is None or calc.get("fullCalcOnLoad") != "1":
+            faults.append("The workbook does not request recalculation on open")
     return faults

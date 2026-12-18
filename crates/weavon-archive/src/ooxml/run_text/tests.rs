@@ -776,3 +776,21 @@ fn line_ends_normalize_and_new_tabs_and_line_breaks_are_elements() {
         )
     );
 }
+
+#[test]
+fn a_scope_inherits_bindings_only_from_its_ancestors() {
+    let paragraph =
+        "<q:p><q:r><q:t>first</q:t><t>second</t></q:r><w:r><w:t>foreign</w:t></w:r></q:p>";
+    let word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    let source = format!(
+        r#"<root xmlns:q="{word}" xmlns:w="urn:other"><child xmlns:q="urn:other"></child><body xmlns="{word}">{paragraph}</body></root>"#
+    );
+    let start = source.find(paragraph).unwrap();
+    let result = extract_run_text(
+        source.as_bytes(),
+        start..start + paragraph.len(),
+        Dialect::Word,
+    )
+    .unwrap();
+    assert_eq!(result.text(), "firstsecond");
+}
