@@ -1,6 +1,7 @@
 //! An unknown property or a value of another form is ignored, as Mermaid
 //! ignores it.
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops::RangeInclusive;
@@ -42,31 +43,30 @@ impl std::ops::Deref for Value {
     }
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct Style {
-    pub(crate) fill: Option<Value>,
-    pub(crate) stroke: Option<Value>,
-    pub(crate) color: Option<Value>,
-    pub(crate) stroke_width: Option<Value>,
-    pub(crate) dasharray: Option<Value>,
-    pub(crate) font_weight: Option<Value>,
-    pub(crate) font_style: Option<Value>,
-    pub(crate) font_size: Option<Value>,
-    pub(crate) opacity: Option<Value>,
+#[derive(Clone, Copy)]
+pub(super) enum Property {
+    Fill,
+    Stroke,
+    Color,
+    StrokeWidth,
+    Dasharray,
+    FontWeight,
+    FontStyle,
+    FontSize,
+    Opacity,
 }
 
+use Property::*;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Style([Option<Value>; 9]);
+
 impl Style {
-    pub(crate) const EMPTY: Style = Style {
-        fill: None,
-        stroke: None,
-        color: None,
-        stroke_width: None,
-        dasharray: None,
-        font_weight: None,
-        font_style: None,
-        font_size: None,
-        opacity: None,
-    };
+    pub(crate) const EMPTY: Style = Style([const { None }; 9]);
+
+    pub(super) fn get(&self, property: Property) -> Option<&str> {
+        self.0[property as usize].as_deref()
+    }
 
     pub(crate) fn parse(properties: &str) -> Style {
         let mut style = Style::EMPTY;
@@ -76,15 +76,15 @@ impl Style {
             };
             let (name, value) = (name.trim(), value.trim());
             weavon_ast::match_name! { name,
-                "fill" => style.fill = color(value),
-                "stroke" => style.stroke = color(value),
-                "color" => style.color = color(value),
-                "stroke-width" => style.stroke_width = number(value, 0.0..=20.0),
-                "stroke-dasharray" => style.dasharray = dasharray(value),
-                "font-weight" => style.font_weight = font_weight(value),
-                "font-style" => style.font_style = font_style(value),
-                "font-size" => style.font_size = number(value, 4.0..=32.0),
-                "opacity" => style.opacity = number(value, 0.0..=1.0),
+                "fill" => style.0[Fill as usize] = color(value),
+                "stroke" => style.0[Stroke as usize] = color(value),
+                "color" => style.0[Color as usize] = color(value),
+                "stroke-width" => style.0[StrokeWidth as usize] = number(value, 0.0..=20.0),
+                "stroke-dasharray" => style.0[Dasharray as usize] = dasharray(value),
+                "font-weight" => style.0[FontWeight as usize] = font_weight(value),
+                "font-style" => style.0[FontStyle as usize] = font_style(value),
+                "font-size" => style.0[FontSize as usize] = number(value, 4.0..=32.0),
+                "opacity" => style.0[Opacity as usize] = number(value, 0.0..=1.0),
                 _ => {}
             }
         }
@@ -92,26 +92,9 @@ impl Style {
     }
 
     pub(crate) fn over(&self, higher: &Style) -> Style {
-        Style {
-            fill: higher.fill.clone().or_else(|| self.fill.clone()),
-            stroke: higher.stroke.clone().or_else(|| self.stroke.clone()),
-            color: higher.color.clone().or_else(|| self.color.clone()),
-            stroke_width: higher
-                .stroke_width
-                .clone()
-                .or_else(|| self.stroke_width.clone()),
-            dasharray: higher.dasharray.clone().or_else(|| self.dasharray.clone()),
-            font_weight: higher
-                .font_weight
-                .clone()
-                .or_else(|| self.font_weight.clone()),
-            font_style: higher
-                .font_style
-                .clone()
-                .or_else(|| self.font_style.clone()),
-            font_size: higher.font_size.clone().or_else(|| self.font_size.clone()),
-            opacity: higher.opacity.clone().or_else(|| self.opacity.clone()),
-        }
+        Style(std::array::from_fn(|i| {
+            higher.0[i].as_ref().or(self.0[i].as_ref()).cloned()
+        }))
     }
 }
 
@@ -174,19 +157,43 @@ fn is_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= MAX_VALUE_LEN
 }
 
-fn capped<K: Eq + Hash, V: Default>(map: &mut HashMap<K, V>, key: K) -> Option<&mut V> {
-    if map.len() >= MAX_ENTRIES && !map.contains_key(&key) {
-        return None;
+#[derive(Debug, Default, Clone)]
+struct Capped<K, V> {
+    indices: HashMap<K, usize>,
+    values: Vec<V>,
+}
+
+impl<K: Eq + Hash, V: Default> Capped<K, V> {
+    fn get<Q: Eq + Hash + ?Sized>(&self, key: &Q) -> Option<&V>
+    where
+        K: Borrow<Q>,
+    {
+        self.values.get(*self.indices.get(key)?)
     }
-    Some(map.entry(key).or_default())
+
+    fn entry(&mut self, key: K) -> Option<&mut V> {
+        let index = match self.indices.entry(key) {
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                if self.values.len() >= MAX_ENTRIES {
+                    return None;
+                }
+                let index = self.values.len();
+                entry.insert(index);
+                self.values.push(V::default());
+                index
+            }
+        };
+        self.values.get_mut(index)
+    }
 }
 
 #[derive(Debug, Default, Clone)]
 pub(crate) struct StyleMap {
-    classes: HashMap<String, Style>,
-    node_direct: HashMap<String, Style>,
-    node_classes: HashMap<String, Vec<String>>,
-    edge_direct: HashMap<usize, Style>,
+    classes: Capped<String, Style>,
+    node_direct: Capped<String, Style>,
+    node_classes: Capped<String, Vec<String>>,
+    edge_direct: Capped<usize, Style>,
     edge_default: Option<Style>,
 }
 
@@ -200,7 +207,7 @@ impl StyleMap {
         if !is_name(name) {
             return;
         }
-        if let Some(class) = capped(&mut self.classes, name.to_owned()) {
+        if let Some(class) = self.classes.entry(name.to_owned()) {
             *class = Style::parse(properties);
         }
     }
@@ -220,7 +227,7 @@ impl StyleMap {
         if !is_name(id) || !is_name(class) {
             return;
         }
-        let Some(classes) = capped(&mut self.node_classes, id.to_owned()) else {
+        let Some(classes) = self.node_classes.entry(id.to_owned()) else {
             return;
         };
         if let Some(at) = classes.iter().position(|known| known == class) {
@@ -241,7 +248,7 @@ impl StyleMap {
             return;
         }
         let style = Style::parse(properties);
-        if let Some(entry) = capped(&mut self.node_direct, id.to_owned()) {
+        if let Some(entry) = self.node_direct.entry(id.to_owned()) {
             *entry = entry.over(&style);
         }
     }
@@ -256,7 +263,7 @@ impl StyleMap {
             let base = self.edge_default.clone().unwrap_or_default();
             self.edge_default = Some(base.over(&style));
         } else if let Ok(index) = index.trim().parse::<usize>()
-            && let Some(entry) = capped(&mut self.edge_direct, index)
+            && let Some(entry) = self.edge_direct.entry(index)
         {
             *entry = entry.over(&style);
         }
@@ -315,15 +322,15 @@ mod tests {
             "fill:#f96, stroke:#333, color:white, stroke-width:2px, stroke-dasharray:4 2, \
              font-weight:bold, font-style:italic, font-size:12px, opacity:0.5, width:4",
         );
-        assert_eq!(style.fill.as_deref(), Some("#f96"));
-        assert_eq!(style.stroke.as_deref(), Some("#333"));
-        assert_eq!(style.color.as_deref(), Some("white"));
-        assert_eq!(style.stroke_width.as_deref(), Some("2"));
-        assert_eq!(style.dasharray.as_deref(), Some("4 2"));
-        assert_eq!(style.font_weight.as_deref(), Some("bold"));
-        assert_eq!(style.font_style.as_deref(), Some("italic"));
-        assert_eq!(style.font_size.as_deref(), Some("12"));
-        assert_eq!(style.opacity.as_deref(), Some("0.5"));
+        assert_eq!(style.get(Fill), Some("#f96"));
+        assert_eq!(style.get(Stroke), Some("#333"));
+        assert_eq!(style.get(Color), Some("white"));
+        assert_eq!(style.get(StrokeWidth), Some("2"));
+        assert_eq!(style.get(Dasharray), Some("4 2"));
+        assert_eq!(style.get(FontWeight), Some("bold"));
+        assert_eq!(style.get(FontStyle), Some("italic"));
+        assert_eq!(style.get(FontSize), Some("12"));
+        assert_eq!(style.get(Opacity), Some("0.5"));
     }
 
     #[test]
@@ -345,7 +352,7 @@ mod tests {
         let mut ids = HashMap::new();
         ids.insert("a".to_owned(), 0);
         let nodes = map.resolve(&ids, 1);
-        assert_eq!(nodes[0].fill.as_deref(), Some("#333"));
+        assert_eq!(nodes[0].get(Fill), Some("#333"));
     }
 
     #[test]
@@ -371,12 +378,18 @@ mod tests {
         for index in 0..100 {
             map.inline_class("n0", &format!("c{index}"));
         }
-        assert!(map.classes.len() <= 1024, "{}", map.classes.len());
-        assert!(map.node_direct.len() <= 1024, "{}", map.node_direct.len());
-        assert!(map.node_classes.len() <= 1024, "{}", map.node_classes.len());
-        assert!(map.edge_direct.len() <= 1024, "{}", map.edge_direct.len());
-        assert!(map.node_classes.values().all(|classes| classes.len() <= 32));
-        assert!(!map.node_classes.contains_key("a"));
+        for count in [
+            map.classes.values.len(),
+            map.node_direct.values.len(),
+            map.node_classes.values.len(),
+            map.edge_direct.values.len(),
+        ] {
+            assert!(count <= 1024, "{count}");
+        }
+        for classes in &map.node_classes.values {
+            assert!(classes.len() <= 32);
+        }
+        assert!(map.node_classes.get("a").is_none());
     }
 
     #[test]
@@ -384,7 +397,7 @@ mod tests {
         let mut map = StyleMap::default();
         map.link("default stroke:#111");
         map.link("1 stroke:#222");
-        assert_eq!(map.edge(0).stroke.as_deref(), Some("#111"));
-        assert_eq!(map.edge(1).stroke.as_deref(), Some("#222"));
+        assert_eq!(map.edge(0).get(Stroke), Some("#111"));
+        assert_eq!(map.edge(1).get(Stroke), Some("#222"));
     }
 }

@@ -129,3 +129,18 @@ fn the_style_map_keeps_at_most_1024_class_names() {
     assert_svg(&svg);
     assert_eq!(svg.matches("fill=\"#123456\"").count(), 1, "{svg}");
 }
+
+#[test]
+fn tiny_d2_dimensions_keep_the_rectangle_visible() {
+    for dimension in ["width", "height"] {
+        let svg = render("d2", &format!("a.{dimension}: 0.001\na"));
+        let rect = svg
+            .split_once("<rect ")
+            .unwrap()
+            .1
+            .split_once('>')
+            .unwrap()
+            .0;
+        assert!(rect.contains(&format!(" {dimension}=\"1\"")), "{rect}");
+    }
+}

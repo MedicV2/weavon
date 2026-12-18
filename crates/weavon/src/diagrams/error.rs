@@ -50,6 +50,12 @@ impl From<&str> for ParseError {
     }
 }
 
+impl From<crate::StrErr> for ParseError {
+    fn from(error: crate::StrErr) -> ParseError {
+        ParseError::plain(*error.0)
+    }
+}
+
 impl From<ParseError> for crate::StrErr {
     fn from(error: ParseError) -> crate::StrErr {
         crate::StrErr(Box::new(error.to_string()))

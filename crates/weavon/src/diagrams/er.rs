@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 
+use super::budget::Budget;
 use super::graph::{
     Direction, Endpoint, Limits, check_label, compute_layout, draw_edge_label, node_boxes,
     place_edge_labels, rect_boundary, self_loop_points,
@@ -132,11 +133,13 @@ pub(crate) fn render_er(
     limits: Limits,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let mut diagram = ErDiagram::new(limits);
     let mut open_entity: Option<usize> = None;
 
     for &(line_number, raw_line) in body {
+        budget.step()?;
         let line = strip_inline_comment(raw_line).trim();
         if line.is_empty() {
             continue;
@@ -172,7 +175,7 @@ pub(crate) fn render_er(
                     .nth(1)
                     .ok_or_else(|| fail("missing direction after 'direction'".into()))?;
                 diagram.direction = Direction::parse(dir_token)
-                    .ok_or_else(|| fail(format!("unknown direction '{dir_token}'").into()))?;
+                    .ok_or_else(|| fail(weavon_ast::join_text!("unknown direction '", dir_token, "'").into()))?;
                 continue;
             },
             "title" => {
@@ -230,7 +233,7 @@ pub(crate) fn render_er(
         if is_valid_entity_name(id) {
             diagram.entity(id, alias).map_err(fail)?;
         } else {
-            let shown: String = line.chars().take(28).collect();
+            let shown = super::prefix(line, 28);
             return Err(fail(
                 weavon_ast::join_text!("cannot read ER statement '", shown, "'").into(),
             ));
@@ -259,7 +262,7 @@ pub(crate) fn render_er(
         }
     }
 
-    layout_and_draw(&diagram, ids, theme)
+    layout_and_draw(&diagram, ids, theme, budget)
 }
 
 fn unquote(text: &str) -> String {
@@ -474,7 +477,12 @@ fn measure_entity(entity: &Entity) -> EntityMetrics {
     }
 }
 
-fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrResult<String> {
+fn layout_and_draw(
+    diagram: &ErDiagram,
+    ids: &str,
+    theme: &Theme,
+    budget: &Budget,
+) -> crate::StrResult<String> {
     let metrics: Vec<EntityMetrics> = diagram.entities.iter().map(measure_entity).collect();
     let sizes: Vec<(f64, f64)> = metrics.iter().map(|m| (m.width, m.height)).collect();
     let edge_pairs: Vec<(Endpoint, Endpoint)> = diagram
@@ -491,6 +499,7 @@ fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrR
         &[],
         has_labels,
         diagram.limits,
+        budget,
     )?;
 
     let mut svg = Svg::new(ids, *theme);
@@ -498,6 +507,7 @@ fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrR
 
     // Draw relationship lines first (behind entity boxes).
     for (idx, rel) in diagram.relations.iter().enumerate() {
+        budget.step()?;
         let from_center = layout
             .node_center
             .get(rel.from)
@@ -533,6 +543,7 @@ fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrR
 
     // Draw entity boxes.
     for (idx, entity) in diagram.entities.iter().enumerate() {
+        budget.step()?;
         let Some(&(cx, cy)) = layout.node_center.get(idx) else {
             continue;
         };
@@ -645,7 +656,9 @@ fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrR
 
     // Draw relationship labels on top.
     let boxes = node_boxes(&layout.node_center, &sizes);
-    for ((x, y), label) in place_edge_labels(labels, &boxes) {
+    let placed = place_edge_labels(labels, &boxes, budget);
+    budget.check()?;
+    for ((x, y), label) in placed {
         draw_edge_label(&mut svg, x, y, &label);
     }
 

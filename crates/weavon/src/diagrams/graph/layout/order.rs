@@ -1,12 +1,17 @@
 //! Layer ordering for the layered layout.
 
 use super::{Item, SWEEPS};
+use crate::diagrams::budget::Budget;
 use weavon_ast::SortCold as _;
 
 /// The neighbour slots of each slot, for each layer.
 type Neighbours = Vec<Vec<Vec<usize>>>;
 
-pub(super) fn order_layers(layers: &[Vec<Item>], chains: &[Vec<(usize, usize)>]) -> Vec<Vec<f64>> {
+pub(super) fn order_layers(
+    layers: &[Vec<Item>],
+    chains: &[Vec<(usize, usize)>],
+    budget: &Budget,
+) -> Vec<Vec<f64>> {
     let (neighbours_up, neighbours_down) = neighbours(layers, chains);
     let mut place: Vec<Vec<f64>> = layers
         .iter()
@@ -21,9 +26,15 @@ pub(super) fn order_layers(layers: &[Vec<Item>], chains: &[Vec<(usize, usize)>])
         }
     }
     let mut best = place.clone();
-    let mut best_crossings = crossings(&best, &neighbours_down);
+    let mut best_crossings = crossings(&best, &neighbours_down, budget);
     for _ in 0..SWEEPS {
+        if budget.spent() {
+            break;
+        }
         for layer_index in 1..layers.len() {
+            if budget.spent() {
+                return best;
+            }
             if let Some((left, right)) = place.split_at_mut_checked(layer_index)
                 && let (Some(other), Some(current), Some(neigh)) = (
                     left.last(),
@@ -34,8 +45,17 @@ pub(super) fn order_layers(layers: &[Vec<Item>], chains: &[Vec<(usize, usize)>])
                 reorder(layer_index, neigh, other, current, layers);
             }
         }
-        remember(&place, &neighbours_down, &mut best, &mut best_crossings);
+        remember(
+            &place,
+            &neighbours_down,
+            &mut best,
+            &mut best_crossings,
+            budget,
+        );
         for layer_index in (0..layers.len().saturating_sub(1)).rev() {
+            if budget.spent() {
+                return best;
+            }
             if let Some((left, right)) = place.split_at_mut_checked(layer_index + 1)
                 && let (Some(current), Some(other), Some(neigh)) = (
                     left.last_mut(),
@@ -46,19 +66,35 @@ pub(super) fn order_layers(layers: &[Vec<Item>], chains: &[Vec<(usize, usize)>])
                 reorder(layer_index, neigh, other, current, layers);
             }
         }
-        remember(&place, &neighbours_down, &mut best, &mut best_crossings);
+        remember(
+            &place,
+            &neighbours_down,
+            &mut best,
+            &mut best_crossings,
+            budget,
+        );
     }
     for pass in 0..TRANSPOSE_PASSES {
+        if budget.spent() {
+            break;
+        }
         if !transpose_pass(
             layers,
             &neighbours_up,
             &neighbours_down,
             &mut place,
             pass % 2 == 1,
+            budget,
         ) {
             break;
         }
-        remember(&place, &neighbours_down, &mut best, &mut best_crossings);
+        remember(
+            &place,
+            &neighbours_down,
+            &mut best,
+            &mut best_crossings,
+            budget,
+        );
     }
     best
 }
@@ -106,14 +142,18 @@ fn transpose_pass(
     down: &Neighbours,
     place: &mut [Vec<f64>],
     reverse: bool,
+    budget: &Budget,
 ) -> bool {
     let mut improved = false;
-    let indices: Vec<usize> = if reverse {
-        (0..layers.len()).rev().collect()
-    } else {
-        (0..layers.len()).collect()
-    };
-    for layer_index in indices {
+    for index in 0..layers.len() {
+        let layer_index = if reverse {
+            layers.len() - 1 - index
+        } else {
+            index
+        };
+        if budget.spent() {
+            break;
+        }
         let Some(layer) = layers.get(layer_index) else {
             continue;
         };
@@ -134,6 +174,9 @@ fn transpose_pass(
         });
         let mut index = 0;
         while let (Some(&a), Some(&b)) = (order.get(index), order.get(index + 1)) {
+            if budget.spent() {
+                break;
+            }
             let same_group =
                 layer.get(a).map(|item| item.group) == layer.get(b).map(|item| item.group);
             if !same_group {
@@ -148,8 +191,8 @@ fn transpose_pass(
                 };
                 let first = neighbours.get(a).map_or(&[][..], Vec::as_slice);
                 let second = neighbours.get(b).map_or(&[][..], Vec::as_slice);
-                before += inversions(first, second, adjacent);
-                after += inversions(second, first, adjacent);
+                before += inversions(first, second, adjacent, budget);
+                after += inversions(second, first, adjacent, budget);
             }
             if after < before {
                 layer_place.swap(a, b);
@@ -165,9 +208,12 @@ fn transpose_pass(
 }
 
 /// The crossings of the current order, from the places of the edge ends.
-fn crossings(place: &[Vec<f64>], down: &Neighbours) -> usize {
+fn crossings(place: &[Vec<f64>], down: &Neighbours, budget: &Budget) -> usize {
     let mut total = 0;
     for (layer, lists) in down.iter().enumerate() {
+        if budget.spent() {
+            return total;
+        }
         let (Some(upper), Some(lower)) = (place.get(layer), place.get(layer + 1)) else {
             continue;
         };
@@ -181,7 +227,13 @@ fn crossings(place: &[Vec<f64>], down: &Neighbours) -> usize {
             })
             .collect();
         for (index, &(upper_a, lower_a)) in edges.iter().enumerate() {
+            if budget.spent() {
+                return total;
+            }
             for &(upper_b, lower_b) in &edges[index + 1..] {
+                if budget.spent() {
+                    return total;
+                }
                 if (upper_a < upper_b && lower_a > lower_b)
                     || (upper_a > upper_b && lower_a < lower_b)
                 {
@@ -199,8 +251,9 @@ fn remember(
     down: &Neighbours,
     best: &mut [Vec<f64>],
     best_crossings: &mut usize,
+    budget: &Budget,
 ) {
-    let count = crossings(place, down);
+    let count = crossings(place, down, budget);
     if count < *best_crossings {
         *best_crossings = count;
         best.clone_from_slice(place);
@@ -209,17 +262,18 @@ fn remember(
 
 /// The number of pairs where a neighbour `x` in `first` lies after a
 /// neighbour `y` in `second`, by their places in the `adjacent` layer.
-fn inversions(first: &[usize], second: &[usize], adjacent: &[f64]) -> usize {
+fn inversions(first: &[usize], second: &[usize], adjacent: &[f64], budget: &Budget) -> usize {
     let at = |slot: usize| adjacent.get(slot).copied().unwrap_or(0.0);
-    first
-        .iter()
-        .map(|&x| {
-            second
-                .iter()
-                .filter(|&&y| at(y).total_cmp(&at(x)).is_lt())
-                .count()
-        })
-        .sum()
+    let mut count = 0;
+    for &x in first {
+        for &y in second {
+            if budget.spent() {
+                return count;
+            }
+            count += usize::from(at(y).total_cmp(&at(x)).is_lt());
+        }
+    }
+    count
 }
 
 fn reorder(
@@ -287,6 +341,7 @@ fn group_together(order: Vec<usize>, layer: &[Item]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::diagrams::budget::{CHECK_EVERY, ending_at, past};
     use crate::diagrams::graph::layout::Item;
 
     fn item(node: usize) -> Item {
@@ -298,15 +353,19 @@ mod tests {
         }
     }
 
+    fn unbounded() -> Budget {
+        Budget::none()
+    }
+
     #[test]
     fn transpose_removes_a_crossing() {
         let layers = vec![vec![item(0), item(1)], vec![item(2), item(3)]];
         let chains = vec![vec![(0, 0), (1, 1)], vec![(0, 1), (1, 0)]];
         let (up, down) = neighbours(&layers, &chains);
         let mut place = vec![vec![0.0, 1.0], vec![0.0, 1.0]];
-        let before = crossings(&place, &down);
-        transpose_pass(&layers, &up, &down, &mut place, false);
-        let after = crossings(&place, &down);
+        let before = crossings(&place, &down, &unbounded());
+        transpose_pass(&layers, &up, &down, &mut place, false, &unbounded());
+        let after = crossings(&place, &down, &unbounded());
         assert_eq!(before, 1, "the test needs a crossing");
         assert_eq!(after, 0);
     }
@@ -317,8 +376,12 @@ mod tests {
         let chains = vec![vec![(0, 0), (1, 1)], vec![(0, 1), (1, 0)]];
         let (up, down) = neighbours(&layers, &chains);
         let mut place = vec![vec![0.0, 1.0], vec![1.0, 0.0]];
-        assert_eq!(crossings(&place, &down), 0, "the test needs no crossing");
-        transpose_pass(&layers, &up, &down, &mut place, false);
+        assert_eq!(
+            crossings(&place, &down, &unbounded()),
+            0,
+            "the test needs no crossing"
+        );
+        transpose_pass(&layers, &up, &down, &mut place, false, &unbounded());
         assert_eq!(place, vec![vec![0.0, 1.0], vec![1.0, 0.0]]);
     }
 
@@ -330,10 +393,14 @@ mod tests {
         let chains = vec![vec![(0, 0), (1, 0)], vec![(0, 1), (1, 1)]];
         let (up, down) = neighbours(&layers, &chains);
         let mut place = vec![vec![1.0, 0.0], vec![0.0, 1.0]];
-        assert_eq!(crossings(&place, &down), 1, "the test needs a crossing");
-        transpose_pass(&layers, &up, &down, &mut place, false);
+        assert_eq!(
+            crossings(&place, &down, &unbounded()),
+            1,
+            "the test needs a crossing"
+        );
+        transpose_pass(&layers, &up, &down, &mut place, false, &unbounded());
         assert_eq!(place, vec![vec![1.0, 0.0], vec![1.0, 0.0]]);
-        assert_eq!(crossings(&place, &down), 0);
+        assert_eq!(crossings(&place, &down, &unbounded()), 0);
     }
 
     #[test]
@@ -346,9 +413,9 @@ mod tests {
         let chains = vec![vec![(0, 0), (1, 1)], vec![(0, 1), (1, 0)]];
         let (up, down) = neighbours(&layers, &chains);
         let mut place = vec![vec![0.0, 1.0], vec![0.0, 1.0]];
-        transpose_pass(&layers, &up, &down, &mut place, false);
+        transpose_pass(&layers, &up, &down, &mut place, false, &unbounded());
         assert_eq!(place, vec![vec![0.0, 1.0], vec![0.0, 1.0]]);
-        assert_eq!(crossings(&place, &down), 1);
+        assert_eq!(crossings(&place, &down, &unbounded()), 1);
     }
 
     #[test]
@@ -369,9 +436,13 @@ mod tests {
             .iter()
             .map(|layer| (0..layer.len()).map(|slot| slot as f64).collect())
             .collect();
-        let before = crossings(&initial, &down);
+        let before = crossings(&initial, &down, &unbounded());
         assert!(before > 0, "the test needs a crossing");
-        let after = crossings(&order_layers(&layers, &chains), &down);
+        let after = crossings(
+            &order_layers(&layers, &chains, &unbounded()),
+            &down,
+            &unbounded(),
+        );
         assert!(after <= before, "{after} is more than {before}");
     }
 
@@ -388,7 +459,30 @@ mod tests {
             vec![(1, 1), (2, 1)],
         ];
         let (_, down) = neighbours(&layers, &chains);
-        let ordered = order_layers(&layers, &chains);
-        assert_eq!(crossings(&ordered, &down), 0);
+        let ordered = order_layers(&layers, &chains, &unbounded());
+        assert_eq!(crossings(&ordered, &down, &unbounded()), 0);
+    }
+
+    #[test]
+    fn a_spent_budget_stops_the_ordering_of_a_dense_layer_pair() {
+        let layers = vec![
+            (0..64).map(item).collect::<Vec<_>>(),
+            (64..128).map(item).collect(),
+        ];
+        let chains: Vec<Vec<(usize, usize)>> = (0..64)
+            .flat_map(|top| {
+                (0..CHECK_EVERY / 64).map(move |step| vec![(0, top), (1, (63 - top + step) % 64)])
+            })
+            .collect();
+        let initial: Vec<Vec<f64>> = layers
+            .iter()
+            .map(|layer| (0..layer.len()).map(|slot| slot as f64).collect())
+            .collect();
+        assert_ne!(
+            order_layers(&layers, &chains, &unbounded()),
+            initial,
+            "the test needs a reorder"
+        );
+        assert_eq!(order_layers(&layers, &chains, &ending_at(past())), initial);
     }
 }

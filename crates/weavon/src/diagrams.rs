@@ -24,6 +24,7 @@
 use weavon_core::shared::IntoText;
 pub(crate) use weavon_core::shared::words_to_inlines as words;
 
+mod budget;
 mod class;
 mod config;
 mod d2;
@@ -46,6 +47,7 @@ mod theme;
 
 use std::collections::HashMap;
 
+use budget::{Budget, Stop};
 use weavon_ast::source::{NodeRef, for_each_node};
 use weavon_ast::walk::{query_blocks, walk_blocks_mut};
 use weavon_ast::{Attr, Block, Format, Inline, Pandoc, Target};
@@ -165,12 +167,31 @@ pub fn render_diagram_svg(
     source: &str,
     options: &DiagramOptions,
 ) -> std::result::Result<String, String> {
+    render_diagram_svg_until(kind, source, options, &Budget::none()).map_err(|error| match error {
+        RenderError::Unsupported(message) => message,
+        RenderError::Stopped(stop) => weavon_core::Error::from(stop).to_string(),
+    })
+}
+
+#[derive(Debug)]
+enum RenderError {
+    Stopped(Stop),
+    Unsupported(String),
+}
+
+fn render_diagram_svg_until(
+    kind: &str,
+    source: &str,
+    options: &DiagramOptions,
+    budget: &Budget,
+) -> std::result::Result<String, RenderError> {
+    budget.status().map_err(RenderError::Stopped)?;
     if source.len() > MAX_SOURCE {
-        return Err(weavon_ast::join_text!(
+        return Err(RenderError::Unsupported(weavon_ast::join_text!(
             "the diagram source has more than ",
             MAX_SOURCE,
             " bytes (the source limit)"
-        ));
+        )));
     }
     let limits = graph::Limits::new(options.max_nodes, options.max_edges);
     let key = cache_key(kind, source, options);
@@ -179,21 +200,25 @@ pub fn render_diagram_svg(
         "mermaid" => theme::Theme::mermaid_default(),
         _ => theme::Theme::weavon_default(),
     };
-    match kind {
-        "mermaid" => Ok(render_mermaid(source, limits, ids, &theme)?),
-        "dot" | "graphviz" => {
-            let graph = dot::parse_dot(source, limits)?;
-            Ok(graph::render(&graph, "Graphviz diagram", ids, &theme)?)
+    let drawn = match kind {
+        "mermaid" => render_mermaid(source, limits, ids, &theme, budget),
+        "dot" | "graphviz" => dot::parse_dot(source, limits, budget)
+            .and_then(|graph| graph::render(&graph, "Graphviz diagram", ids, &theme, budget)),
+        "d2" => d2::parse_d2(source, limits, budget)
+            .and_then(|graph| graph::render(&graph, "D2 diagram", ids, &theme, budget)),
+        other => Err(
+            weavon_ast::join_text!("the diagram language '", other, "' is not supported").into(),
+        ),
+    };
+    match drawn {
+        Ok(svg) => {
+            budget.status().map_err(RenderError::Stopped)?;
+            Ok(svg)
         }
-        "d2" => {
-            let graph = d2::parse_d2(source, limits)?;
-            Ok(graph::render(&graph, "D2 diagram", ids, &theme)?)
-        }
-        other => Err(weavon_ast::join_text!(
-            "the diagram language '",
-            other,
-            "' is not supported"
-        )),
+        Err(error) => Err(match budget.status() {
+            Err(stop) => RenderError::Stopped(stop),
+            Ok(()) => RenderError::Unsupported(error.to_string()),
+        }),
     }
 }
 
@@ -203,6 +228,7 @@ fn render_mermaid(
     limits: graph::Limits,
     ids: &str,
     default_theme: &theme::Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let source = source::MermaidSource::parse(source)?;
     // The `theme` setting of the source wins over the theme of the language.
@@ -216,30 +242,41 @@ fn render_mermaid(
         .split(|c: char| c.is_whitespace() || c == ';')
         .next()
         .unwrap_or_default();
-    match keyword {
+    weavon_ast::match_name! { keyword,
         "flowchart" | "graph" | "flowchart-elk" => {
-            let graph =
-                mermaid::parse_flowchart(source.header_line, source.header, &source.body, limits)?;
-            graph::render(&graph, "Flowchart", ids, &theme)
-        }
+            let graph = mermaid::parse_flowchart(
+                source.header_line,
+                source.header,
+                &source.body,
+                limits,
+                budget,
+            )?;
+            graph::render(&graph, "Flowchart", ids, &theme, budget)
+        },
         "sequenceDiagram" => {
-            sequence::render_sequence(&source.body, &source.config, limits, ids, &theme)
-        }
-        "erDiagram" => er::render_er(&source.body, limits, ids, &theme),
+            sequence::render_sequence(&source.body, &source.config, limits, ids, &theme, budget)
+        },
+        "erDiagram" => er::render_er(&source.body, limits, ids, &theme, budget),
         "classDiagram" | "classDiagram-v2" => {
-            class::render_class(&source.body, limits, ids, &theme)
-        }
+            class::render_class(&source.body, limits, ids, &theme, budget)
+        },
         "stateDiagram" | "stateDiagram-v2" => {
-            state::render_state(&source.body, limits, ids, &theme)
-        }
-        "gantt" => gantt::render_gantt(&source.body, limits, ids, &theme),
-        other => {
+            state::render_state(&source.body, limits, ids, &theme, budget)
+        },
+        "gantt" => gantt::render_gantt(&source.body, limits, ids, &theme, budget),
+        _ => {
             Err(
-                weavon_ast::join_text!("the Mermaid diagram type '", other, "' is not supported")
+                weavon_ast::join_text!("the Mermaid diagram type '", keyword, "' is not supported")
                     .into(),
             )
         }
     }
+}
+
+fn prefix(text: &str, count: usize) -> &str {
+    text.char_indices()
+        .nth(count)
+        .map_or(text, |(end, _)| &text[..end])
 }
 
 /// Returns the SHA-256 of the parts, as 64 hexadecimal digits.
@@ -515,6 +552,7 @@ pub fn expand_diagrams_with_cache(
             *failure = Some(error);
             return;
         }
+        let budget = Budget::from_context(context);
         let key = cache_key(&kind, text, options);
         let ids = key.get(..8).unwrap_or(&key);
         let pkey = persistent.map(|_| persistent_diagram_key(&kind, text, options));
@@ -526,10 +564,14 @@ pub fn expand_diagrams_with_cache(
         });
         let svg = match cached_svg {
             Some(svg) => {
+                if let Err(error) = context.check_deadline() {
+                    *failure = Some(error);
+                    return;
+                }
                 stats.cache_hits += 1;
                 svg
             }
-            None => match render_diagram_svg(&kind, text, options) {
+            None => match render_diagram_svg_until(&kind, text, options, &budget) {
                 Ok(svg) => {
                     stats.rendered += 1;
                     cache.put(&key, &svg, context);
@@ -538,7 +580,11 @@ pub fn expand_diagrams_with_cache(
                     }
                     svg
                 }
-                Err(message) => {
+                Err(RenderError::Stopped(stop)) => {
+                    *failure = Some(stop.into());
+                    return;
+                }
+                Err(RenderError::Unsupported(message)) => {
                     stats.unsupported += 1;
                     let mut diagnostic = Diagnostic::warning(
                         "W_DIAGRAM_UNSUPPORTED",
@@ -646,7 +692,7 @@ fn find_span_from(source: &str, text: &str, from: usize) -> Option<(ByteSpan, us
 
 /// Returns the media bag path of a drawing with a cache key.
 pub fn media_path(key: &str) -> String {
-    let prefix: String = key.chars().take(12).collect();
+    let prefix = prefix(key, 12);
     weavon_ast::join_text!("media/diagram-", prefix, ".svg")
 }
 

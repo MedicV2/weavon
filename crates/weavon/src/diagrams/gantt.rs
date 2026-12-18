@@ -5,6 +5,7 @@
 //! `after <id>` dependencies, durations (`5d`, `2w`, `12h`, etc.), timeline
 //! header ticks, gridlines, and horizontal task bars / milestone diamonds.
 
+use super::budget::Budget;
 use super::graph::{Limits, MAX_GROUPS, check_label};
 use super::source::strip_comment;
 use super::svg::{Anchor, FONT_SIZE, Svg, text_width};
@@ -68,6 +69,7 @@ pub(crate) fn render_gantt(
     limits: Limits,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let mut title: Option<String> = None;
     let mut date_order = DateOrder::Ymd;
@@ -83,6 +85,7 @@ pub(crate) fn render_gantt(
     let mut excludes = Excludes::default();
 
     for &(line_number, raw_line) in body {
+        budget.step()?;
         let line = strip_comment(raw_line).trim();
         if line.is_empty() {
             continue;
@@ -132,7 +135,7 @@ pub(crate) fn render_gantt(
             },
             "weekday" => {
                 week_start = weekday_number(rest)
-                    .ok_or_else(|| fail(format!("unknown weekday '{rest}'").into()))?;
+                    .ok_or_else(|| fail(weavon_ast::join_text!("unknown weekday '", rest, "'").into()))?;
                 continue;
             },
             "excludes" => {
@@ -149,7 +152,7 @@ pub(crate) fn render_gantt(
 
         // Task line: `Task Name : meta...`
         let Some((name, meta)) = line.split_once(':') else {
-            let shown: String = line.chars().take(28).collect();
+            let shown = super::prefix(line, 28);
             return Err(fail(
                 weavon_ast::join_text!("cannot read Gantt statement '", shown, "'").into(),
             ));
@@ -206,6 +209,7 @@ pub(crate) fn render_gantt(
         },
         ids,
         theme,
+        budget,
     )
 }
 
@@ -571,6 +575,7 @@ pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
     let weekday = weekday_of(days);
     let monday_weekday = (weekday + 6) % 7;
     let day_of_year = days - days_from_civil(year, 1, 1) + 1;
+    use std::fmt::Write as _;
     let mut out = String::with_capacity(format.len() + 8);
     let mut chars = format.chars();
     while let Some(c) = chars.next() {
@@ -583,28 +588,55 @@ pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
             break;
         };
         match specifier {
-            'Y' => out.push_str(&format!("{year:04}")),
-            'y' => out.push_str(&format!("{:02}", year.rem_euclid(100))),
-            'm' => out.push_str(&format!("{month:02}")),
-            'd' => out.push_str(&format!("{day:02}")),
-            'e' => out.push_str(&format!("{day:2}")),
+            'Y' => {
+                let _ = write!(out, "{year:04}");
+            }
+            'y' => {
+                let _ = write!(out, "{:02}", year.rem_euclid(100));
+            }
+            'm' => {
+                let _ = write!(out, "{month:02}");
+            }
+            'd' => {
+                let _ = write!(out, "{day:02}");
+            }
+            'e' => {
+                let _ = write!(out, "{day:2}");
+            }
             'b' => out.push_str(abbreviation(month_name(month))),
             'B' => out.push_str(month_name(month)),
             'a' => out.push_str(abbreviation(WEEKDAY_NAMES.copy_at(weekday))),
             'A' => out.push_str(WEEKDAY_NAMES.copy_at(weekday)),
-            'j' => out.push_str(&format!("{day_of_year:03}")),
-            'q' => out.push_str(&format!("{}", (month - 1) / 3 + 1)),
-            'u' => out.push_str(&format!("{}", monday_weekday + 1)),
-            'w' => out.push_str(&format!("{weekday}")),
-            'U' => out.push_str(&format!("{:02}", (day_of_year + 6 - weekday as i64) / 7)),
-            'W' => out.push_str(&format!(
-                "{:02}",
-                (day_of_year + 6 - monday_weekday as i64) / 7
-            )),
-            'x' => out.push_str(&format!("{month}/{day}/{year}")),
-            'c' => out.push_str(&format!("{month}/{day}/{year}, {MIDNIGHT}")),
-            's' => out.push_str(&format!("{}", days * 86_400)),
-            'Q' => out.push_str(&format!("{}", days * 86_400_000)),
+            'j' => {
+                let _ = write!(out, "{day_of_year:03}");
+            }
+            'q' => {
+                let _ = write!(out, "{}", (month - 1) / 3 + 1);
+            }
+            'u' => {
+                let _ = write!(out, "{}", monday_weekday + 1);
+            }
+            'w' => {
+                let _ = write!(out, "{weekday}");
+            }
+            'U' => {
+                let _ = write!(out, "{:02}", (day_of_year + 6 - weekday as i64) / 7);
+            }
+            'W' => {
+                let _ = write!(out, "{:02}", (day_of_year + 6 - monday_weekday as i64) / 7);
+            }
+            'x' => {
+                let _ = write!(out, "{month}/{day}/{year}");
+            }
+            'c' => {
+                let _ = write!(out, "{month}/{day}/{year}, {MIDNIGHT}");
+            }
+            's' => {
+                let _ = write!(out, "{}", days * 86_400);
+            }
+            'Q' => {
+                let _ = write!(out, "{}", days * 86_400_000);
+            }
             '%' => out.push('%'),
             other => match midnight_field(other) {
                 Some(field) => out.push_str(field),
@@ -618,6 +650,10 @@ pub(crate) fn format_axis_day(format: &str, days: i64) -> String {
     out
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the chart keeps its parsed parts as separate arguments"
+)]
 fn draw_gantt(
     title: Option<&str>,
     sections: &[String],
@@ -626,6 +662,7 @@ fn draw_gantt(
     axis: Axis<'_>,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let mut min_day = f64::INFINITY;
     let mut max_day = f64::NEG_INFINITY;
@@ -653,6 +690,7 @@ fn draw_gantt(
     let mut rows: Vec<Row<'_>> = Vec::new();
     let mut last_sec: Option<usize> = None;
     for task in tasks {
+        budget.step()?;
         if task.section != last_sec {
             if let Some(sec_idx) = task.section
                 && let Some(sec_name) = sections.get(sec_idx)
@@ -798,7 +836,8 @@ fn draw_gantt(
         false,
     );
 
-    draw_rows(&mut svg, &rows, &timeline);
+    draw_rows(&mut svg, &rows, &timeline, budget);
+    budget.check()?;
 
     let aria = title.unwrap_or("Gantt chart");
     svg.finish(aria)
@@ -873,7 +912,7 @@ fn draw_ticks(svg: &mut Svg, timeline: &Timeline, is_calendar: bool, axis: Axis<
     }
 }
 
-fn draw_rows(svg: &mut Svg, rows: &[Row<'_>], timeline: &Timeline) {
+fn draw_rows(svg: &mut Svg, rows: &[Row<'_>], timeline: &Timeline, budget: &Budget) {
     let theme = svg.theme();
     let &Timeline {
         label_col_w,
@@ -882,6 +921,9 @@ fn draw_rows(svg: &mut Svg, rows: &[Row<'_>], timeline: &Timeline) {
     } = timeline;
     let mut y = grid_top;
     for row in rows {
+        if budget.spent() {
+            break;
+        }
         match row {
             Row::Section(name) => {
                 svg.text_styled(

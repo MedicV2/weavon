@@ -569,42 +569,7 @@ impl Svg {
         anchor: Anchor,
         paint: TextPaint<'_>,
     ) {
-        let scale = paint.font_size.map_or(1.0, |size| size / FONT_SIZE);
-        let (width, height) = label_size(lines);
-        let (width, height) = (width * scale, height * scale);
-        let left = match anchor {
-            Anchor::Start => x,
-            Anchor::Middle => x - width / 2.0,
-            Anchor::End => x - width,
-        };
-        self.include_box(left, y - height / 2.0, width, height);
-        let first = y - height / 2.0 + LINE_HEIGHT * scale / 2.0;
-        let anchor = match anchor {
-            Anchor::Start => "start",
-            Anchor::Middle => "middle",
-            Anchor::End => "end",
-        };
-        self.body.push_str("<text");
-        push_attr_num(&mut self.body, "x", x);
-        push_attr_num(&mut self.body, "y", first);
-        push_attr_str(&mut self.body, "text-anchor", anchor);
-        self.body.push_str(" dominant-baseline=\"central\"");
-        if let Some(size) = paint.font_size {
-            push_attr_num(&mut self.body, "font-size", size);
-        }
-        if let Some(fill) = paint.fill {
-            push_attr_str(&mut self.body, "fill", fill);
-        }
-        if paint.bold {
-            self.body.push_str(" font-weight=\"bold\"");
-        }
-        if paint.italic {
-            self.body.push_str(" font-style=\"italic\"");
-        }
-        if let Some(opacity) = paint.opacity {
-            push_attr_str(&mut self.body, "opacity", opacity);
-        }
-        self.body.push('>');
+        let scale = self.start_text(x, y, label_size(lines), anchor, paint);
         if lines.len() <= 1 {
             push_esc(&mut self.body, lines.first().map_or("", String::as_str));
         } else {
@@ -638,15 +603,45 @@ impl Svg {
         bold: bool,
         italic: bool,
     ) {
-        let scale = font_size / FONT_SIZE;
-        let width = text_width(text) * scale;
-        let height = LINE_HEIGHT * scale;
+        self.start_text(
+            x,
+            y,
+            (text_width(text), LINE_HEIGHT),
+            anchor,
+            TextPaint {
+                font_size: Some(font_size),
+                fill: Some(fill),
+                bold,
+                italic,
+                opacity: None,
+            },
+        );
+        push_esc(&mut self.body, text);
+        self.body.push_str("</text>\n");
+    }
+
+    fn start_text(
+        &mut self,
+        x: f64,
+        y: f64,
+        size: (f64, f64),
+        anchor: Anchor,
+        paint: TextPaint<'_>,
+    ) -> f64 {
+        let scale = paint.font_size.map_or(1.0, |size| size / FONT_SIZE);
+        let (width, height) = size;
+        let (width, height) = (width * scale, height * scale);
         let left = match anchor {
             Anchor::Start => x,
             Anchor::Middle => x - width / 2.0,
             Anchor::End => x - width,
         };
         self.include_box(left, y - height / 2.0, width, height);
+        let first = if size.1 == LINE_HEIGHT {
+            y
+        } else {
+            y - height / 2.0 + LINE_HEIGHT * scale / 2.0
+        };
         let anchor = match anchor {
             Anchor::Start => "start",
             Anchor::Middle => "middle",
@@ -654,20 +649,26 @@ impl Svg {
         };
         self.body.push_str("<text");
         push_attr_num(&mut self.body, "x", x);
-        push_attr_num(&mut self.body, "y", y);
+        push_attr_num(&mut self.body, "y", first);
         push_attr_str(&mut self.body, "text-anchor", anchor);
         self.body.push_str(" dominant-baseline=\"central\"");
-        push_attr_num(&mut self.body, "font-size", font_size);
-        push_attr_str(&mut self.body, "fill", fill);
-        if bold {
+        if let Some(size) = paint.font_size {
+            push_attr_num(&mut self.body, "font-size", size);
+        }
+        if let Some(fill) = paint.fill {
+            push_attr_str(&mut self.body, "fill", fill);
+        }
+        if paint.bold {
             self.body.push_str(" font-weight=\"bold\"");
         }
-        if italic {
+        if paint.italic {
             self.body.push_str(" font-style=\"italic\"");
         }
+        if let Some(opacity) = paint.opacity {
+            push_attr_str(&mut self.body, "opacity", opacity);
+        }
         self.body.push('>');
-        push_esc(&mut self.body, text);
-        self.body.push_str("</text>\n");
+        scale
     }
 
     /// Adds the shapes of another drawing after the shapes of this one.

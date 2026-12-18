@@ -18,7 +18,8 @@ pub(crate) use layout::{BoxLayout, compute_layout};
 
 use std::collections::HashMap;
 
-use super::style::{Style, StyleMap};
+use super::budget::Budget;
+use super::style::{Property, Style, StyleMap};
 use super::svg::{
     Anchor, LINE_HEIGHT, Marker, Paint, Stroke, Svg, TextPaint, label_lines, label_size,
 };
@@ -345,6 +346,7 @@ pub(crate) fn render(
     title: &str,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     for label in graph
         .nodes
@@ -354,6 +356,7 @@ pub(crate) fn render(
         .chain(graph.groups.iter().map(|group| group.title.as_str()))
         .chain(graph.accessible_name.as_deref())
     {
+        budget.step()?;
         check_label(label)?;
     }
     let sizes: Vec<(f64, f64)> = graph.nodes.iter().map(node_size).collect();
@@ -367,6 +370,7 @@ pub(crate) fn render(
         &graph.groups,
         has_labels,
         graph.limits,
+        budget,
     )?;
 
     let mut svg = Svg::new(ids, *theme);
@@ -399,6 +403,7 @@ pub(crate) fn render(
     // Edges.
     let mut labels = Vec::new();
     for (index, (edge, middle)) in graph.edges.iter().zip(&layout.edge_middle).enumerate() {
+        budget.step()?;
         let Some(from) = end_geometry(edge.from, graph, &layout, &sizes) else {
             continue;
         };
@@ -422,10 +427,10 @@ pub(crate) fn render(
         let tail = edge.tail;
         let style = graph.styles.edge(index);
         let paint = Paint {
-            stroke: style.stroke.as_deref(),
-            stroke_width: style.stroke_width.as_deref(),
-            dasharray: style.dasharray.as_deref(),
-            opacity: style.opacity.as_deref(),
+            stroke: style.get(Property::Stroke),
+            stroke_width: style.get(Property::StrokeWidth),
+            dasharray: style.get(Property::Dasharray),
+            opacity: style.get(Property::Opacity),
         };
         svg.polyline_painted(&points, paint, edge.stroke, tail, head);
         if let Some(label) = &edge.label {
@@ -441,11 +446,14 @@ pub(crate) fn render(
         .zip(&sizes)
         .zip(&node_styles)
     {
+        budget.step()?;
         draw_node(&mut svg, node, style, x, y, width, height);
     }
     // Edge labels go last, so a line does not cross them.
     let boxes = node_boxes(&layout.node_center, &sizes);
-    for ((x, y), label) in place_edge_labels(labels, &boxes) {
+    let placed = place_edge_labels(labels, &boxes, budget);
+    budget.check()?;
+    for ((x, y), label) in placed {
         draw_edge_label(&mut svg, x, y, &label);
     }
     match &graph.accessible_name {
@@ -592,14 +600,18 @@ const LABEL_ACROSS_STEPS: i32 = 4;
 pub(crate) fn place_edge_labels(
     labels: Vec<EdgeLabel>,
     obstacles: &[(f64, f64, f64, f64)],
+    budget: &Budget,
 ) -> Vec<((f64, f64), String)> {
     let mut taken: Vec<(f64, f64, f64, f64)> = Vec::new();
     let mut placed = Vec::with_capacity(labels.len());
     for (points, label) in labels {
+        if budget.spent() {
+            break;
+        }
         let lines = label_lines(&label);
         let (width, height) = label_size(&lines);
         let size = (width + 12.0, height + 4.0);
-        let anchor = free_anchor(&points, size, &taken, obstacles);
+        let anchor = free_anchor(&points, size, &taken, obstacles, budget);
         taken.push((
             anchor.0 - size.0 / 2.0,
             anchor.1 - size.1 / 2.0,
@@ -642,6 +654,7 @@ fn free_anchor(
     size: (f64, f64),
     taken: &[(f64, f64, f64, f64)],
     obstacles: &[(f64, f64, f64, f64)],
+    budget: &Budget,
 ) -> (f64, f64) {
     let path = EdgePath::new(points);
     let free = |anchor: (f64, f64)| {
@@ -658,6 +671,9 @@ fn free_anchor(
     };
     let margin = ((size.1 + 8.0) / path.total).min(0.25);
     for ring in 0..=LABEL_ACROSS_STEPS {
+        if budget.spent() {
+            break;
+        }
         for &fraction in &LABEL_FRACTIONS {
             let (point, direction) = path.at(fraction.clamp(margin, 1.0 - margin));
             let normal = (-direction.1, direction.0);
@@ -742,12 +758,12 @@ impl<'a> EdgePath<'a> {
 
 fn draw_node(svg: &mut Svg, node: &Node, style: &Style, x: f64, y: f64, width: f64, height: f64) {
     let theme = svg.theme();
-    let fill = style.fill.as_deref().unwrap_or(theme.node_fill);
+    let fill = style.get(Property::Fill).unwrap_or(theme.node_fill);
     let paint = Paint {
-        stroke: style.stroke.as_deref(),
-        stroke_width: style.stroke_width.as_deref(),
-        dasharray: style.dasharray.as_deref(),
-        opacity: style.opacity.as_deref(),
+        stroke: style.get(Property::Stroke),
+        stroke_width: style.get(Property::StrokeWidth),
+        dasharray: style.get(Property::Dasharray),
+        opacity: style.get(Property::Opacity),
     };
     let (left, top) = (x - width / 2.0, y - height / 2.0);
     match node.shape {
@@ -848,20 +864,19 @@ fn draw_node(svg: &mut Svg, node: &Node, style: &Style, x: f64, y: f64, width: f
     } else {
         0.0
     };
-    let bold = match style.font_weight.as_deref() {
+    let bold = match style.get(Property::FontWeight) {
         Some("bold") => true,
         Some(weight) => weight.parse::<u32>().is_ok_and(|weight| weight >= 600),
         None => false,
     };
     let text = TextPaint {
-        fill: style.color.as_deref(),
+        fill: style.get(Property::Color),
         font_size: style
-            .font_size
-            .as_deref()
+            .get(Property::FontSize)
             .and_then(|size| size.parse().ok()),
         bold,
-        italic: style.font_style.as_deref() == Some("italic"),
-        opacity: style.opacity.as_deref(),
+        italic: style.get(Property::FontStyle) == Some("italic"),
+        opacity: style.get(Property::Opacity),
     };
     svg.text_painted(x, y + offset, &lines, Anchor::Middle, text);
 }

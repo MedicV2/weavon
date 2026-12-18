@@ -12,6 +12,7 @@ use layout::{ScopeLayout, compute_scope_layout, draw_scope};
 use std::collections::HashMap;
 use std::ops::Range;
 
+use super::budget::Budget;
 use super::graph::{
     Direction, Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label, draw_edge_label, place_edge_labels,
 };
@@ -430,8 +431,9 @@ pub(crate) fn render_state(
     limits: Limits,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
-    let diagram = parse_state_body(body, limits)?;
+    let diagram = parse_state_body(body, limits, budget)?;
 
     // Validate all labels against label limits.
     for scope in &diagram.scopes {
@@ -461,7 +463,7 @@ pub(crate) fn render_state(
         (0..diagram.scopes.len()).map(|_| None).collect();
     // Compute bottom-up: higher scope indices are always children of lower indices.
     for scope_idx in (0..diagram.scopes.len()).rev() {
-        let computed = compute_scope_layout(&diagram, scope_idx, &scope_layouts)?;
+        let computed = compute_scope_layout(&diagram, scope_idx, &scope_layouts, budget)?;
         if let Some(slot) = scope_layouts.get_mut(scope_idx) {
             *slot = Some(computed);
         }
@@ -478,19 +480,27 @@ pub(crate) fn render_state(
         &mut svg,
         &mut edge_labels,
         &mut node_boxes,
-    );
-    for ((x, y), label) in place_edge_labels(edge_labels, &node_boxes) {
+        budget,
+    )?;
+    let placed = place_edge_labels(edge_labels, &node_boxes, budget);
+    budget.check()?;
+    for ((x, y), label) in placed {
         draw_edge_label(&mut svg, x, y, &label);
     }
     svg.finish_titled("State diagram", diagram.title.as_deref())
 }
 
-fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<StateDiagram> {
+fn parse_state_body(
+    body: &[(usize, &str)],
+    limits: Limits,
+    budget: &Budget,
+) -> crate::StrResult<StateDiagram> {
     let mut diagram = StateDiagram::new(limits);
     let mut stack: Vec<usize> = vec![0];
     let mut note_block: Option<NoteBlock> = None;
 
     for &(line_number, raw_line) in body {
+        budget.step()?;
         let line = strip_comment(raw_line).trim();
         if line.is_empty() {
             continue;
@@ -654,7 +664,7 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
             continue;
         }
 
-        let shown: String = line.chars().take(28).collect();
+        let shown = super::prefix(line, 28);
         return Err(fail(
             weavon_ast::join_text!("cannot read state statement '", shown, "'").into(),
         ));

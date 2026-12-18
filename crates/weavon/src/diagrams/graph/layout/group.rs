@@ -3,6 +3,7 @@
 use super::super::one_line;
 use super::coordinate::{Grid, node_centers};
 use super::{GROUP_GAP, GROUP_PAD, Group, Item, Ranks};
+use crate::diagrams::budget::Budget;
 use crate::diagrams::svg::LINE_HEIGHT;
 use weavon_ast::SortCold as _;
 
@@ -15,68 +16,56 @@ pub(super) struct Nesting {
     /// For each group, the innermost group around it, or `None` at the top.
     parent: Vec<Option<usize>>,
     /// For each node, the innermost group that has it, or `None`.
-    node_parent: Vec<Option<usize>>,
+    pub(super) node_parent: Vec<Option<usize>>,
 }
 
 impl Nesting {
-    pub(super) fn new(groups: &[Group], count: usize) -> Nesting {
-        let has_node: Vec<Vec<bool>> = groups
-            .iter()
-            .map(|group| {
-                let mut has = vec![false; count];
-                for &member in &group.members {
-                    if let Some(flag) = has.get_mut(member) {
-                        *flag = true;
+    pub(super) fn new(
+        groups: &[Group],
+        count: usize,
+        budget: &Budget,
+    ) -> crate::StrResult<Nesting> {
+        let mut has_node = Vec::with_capacity(groups.len());
+        let mut inner = vec![Vec::new(); groups.len()];
+        let mut parent = vec![None; groups.len()];
+        let mut node_parent = vec![None; count];
+        for (index, group) in groups.iter().enumerate() {
+            budget.step()?;
+            let record = |slot: &mut Option<usize>| {
+                if slot.is_none_or(|old| groups[old].depth <= group.depth) {
+                    *slot = Some(index);
+                }
+            };
+            let mut has = vec![false; count];
+            for &member in &group.members {
+                budget.step()?;
+                if let Some(flag) = has.get_mut(member) {
+                    *flag = true;
+                    record(&mut node_parent[member]);
+                }
+            }
+            'child: for (child, other) in groups.iter().enumerate() {
+                budget.step()?;
+                if other.depth <= group.depth {
+                    continue;
+                }
+                for &member in &other.members {
+                    budget.step()?;
+                    if !has.get(member).copied().unwrap_or(false) {
+                        continue 'child;
                     }
                 }
-                has
-            })
-            .collect();
-        let inner: Vec<Vec<usize>> = groups
-            .iter()
-            .zip(&has_node)
-            .map(|(group, has)| {
-                groups
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, other)| {
-                        other.depth > group.depth
-                            && other
-                                .members
-                                .iter()
-                                .all(|&member| has.get(member).copied().unwrap_or(false))
-                    })
-                    .map(|(index, _)| index)
-                    .collect()
-            })
-            .collect();
-        let depth = |index: usize| groups.get(index).map_or(0, |group| group.depth);
-        let parent = (0..groups.len())
-            .map(|index| {
-                (0..groups.len())
-                    .filter(|&outer| inner.get(outer).is_some_and(|list| list.contains(&index)))
-                    .max_by_key(|&outer| depth(outer))
-            })
-            .collect();
-        let node_parent = (0..count)
-            .map(|node| {
-                (0..groups.len())
-                    .filter(|&index| {
-                        has_node
-                            .get(index)
-                            .and_then(|has| has.get(node))
-                            .copied()
-                            .unwrap_or(false)
-                    })
-                    .max_by_key(|&index| depth(index))
-            })
-            .collect();
-        Nesting {
+                inner[index].push(child);
+                record(&mut parent[child]);
+            }
+            has_node.push(has);
+        }
+        Ok(Nesting {
             has_node,
             inner,
             parent,
             node_parent,
-        }
+        })
     }
 }
 
@@ -137,6 +126,7 @@ pub(super) fn separate_groups(
     group_order: &[usize],
     nesting: &Nesting,
     grid: &mut Grid,
+    budget: &Budget,
 ) {
     let Some(deepest) = groups.iter().map(|group| group.depth).max() else {
         return;
@@ -162,6 +152,9 @@ pub(super) fn separate_groups(
     let depth_of =
         |group: Option<usize>| group.and_then(|index| groups.get(index)).map(|g| g.depth);
     for depth in (0..=deepest).rev() {
+        if budget.spent() {
+            return;
+        }
         let parent_depth = depth.checked_sub(1);
         let mut level: Vec<(Option<usize>, Child)> = (0..groups.len())
             .filter(|&index| groups.get(index).is_some_and(|group| group.depth == depth))
@@ -187,6 +180,9 @@ pub(super) fn separate_groups(
         });
         let mut placed: Vec<(Option<usize>, Child)> = Vec::new();
         for (parent, child) in level {
+            if budget.spent() {
+                return;
+            }
             let Some(own) = current.of(child) else {
                 continue;
             };

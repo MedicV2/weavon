@@ -5,6 +5,7 @@
 //! for styles and clicks (`classDef`, `class`, `style`, `linkStyle`,
 //! `click`) have no effect on the layout, so the parser skips them.
 
+use super::budget::Budget;
 use super::error::ParseError;
 use super::graph::{Direction, Edge, Endpoint, Graph, Limits, Shape};
 use super::svg::{Marker, Stroke};
@@ -19,9 +20,10 @@ pub(crate) fn parse_flowchart(
     header: &str,
     body: &[(usize, &str)],
     limits: Limits,
+    budget: &Budget,
 ) -> Result<Graph, ParseError> {
     let mut graph = Graph::new(limits);
-    let header_parts = split_statements(header);
+    let header_parts = split_statements(header, budget)?;
     let head = header_parts.first().copied().unwrap_or("");
     let mut words = head.split_whitespace();
     words.next();
@@ -32,10 +34,11 @@ pub(crate) fn parse_flowchart(
     // The groups are made before the statements run, so an edge can name a
     // group that is declared later. Mermaid resolves it the same way, and a
     // group id wins over a node id.
-    precreate_groups(&mut graph, header_line, &header_parts, body)?;
+    precreate_groups(&mut graph, header_line, &header_parts, budget, body)?;
     let mut next_group = 0usize;
     let mut open_groups: Vec<usize> = Vec::new();
     let mut parse_statement = |line_number: usize, statement: &str| -> Result<(), ParseError> {
+        budget.step()?;
         let statement = statement.trim();
         if statement.is_empty() {
             return Ok(());
@@ -66,14 +69,14 @@ pub(crate) fn parse_flowchart(
         if SKIPPED.split(' ').any(|s| s == first) {
             return Ok(());
         }
-        parse_chain(&mut graph, statement, &open_groups)
+        parse_chain(&mut graph, statement, &open_groups, budget)
             .map_err(|message| ParseError::syntax(line_number, message))
     };
     for &statement in header_parts.get(1..).unwrap_or(&[]) {
         parse_statement(header_line, statement)?;
     }
     for &(line_number, line) in body {
-        for statement in split_statements(line) {
+        for statement in split_statements(line, budget)? {
             parse_statement(line_number, statement)?;
         }
     }
@@ -87,10 +90,12 @@ fn precreate_groups(
     graph: &mut Graph,
     header_line: usize,
     header_parts: &[&str],
+    budget: &Budget,
     body: &[(usize, &str)],
 ) -> Result<(), ParseError> {
     let mut depth = 0usize;
     let mut scan = |line_number: usize, statement: &str| -> Result<(), ParseError> {
+        budget.step()?;
         let statement = statement.trim();
         if statement == "end" {
             depth = depth.saturating_sub(1);
@@ -112,7 +117,7 @@ fn precreate_groups(
         scan(header_line, statement)?;
     }
     for &(line_number, line) in body {
-        for statement in split_statements(line) {
+        for statement in split_statements(line, budget)? {
             scan(line_number, statement)?;
         }
     }
@@ -120,13 +125,14 @@ fn precreate_groups(
 }
 
 /// Splits a line at `;` outside quotes, brackets and `|...|` edge labels.
-fn split_statements(line: &str) -> Vec<&str> {
+fn split_statements<'a>(line: &'a str, budget: &Budget) -> crate::StrResult<Vec<&'a str>> {
     let mut parts = Vec::new();
     let mut depth = 0i32;
     let mut quoted = false;
     let mut piped = false;
     let mut start = 0;
     for (index, c) in line.char_indices() {
+        budget.step()?;
         match c {
             '"' if !piped => quoted = !quoted,
             '|' if !quoted && depth <= 0 => piped = !piped,
@@ -142,7 +148,7 @@ fn split_statements(line: &str) -> Vec<&str> {
         }
     }
     parts.push(line.get(start..).unwrap_or(""));
-    parts
+    Ok(parts)
 }
 
 /// Reads `id [Title]`, `id["Title"]`, `"Title"` or `id`.
@@ -241,7 +247,7 @@ fn parse_endpoint(
         end -= 1;
     }
     if end == 0 {
-        let shown: String = rest.chars().take(12).collect();
+        let shown = super::prefix(rest, 12);
         return Err(weavon_ast::join_text!("expected a node at '", shown, "'").into());
     }
     let id = rest.get(..end).unwrap_or("");
@@ -454,24 +460,31 @@ fn parse_link(cursor: &mut Cursor) -> crate::StrResult<Option<Link>> {
 }
 
 /// Reads `A & B --> C --> D` and the like.
-fn parse_chain(graph: &mut Graph, statement: &str, groups: &[usize]) -> crate::StrResult<()> {
+fn parse_chain(
+    graph: &mut Graph,
+    statement: &str,
+    groups: &[usize],
+    budget: &Budget,
+) -> crate::StrResult<()> {
     let mut cursor = Cursor {
         text: statement,
         at: 0,
     };
-    let mut previous = parse_list(graph, &mut cursor, groups)?;
+    let mut previous = parse_list(graph, &mut cursor, groups, budget)?;
     loop {
+        budget.step()?;
         cursor.skip_space();
         if cursor.done() {
             return Ok(());
         }
         let Some(link) = parse_link(&mut cursor)? else {
-            let shown: String = cursor.rest().chars().take(16).collect();
+            let shown = super::prefix(cursor.rest(), 16);
             return Err(weavon_ast::join_text!("unexpected text '", shown, "'").into());
         };
-        let next = parse_list(graph, &mut cursor, groups)?;
+        let next = parse_list(graph, &mut cursor, groups, budget)?;
         for &from in &previous {
             for &to in &next {
+                budget.step()?;
                 graph.edge(Edge {
                     from,
                     to,
@@ -490,9 +503,11 @@ fn parse_list(
     graph: &mut Graph,
     cursor: &mut Cursor,
     groups: &[usize],
+    budget: &Budget,
 ) -> crate::StrResult<Vec<Endpoint>> {
     let mut nodes = vec![parse_endpoint(graph, cursor, groups)?];
     loop {
+        budget.step()?;
         cursor.skip_space();
         if !cursor.eat("&") {
             return Ok(nodes);

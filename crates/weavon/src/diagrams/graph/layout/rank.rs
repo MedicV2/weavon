@@ -1,5 +1,6 @@
 //! Rank assignment for the layered layout.
 
+use crate::diagrams::budget::Budget;
 use weavon_ast::SortCold as _;
 
 /// Gives each node the length of the longest path to it.
@@ -49,6 +50,7 @@ pub(super) fn tighten_ranks(
     count: usize,
     oriented: &[(usize, usize)],
     rank: &[usize],
+    budget: &Budget,
 ) -> Vec<usize> {
     let mut rank: Vec<usize> = rank.to_vec();
     let mut incoming: Vec<Vec<usize>> = vec![Vec::new(); count];
@@ -65,6 +67,9 @@ pub(super) fn tighten_ranks(
         }
     }
     for _ in 0..TIGHTEN_PASSES {
+        if budget.spent() {
+            break;
+        }
         let mut changed = false;
         for node in 0..count {
             let current = rank.get(node).copied().unwrap_or(0);
@@ -191,7 +196,7 @@ mod tests {
             (5, 7),
         ];
         let rank = rank_nodes(8, &edges);
-        let tightened = tighten_ranks(8, &edges, &rank);
+        let tightened = tighten_ranks(8, &edges, &rank, &Budget::none());
         assert!(total(&edges, &tightened) < total(&edges, &rank));
         assert_eq!(tightened[1], 4);
     }

@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use weavon_ast::slicing::SliceExt as _;
 
+use super::budget::Budget;
 use super::graph::{
     Direction, Endpoint, Group, Limits, MAX_GROUPS, check_label, compute_layout, draw_edge_label,
     node_boxes, one_line, place_edge_labels, rect_boundary, self_loop_points,
@@ -188,12 +189,14 @@ pub(crate) fn render_class(
     limits: Limits,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let mut diagram = ClassDiagram::new(limits);
     let mut open_class: Option<usize> = None;
     let mut open_namespace: Option<usize> = None;
 
     for &(line_number, raw_line) in body {
+        budget.step()?;
         let line = strip_comment(raw_line).trim();
         if line.is_empty() {
             continue;
@@ -232,7 +235,7 @@ pub(crate) fn render_class(
                     .nth(1)
                     .ok_or_else(|| fail("missing direction after 'direction'".into()))?;
                 diagram.direction = Direction::parse(token)
-                    .ok_or_else(|| fail(format!("unknown direction '{token}'").into()))?;
+                    .ok_or_else(|| fail(weavon_ast::join_text!("unknown direction '", token, "'").into()))?;
                 continue;
             },
             "title" | "accTitle" | "accDescr" | "classDef" | "cssClass" | "style" | "link"
@@ -332,7 +335,7 @@ pub(crate) fn render_class(
             }
         }
 
-        let shown: String = line.chars().take(28).collect();
+        let shown = super::prefix(line, 28);
         return Err(fail(
             weavon_ast::join_text!("cannot read class statement '", shown, "'").into(),
         ));
@@ -366,7 +369,7 @@ pub(crate) fn render_class(
         check_label(&note.text)?;
     }
 
-    layout_and_draw(&diagram, ids, theme)
+    layout_and_draw(&diagram, ids, theme, budget)
 }
 
 fn unquote(text: &str) -> String {
@@ -640,7 +643,7 @@ fn measure_class(cls: &ClassBox) -> ClassMetrics {
     let ann_scale = ANN_FONT / FONT_SIZE;
     let mut max_w = text_width(&cls.label);
     if let Some(ann) = &cls.annotation {
-        let ann_text = format!("\u{00AB}{ann}\u{00BB}");
+        let ann_text = weavon_ast::join_text!("«", ann, "»");
         max_w = max_w.max(text_width(&ann_text) * ann_scale);
     }
     for m in cls.fields.iter().chain(&cls.methods) {
@@ -692,7 +695,12 @@ fn draw_underline(svg: &mut Svg, x: f64, y: f64, text: &str) {
     );
 }
 
-fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::StrResult<String> {
+fn layout_and_draw(
+    diagram: &ClassDiagram,
+    ids: &str,
+    theme: &Theme,
+    budget: &Budget,
+) -> crate::StrResult<String> {
     let class_count = diagram.classes.len();
     let metrics: Vec<ClassMetrics> = diagram.classes.iter().map(measure_class).collect();
     let note_metrics: Vec<ClassMetrics> = diagram
@@ -725,6 +733,7 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
         &diagram.groups,
         has_labels,
         diagram.limits,
+        budget,
     )?;
 
     let mut svg = Svg::new(ids, *theme);
@@ -760,6 +769,7 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
     // Relationships.
     let mut labels = Vec::new();
     for (edge, middle) in diagram.edges.iter().zip(&layout.edge_middle) {
+        budget.step()?;
         let (Some(&from_center), Some(&to_center), Some(&from_size), Some(&to_size)) = (
             layout.node_center.get(edge.from),
             layout.node_center.get(edge.to),
@@ -794,7 +804,8 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
         &layout.node_center,
         &metrics,
         theme,
-    );
+        budget,
+    )?;
 
     draw_notes(
         &mut svg,
@@ -802,10 +813,13 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
         &note_metrics,
         layout.node_center.get(class_count..).unwrap_or_default(),
         theme,
-    );
+        budget,
+    )?;
 
     let boxes = node_boxes(&layout.node_center, &sizes);
-    for ((x, y), label) in place_edge_labels(labels, &boxes) {
+    let placed = place_edge_labels(labels, &boxes, budget);
+    budget.check()?;
+    for ((x, y), label) in placed {
         draw_edge_label(&mut svg, x, y, &label);
     }
 
@@ -818,8 +832,10 @@ fn draw_classes(
     centers: &[(f64, f64)],
     metrics: &[ClassMetrics],
     theme: &Theme,
-) {
+    budget: &Budget,
+) -> crate::StrResult<()> {
     for ((cls, &(cx, cy)), m) in classes.iter().zip(centers).zip(metrics) {
+        budget.step()?;
         let left = cx - m.width / 2.0;
         let top = cy - m.height / 2.0;
 
@@ -834,7 +850,7 @@ fn draw_classes(
         }
 
         if let Some(ann) = &cls.annotation {
-            let ann_text = format!("\u{00AB}{ann}\u{00BB}");
+            let ann_text = weavon_ast::join_text!("«", ann, "»");
             svg.text_styled(
                 cx,
                 top + PAD_Y / 2.0 + LINE_HEIGHT * 0.45,
@@ -910,6 +926,7 @@ fn draw_classes(
             }
         }
     }
+    Ok(())
 }
 
 fn draw_notes(
@@ -918,8 +935,10 @@ fn draw_notes(
     metrics: &[ClassMetrics],
     centers: &[(f64, f64)],
     theme: &Theme,
-) {
+    budget: &Budget,
+) -> crate::StrResult<()> {
     for ((note, m), &(cx, cy)) in notes.iter().zip(metrics).zip(centers) {
+        budget.step()?;
         let left = cx - m.width / 2.0;
         let top = cy - m.height / 2.0;
         svg.rect_styled(
@@ -934,4 +953,5 @@ fn draw_notes(
         );
         svg.text(cx, cy, &label_lines(&note.text), Anchor::Middle, false);
     }
+    Ok(())
 }

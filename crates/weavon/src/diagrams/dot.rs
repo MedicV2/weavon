@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use weavon_ast::slicing::SliceExt as _;
 
+use super::budget::Budget;
 use super::graph::{Direction, Edge, Endpoint, Graph, Limits, Shape};
 use super::svg::{Marker, Stroke};
 
@@ -176,7 +177,8 @@ fn tokenize(source: &str) -> crate::StrResult<Vec<Token>> {
     Ok(tokens)
 }
 
-struct Parser {
+struct Parser<'a> {
+    budget: &'a Budget,
     tokens: Vec<Token>,
     at: usize,
     directed: bool,
@@ -191,9 +193,10 @@ struct Defaults {
     edge_style: Option<Stroke>,
 }
 
-pub(crate) fn parse_dot(source: &str, limits: Limits) -> crate::StrResult<Graph> {
+pub(crate) fn parse_dot(source: &str, limits: Limits, budget: &Budget) -> crate::StrResult<Graph> {
     let tokens = tokenize(source)?;
     let mut parser = Parser {
+        budget,
         tokens,
         at: 0,
         directed: false,
@@ -222,7 +225,7 @@ pub(crate) fn parse_dot(source: &str, limits: Limits) -> crate::StrResult<Graph>
     Ok(parser.graph)
 }
 
-impl Parser {
+impl Parser<'_> {
     fn peek(&self) -> Option<&Token> {
         self.tokens.get(self.at)
     }
@@ -268,6 +271,7 @@ impl Parser {
         depth: usize,
     ) -> crate::StrResult<()> {
         loop {
+            self.budget.step()?;
             match self.peek() {
                 None => return Err("a '{' has no closing '}'".to_owned().into()),
                 Some(Token::Punct('}')) => {
@@ -284,6 +288,7 @@ impl Parser {
         let mut list = Vec::new();
         while self.eat('[') {
             loop {
+                self.budget.step()?;
                 if self.eat(']') {
                     break;
                 }
@@ -350,6 +355,7 @@ impl Parser {
         }
         let mut operands = vec![first];
         while self.peek() == Some(&Token::EdgeOp) {
+            self.budget.step()?;
             self.at += 1;
             operands.push(self.operand(defaults, groups, depth)?);
         }
@@ -359,6 +365,7 @@ impl Parser {
         for pair in operands.windows(2) {
             for &from in pair[0].nodes() {
                 for &to in pair[1].nodes() {
+                    self.budget.step()?;
                     if let Some(strict_edges) = &mut self.strict_edges {
                         let key = if self.directed || from <= to {
                             (from, to)
@@ -367,7 +374,7 @@ impl Parser {
                         };
                         if let Some(&first) = strict_edges.get(&key) {
                             if let Some(edge) = self.graph.edges.get_mut(first) {
-                                apply_edge(edge, &attributes);
+                                apply_edge(edge, &attributes, self.budget)?;
                             }
                             continue;
                         }
@@ -381,7 +388,7 @@ impl Parser {
                         head,
                         tail: None,
                     };
-                    apply_edge(&mut edge, &attributes);
+                    apply_edge(&mut edge, &attributes, self.budget)?;
                     self.graph.edge(edge)?;
                 }
             }
@@ -512,8 +519,13 @@ fn shape(name: &str) -> Shape {
     }
 }
 
-fn apply_edge(edge: &mut Edge, attributes: &[(String, String)]) {
+fn apply_edge(
+    edge: &mut Edge,
+    attributes: &[(String, String)],
+    budget: &Budget,
+) -> crate::StrResult<()> {
     for (key, value) in attributes {
+        budget.step()?;
         weavon_ast::match_name! { key.as_str(),
             "label" | "xlabel" => edge.label = Some(value.clone()).filter(|text| !text.is_empty()),
             "style" => edge.stroke = edge_style(value),
@@ -528,6 +540,7 @@ fn apply_edge(edge: &mut Edge, attributes: &[(String, String)]) {
             _ => {}
         }
     }
+    Ok(())
 }
 
 fn is_line_break(tag: &[char]) -> bool {

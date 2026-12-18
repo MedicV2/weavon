@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use weavon_ast::SortCold as _;
 use weavon_ast::slicing::SliceExt as _;
 
+use super::budget::Budget;
 use super::config::MermaidConfig;
 use super::graph::{Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label, one_line};
 use super::svg::{Anchor, LINE_HEIGHT, Marker, Stroke, Svg, label_lines, label_size, text_width};
@@ -81,8 +82,6 @@ const ARROWS: &[([u8; 4], u8, Stroke, Option<Marker>)] = &[
     (*b"->  ", 2, Stroke::Solid, None),
 ];
 
-const FRAMES: &str = "alt opt loop par critical break rect";
-
 struct Diagram {
     title: Option<String>,
     participants: Vec<Participant>,
@@ -129,6 +128,7 @@ pub(crate) fn render_sequence(
     limits: Limits,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let max_edges = limits.max_edges;
     let mut diagram = Diagram {
@@ -147,20 +147,21 @@ pub(crate) fn render_sequence(
     // `true` for a frame, `false` for a `box` that `end` also closes.
     let mut open: Vec<bool> = Vec::new();
     for &(line_number, line) in body {
+        budget.step()?;
         let line = line.trim().trim_end_matches(';').trim();
         let fail = |message: crate::StrErr| message.at_line(line_number);
         let (first, rest) = match line.split_once(char::is_whitespace) {
             Some((first, rest)) => (first, rest.trim()),
             None => (line, ""),
         };
-        match first {
-            "" | "accTitle" | "accDescr" | "links" | "link" | "create" | "destroy" => {}
+        weavon_ast::match_name! { first,
+            "" | "accTitle" | "accDescr" | "links" | "link" | "create" | "destroy" => {},
             "title" => {
                 if !rest.is_empty() {
                     check_label(rest).map_err(fail)?;
                     diagram.title = Some(rest.to_owned());
                 }
-            }
+            },
             "activate" | "deactivate" => {
                 let index = diagram.participant(rest).map_err(fail)?;
                 diagram.events.push(if first == "activate" {
@@ -168,7 +169,7 @@ pub(crate) fn render_sequence(
                 } else {
                     Event::Deactivate(index)
                 });
-            }
+            },
             "autonumber" => {
                 let mut words = rest.split_whitespace();
                 match words.next() {
@@ -192,7 +193,7 @@ pub(crate) fn render_sequence(
                         autonumber.get_or_insert(Numbering { next: 1, step: 1 });
                     }
                 }
-            }
+            },
             "participant" | "actor" => {
                 let (id, label) = match rest.split_once(" as ") {
                     Some((id, label)) => (id.trim(), Some(label.trim())),
@@ -205,7 +206,7 @@ pub(crate) fn render_sequence(
                     }
                     participant.actor = first == "actor";
                 }
-            }
+            },
             "box" => {
                 if open.len() >= MAX_GROUP_DEPTH {
                     return Err(fail(
@@ -223,7 +224,7 @@ pub(crate) fn render_sequence(
                     title: title.to_owned(),
                     color,
                 });
-            }
+            },
             "end" => match open.pop() {
                 Some(true) => diagram.events.push(Event::FrameEnd),
                 Some(false) => diagram.events.push(Event::BoxEnd),
@@ -238,8 +239,8 @@ pub(crate) fn render_sequence(
                 diagram.events.push(Event::FrameElse {
                     text: rest.to_owned(),
                 });
-            }
-            word if FRAMES.split(' ').any(|f| f == word) => {
+            },
+            "alt" | "opt" | "loop" | "par" | "critical" | "break" | "rect" => {
                 frames += 1;
                 if frames > MAX_GROUPS {
                     return Err(fail(
@@ -263,15 +264,14 @@ pub(crate) fn render_sequence(
                 }
                 open.push(true);
                 diagram.events.push(Event::FrameStart {
-                    kind: word.to_owned(),
+                    kind: first.to_owned(),
                     text: rest.to_owned(),
                 });
-            }
-            word if word.eq_ignore_ascii_case("note") => {
+            },
+            _ => if first.eq_ignore_ascii_case("note") {
                 let event = parse_note(&mut diagram, rest).map_err(fail)?;
                 diagram.events.push(event);
-            }
-            _ => {
+            } else {
                 let mut event = parse_message(&mut diagram, line).map_err(fail)?;
                 if let Some(Numbering { next, step }) = autonumber.as_mut()
                     && let Event::Message { text, .. } = &mut event
@@ -315,6 +315,7 @@ pub(crate) fn render_sequence(
         config.boolean("sequence.mirrorActors").unwrap_or(true),
         ids,
         theme,
+        budget,
     )
 }
 
@@ -373,7 +374,7 @@ fn parse_message(diagram: &mut Diagram, line: &str) -> crate::StrResult<Event> {
         })
     });
     let Some((index, (arrow_len, stroke, marker))) = found else {
-        let shown: String = line.chars().take(24).collect();
+        let shown = super::prefix(line, 24);
         return Err(weavon_ast::join_text!("cannot read the statement '", shown, "'").into());
     };
     let from = diagram.participant(head.get(..index).unwrap_or(""))?;
@@ -426,6 +427,7 @@ fn layout(
     mirror_actors: bool,
     ids: &str,
     theme: &Theme,
+    budget: &Budget,
 ) -> crate::StrResult<String> {
     let Columns { widths, xs } = column_positions(diagram);
     let mut svg = Svg::new(ids, *theme);
@@ -435,7 +437,8 @@ fn layout(
         bottom,
         boxes,
         activations,
-    } = place_events(diagram, &xs, ids, theme);
+    } = place_events(diagram, &xs, ids, theme, budget);
+    budget.check()?;
     // Frames go first, behind the lines.
     let (left_edge, right_edge) = (
         xs.first().copied().unwrap_or(0.0) - widths.first().copied().unwrap_or(80.0) / 2.0,
@@ -566,7 +569,13 @@ struct PlacedEvents {
     activations: Vec<(usize, usize, f64, f64)>,
 }
 
-fn place_events(diagram: &Diagram, xs: &[f64], ids: &str, theme: &Theme) -> PlacedEvents {
+fn place_events(
+    diagram: &Diagram,
+    xs: &[f64],
+    ids: &str,
+    theme: &Theme,
+    budget: &Budget,
+) -> PlacedEvents {
     let mut y = TOP + ACTOR_HEIGHT + 16.0;
     let mut frames: Vec<Frame> = Vec::new();
     let mut drawn_frames: Vec<Frame> = Vec::new();
@@ -576,6 +585,9 @@ fn place_events(diagram: &Diagram, xs: &[f64], ids: &str, theme: &Theme) -> Plac
     let mut active: Vec<Vec<(f64, usize)>> = vec![Vec::new(); diagram.participants.len()];
     let mut activations: Vec<(usize, usize, f64, f64)> = Vec::new();
     for event in &diagram.events {
+        if budget.spent() {
+            break;
+        }
         match event {
             Event::Message {
                 from,

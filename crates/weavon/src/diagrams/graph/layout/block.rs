@@ -1,4 +1,7 @@
+use crate::StrResult;
+use crate::diagrams::budget::Budget;
 use crate::diagrams::svg::LINE_HEIGHT;
+use weavon_ast::SortCold as _;
 
 use super::super::{Direction, Endpoint, Group, Limits, one_line};
 use super::{BoxLayout, GROUP_PAD, compute_layout};
@@ -10,75 +13,91 @@ struct Laid {
     bends_from_center: Vec<(usize, Vec<(f64, f64)>)>,
 }
 
-struct Block {
-    item: usize,
-    laid: Laid,
-}
-
 pub(super) struct Collapsed {
     pub(super) sizes: Vec<(f64, f64)>,
     pub(super) edges: Vec<(usize, usize)>,
     item_of: Vec<usize>,
-    blocks: Vec<Block>,
+    blocks: Vec<Laid>,
 }
 
 impl Collapsed {
-    pub(super) fn place_members(&self, items: &[(f64, f64)]) -> Vec<(f64, f64)> {
-        let mut centers: Vec<(f64, f64)> = self
-            .item_of
-            .iter()
-            .map(|&item| items.get(item).copied().unwrap_or((0.0, 0.0)))
-            .collect();
-        for block in &self.blocks {
-            let center = items.get(block.item).copied().unwrap_or((0.0, 0.0));
-            for &(member, offset) in &block.laid.members_from_center {
+    pub(super) fn place_members(
+        &self,
+        items: &[(f64, f64)],
+        budget: &Budget,
+    ) -> StrResult<Vec<(f64, f64)>> {
+        let mut centers = Vec::with_capacity(self.item_of.len());
+        for &item in &self.item_of {
+            budget.step()?;
+            centers.push(items.get(item).copied().unwrap_or((0.0, 0.0)));
+        }
+        for (index, block) in self.blocks.iter().enumerate() {
+            budget.step()?;
+            let center = items
+                .get(self.sizes.len() - self.blocks.len() + index)
+                .copied()
+                .unwrap_or((0.0, 0.0));
+            for &(member, offset) in &block.members_from_center {
+                budget.step()?;
                 if let Some(slot) = centers.get_mut(member) {
                     *slot = (center.0 + offset.0, center.1 + offset.1);
                 }
             }
         }
-        centers
+        Ok(centers)
     }
 
-    pub(super) fn place_edges(&self, items: &[(f64, f64)], edge_middle: &mut [Vec<(f64, f64)>]) {
-        for block in &self.blocks {
-            let center = items.get(block.item).copied().unwrap_or((0.0, 0.0));
-            for (edge, offsets) in &block.laid.bends_from_center {
+    pub(super) fn place_edges(
+        &self,
+        items: &[(f64, f64)],
+        edge_middle: &mut [Vec<(f64, f64)>],
+        budget: &Budget,
+    ) -> StrResult<()> {
+        for (index, block) in self.blocks.iter().enumerate() {
+            budget.step()?;
+            let center = items
+                .get(self.sizes.len() - self.blocks.len() + index)
+                .copied()
+                .unwrap_or((0.0, 0.0));
+            for (edge, offsets) in &block.bends_from_center {
+                budget.step()?;
                 if let Some(middle) = edge_middle.get_mut(*edge) {
-                    *middle = offsets
-                        .iter()
-                        .map(|offset| (center.0 + offset.0, center.1 + offset.1))
-                        .collect();
+                    middle.clear();
+                    for offset in offsets {
+                        budget.step()?;
+                        middle.push((center.0 + offset.0, center.1 + offset.1));
+                    }
                 }
             }
         }
+        Ok(())
     }
 
-    pub(super) fn outer_groups(&self, groups: &[Group]) -> Vec<Group> {
-        groups
-            .iter()
-            .map(|group| {
-                let mut members: Vec<usize> = group
-                    .members
-                    .iter()
-                    .filter_map(|&member| self.item_of.get(member).copied())
-                    .collect();
-                members.sort_unstable();
-                members.dedup();
-                let inside_one_block = matches!(
-                    members[..],
-                    [item] if self.blocks.iter().any(|block| block.item == item)
-                );
-                if inside_one_block {
-                    members.clear();
+    pub(super) fn outer_groups(&self, groups: &[Group], budget: &Budget) -> StrResult<Vec<Group>> {
+        let mut result = Vec::with_capacity(groups.len());
+        for group in groups {
+            budget.step()?;
+            let mut members = Vec::with_capacity(group.members.len());
+            for &member in &group.members {
+                budget.step()?;
+                if let Some(&item) = self.item_of.get(member) {
+                    members.push(item);
                 }
-                Group {
-                    title: group.title.clone(),
-                    members,
-                    depth: group.depth,
-                }
-            })
-            .collect()
+            }
+            members.sort_cold();
+            members.dedup();
+            if let [item] = members[..]
+                && item >= self.sizes.len() - self.blocks.len()
+            {
+                members.clear();
+            }
+            result.push(Group {
+                title: group.title.clone(),
+                members,
+                depth: group.depth,
+            });
+        }
+        Ok(result)
     }
 }
 
@@ -89,65 +108,79 @@ pub(super) fn collapse(
     groups: &[Group],
     has_labels: bool,
     limits: Limits,
-) -> crate::StrResult<Collapsed> {
-    let mut targets: Vec<usize> = Vec::new();
+    budget: &Budget,
+) -> StrResult<Collapsed> {
+    let mut targeted = vec![false; groups.len()];
     for &(from, to) in edges {
+        budget.step()?;
         for end in [from, to] {
+            budget.step()?;
             if let Endpoint::Group(group) = end
-                && !targets.contains(&group)
+                && let Some(slot) = targeted.get_mut(group)
             {
-                targets.push(group);
+                *slot = true;
             }
         }
     }
-    let roots = outermost(&targets, groups);
-    let mut laid_out: Vec<Laid> = Vec::new();
+    let mut targets = Vec::new();
+    for (index, named) in targeted.into_iter().enumerate() {
+        budget.step()?;
+        if named {
+            targets.push(index);
+        }
+    }
+    let roots = outermost(&targets, groups, budget)?;
+    let mut blocks = Vec::with_capacity(roots.len());
     for &group in &roots {
-        laid_out.push(layout_members(
-            direction, sizes, edges, groups, group, has_labels, limits,
+        budget.step()?;
+        blocks.push(layout_members(
+            direction, sizes, edges, groups, group, has_labels, limits, budget,
         )?);
     }
-    let mut block_of: Vec<Option<usize>> = vec![None; sizes.len()];
-    for (block, laid) in laid_out.iter().enumerate() {
+    let mut item_of = vec![usize::MAX; sizes.len()];
+    for laid in &blocks {
+        budget.step()?;
         for &(member, _) in &laid.members_from_center {
-            if let Some(slot) = block_of.get_mut(member) {
-                *slot = Some(block);
+            budget.step()?;
+            if let Some(slot) = item_of.get_mut(member) {
+                *slot = 0;
             }
         }
     }
     let mut outer_sizes: Vec<(f64, f64)> = Vec::new();
-    let mut item_of: Vec<usize> = vec![usize::MAX; sizes.len()];
     for (node, size) in sizes.iter().enumerate() {
-        if block_of.get(node).copied().flatten().is_none() {
+        budget.step()?;
+        if item_of[node] == usize::MAX {
             item_of[node] = outer_sizes.len();
             outer_sizes.push(*size);
         }
     }
-    let mut blocks: Vec<Block> = Vec::new();
-    for laid in laid_out {
+    let mut group_items = vec![None; groups.len()];
+    for laid in &blocks {
+        budget.step()?;
         let item = outer_sizes.len();
         outer_sizes.push(laid.size);
         for &(member, _) in &laid.members_from_center {
+            budget.step()?;
             if let Some(slot) = item_of.get_mut(member) {
                 *slot = item;
             }
         }
-        blocks.push(Block { item, laid });
+        group_items[laid.group] = Some(item);
     }
-    let block_item = |group: usize| -> Option<usize> {
-        if let Some(block) = blocks.iter().find(|block| block.laid.group == group) {
-            return Some(block.item);
+    for group in targets {
+        budget.step()?;
+        if group_items[group].is_some() {
+            continue;
         }
-        blocks
-            .iter()
-            .find(|block| {
-                groups
-                    .get(block.laid.group)
-                    .zip(groups.get(group))
-                    .is_some_and(|(outer, inner)| contains(outer, inner))
-            })
-            .map(|block| block.item)
-    };
+        for block in &blocks {
+            budget.step()?;
+            if contains(&groups[block.group], &groups[group], budget)? {
+                group_items[group] = group_items[block.group];
+                break;
+            }
+        }
+    }
     let map = |end: Endpoint| -> usize {
         match end {
             Endpoint::Node(node) => item_of
@@ -155,21 +188,26 @@ pub(super) fn collapse(
                 .copied()
                 .filter(|&item| item != usize::MAX)
                 .unwrap_or(0),
-            Endpoint::Group(group) => block_item(group)
+            Endpoint::Group(group) => group_items
+                .get(group)
+                .copied()
+                .flatten()
                 .or_else(|| {
                     groups
-                        .get(group)
-                        .and_then(|group| group.members.first())
+                        .get(group)?
+                        .members
+                        .first()
                         .and_then(|&member| item_of.get(member))
                         .copied()
                 })
                 .unwrap_or(0),
         }
     };
-    let outer_edges = edges
-        .iter()
-        .map(|&(from, to)| (map(from), map(to)))
-        .collect();
+    let mut outer_edges = Vec::with_capacity(edges.len());
+    for &(from, to) in edges {
+        budget.step()?;
+        outer_edges.push((map(from), map(to)));
+    }
     Ok(Collapsed {
         sizes: outer_sizes,
         edges: outer_edges,
@@ -178,43 +216,46 @@ pub(super) fn collapse(
     })
 }
 
-fn contains(outer: &Group, inner: &Group) -> bool {
-    inner
-        .members
-        .iter()
-        .all(|member| outer.members.contains(member))
+fn contains(outer: &Group, inner: &Group, budget: &Budget) -> StrResult<bool> {
+    'member: for member in &inner.members {
+        budget.step()?;
+        for candidate in &outer.members {
+            budget.step()?;
+            if candidate == member {
+                continue 'member;
+            }
+        }
+        return Ok(false);
+    }
+    Ok(true)
 }
 
-fn outermost(targets: &[usize], groups: &[Group]) -> Vec<usize> {
-    let mut sorted: Vec<usize> = targets.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    sorted
-        .iter()
-        .copied()
-        .filter(|&group| {
-            !sorted.iter().copied().any(|other| {
-                if other == group {
-                    return false;
+fn outermost(targets: &[usize], groups: &[Group], budget: &Budget) -> StrResult<Vec<usize>> {
+    let mut roots = Vec::new();
+    'target: for &group in targets {
+        budget.step()?;
+        let inner = &groups[group];
+        if !inner.members.is_empty() {
+            for &other in targets {
+                budget.step()?;
+                let outer = &groups[other];
+                if (inner.members.len() < outer.members.len()
+                    || (inner.members.len() == outer.members.len() && other < group))
+                    && contains(outer, inner, budget)?
+                {
+                    continue 'target;
                 }
-                let Some((outer, inner)) = groups.get(other).zip(groups.get(group)) else {
-                    return false;
-                };
-                if inner.members.is_empty() {
-                    return false;
-                }
-                let shared = inner
-                    .members
-                    .iter()
-                    .all(|member| outer.members.contains(member));
-                let inside = shared && inner.members.len() < outer.members.len();
-                let twin = shared && inner.members.len() == outer.members.len() && other < group;
-                inside || twin
-            })
-        })
-        .collect()
+            }
+        }
+        roots.push(group);
+    }
+    Ok(roots)
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the nested layout takes the arguments of compute_layout and the group"
+)]
 fn layout_members(
     direction: Direction,
     sizes: &[(f64, f64)],
@@ -223,44 +264,47 @@ fn layout_members(
     group: usize,
     has_labels: bool,
     limits: Limits,
-) -> crate::StrResult<Laid> {
+    budget: &Budget,
+) -> StrResult<Laid> {
     let members = groups
         .get(group)
         .map(|group| group.members.as_slice())
         .unwrap_or(&[]);
-    let local_sizes: Vec<(f64, f64)> = members
-        .iter()
-        .map(|&member| sizes.get(member).copied().unwrap_or((0.0, 0.0)))
-        .collect();
+    let mut local_sizes = Vec::with_capacity(members.len());
     let mut local_of: Vec<Option<usize>> = vec![None; sizes.len()];
     for (local, &member) in members.iter().enumerate() {
+        budget.step()?;
+        local_sizes.push(sizes.get(member).copied().unwrap_or((0.0, 0.0)));
         if let Some(slot) = local_of.get_mut(member) {
             *slot = Some(local);
         }
     }
     let mut local_groups: Vec<Group> = Vec::new();
     let mut group_of: Vec<Option<usize>> = vec![None; groups.len()];
-    for (index, inner) in groups.iter().enumerate() {
+    'group: for (index, inner) in groups.iter().enumerate() {
+        budget.step()?;
         if index == group || inner.members.is_empty() {
             continue;
         }
-        let mapped: Option<Vec<usize>> = inner
-            .members
-            .iter()
-            .map(|&member| local_of.get(member).copied().flatten())
-            .collect();
-        if let Some(mapped) = mapped {
-            group_of[index] = Some(local_groups.len());
-            local_groups.push(Group {
-                title: inner.title.clone(),
-                members: mapped,
-                depth: inner.depth,
-            });
+        let mut mapped = Vec::new();
+        for &member in &inner.members {
+            budget.step()?;
+            let Some(local) = local_of.get(member).copied().flatten() else {
+                continue 'group;
+            };
+            mapped.push(local);
         }
+        group_of[index] = Some(local_groups.len());
+        local_groups.push(Group {
+            title: inner.title.clone(),
+            members: mapped,
+            depth: inner.depth,
+        });
     }
     let mut local_edges: Vec<(Endpoint, Endpoint)> = Vec::new();
     let mut local_edge_of: Vec<usize> = Vec::new();
     for (index, &(from, to)) in edges.iter().enumerate() {
+        budget.step()?;
         let map = |end: Endpoint| -> Option<Endpoint> {
             match end {
                 Endpoint::Node(node) => local_of.get(node).copied().flatten().map(Endpoint::Node),
@@ -281,6 +325,7 @@ fn layout_members(
         &local_groups,
         has_labels,
         limits,
+        budget,
     )?;
 
     let (min_x, min_y, max_x, max_y) = inner.bounds;
@@ -299,16 +344,20 @@ fn layout_members(
     let left = -size.0 / 2.0 + GROUP_PAD;
     let top = -size.1 / 2.0 + GROUP_PAD + title_band;
     let offset = |(x, y): (f64, f64)| (left + (x - min_x), top + (y - min_y));
-    let members_from_center = members
-        .iter()
-        .zip(&inner.node_center)
-        .map(|(&member, &center)| (member, offset(center)))
-        .collect();
-    let bends_from_center = local_edge_of
-        .into_iter()
-        .zip(inner.edge_middle)
-        .map(|(edge, middle)| (edge, middle.into_iter().map(offset).collect()))
-        .collect();
+    let mut members_from_center = Vec::with_capacity(members.len());
+    for (&member, &center) in members.iter().zip(&inner.node_center) {
+        budget.step()?;
+        members_from_center.push((member, offset(center)));
+    }
+    let mut bends_from_center = Vec::with_capacity(local_edge_of.len());
+    for (edge, mut middle) in local_edge_of.into_iter().zip(inner.edge_middle) {
+        budget.step()?;
+        for point in &mut middle {
+            budget.step()?;
+            *point = offset(*point);
+        }
+        bends_from_center.push((edge, middle));
+    }
     Ok(Laid {
         group,
         size,
@@ -330,6 +379,26 @@ mod tests {
     }
 
     #[test]
+    fn collapse_stops_while_mapping_ungrouped_nodes() {
+        use crate::diagrams::budget::{CHECK_EVERY, ending_at, past};
+
+        let sizes = vec![(40.0, 20.0); CHECK_EVERY];
+        let result = collapse(
+            Direction::TopBottom,
+            &sizes,
+            &[],
+            &[],
+            false,
+            Limits::new(CHECK_EVERY, 10),
+            &ending_at(past()),
+        );
+        assert_eq!(
+            result.err().map(|error| error.to_string()),
+            Some(weavon_core::Error::Timeout.to_string())
+        );
+    }
+
+    #[test]
     fn a_named_group_becomes_one_item() {
         let sizes = [(40.0, 20.0); 3];
         let groups = [group(&[1, 2], 0)];
@@ -344,14 +413,15 @@ mod tests {
             &groups,
             false,
             Limits::new(10, 10),
+            &Budget::none(),
         )
         .unwrap();
         assert_eq!(collapsed.sizes.len(), 2);
         assert_eq!(collapsed.edges, [(0, 1), (1, 1)]);
         assert_eq!(collapsed.blocks.len(), 1);
         let block = &collapsed.blocks[0];
-        assert_eq!(block.item, 1);
-        assert_eq!(block.laid.members_from_center.len(), 2);
+        assert_eq!(collapsed.item_of, [0, 1, 1]);
+        assert_eq!(block.members_from_center.len(), 2);
         assert!(collapsed.sizes[1].0 >= sizes[1].0);
     }
 
@@ -370,10 +440,11 @@ mod tests {
             &groups,
             false,
             Limits::new(10, 10),
+            &Budget::none(),
         )
         .unwrap();
         assert_eq!(collapsed.blocks.len(), 1);
-        assert_eq!(collapsed.blocks[0].laid.group, 0);
+        assert_eq!(collapsed.blocks[0].group, 0);
         assert_eq!(collapsed.sizes.len(), 1);
         assert_eq!(collapsed.edges, [(0, 0), (0, 0)]);
     }
@@ -390,6 +461,7 @@ mod tests {
             &groups,
             false,
             Limits::new(10, 10),
+            &Budget::none(),
         )
         .unwrap();
         let hub = layout.node_center[0];
@@ -415,6 +487,7 @@ mod tests {
             &[],
             false,
             Limits::new(10, 10),
+            &Budget::none(),
         )
         .unwrap();
         assert!(collapsed.blocks.is_empty());
