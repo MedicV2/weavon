@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 
 use super::graph::{
-    Direction, Limits, check_label, compute_layout, draw_edge_label, node_boxes, place_edge_labels,
-    rect_boundary, self_loop_points,
+    Direction, Endpoint, Limits, check_label, compute_layout, draw_edge_label, node_boxes,
+    place_edge_labels, rect_boundary, self_loop_points,
 };
 use super::source::strip_comment as strip_inline_comment;
 use super::svg::{Anchor, Marker, Stroke, Svg, text_width};
@@ -477,8 +477,11 @@ fn measure_entity(entity: &Entity) -> EntityMetrics {
 fn layout_and_draw(diagram: &ErDiagram, ids: &str, theme: &Theme) -> crate::StrResult<String> {
     let metrics: Vec<EntityMetrics> = diagram.entities.iter().map(measure_entity).collect();
     let sizes: Vec<(f64, f64)> = metrics.iter().map(|m| (m.width, m.height)).collect();
-    let edge_pairs: Vec<(usize, usize)> =
-        diagram.relations.iter().map(|r| (r.from, r.to)).collect();
+    let edge_pairs: Vec<(Endpoint, Endpoint)> = diagram
+        .relations
+        .iter()
+        .map(|r| (Endpoint::Node(r.from), Endpoint::Node(r.to)))
+        .collect();
     let has_labels = diagram.relations.iter().any(|r| r.label.is_some());
 
     let layout = compute_layout(

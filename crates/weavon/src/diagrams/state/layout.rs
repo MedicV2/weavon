@@ -2,7 +2,7 @@
 
 use super::{NodeKind, NoteSide, StateDiagram, StateScope};
 use crate::diagrams::graph::{
-    BoxLayout, Direction, EdgeLabel, compute_layout, rect_boundary, self_loop_points,
+    BoxLayout, Direction, EdgeLabel, Endpoint, compute_layout, rect_boundary, self_loop_points,
 };
 use crate::diagrams::svg::{
     Anchor, FONT_SIZE, LINE_HEIGHT, Marker, Stroke, Svg, label_lines, label_size, text_width,
@@ -51,12 +51,20 @@ pub(super) fn compute_scope_layout(
     // Each region has a layout of its own. A transition between two regions
     // is a straight line.
     for region in scope.regions() {
-        let (inside, pairs): (Vec<usize>, Vec<(usize, usize)>) = scope
+        let (inside, pairs): (Vec<usize>, Vec<(Endpoint, Endpoint)>) = scope
             .edges
             .iter()
             .enumerate()
             .filter(|(_, e)| region.contains(&e.from) && region.contains(&e.to))
-            .map(|(i, e)| (i, (e.from - region.start, e.to - region.start)))
+            .map(|(i, e)| {
+                (
+                    i,
+                    (
+                        Endpoint::Node(e.from - region.start),
+                        Endpoint::Node(e.to - region.start),
+                    ),
+                )
+            })
             .unzip();
         let part = compute_layout(
             scope.direction,

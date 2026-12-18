@@ -91,10 +91,25 @@ pub(crate) struct Node {
     pub(crate) height: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Endpoint {
+    Node(usize),
+    Group(usize),
+}
+
+impl Endpoint {
+    pub(crate) fn node(self) -> Option<usize> {
+        match self {
+            Endpoint::Node(index) => Some(index),
+            Endpoint::Group(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct Edge {
-    pub(crate) from: usize,
-    pub(crate) to: usize,
+    pub(crate) from: Endpoint,
+    pub(crate) to: Endpoint,
     pub(crate) label: Option<String>,
     pub(crate) stroke: Stroke,
     /// A marker at the target.
@@ -174,6 +189,7 @@ pub(crate) struct Graph {
     pub(crate) direction: Direction,
     pub(crate) nodes: Vec<Node>,
     ids: HashMap<String, usize>,
+    group_ids: HashMap<String, usize>,
     pub(crate) edges: Vec<Edge>,
     pub(crate) groups: Vec<Group>,
     limits: Limits,
@@ -189,6 +205,7 @@ impl Graph {
             direction: Direction::default(),
             nodes: Vec::new(),
             ids: HashMap::new(),
+            group_ids: HashMap::new(),
             edges: Vec::new(),
             groups: Vec::new(),
             limits,
@@ -252,7 +269,12 @@ impl Graph {
 
     /// Adds a group and returns its index. A diagram has at most 64
     /// groups, nested at most 16 deep.
-    pub(crate) fn group(&mut self, title: String, depth: usize) -> crate::StrResult<usize> {
+    pub(crate) fn group(
+        &mut self,
+        id: Option<&str>,
+        title: String,
+        depth: usize,
+    ) -> crate::StrResult<usize> {
         if self.groups.len() >= MAX_GROUPS {
             return Err(weavon_ast::join_text!(
                 "the diagram has more than ",
@@ -274,7 +296,15 @@ impl Graph {
             members: Vec::new(),
             depth,
         });
-        Ok(self.groups.len() - 1)
+        let index = self.groups.len() - 1;
+        if let Some(id) = id {
+            self.group_ids.insert(id.to_owned(), index);
+        }
+        Ok(index)
+    }
+
+    pub(crate) fn group_named(&self, id: &str) -> Option<usize> {
+        self.group_ids.get(id).copied()
     }
 
     /// Adds a node to each open group. When a group that is not open already
@@ -327,7 +357,8 @@ pub(crate) fn render(
         check_label(label)?;
     }
     let sizes: Vec<(f64, f64)> = graph.nodes.iter().map(node_size).collect();
-    let edge_pairs: Vec<(usize, usize)> = graph.edges.iter().map(|e| (e.from, e.to)).collect();
+    let edge_pairs: Vec<(Endpoint, Endpoint)> =
+        graph.edges.iter().map(|e| (e.from, e.to)).collect();
     let has_labels = graph.edges.iter().any(|edge| edge.label.is_some());
     let layout = compute_layout(
         graph.direction,
@@ -368,31 +399,19 @@ pub(crate) fn render(
     // Edges.
     let mut labels = Vec::new();
     for (index, (edge, middle)) in graph.edges.iter().zip(&layout.edge_middle).enumerate() {
-        let Some((from_node, &from_center, &from_size)) = graph
-            .nodes
-            .get(edge.from)
-            .zip(layout.node_center.get(edge.from))
-            .zip(sizes.get(edge.from))
-            .map(|((n, c), s)| (n, c, s))
-        else {
+        let Some(from) = end_geometry(edge.from, graph, &layout, &sizes) else {
             continue;
         };
-        let Some((to_node, &to_center, &to_size)) = graph
-            .nodes
-            .get(edge.to)
-            .zip(layout.node_center.get(edge.to))
-            .zip(sizes.get(edge.to))
-            .map(|((n, c), s)| (n, c, s))
-        else {
+        let Some(to) = end_geometry(edge.to, graph, &layout, &sizes) else {
             continue;
         };
         let mut points: Vec<(f64, f64)> = if edge.from == edge.to {
-            self_loop_points(from_center, from_size)
+            self_loop_points(from.center, from.size)
         } else {
-            let first_toward = middle.first().copied().unwrap_or(to_center);
-            let last_from = middle.last().copied().unwrap_or(from_center);
-            let start = boundary(from_node, from_size, from_center, first_toward);
-            let end = boundary(to_node, to_size, to_center, last_from);
+            let first_toward = middle.first().copied().unwrap_or(to.center);
+            let last_from = middle.last().copied().unwrap_or(from.center);
+            let start = boundary(from.shape, from.size, from.center, first_toward);
+            let end = boundary(to.shape, to.size, to.center, last_from);
             let mut points = vec![start];
             points.extend_from_slice(middle);
             points.push(end);
@@ -492,10 +511,39 @@ pub(crate) fn rect_boundary(
     (center.0 + dx * scale, center.1 + dy * scale)
 }
 
+struct EndGeometry {
+    center: (f64, f64),
+    size: (f64, f64),
+    shape: Shape,
+}
+
+fn end_geometry(
+    end: Endpoint,
+    graph: &Graph,
+    layout: &BoxLayout,
+    sizes: &[(f64, f64)],
+) -> Option<EndGeometry> {
+    match end {
+        Endpoint::Node(index) => Some(EndGeometry {
+            center: *layout.node_center.get(index)?,
+            size: *sizes.get(index)?,
+            shape: graph.nodes.get(index)?.shape,
+        }),
+        Endpoint::Group(group) => {
+            let (x0, y0, x1, y1) = layout.group_boxes.get(group).copied().flatten()?;
+            Some(EndGeometry {
+                center: ((x0 + x1) / 2.0, (y0 + y1) / 2.0),
+                size: (x1 - x0, y1 - y0),
+                shape: Shape::Box,
+            })
+        }
+    }
+}
+
 /// Returns the point where the line from `center` toward `toward` leaves
-/// the outline of the node.
+/// the outline of a node shape.
 fn boundary(
-    node: &Node,
+    shape: Shape,
     (width, height): (f64, f64),
     center: (f64, f64),
     toward: (f64, f64),
@@ -505,7 +553,7 @@ fn boundary(
         return center;
     }
     let (half_w, half_h) = (width / 2.0, height / 2.0);
-    let scale = match node.shape {
+    let scale = match shape {
         Shape::Diamond => 1.0 / (dx.abs() / half_w + dy.abs() / half_h),
         Shape::Circle | Shape::Ellipse => {
             1.0 / ((dx / half_w).powi(2) + (dy / half_h).powi(2)).sqrt()

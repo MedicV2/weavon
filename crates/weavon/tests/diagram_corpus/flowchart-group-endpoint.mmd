@@ -1,0 +1,11 @@
+flowchart TD
+  hub[Build hub] --> deps
+  hub --> docs
+  subgraph deps [Dependency jobs]
+    fetch[Fetch sources] --> compile[Compile]
+  end
+  subgraph docs [Documentation jobs]
+    write[Write pages]
+  end
+  compile --> hub
+  write --> hub

@@ -10,13 +10,13 @@ mod gantt_cases;
 mod span_cases;
 mod style_cases;
 
-fn render(kind: &str, source: &str) -> String {
+pub(super) fn render(kind: &str, source: &str) -> String {
     render_diagram_svg(kind, source, &DiagramOptions::default())
         .unwrap_or_else(|message| panic!("{kind} failed: {message}"))
 }
 
 /// Checks the frame of an SVG document and that the tags are balanced.
-fn assert_svg(svg: &str) {
+pub(super) fn assert_svg(svg: &str) {
     assert!(
         svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""),
         "{svg}"
@@ -155,7 +155,7 @@ fn flowchart_chains_lists_and_subgraphs() {
     assert!(error.contains("no 'end'"), "{error}");
 }
 
-type Rect = (f64, f64, f64, f64);
+pub(super) type Rect = (f64, f64, f64, f64);
 
 fn number_attr(tag: &str, name: &str) -> Option<f64> {
     let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
@@ -174,7 +174,7 @@ fn rect_tags(svg: &str) -> impl Iterator<Item = (&str, Rect)> {
 
 /// The rectangles of an SVG document as `(x0, y0, x1, y1)`: the dashed group
 /// boxes, and the other rectangles, which are the box nodes.
-fn rects(svg: &str) -> (Vec<Rect>, Vec<Rect>) {
+pub(super) fn rects(svg: &str) -> (Vec<Rect>, Vec<Rect>) {
     let (mut groups, mut nodes) = (Vec::new(), Vec::new());
     for (tag, rect) in rect_tags(svg) {
         if tag.contains("stroke-dasharray=\"4 3\"") {
@@ -194,14 +194,14 @@ fn filled_rect(svg: &str, fill: &str) -> (usize, Rect) {
         .unwrap_or_else(|| panic!("no rectangle with{fill}\n{svg}"))
 }
 
-fn text_number(svg: &str, content: &str, name: &str) -> f64 {
+pub(super) fn text_number(svg: &str, content: &str, name: &str) -> f64 {
     svg.find(&format!(">{content}</text>"))
         .and_then(|end| svg[..end].rfind("<text").map(|start| &svg[start..end]))
         .and_then(|tag| number_attr(tag, name))
         .unwrap_or_else(|| panic!("no text {content} with {name}\n{svg}"))
 }
 
-fn text_y(svg: &str, content: &str) -> f64 {
+pub(super) fn text_y(svg: &str, content: &str) -> f64 {
     text_number(svg, content, "y")
 }
 
@@ -215,7 +215,7 @@ fn inside(a: &Rect, b: &Rect) -> bool {
 
 /// Checks that no node overlaps another node, and that each node and each
 /// group box is inside a group box or apart from it. Returns the group boxes.
-fn assert_clean_layout(svg: &str, group_count: usize) -> Vec<Rect> {
+pub(super) fn assert_clean_layout(svg: &str, group_count: usize) -> Vec<Rect> {
     let (groups, nodes) = rects(svg);
     assert_eq!(groups.len(), group_count, "{svg}");
     for (index, node) in nodes.iter().enumerate() {
@@ -1621,7 +1621,7 @@ fn dividers(svg: &str) -> Vec<Segment> {
         .collect()
 }
 
-fn arrow_segments(svg: &str) -> Vec<Segment> {
+pub(super) fn arrow_segments(svg: &str) -> Vec<Segment> {
     let body = svg.split_once("</defs>").map_or(svg, |(_, body)| body);
     let mut segments = Vec::new();
     for part in body.split("<path d=\"").skip(1) {
@@ -1653,7 +1653,7 @@ fn side(segment: Segment, point: (f64, f64)) -> f64 {
     ((x2 - x1) * (point.1 - y1) - (y2 - y1) * (point.0 - x1)).signum()
 }
 
-fn crosses(a: Segment, b: Segment) -> bool {
+pub(super) fn crosses(a: Segment, b: Segment) -> bool {
     side(a, b.0) * side(a, b.1) <= 0.0 && side(b, a.0) * side(b, a.1) <= 0.0
 }
 

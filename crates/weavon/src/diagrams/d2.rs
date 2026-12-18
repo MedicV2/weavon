@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use weavon_ast::SortCold as _;
 
-use super::graph::{Direction, Edge, Graph, Limits, Shape};
+use super::graph::{Direction, Edge, Endpoint, Graph, Limits, Shape};
 use super::svg::{Marker, Stroke};
 
 /// The largest nesting depth of blocks.
@@ -327,7 +327,7 @@ impl Parser {
         let group = match self.groups.get(path) {
             Some(&group) => group,
             None => {
-                let group = self.graph.group(String::new(), depth)?;
+                let group = self.graph.group(None, String::new(), depth)?;
                 self.groups.insert(path.to_owned(), group);
                 group
             }
@@ -377,7 +377,7 @@ impl Parser {
             while let Some((owner, _)) = parent.rsplit_once('.') {
                 if !owner.is_empty() && !self.groups.contains_key(owner) {
                     let depth = owner.matches('.').count();
-                    let group = self.graph.group(String::new(), depth)?;
+                    let group = self.graph.group(None, String::new(), depth)?;
                     self.groups.insert(owner.to_owned(), group);
                 }
                 parent = owner;
@@ -387,8 +387,8 @@ impl Parser {
         for (pair, &(_, _, head, tail)) in nodes.windows(2).zip(arrows) {
             let &[from, to] = pair else { continue };
             self.graph.edge(Edge {
-                from,
-                to,
+                from: Endpoint::Node(from),
+                to: Endpoint::Node(to),
                 label: label.clone(),
                 stroke: Stroke::Solid,
                 head: head.then_some(Marker::Arrow),

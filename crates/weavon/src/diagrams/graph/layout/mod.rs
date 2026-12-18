@@ -1,5 +1,6 @@
 //! The layered layout engine that places the nodes, edges and groups of a diagram.
 
+mod block;
 mod coordinate;
 mod cycle;
 mod group;
@@ -7,6 +8,7 @@ mod order;
 mod rank;
 mod route;
 
+use block::collapse;
 use coordinate::{assign_coordinates, node_centers};
 use cycle::mark_back_edges;
 use group::{Nesting, group_boxes, merge, separate_groups};
@@ -16,7 +18,7 @@ use weavon_ast::SortCold as _;
 
 use crate::diagrams::svg::{LINE_HEIGHT, label_lines, label_size};
 
-use super::{Direction, Group, Limits, Node, Shape, VIRTUAL_POINTS_PER_EDGE};
+use super::{Direction, Endpoint, Group, Limits, Node, Shape, VIRTUAL_POINTS_PER_EDGE};
 
 /// The space between two ranks.
 const RANK_GAP: f64 = 60.0;
@@ -84,13 +86,12 @@ pub(crate) struct BoxLayout {
 pub(crate) fn compute_layout(
     direction: Direction,
     sizes: &[(f64, f64)],
-    edges: &[(usize, usize)],
+    edges: &[(Endpoint, Endpoint)],
     groups: &[Group],
     has_labels: bool,
     limits: Limits,
 ) -> crate::StrResult<BoxLayout> {
-    let count = sizes.len();
-    if count == 0 {
+    if sizes.is_empty() {
         return Ok(BoxLayout {
             node_center: Vec::new(),
             edge_middle: Vec::new(),
@@ -99,6 +100,10 @@ pub(crate) fn compute_layout(
             bounds: (0.0, 0.0, 0.0, 0.0),
         });
     }
+    let collapsed = collapse(direction, sizes, edges, groups, has_labels, limits)?;
+    let outer_sizes = &collapsed.sizes;
+    let count = outer_sizes.len();
+    let edges = &collapsed.edges;
     let reversed = mark_back_edges(count, edges);
     let oriented: Vec<(usize, usize)> = edges
         .iter()
@@ -107,17 +112,35 @@ pub(crate) fn compute_layout(
         .collect();
     let rank = rank_nodes(count, &oriented);
     let rank = tighten_ranks(count, &oriented, &rank);
-    let ranks = insert_virtual_points(direction, sizes, &oriented, groups, &rank, limits)?;
+    let outer_groups = collapsed.outer_groups(groups);
+    let ranks = insert_virtual_points(
+        direction,
+        outer_sizes,
+        &oriented,
+        &outer_groups,
+        &rank,
+        limits,
+    )?;
     let place = order_layers(&ranks.layers, &ranks.chains);
     let mut grid = assign_coordinates(direction, has_labels, &ranks.layers, &place, &ranks.chains);
     let mut group_order: Vec<usize> = (0..groups.len()).collect();
     group_order.sort_cold_by_key(|&index| groups.get(index).map_or(0, |g| g.depth));
-    let nesting = Nesting::new(groups, count);
-    separate_groups(sizes, &ranks, groups, &group_order, &nesting, &mut grid);
-    let node_center = node_centers(&grid, &ranks.position);
+    let nesting = Nesting::new(&outer_groups, count);
+    separate_groups(
+        outer_sizes,
+        &ranks,
+        &outer_groups,
+        &group_order,
+        &nesting,
+        &mut grid,
+    );
+    let item_centers = node_centers(&grid, &ranks.position);
+    let node_center = collapsed.place_members(&item_centers);
+    let nesting = Nesting::new(groups, sizes.len());
     let group_boxes = group_boxes(groups, &group_order, &nesting, &node_center, sizes);
 
-    let edge_middle = route::edge_middle(&ranks.chains, &reversed, &grid);
+    let mut edge_middle = route::edge_middle(&ranks.chains, &reversed, &grid);
+    collapsed.place_edges(&item_centers, &mut edge_middle);
 
     let mut overall: Option<(f64, f64, f64, f64)> = None;
     for (&(x, y), &(w, h)) in node_center.iter().zip(sizes) {

@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use weavon_ast::slicing::SliceExt as _;
 
 use super::graph::{
-    Direction, Group, Limits, MAX_GROUPS, check_label, compute_layout, draw_edge_label, node_boxes,
-    one_line, place_edge_labels, rect_boundary, self_loop_points,
+    Direction, Endpoint, Group, Limits, MAX_GROUPS, check_label, compute_layout, draw_edge_label,
+    node_boxes, one_line, place_edge_labels, rect_boundary, self_loop_points,
 };
 use super::source::strip_comment;
 use super::svg::{
@@ -710,11 +710,11 @@ fn layout_and_draw(diagram: &ClassDiagram, ids: &str, theme: &Theme) -> crate::S
         .iter()
         .enumerate()
         .filter_map(|(index, note)| Some((class_count + index, note.class?)));
-    let layout_pairs: Vec<(usize, usize)> = diagram
+    let layout_pairs: Vec<(Endpoint, Endpoint)> = diagram
         .edges
         .iter()
-        .map(|e| (e.from, e.to))
-        .chain(note_places)
+        .map(|e| (Endpoint::Node(e.from), Endpoint::Node(e.to)))
+        .chain(note_places.map(|(from, to)| (Endpoint::Node(from), Endpoint::Node(to))))
         .collect();
     let has_labels = diagram.edges.iter().any(|e| e.label.is_some());
 

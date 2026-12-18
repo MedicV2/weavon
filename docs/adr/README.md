@@ -19,6 +19,7 @@ Each record in this folder answers where code goes or what a public output promi
 | [0013. Pack signatures and the plugin interface](0013-pack-signatures.md) | How does Weavon check a pack before it uses it, and how does a plugin read a large input? |
 | [0014. Text measurement](0014-text-measurement.md) | How does Weavon measure the text of a diagram when the font of the viewer is unknown? |
 | [0015. The theme of diagram output](0015-theme-model.md) | Where do the colors of a diagram come from, and how does a later user theme replace them? |
+| [0016. Edges that name a group](0016-group-endpoints.md) | How does an edge that names a `subgraph` reach the group, and how is the group placed? |
 
 [`review-sheet.md`](review-sheet.md) has example locators and placement questions. A reviewer answers it from the records only.
 

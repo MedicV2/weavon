@@ -131,6 +131,14 @@
       "licence": "MIT OR Apache-2.0",
       "expect": "ok",
       "notes": "A hub with slack between its input and its three outputs."
+    },
+    {
+      "file": "flowchart-group-endpoint.mmd",
+      "kind": "mermaid",
+      "source": "Original, written for Weavon",
+      "licence": "MIT OR Apache-2.0",
+      "expect": "ok",
+      "notes": "An edge that names a subgraph, so the group is one item of the layout."
     }
   ]
 }
