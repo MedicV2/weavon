@@ -207,6 +207,50 @@ fn jats_reference_id_removes_one_prefix() {
 }
 
 #[test]
+fn native_jats_keeps_group_authors_in_references() {
+    let source = r#"<ref-list><ref id="ref-survey"><element-citation publication-type="journal">
+<person-group person-group-type="author"><collab-name>Coastal Survey Working Group</collab-name>
+<name><surname>Chen</surname><given-names>Maya</given-names></name></person-group>
+<person-group person-group-type="editor"><collab-name>Standards Board</collab-name></person-group>
+<article-title>Shoreline survey results</article-title></element-citation></ref></ref-list>"#;
+    let Reader::Text(reader) = crate::reader("jats").unwrap() else {
+        unreachable!();
+    };
+    let parsed = reader
+        .read(
+            &Sources::from_text(source),
+            &ReaderOptions::default(),
+            &mut Context::pure().with_compat(weavon_core::CompatMode::Native),
+        )
+        .unwrap();
+    let Some(MetaValue::MetaList(references)) = parsed.meta.get("references") else {
+        panic!("expected references");
+    };
+    let [MetaValue::MetaMap(reference)] = references.as_slice() else {
+        panic!("expected one reference");
+    };
+    assert_eq!(
+        reference.get("author"),
+        Some(&MetaValue::MetaList(vec![
+            MetaValue::MetaMap(
+                [(
+                    "literal".into(),
+                    MetaValue::MetaString("Coastal Survey Working Group".into())
+                )]
+                .into()
+            ),
+            MetaValue::MetaMap(
+                [
+                    ("family".into(), MetaValue::MetaString("Chen".into())),
+                    ("given".into(), MetaValue::MetaString("Maya".into())),
+                ]
+                .into()
+            ),
+        ]))
+    );
+}
+
+#[test]
 fn docbook_image_title_from_object_info() {
     let parsed = read(
         "docbook",

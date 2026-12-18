@@ -287,14 +287,27 @@ impl<'a> Read<'a, '_> {
                     .children_local("person-group")
                     .filter(|el| matches!(attr(el, "person-group-type"), "" | "author"))
                 {
-                    for name in group.children_local("name") {
+                    for person in group.elements() {
+                        match name(person) {
+                            "collab-name" if self.context.compat_mode().is_native() => {
+                                let literal = person.all_text();
+                                if !literal.trim().is_empty() {
+                                    authors.push(MetaValue::MetaMap(
+                                        [("literal".into(), MetaValue::MetaString(literal))].into(),
+                                    ));
+                                }
+                                continue;
+                            }
+                            "name" => {}
+                            _ => continue,
+                        }
                         let mut fields = BTreeMap::new();
                         for (tag, key) in [
                             ("surname", "family"),
                             ("given-names", "given"),
                             ("suffix", "suffix"),
                         ] {
-                            if let Some(child) = name.child_local(tag) {
+                            if let Some(child) = person.child_local(tag) {
                                 fields.insert(
                                     weavon_core::shared::text_from(key),
                                     MetaValue::MetaString(child.all_text()),
