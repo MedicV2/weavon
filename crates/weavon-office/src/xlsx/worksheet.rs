@@ -611,7 +611,7 @@ fn decode_cell(
         .map(XmlElement::text)
         .unwrap_or_default();
     let mut inlines = if native && cell.attr_unqualified("t") == Some("inlineStr") {
-        inline_string(package, cell, ns, remaining_text)?
+        inline_string(package, cell, ns, remaining_text, false)?
     } else if native && cell.attr_unqualified("t") == Some("b") {
         bool_inlines(&value)
     } else {

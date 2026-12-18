@@ -11,6 +11,7 @@ use weavon_core::{BinaryReader, Context, ReaderOptions};
 use crate::package::{Package, internal_target, rel_attr, rel_index, rel_kind, table};
 
 mod format;
+mod rich_text;
 mod worksheet;
 
 use format::{Font, NumFmtKind, font_styles, format_excel_date_time, format_excel_general};
@@ -141,7 +142,9 @@ fn read_xlsx_inner(bytes: &[u8], context: &mut Context, tables: Tables) -> Resul
             strings = xml
                 .root
                 .children_ns(ns, "si")
-                .map(|element| SharedText::from(shared_text(element, ns)))
+                .map(|element| {
+                    SharedText::from_item(element, ns, context.compat_mode().is_native())
+                })
                 .collect();
         } else if rel_kind(rel, "styles") {
             let path = target(&package, &workbook, rel)?;
@@ -407,7 +410,7 @@ fn sheet_table(
         let style = index(cell, "s").and_then(|id| styles.get(id)).copied();
         let num_fmt = style.map_or(NumFmtKind::General, |s| s.num_fmt);
         let mut inlines = match cell.attr_unqualified("t") {
-            Some("inlineStr") => inline_string(package, cell, ns, remaining_text)?,
+            Some("inlineStr") => inline_string(package, cell, ns, remaining_text, native)?,
             Some("b") => bool_inlines(&value),
             None | Some("n") => {
                 if let Some(number) = read_double(&value) {
@@ -424,9 +427,11 @@ fn sheet_table(
             }
             _ => read_value(package, cell, &value, strings, remaining_text, true)?,
         };
-        let has_text = inlines
-            .iter()
-            .any(|inline| matches!(inline, Inline::Str(_)));
+        let has_text = inlines.iter().any(|inline| match inline {
+            Inline::Str(_) => true,
+            Inline::Strikeout(items) => items.iter().any(|item| matches!(item, Inline::Str(_))),
+            _ => false,
+        });
         if has_text {
             last_nonempty = last_nonempty.max(row);
         }
@@ -543,15 +548,16 @@ fn inline_string(
     cell: &XmlElement,
     ns: &str,
     remaining_text: &mut u64,
+    native: bool,
 ) -> Result<Vec<Inline>> {
     let Some(item) = cell.child(ns, "is") else {
         return Ok(Vec::new());
     };
-    let text = SharedText::from(shared_text(item, ns));
+    let text = SharedText::from_item(item, ns, native);
     *remaining_text = remaining_text
         .checked_sub(text.bytes)
         .ok_or_else(|| package.error("Cell text exceeds the output limit"))?;
-    Ok(text_inlines(&text.text))
+    Ok(text.inlines())
 }
 
 /// Returns the inlines of a boolean cell (`t="b"`): `TRUE` or `FALSE`, as
@@ -578,7 +584,7 @@ fn read_value(
             *remaining_text = remaining_text
                 .checked_sub(shared.bytes)
                 .ok_or_else(|| package.error("Shared strings exceed the output limit"))?;
-            Ok(text_inlines(&shared.text))
+            Ok(shared.inlines())
         } else {
             Ok(Vec::new())
         }
@@ -689,6 +695,37 @@ fn read_double(value: &str) -> Option<f64> {
 struct SharedText {
     text: String,
     bytes: u64,
+    struck: Option<Box<[Inline]>>,
+}
+
+impl SharedText {
+    fn from_item(item: &XmlElement, ns: &str, native: bool) -> Self {
+        let mut text = Self::from(shared_text(item, ns));
+        if native && let Some(inlines) = rich_text::struck_inlines(item, ns) {
+            let count = inlines.len().saturating_add(
+                inlines
+                    .iter()
+                    .map(|inline| match inline {
+                        Inline::Strikeout(items) => items.len(),
+                        _ => 0,
+                    })
+                    .sum::<usize>(),
+            );
+            text.bytes = text
+                .text
+                .len()
+                .saturating_add(count.saturating_mul(std::mem::size_of::<Inline>()))
+                as u64;
+            text.struck = Some(inlines.into_boxed_slice());
+        }
+        text
+    }
+
+    fn inlines(&self) -> Vec<Inline> {
+        self.struck
+            .as_deref()
+            .map_or_else(|| text_inlines(&self.text), <[Inline]>::to_vec)
+    }
 }
 
 impl From<String> for SharedText {
@@ -698,7 +735,11 @@ impl From<String> for SharedText {
         let bytes = text
             .len()
             .saturating_add(count * std::mem::size_of::<Inline>()) as u64;
-        Self { text, bytes }
+        Self {
+            text,
+            bytes,
+            struck: None,
+        }
     }
 }
 
@@ -789,12 +830,61 @@ mod tests {
             ("xl/worksheets/sheet1.xml", sheet_xml.to_owned()),
         ];
         for (name, body) in parts {
-            zip.write_deflated(name, body.as_bytes()).unwrap();
+            if !extra_parts.iter().any(|(part, _)| *part == name) {
+                zip.write_deflated(name, body.as_bytes()).unwrap();
+            }
         }
         for &(name, body) in extra_parts {
             zip.write_deflated(name, body.as_bytes()).unwrap();
         }
         zip.finish().unwrap()
+    }
+
+    #[test]
+    fn native_xlsx_preserves_struck_runs_in_cell_text() {
+        let rich = r#"<r><t xml:space="preserve">Replace </t></r>
+<r><rPr><strike/></rPr><t>ceiling fan</t></r>
+<r><rPr><strike val="0"/></rPr><t xml:space="preserve"> wall switch</t></r>"#;
+        let sheet = format!(
+            r#"<worksheet xmlns="{S}"><sheetData>
+<row r="1"><c r="A1" t="inlineStr"><is><t>Inline</t></is></c><c r="B1" t="inlineStr"><is><t>Shared</t></is></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is>{rich}</is></c><c r="B2" t="s"><v>0</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><r><rPr><strike val="1"/></rPr><t>Cancelled</t></r></is></c></row>
+</sheetData></worksheet>"#
+        );
+        let strings = format!("<sst xmlns=\"{S}\"><si>{rich}</si></sst>");
+        let rels = format!(
+            r#"<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{R}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"#
+        );
+        let bytes = build_workbook_with_parts(
+            &sheet,
+            &[
+                ("xl/_rels/workbook.xml.rels", &rels),
+                ("xl/sharedStrings.xml", &strings),
+            ],
+        );
+        let mut native = Context::pure().with_compat(weavon_core::CompatMode::Native);
+        let table = read_xlsx_table(&bytes, &mut native).unwrap().unwrap();
+        let body = &table.bodies[0].body;
+        assert_eq!(body.len(), 2);
+        let expected = vec![
+            Inline::Str("Replace".into()),
+            Inline::Space,
+            Inline::Strikeout(text_inlines("ceiling fan")),
+            Inline::Space,
+            Inline::Str("wall".into()),
+            Inline::Space,
+            Inline::Str("switch".into()),
+        ];
+        for cell in &body[0].cells {
+            assert_eq!(cell.content, [Block::Plain(expected.clone())]);
+        }
+        assert_eq!(
+            body[1].cells[0].content,
+            [Block::Plain(vec![Inline::Strikeout(text_inlines(
+                "Cancelled"
+            ))])]
+        );
     }
 
     #[test]
