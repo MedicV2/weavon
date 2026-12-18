@@ -583,3 +583,24 @@ fn tei_formula_keeps_the_tex_unescaped_in_compat_mode() {
         "<p><formula notation=\"TeX\">\\text{\\&quot;{A}} &lt; x &amp; y</formula></p>"
     );
 }
+
+#[test]
+fn jats_citation_ids_remove_one_ref_prefix() {
+    let source =
+        r#"<p><xref ref-type="bibr" rid="ref-survey plain ref-ref-handbook">1–3</xref></p>"#;
+    let parsed = read("jats", source);
+    let [Block::Para(inlines)] = parsed.blocks.as_slice() else {
+        panic!("expected paragraph");
+    };
+    let [Inline::Cite(citations)] = inlines.as_slice() else {
+        panic!("expected citations");
+    };
+    assert_eq!(
+        citations
+            .0
+            .iter()
+            .map(|citation| citation.id.as_str())
+            .collect::<Vec<_>>(),
+        ["survey", "plain", "ref-handbook"]
+    );
+}

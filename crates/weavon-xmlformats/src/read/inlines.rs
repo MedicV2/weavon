@@ -376,7 +376,7 @@ impl<'a> Read<'a, '_> {
             let citations = key
                 .split_whitespace()
                 .map(|id| Citation {
-                    id: weavon_core::shared::text_from(id),
+                    id: weavon_core::shared::text_from(id.strip_prefix("ref-").unwrap_or(id)),
                     prefix: Vec::new(),
                     suffix: Vec::new(),
                     mode: CitationMode::NormalCitation,
