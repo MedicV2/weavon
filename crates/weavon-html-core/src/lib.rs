@@ -40,7 +40,9 @@ use inlines::{
 pub use tables::{
     try_render_plain_cell_fast, try_render_raw_row_fast, try_render_simple_table_fast,
 };
-pub use tags::{write_close, write_open_empty, write_tag_attrs_owned, write_tag_attrs_str};
+pub use tags::{
+    write_attr_name, write_close, write_open_empty, write_tag_attrs_owned, write_tag_attrs_str,
+};
 
 /// Streams highlighted HTML tokens directly into `out`, returning
 /// `(all_printable_ascii, last_newline_pos)`.

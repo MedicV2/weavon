@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Generates `src/option_tests.rs`: unit tests whose expected text and
-warnings come from the Pandoc oracle.
+"""Generates `src/option_tests.rs` and its child modules in
+`src/option_tests/`: unit tests whose expected text and warnings come from
+the Pandoc oracle.
 
 Each test gives document blocks, writer options and a format. The script
 converts the blocks with `pandoc -f json -t FORMAT` and the matching
@@ -30,6 +31,7 @@ Spec = lambda al="AlignDefault": [{"t": al}, {"t": "ColWidthDefault"}]
 def Table(specs, head, bodies, foot=(), caption=()):
     return {"t": "Table", "c": [A, [None, list(caption)], specs, [A, list(head)], bodies, [A, list(foot)]]}
 Body = lambda rows, rh=0, heads=(): [A, rh, list(heads), rows]
+CB = lambda text: {"t": "CodeBlock", "c": [A, text]}
 
 # Each option: (Rust setup line, pandoc arguments).
 def option_code(key, value):
@@ -43,7 +45,7 @@ def option_code(key, value):
     if key == "number_sections":
         return "options.number_sections = true;", ["--number-sections"]
     if key == "number_offset":
-        return (f"options.number_offset = vec!{value};".replace(" ", ""),
+        return (f"options.number_offset = vec![{', '.join(map(str, value))}];",
                 ["--number-offset=" + ",".join(map(str, value))])
     if key == "id_prefix":
         return f"options.identifier_prefix = {json.dumps(value)}.into();", [f"--id-prefix={value}"]
@@ -54,8 +56,8 @@ def option_code(key, value):
     if key == "ascii":
         return "options.prefer_ascii = true;", ["--ascii"]
     if key == "math":
-        rust = {"mathjax": "HtmlMathMethod::MathJax(String::new())",
-                "katex": "HtmlMathMethod::KaTex(String::new())",
+        rust = {"mathjax": "HtmlMathMethod::MathJax(weavon_ast::Text::default())",
+                "katex": "HtmlMathMethod::KaTex(weavon_ast::Text::default())",
                 "webtex": 'HtmlMathMethod::WebTex("https://latex.codecogs.com/png.latex?".into())',
                 "gladtex": "HtmlMathMethod::GladTex"}[value]
         return f"options.html_math_method = {rust};", [f"--math-method={value}"]
@@ -195,8 +197,77 @@ REVIEW = [
     ("f13_level_in_a_figure_and_lists", [H(1, "", [S("a")]), {"t": "Figure", "c": [A, [None, []], [H(2, "", [S("f")])]]}, {"t": "DefinitionList", "c": [[[S("t")], [[H0]]]]}], {"number_sections": True}, "html"),
     ("f13_level_in_a_list", [H(1, "", [S("a")]), {"t": "BulletList", "c": [[H0]]}], {"number_sections": True}, "html"),
     ("f13_numbers_count_from_the_smallest_level", [H(1, "", [S("a")]), H(0, "", [S("b")]), H(1, "", [S("c")]), {"t": "BlockQuote", "c": [H(-1, "", [S("q")])]}], {"number_sections": True}, "html"),
+    ("code_text_takes_no_width_after_a_cell_tag", [Table([Spec()], [], [Body([Row(Cell([CB("ab")], attr=["x" * 37, [], [["role", "v"]]]))])])], {}, "html"),
+    ("code_text_takes_no_width_after_a_cell_tag_on_many_lines", [Table([Spec()], [], [Body([Row(Cell([CB("ab\ncd")], attr=["x" * 39, [], [["role", "v"]]]))])])], {}, "html"),
+    ("code_text_takes_no_width_before_a_second_block_html4", [Table([Spec()], [], [Body([Row(Cell([CB("a < b\n\n c"), CB("x")], attr=["id_1a", ["smallcaps", "q1"], [["role", "v"]]], al="AlignCenter"))])])], {}, "html4"),
 ]
 
+
+Note = lambda *b: {"t": "Note", "c": list(b)}
+Code = lambda attr, text: {"t": "Code", "c": [attr, text]}
+DUP = lambda key: ["", [], [[key, "1"], [key, "2"]]]
+F = lambda kind, *content: {"t": kind, "c": list(content)}
+Math = lambda kind, tex: {"t": "Math", "c": [{"t": kind}, tex]}
+Cite = lambda key, *x: {"t": "Cite", "c": [[{"citationId": key, "citationPrefix": [], "citationSuffix": [], "citationMode": {"t": "NormalCitation"}, "citationNoteNum": 0, "citationHash": 0}], list(x)]}
+W = ["w", ["c"], [["wrapper", "1"], ["data-k", "v"]]]
+COL = ["", ["column"], [["wrapper", "1"]]]
+SW = ["", ["section"], [["wrapper", "1"]]]
+CELL = ["", ["cell"], [["wrapper", "1"]]]
+BQ = lambda *b: F("BlockQuote", *b)
+ISSUES = [
+    ("i_html_07_a_deep_heading_gets_a_long_number", [H(1, "", [S("a")]), H(200, "", [S("b")]), H(1, "", [S("c")]), H(150, "", [S("d")])], {"number_sections": True}, "html"),
+    ("i_html_07_a_deep_heading_counts_from_the_offsets", [H(300, "", [S("a")]), H(2, "", [S("b")])], {"number_sections": True, "number_offset": [2, 0, -1]}, "html4"),
+    ("i_html_09_breaks_at_one_space_in_a_name", [Pa(Span(["", [], [["a b", "v w"], [" c", "v"], ["d ", "v"], ["e  f g", "v"]]], *X))], {"columns": 1}, "html"),
+    ("i_html_09_breaks_at_one_space_in_a_name_html4", [Pa(Span(["", [], [["a b", "v w"], [" c", "v"], ["d ", "v"], ["e  f g", "v"]]], *X))], {"columns": 1}, "html4"),
+    ("i_html_09_a_first_space_joins_the_space_before_the_name", [Pa(Span(["", [], [[" a", "v"]]], *X))], {}, "html4"),
+    ("i_html_09_breaks_in_a_heading_name", [H(1, "", [S("h")], kv=[["a b", "v"]])], {"columns": 1}, "html"),
+    ("i_html_12_csl_no_emph_style_in_a_link", [Pa(Link(A, [Span(["", ["csl-no-emph"], [["style", "s"]]], *X)], "u"))], {}, "html"),
+    ("i_html_12_csl_no_strong_style_in_a_mark", [Pa(Span(["", ["mark"], []], Span(["", ["csl-no-strong"], [["style", "s"]]], *X)))], {}, "html"),
+    ("i_html_12_csl_no_smallcaps_style_in_small_caps", [Pa({"t": "SmallCaps", "c": [Span(["", ["csl-no-smallcaps"], [["style", "s"]]], *X)]})], {}, "html"),
+    ("i_html_13_warnings_of_a_note_in_a_note", [Pa(Note(Pa(Note(Pa(Code(DUP("k"), "c"))))))], {}, "html"),
+    ("i_html_13_warnings_of_a_note_in_a_note_html4", [Pa(Note(Pa(Note(Pa(Code(DUP("k"), "c"))))))], {}, "html4"),
+    ("i_html_18_span_then_code", [Pa(Span(DUP("a"), *X), Code(DUP("b"), "c"))], {}, "html"),
+    ("i_html_18_span_in_a_link_then_span", [Pa(Link(DUP("a"), [Span(DUP("b"), *X)], "u"), Span(DUP("c"), *X))], {}, "html"),
+    ("i_html_18_image_then_span", [Pa(Img(DUP("a"), X), Span(DUP("b"), *X))], {}, "html"),
+    ("i_html_18_note_then_span", [Pa(Note(Pa(Span(DUP("a"), *X))), Span(DUP("b"), *X))], {}, "html"),
+    ("i_html_18_figure_warnings_come_before_the_content_warnings", [F("Figure", DUP("style"), [None, [PL(Span(DUP("lang"), S("c")))]], [F("CodeBlock", DUP("title"), "x")])], {}, "html"),
+    ("i_html_18_wrapper_warnings_come_after_the_block_warnings", [Div(["", ["k"], [["wrapper", "1"], ["data-z", "1"], ["data-z", "2"]]], BQ(Pa(Span(DUP("title"), S("s")))))], {}, "html4"),
+    ("i_html_18_warnings_of_nested_wrappers_come_from_the_inside_out", [Div(["", [], [["wrapper", "1"], ["data-a", "1"], ["data-a", "2"]]], Div(["", [], [["wrapper", "1"], ["data-b", "1"], ["data-b", "2"]]], F("CodeBlock", DUP("title"), "x")))], {}, "html"),
+    ("i_html_18_cell_warnings_come_after_the_content_warnings", [Table([Spec(), Spec()], [], [Body([Row(Cell([Pa(Span(DUP("title"), S("s")))], attr=DUP("lang")), Cell([Pa(Code(DUP("data-z"), "c"))], attr=DUP("role")))])])], {}, "html"),
+    ("i_html_18_head_cell_warnings_come_after_the_content_warnings_html4", [Table([Spec("AlignCenter")], [Row(Cell([PL(Span(DUP("title"), S("s")))], attr=["x", ["k"], [["lang", "1"], ["lang", "2"]]]), attr=DUP("data-r"))], [Body([])])], {}, "html4"),
+    ("i_html_29_wrapper_attributes_on_formatting", [Div(W, PL(F("Emph", S("e")), SP, F("Strong", S("s")), F("Underline", S("u")), F("Strikeout", S("d")), {"t": "SoftBreak"}, F("Superscript", S("p")), F("Subscript", S("b")), F("SmallCaps", S("c")), S("t"), {"t": "LineBreak"}, {"t": "RawInline", "c": ["html", "<b>"]}))], {}, "html"),
+    ("i_html_29_wrapper_attributes_on_code_and_math", [Div(W, PL(Code(["", ["x"], [["k", "1"], ["k", "2"]]], "c"), Code(["", ["variable"], []], "v"), Code(["", ["python"], []], "a = 1"), Math("InlineMath", "x"), Math("DisplayMath", "y")))], {}, "html"),
+    ("i_html_29_wrapper_attributes_on_links_notes_and_media", [Div(W, PL(Link(["", [], [["k", "1"]]], [S("l")], "u"), Img(A, [S("i")]), Img(["", [], [["k", "1"]]], [S("v")], "v.mp4"), Note(Pa(F("Emph", S("n"))))))], {}, "html"),
+    ("i_html_29_wrapper_attributes_on_spans_and_quotes", [Div(W, PL(Span(["", ["mark"], []], S("m")), Span(["", ["csl-no-emph"], []], S("y")), Span(["s", [], [["k", "1"]]], S("z")), Cite("k", S("c")), F("Quoted", {"t": "DoubleQuote"}, [F("Emph", S("q")), S("x"), F("Quoted", {"t": "SingleQuote"}, [F("Strong", S("r"))])])))], {}, "html"),
+    ("i_html_29_wrapper_attributes_on_q_tags_and_references", [Div(W, PL(F("Quoted", {"t": "DoubleQuote"}, [F("Emph", S("q"))]), Link(["", ["k"], []], [S("me@x.org")], "mailto:me@x.org")))], {"q_tags": True, "email": "references"}, "html"),
+    ("i_html_29_wrapper_attributes_on_mathjax", [Div(W, PL(Math("InlineMath", "x")))], {"math": "mathjax"}, "html"),
+    ("i_html_29_wrapper_attributes_on_katex", [Div(W, PL(Math("DisplayMath", "x")))], {"math": "katex"}, "html"),
+    ("i_html_29_wrapper_attributes_on_webtex", [Div(W, PL(Math("InlineMath", "x")))], {"math": "webtex"}, "html"),
+    ("i_html_29_wrapper_attributes_on_gladtex", [Div(W, PL(Math("InlineMath", "x")))], {"math": "gladtex"}, "html"),
+    ("i_html_29_wrapper_attributes_on_formatting_html4", [Div(W, PL(F("Emph", S("e")), Span(["", [], [["k", "1"]]], S("s")), {"t": "LineBreak"}))], {}, "html4"),
+    ("i_html_29_wrapper_attributes_on_a_csl_entry_paragraph", [Div(["", ["csl-entry"], []], Div(W, Pa(F("Emph", S("e")), S("t"))))], {}, "html"),
+    ("i_html_31_notes_after_a_column_wrapper", [Div(COL, H(1, "", [S("h"), note("n")]), Pa(S("p")))], {"refloc": "block"}, "html"),
+    ("i_html_31_notes_after_a_column_wrapper_with_section_divs", [Div(COL, H(1, "", [S("h"), note("n")]), Pa(S("p"))), Pa(S("a"), note("m"))], {"refloc": "block", "section_divs": True}, "html"),
+    ("i_html_31_section_notes_take_the_wrapper_attributes", [Div(COL, H(1, "", [S("h"), note("n")]), Pa(S("p")))], {"refloc": "section"}, "html"),
+    ("i_html_31_notes_of_a_nested_section_take_the_wrapper_attributes", [Div(["", ["cell"], [["wrapper", "1"]]], H(1, "", [S("h"), note("n")]), H(2, "", [S("s")]), Pa(S("p"), note("o")))], {"refloc": "block"}, "html"),
+    ("i_html_31_a_section_wrapper_keeps_its_notes_to_the_end", [Div(["", ["section"], [["wrapper", "1"]]], Pa(S("p"), note("n"))), Pa(S("a"))], {"refloc": "block"}, "html"),
+    ("i_html_31_a_section_wrapper_writes_its_block_at_its_own_level", [Div(SW, BQ(Pa(S("p"), note("n")), Pa(S("q"), note("m")))), Pa(S("a"))], {"refloc": "block"}, "html"),
+    ("i_html_31_the_outer_wrapper_sets_the_level", [Div(SW, Div(CELL, BQ(Pa(S("p"), note("n"))))), Div(CELL, Div(SW, BQ(Pa(S("q"), note("m"))))), Pa(S("a"))], {"refloc": "block"}, "html"),
+    ("i_html_31_a_cell_wrapper_writes_its_block_at_its_own_level", [Div(CELL, BQ(Div(["", ["section"], []], Pa(S("p"), note("n"))), Pa(S("q")))), Pa(S("a"))], {"refloc": "block", "section_divs": True}, "html"),
+    ("i_html_31_notes_in_items_and_cells_of_a_section_wrapper", [Div(SW, F("BulletList", [PL(S("p"), note("n"))], [PL(S("q"))])), Div(SW, F("DefinitionList", [[S("t")], [[PL(S("d"), note("m"))]]])), Div(SW, Table([Spec()], [], [Body([Row(Cell([PL(S("c"), note("o"))]))])])), Pa(S("a"))], {"refloc": "block"}, "html"),
+    ("i_html_31_a_note_in_a_note_of_a_section_wrapper_html4", [Div(SW, Pa(S("p"), Note(Pa(S("x"), note("y")), Pa(S("z"))))), Pa(S("a"))], {"refloc": "block"}, "html4"),
+    ("i_html_31_notes_after_the_heading_of_a_section_div_in_a_section_wrapper", [Div(SW, BQ(Div(["d", ["section"], []], H(1, "", [S("h"), note("n")]), Pa(S("p"), note("o"))))), Pa(S("a"))], {"refloc": "block"}, "html"),
+    ("i_html_33_notes_after_the_section_of_a_cell_wrapper", [Div(["", ["cell"], [["wrapper", "1"]]], H(1, "", [Note(PL())]))], {"refloc": "block", "section_divs": True}, "html"),
+    ("i_html_32_text_warnings_come_before_heading_warnings", [H(1, "", [Span(DUP("r"), *X)], kv=[["k", "v"], ["k", "w"]])], {}, "html"),
+    ("i_html_32_text_warnings_come_before_heading_warnings_html4", [H(1, "", [Span(DUP("r"), *X)], kv=[["k", "v"], ["k", "w"]])], {}, "html4"),
+    ("i_html_32_text_warnings_come_before_section_warnings", [H(2, "h", [Span(DUP("r"), *X)], kv=[["k", "v"], ["k", "w"]]), Pa(Span(DUP("p"), *X))], {"section_divs": True, "number_sections": True}, "html"),
+    ("i_html_24_figure_in_a_definition_list", [{"t": "DefinitionList", "c": [[[S("t")], [[{"t": "Figure", "c": [DUP("role"), [None, []], [PL(*X)]]}]]]]}], {}, "html"),
+    ("i_html_24_code_in_an_image_description", [Pa(Img(A, [Code(DUP("data-x"), "c")]))], {}, "html"),
+    ("i_html_24_reduced_tree_45", [Pa(Note(Pa(Note({"t": "LineBlock", "c": [[Code(["1a", [], [["role", "50%"], ["role", "v"]]], "c")]]}))))], {"columns": 40}, "html"),
+    ("i_html_24_reduced_tree_277", [Pa(Note(Pa(Note(Pa(Code(["x y", [], [["data-x", "10"], ["data-x", "50%"]]], "c")))),
+        Table([Spec("AlignRight")], [Row(Cell([PL(Code(["i", [], [["title", "2in"], ["title", "v"]]], "a b"))], 2, 1, al="AlignLeft"), Cell([], 1, 2, al="AlignCenter"))],
+              [Body([Row()], heads=[Row()])])))], {"wrap": "preserve"}, "html"),
+]
 
 def rust_string(text):
     """A Rust string literal; invisible and format characters are escapes."""
@@ -227,56 +298,71 @@ def wrap_tests():
     return out
 
 
-def main():
-    out = [
-        "//! Unit tests with expected texts and warnings from Pandoc 3.14.",
-        "//! Generated by `tools/oracle_tests.py`. Do not edit.",
-        "",
-        "use super::*;",
-        "",
-        "fn check(doc: &str, options: &WriterOptions, version: Version, expected: &str, warnings: &[&str]) {",
-        "    let doc = weavon_ast::json::from_json(doc).unwrap();",
-        "    let mut context = Context::pure();",
-        "    let output = write(&doc, options, &mut context, version).unwrap();",
-        "    // The program adds the final newline of the oracle output.",
-        "    assert_eq!(output, expected.strip_suffix('\\n').unwrap_or(expected));",
-        "    let log: Vec<String> = context",
-        "        .log()",
-        "        .iter()",
-        "        .filter(|message| message.level() <= context.state.verbosity)",
-        "        .map(LogMessage::render)",
-        "        .collect();",
-        "    assert_eq!(log, warnings);",
+ROOT = """//! Unit tests with expected texts and warnings from <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
+//! Generated by `tools/oracle_tests.py`. Do not edit.
+
+use super::*;
+
+fn check(doc: &str, options: &WriterOptions, version: Version, expected: &str, warnings: &[&str]) {
+    let doc = weavon_ast::json::from_json(doc).unwrap();
+    let mut context = Context::pure();
+    let output = write(&doc, options, &mut context, version).unwrap();
+    // The program adds the final newline of the oracle output.
+    assert_eq!(output, expected.strip_suffix('\\n').unwrap_or(expected));
+    let log: Vec<weavon_ast::Text> = context
+        .log()
+        .iter()
+        .filter(|message| message.level() <= context.state.verbosity)
+        .map(LogMessage::render)
+        .collect();
+    assert_eq!(log, warnings);
+}
+"""
+
+
+def oracle_test(name, blocks, opts, fmt):
+    setup, args = [], []
+    for key, value in opts.items():
+        line, extra = option_code(key, value)
+        setup.append(line)
+        args += extra
+    target = fmt + opts.get("ext", "")
+    doc = json.dumps({"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": blocks}, ensure_ascii=True)
+    r = subprocess.run([P, "-f", "json", "-t", target, *args], input=doc.encode(), capture_output=True, check=True)
+    expected = r.stdout.decode()
+    warnings = [line + "\n" for line in r.stderr.decode().splitlines() if line.startswith("[WARNING]")]
+    version = "Version::Html4" if fmt == "html4" else "Version::Html5"
+    mutable = "mut " if setup else ""
+    return [
+        "#[test]",
+        f"fn {name}() {{",
+        f"    let {mutable}options = WriterOptions::default();",
+        *("    " + line for line in setup),
+        f'    let doc = r###"{doc}"###;',
+        f"    let expected = {rust_string(expected)};",
+        "    let warnings: &[&str] = &[" + ", ".join(rust_string(w) for w in warnings) + "];",
+        f"    check(doc, &options, {version}, expected, warnings);",
         "}",
         "",
     ]
-    for name, blocks, opts, fmt in OLD + REVIEW + wrap_tests():
-        setup, args = [], []
-        for key, value in opts.items():
-            line, extra = option_code(key, value)
-            setup.append(line)
-            args += extra
-        target = fmt + opts.get("ext", "")
-        doc = json.dumps({"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": blocks}, ensure_ascii=True)
-        r = subprocess.run([P, "-f", "json", "-t", target, *args], input=doc.encode(), capture_output=True, check=True)
-        expected = r.stdout.decode()
-        warnings = [line + "\n" for line in r.stderr.decode().splitlines() if line.startswith("[WARNING]")]
-        version = "Version::Html4" if fmt == "html4" else "Version::Html5"
-        out.append("#[test]")
-        out.append(f"fn {name}() {{")
-        mutable = "mut " if setup else ""
-        out.append(f"    let {mutable}options = WriterOptions::default();")
-        out += ["    " + line for line in setup]
-        out.append(f'    let doc = r###"{doc}"###;')
-        out.append(f"    let expected = {rust_string(expected)};")
-        out.append("    let warnings: &[&str] = &[" + ", ".join(rust_string(w) for w in warnings) + "];")
-        out.append(f"    check(doc, &options, {version}, expected, warnings);")
-        out.append("}")
-        out.append("")
-    path = os.path.join(os.path.dirname(__file__), "..", "src", "option_tests.rs")
-    with open(path, "w") as f:
-        f.write("\n".join(out))
-    print(len(OLD + REVIEW + wrap_tests()), "tests")
+
+
+def main():
+    groups = {"options": OLD, "regression": REVIEW, "wrap": wrap_tests(), "issue": ISSUES}
+    src = os.path.join(os.path.dirname(__file__), "..", "src")
+    root, paths = ROOT, [os.path.join(src, "option_tests.rs")]
+    for group, cases in groups.items():
+        root += f'\n#[path = "option_tests/{group}_tests.rs"]\nmod {group}_tests;'
+        lines = ["use super::*;", ""]
+        for case in cases:
+            lines += oracle_test(*case)
+        paths.append(os.path.join(src, "option_tests", f"{group}_tests.rs"))
+        with open(paths[-1], "w") as f:
+            f.write("\n".join(lines))
+    with open(paths[0], "w") as f:
+        f.write(root + "\n")
+    subprocess.run(["rustfmt", "--edition", "2024", *paths], check=True)
+    print(sum(map(len, groups.values())), "tests")
 
 
 if __name__ == "__main__":

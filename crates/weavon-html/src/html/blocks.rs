@@ -45,10 +45,7 @@ impl Html<'_> {
             }
             first = false;
             self.block_with(block, depth, extra.to_vec())?;
-            // Outside the section path too, a section div writes the pending notes after it.
-            if self.block_level == 1 && matches!(block, Block::Div(b) if b.0.has_class("section")) {
-                self.flush_notes(ReferenceLocation::EndOfBlock, "")?;
-            }
+            self.flush_after_block(is_section_div(block), &[])?;
         }
         Ok(())
     }
@@ -220,23 +217,39 @@ impl Html<'_> {
         self.block_with(block, depth, Attrs::new())
     }
 
-    /// Writes a block. `extra` are attributes after the own attributes of
-    /// its outer element; a block without an element drops them.
+    /// Writes a block of a list of blocks. `extra` are attributes after the
+    /// own attributes of its outer element; a block without an element drops
+    /// them.
     pub(super) fn block_with(&mut self, block: &Block, depth: usize, extra: Attrs) -> Result<()> {
         let depth = self.enter(depth)?;
-        // `div` counts its own level.
-        let container = !matches!(block, Block::Div(..));
-        self.block_level += usize::from(container);
-        let result = self.render_block(block, depth, extra);
-        self.block_level -= usize::from(container);
-        result
+        self.with_level(!is_section_div(block), |w| {
+            w.block_at_level(block, depth, extra)
+        })
     }
 
-    /// Writes a block; `block_with` keeps the level count.
-    fn render_block(&mut self, block: &Block, depth: usize, extra: Attrs) -> Result<()> {
+    pub(super) fn with_level(
+        &mut self,
+        adds_level: bool,
+        write: impl FnOnce(&mut Self) -> Result<()>,
+    ) -> Result<()> {
+        let step = usize::from(adds_level);
+        self.block_level += step;
+        let written = write(self);
+        self.block_level -= step;
+        written
+    }
+
+    pub(super) fn block_at_level(
+        &mut self,
+        block: &Block,
+        depth: usize,
+        extra: Attrs,
+    ) -> Result<()> {
         match block {
-            Block::Plain(inlines) => self.inlines(inlines, depth)?,
-            Block::Para(inlines) if self.plain_paragraphs => self.inlines(inlines, depth)?,
+            Block::Plain(inlines) => self.inlines_with(inlines, depth, &extra)?,
+            Block::Para(inlines) if self.plain_paragraphs => {
+                self.inlines_with(inlines, depth, &extra)?
+            }
             Block::Para(inlines) => {
                 if extra.is_empty() {
                     self.out.text_sized("<p>", 3);
@@ -263,7 +276,7 @@ impl Html<'_> {
                         blocks.as_slice()
                 {
                     self.push_incremental(!self.incremental);
-                    let result = self.render_block(list, depth, extra);
+                    let result = self.block_at_level(list, depth, extra);
                     self.pop_incremental();
                     return result;
                 }
@@ -369,9 +382,7 @@ impl Html<'_> {
         } else {
             vec![("class".to_owned(), "float".to_owned())]
         };
-        // The attributes come after the content in Pandoc, and so do their warnings.
-        let (own, later) = self.warn_later(|w| w.attrs(attr));
-        attrs.extend(own);
+        attrs.extend(self.attrs(attr));
         attrs.extend(extra);
         let name = if self.html5() { "figure" } else { "div" };
         self.block_element(name, &attrs, |w| {
@@ -390,9 +401,7 @@ impl Html<'_> {
                 }
             }
             Ok(())
-        })?;
-        self.report_later(later);
-        Ok(())
+        })
     }
 
     fn caption_repeats_alt(&self, caption: &Caption, content: &[Block]) -> bool {
@@ -408,6 +417,10 @@ impl Html<'_> {
             .map_or_else(|| stringify(alt), Text::new);
         shown_alt == stringify_blocks(&caption.long)
     }
+}
+
+fn is_section_div(block: &Block) -> bool {
+    matches!(block, Block::Div(b) if b.0.has_class("section"))
 }
 
 /// Returns the smallest heading level in the document, if there is a heading.

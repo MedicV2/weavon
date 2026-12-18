@@ -68,6 +68,39 @@
    "length": 388
   },
   {
+   "id": "email attributes as written html",
+   "format": "html",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Link\", \"c\": [[\"i\\n\", [\"\", \"c\", \"c\", \"a\\\"<\"], [[\"k\", \"1\"], [\"k\", \"v\\\\w\\r'>\"], [\"\", \"e\"], [\"a\\nb'\", \"x\"]]], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}]}]}",
+   "template": null,
+   "sha256": "6cedab5f113cee5b2660cb9c6a6279cbfd24247bf4347094afeb297f6accab0e",
+   "length": 414
+  },
+  {
+   "id": "email number identifier html",
+   "format": "html",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Link\", \"c\": [[\"1a\", [\"c\"], [[\"k\", \"1\"]]], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}]}]}",
+   "template": null,
+   "sha256": "bbeb2e089762a9764b6db137860c25da33fd9749e302ce1b2c06509a8c836dae",
+   "length": 363
+  },
+  {
+   "id": "email in a wrapper div html",
+   "format": "html",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Div\", \"c\": [[\"w\", [\"c\"], [[\"wrapper\", \"1\"], [\"data-k\", \"v\"]]], [{\"t\": \"Plain\", \"c\": [{\"t\": \"Link\", \"c\": [[\"\", [], []], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}, {\"t\": \"Link\", \"c\": [[\"\", [\"e\"], []], [{\"t\": \"Str\", \"c\": \"x\"}], [\"mailto:x@y.z\", \"\"]]}]}]]}]}",
+   "template": null,
+   "sha256": "3cd20e4816d278bf2afb45e4d05e6153f775c60adcb67d4fcaa073c77345732b",
+   "length": 770
+  },
+  {
    "id": "katex https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/ html",
    "format": "html",
    "opts": {
@@ -160,6 +193,39 @@
    "template": null,
    "sha256": "21453fdb8f96a3be7cf5cd0d4786bceabb68075ac927d916d282d75e9b9598a0",
    "length": 388
+  },
+  {
+   "id": "email attributes as written html4",
+   "format": "html4",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Link\", \"c\": [[\"i\\n\", [\"\", \"c\", \"c\", \"a\\\"<\"], [[\"k\", \"1\"], [\"k\", \"v\\\\w\\r'>\"], [\"\", \"e\"], [\"a\\nb'\", \"x\"]]], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}]}]}",
+   "template": null,
+   "sha256": "6cedab5f113cee5b2660cb9c6a6279cbfd24247bf4347094afeb297f6accab0e",
+   "length": 414
+  },
+  {
+   "id": "email number identifier html4",
+   "format": "html4",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Para\", \"c\": [{\"t\": \"Link\", \"c\": [[\"1a\", [\"c\"], [[\"k\", \"1\"]]], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}]}]}",
+   "template": null,
+   "sha256": "0e29cda002669f548994eaf760102131cdf583e3d4cfd358dc3c0b2da452398c",
+   "length": 366
+  },
+  {
+   "id": "email in a wrapper div html4",
+   "format": "html4",
+   "opts": {
+    "email": "javascript"
+   },
+   "doc": "{\"pandoc-api-version\": [1, 23, 1, 2], \"meta\": {}, \"blocks\": [{\"t\": \"Div\", \"c\": [[\"w\", [\"c\"], [[\"wrapper\", \"1\"], [\"data-k\", \"v\"]]], [{\"t\": \"Plain\", \"c\": [{\"t\": \"Link\", \"c\": [[\"\", [], []], [{\"t\": \"Str\", \"c\": \"m\"}], [\"mailto:m@x.org\", \"\"]]}, {\"t\": \"Link\", \"c\": [[\"\", [\"e\"], []], [{\"t\": \"Str\", \"c\": \"x\"}], [\"mailto:x@y.z\", \"\"]]}]}]]}]}",
+   "template": null,
+   "sha256": "3cd20e4816d278bf2afb45e4d05e6153f775c60adcb67d4fcaa073c77345732b",
+   "length": 770
   },
   {
    "id": "katex https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/ html4",

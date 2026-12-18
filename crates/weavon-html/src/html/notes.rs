@@ -4,18 +4,26 @@ use weavon_html_core::fmt_prefixed_usize;
 impl Html<'_> {
     /// Writes a newline and the notes that are not yet in the output, as a
     /// notes section, when there are such notes. `kind` gives the class and
-    /// the element. A non-empty `extra_id` is a second `id` attribute, as
-    /// Pandoc writes after a heading.
-    pub(super) fn end_notes(&mut self, kind: ReferenceLocation, extra_id: &str) -> Result<()> {
+    /// the element. `trailing` are attributes after the own attributes of the
+    /// notes section, as Pandoc adds those of a heading or a wrapper div.
+    pub(super) fn end_notes(
+        &mut self,
+        kind: ReferenceLocation,
+        trailing: &[(String, String)],
+    ) -> Result<()> {
         if self.notes.len() > self.pending_from {
             self.out.newline();
-            self.footnote_section(kind, extra_id)?;
+            self.footnote_section(kind, trailing)?;
         }
         Ok(())
     }
 
     /// Writes the notes that are not yet in the output, as a notes section.
-    fn footnote_section(&mut self, kind: ReferenceLocation, extra_id: &str) -> Result<()> {
+    fn footnote_section(
+        &mut self,
+        kind: ReferenceLocation,
+        trailing: &[(String, String)],
+    ) -> Result<()> {
         let first = self.pending_from;
         let count = self.notes.len() - first;
         self.pending_from = self.notes.len();
@@ -77,15 +85,11 @@ impl Html<'_> {
                 ("class".to_owned(), class),
                 ("role".to_owned(), role.to_owned()),
             ];
-            if !extra_id.is_empty() {
-                attrs.push(("id".to_owned(), self.prefixed(extra_id)));
-            }
+            attrs.extend_from_slice(trailing);
             (name, attrs)
         } else {
             let mut attrs = vec![("class".to_owned(), class)];
-            if !extra_id.is_empty() {
-                attrs.push(("id".to_owned(), self.prefixed(extra_id)));
-            }
+            attrs.extend_from_slice(trailing);
             ("div", attrs)
         };
         let ol_attrs = if start > 1 {
@@ -166,8 +170,9 @@ impl Html<'_> {
     pub(super) fn flush_leaf_section_notes<B: Borrow<Block>>(
         &mut self,
         children: &[B],
+        extra: &[(String, String)],
     ) -> Result<()> {
-        self.flush_section_notes(children, |writer| {
+        self.flush_section_notes(children, extra, |writer| {
             children
                 .iter()
                 .any(|b| writer.section_level(b.borrow()).is_some())
@@ -177,13 +182,18 @@ impl Html<'_> {
     /// As `flush_leaf_section_notes`, for a section outside the section path:
     /// there, only a div with the class `section` first, or a div that holds
     /// one, is a subsection.
-    pub(super) fn flush_loose_section_notes(&mut self, children: &[Block]) -> Result<()> {
-        self.flush_section_notes(children, |_| holds_a_section_div(children))
+    pub(super) fn flush_loose_section_notes(
+        &mut self,
+        children: &[Block],
+        extra: &[(String, String)],
+    ) -> Result<()> {
+        self.flush_section_notes(children, extra, |_| holds_a_section_div(children))
     }
 
     fn flush_section_notes<B: Borrow<Block>>(
         &mut self,
         children: &[B],
+        extra: &[(String, String)],
         has_subsection: impl FnOnce(&Self) -> bool,
     ) -> Result<()> {
         if self.reference_location() != ReferenceLocation::EndOfSection {
@@ -194,7 +204,23 @@ impl Html<'_> {
             self.drop_pending_notes();
             return Ok(());
         }
-        self.flush_notes(ReferenceLocation::EndOfSection, "")
+        self.flush_notes(ReferenceLocation::EndOfSection, extra)
+    }
+
+    pub(super) fn flush_after_block(
+        &mut self,
+        is_section: bool,
+        extra: &[(String, String)],
+    ) -> Result<()> {
+        if (self.block_level == 0 && !is_section) || (self.block_level == 1 && is_section) {
+            return self.flush_notes(ReferenceLocation::EndOfBlock, extra);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn lone_plain(&mut self, inlines: &[Inline], depth: usize) -> Result<()> {
+        self.with_level(true, |w| w.inlines(inlines, depth))?;
+        self.flush_after_block(false, &[])
     }
 
     /// Writes the pending notes when the reference location is `location`.
@@ -202,12 +228,31 @@ impl Html<'_> {
     pub(super) fn flush_notes(
         &mut self,
         location: ReferenceLocation,
-        extra_id: &str,
+        trailing: &[(String, String)],
     ) -> Result<()> {
         if self.reference_location() != location {
             return Ok(());
         }
-        self.end_notes(location, extra_id)
+        self.end_notes(location, trailing)
+    }
+
+    pub(super) fn flush_heading_notes(
+        &mut self,
+        id: &str,
+        extra: &[(String, String)],
+    ) -> Result<()> {
+        if self.block_level != 0
+            || self.reference_location() != ReferenceLocation::EndOfBlock
+            || self.notes.len() <= self.pending_from
+        {
+            return Ok(());
+        }
+        let mut trailing = Attrs::new();
+        if !id.is_empty() {
+            trailing.push(("id".to_owned(), self.prefixed(id)));
+        }
+        trailing.extend_from_slice(extra);
+        self.end_notes(ReferenceLocation::EndOfBlock, &trailing)
     }
 
     /// Records a note and adds it to the pending notes, and writes its
@@ -355,6 +400,7 @@ impl Html<'_> {
             && !self.revealjs()
             && !self.obfuscating
             && self.options.identifier_prefix.is_empty()
+            && self.trailing.is_empty()
         {
             weavon_html_core::write_note_ref_html5_fast(&mut self.out, number);
             return;

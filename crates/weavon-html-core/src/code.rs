@@ -10,10 +10,7 @@ pub fn write_plain_code_block_fast(
     wraps: bool,
     _limit: usize,
 ) {
-    let buffered_open = match class {
-        Some(c) => !wraps && is_plain_attr_val(c),
-        None => true,
-    };
+    let buffered_open = !wraps && class.is_none_or(is_plain_attr_val);
     if !code.is_empty() {
         code_buf.clear();
         code_buf.reserve(code.len() + 48);

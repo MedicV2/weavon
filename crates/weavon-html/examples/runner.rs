@@ -45,9 +45,11 @@ fn options(fmt: &str, opts: &Value) -> Result<WriterOptions, String> {
     options.html_q_tags = get("q_tags").and_then(Value::as_bool).unwrap_or(false);
     options.prefer_ascii = get("ascii").and_then(Value::as_bool).unwrap_or(false);
     options.incremental = get("incremental").and_then(Value::as_bool).unwrap_or(false);
-    if get("email").and_then(Value::as_str) == Some("references") {
-        options.email_obfuscation = ObfuscationMethod::ReferenceObfuscation;
-    }
+    options.email_obfuscation = match get("email").and_then(Value::as_str) {
+        Some("references") => ObfuscationMethod::ReferenceObfuscation,
+        Some("javascript") => ObfuscationMethod::JavascriptObfuscation,
+        _ => ObfuscationMethod::NoObfuscation,
+    };
     if let Some(location) = get("refloc").and_then(Value::as_str) {
         options.reference_location = match location {
             "block" => ReferenceLocation::EndOfBlock,

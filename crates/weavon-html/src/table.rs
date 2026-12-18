@@ -655,10 +655,7 @@ impl Html<'_> {
                 .text_sized_space(if is_th { "<th" } else { "<td" }, 3);
             self.out.text_sized(frag, frag.len());
         }
-        self.block_level += 1;
-        let res = self.inlines(inlines, cell_depth);
-        self.block_level -= 1;
-        res?;
+        self.lone_plain(inlines, cell_depth)?;
         self.out.text_sized(close_tag, 5);
         Ok(())
     }
@@ -754,10 +751,7 @@ impl Html<'_> {
                 && self.slides.is_none()
             {
                 let cell_depth = self.enter(depth)?;
-                self.block_level += 1;
-                let res = self.inlines(inlines, cell_depth);
-                self.block_level -= 1;
-                res?;
+                self.lone_plain(inlines, cell_depth)?;
             } else {
                 self.blocks(content, depth)?;
             }
@@ -799,8 +793,11 @@ impl Html<'_> {
             }
         }
         let cell_attr = Attr::new(attr.id.clone(), attr.classes.clone(), pairs);
-        attrs.extend(self.attrs(&cell_attr));
+        // Pandoc computes the attributes of a cell after its content.
+        let (cell_attrs, later) = self.warn_later(|w| w.attrs(&cell_attr));
+        attrs.extend(cell_attrs);
         self.inline_element(name, &attrs, |w| w.blocks(content, depth))?;
+        self.report_later(later);
         Ok(())
     }
 }

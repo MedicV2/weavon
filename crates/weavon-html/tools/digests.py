@@ -40,8 +40,8 @@ MATH = [{"t": "Para", "c": [s("Then"), {"t": "Space"}, {"t": "Math", "c": [{"t":
 PROBE = "[$math$]"
 
 
-def email_link(label, address, classes=None, identifier=""):
-    return {"t": "Link", "c": [[identifier, classes or [], []], label, ["mailto:" + address, ""]]}
+def email_link(label, address, classes=None, identifier="", pairs=None):
+    return {"t": "Link", "c": [[identifier, classes or [], pairs or []], label, ["mailto:" + address, ""]]}
 
 
 EMAIL_CASES = {
@@ -53,6 +53,15 @@ EMAIL_CASES = {
     )]}],
     "heading": [{"t": "Header", "c": [1, ["foobar.com", [], []], [
         email_link([s("foo@bar.com")], "foo@bar.com", ["email"])
+    ]]}],
+    "attributes as written": [{"t": "Para", "c": [email_link(
+        [s("m")], "m@x.org", ["", "c", "c", "a\"<"], "i\n",
+        [["k", "1"], ["k", "v\\w\r'>"], ["", "e"], ["a\nb'", "x"]]
+    )]}],
+    "number identifier": [{"t": "Para", "c": [email_link([s("m")], "m@x.org", ["c"], "1a", [["k", "1"]])]}],
+    # I-HTML-29: the script and the `noscript` element take the attributes of a wrapper div.
+    "in a wrapper div": [{"t": "Div", "c": [["w", ["c"], [["wrapper", "1"], ["data-k", "v"]]], [
+        {"t": "Plain", "c": [email_link([s("m")], "m@x.org"), email_link([s("x")], "x@y.z", ["e"])]}
     ]]}],
 }
 

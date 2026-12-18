@@ -59,7 +59,7 @@ impl Html<'_> {
         self.inline_element(name, &[], |w| w.inlines(inlines, depth))
     }
 
-    fn inline(&mut self, inline: &Inline, depth: usize) -> Result<()> {
+    pub(super) fn inline(&mut self, inline: &Inline, depth: usize) -> Result<()> {
         let depth = self.enter(depth)?;
         match inline {
             Inline::Str(text) => self.text(text),
@@ -83,8 +83,9 @@ impl Html<'_> {
                         QuoteType::SingleQuote => ("\u{2018}", "\u{2019}"),
                         QuoteType::DoubleQuote => ("\u{201C}", "\u{201D}"),
                     };
+                    let trailing = std::mem::take(&mut self.trailing);
                     self.text(open);
-                    self.inlines(content, depth)?;
+                    self.inlines_with(content, depth, &trailing)?;
                     self.text(close);
                 }
             }
@@ -162,7 +163,11 @@ impl Html<'_> {
                 WrapOption::WrapPreserve => self.out.newline(),
             },
             Inline::LineBreak => {
-                self.out.text_sized("<br />", 6);
+                if self.trailing.is_empty() {
+                    self.out.text_sized("<br />", 6);
+                } else {
+                    self.void("br", &[]);
+                }
                 self.out.cr();
             }
             Inline::Math(kind, tex) => self.math(*kind, tex, depth)?,
@@ -394,6 +399,7 @@ impl Html<'_> {
             escaped.extend(
                 attrs
                     .into_iter()
+                    .chain(std::mem::take(&mut self.trailing))
                     .map(|(key, value)| (key, escape_attribute(&value, false))),
             );
             tag_start_escaped(&mut self.out, "a", &escaped);
@@ -468,17 +474,30 @@ impl Html<'_> {
     ) -> Result<()> {
         let (local, domain) = address.split_once('@').unwrap_or((address, ""));
         let address_text = format!("{local} at {}", domain.replace('.', " dot "));
-        let attrs = self.attrs(attr);
-        let mut attributes = String::new();
-        let mut class_suffix = String::new();
-        for (key, value) in attrs {
-            let value = escape_attribute(&value, false);
-            if key == "class" {
-                class_suffix = format!(" {value}");
-            } else {
-                attributes.push_str(&format!(" {key}=\"{value}\""));
-            }
-        }
+        // Pandoc writes the attributes in the script as they are. A name gets
+        // no `data-` prefix, a duplicate key stays, and a class gets no escape.
+        let class_suffix: String = attr
+            .classes
+            .iter()
+            .map(|class| format!(" {class}"))
+            .collect();
+        let id = (!attr.id.is_empty()).then(|| self.prefixed(&attr.id));
+        let pairs = attr
+            .attributes
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()));
+        let attributes: String = id
+            .iter()
+            .map(|id| ("id", id.as_str()))
+            .chain(pairs)
+            .map(|(key, value)| {
+                let value = escape_attribute(value, false)
+                    .replace('\\', "&#92;")
+                    .replace('\n', "&#10;")
+                    .replace('\r', "&#13;");
+                format!(" {key}=\"{value}\"")
+            })
+            .collect();
         let js_escape = |text: &str| {
             text.replace('\\', "\\\\")
                 .replace('\'', "\\'")
@@ -507,11 +526,24 @@ impl Html<'_> {
         let javascript_method = "write";
         let script = format!(
             "\n<!--\n{definitions}e=n+a+h;\n\
-             {javascript_object}.{javascript_method}('<a h'+'ref'+'=\"ma'+'ilto'+':'+e+'\" clas'+'s=\"em' + 'ail{}\"{}>{body}<\\/'+'a'+'>');\n\
-             // -->\n</script><noscript>{fallback}</noscript>",
-            js_escape(&class_suffix),
-            js_escape(&attributes),
+             {javascript_object}.{javascript_method}('<a h'+'ref'+'=\"ma'+'ilto'+':'+e+'\" clas'+'s=\"em' + 'ail{class_suffix}\"{attributes}>{body}<\\/'+'a'+'>');\n\
+             // -->\n</script>",
         );
+        let trailing = std::mem::take(&mut self.trailing);
+        if !trailing.is_empty() {
+            let mut attrs = vec![("type".to_owned(), "text/javascript".to_owned())];
+            attrs.extend(trailing.iter().cloned());
+            self.open("script", &attrs);
+            // Pandoc gives the script text the width of its last line,
+            // `</script>`, and the `noscript` start tag follows with no space.
+            self.out.text_sized("", "</script><noscript".len());
+            self.out.text(&script);
+            self.open("noscript", &trailing);
+            self.out.text(&fallback);
+            self.close("noscript");
+            return Ok(());
+        }
+        let script = format!("{script}<noscript>{fallback}</noscript>");
         let attribute = "type=\"text/javascript\">";
         let continuation = script.lines().next_back().map_or(0, str::len);
         let wrap = self.options.wrap_text == WrapOption::WrapAuto

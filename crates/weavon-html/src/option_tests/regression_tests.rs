@@ -1173,3 +1173,30 @@ fn f13_numbers_count_from_the_smallest_level() {
     let warnings: &[&str] = &[];
     check(doc, &options, Version::Html5, expected, warnings);
 }
+
+#[test]
+fn code_text_takes_no_width_after_a_cell_tag() {
+    let options = WriterOptions::default();
+    let doc = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Table", "c": [["", [], []], [null, []], [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]], [["", [], []], []], [[["", [], []], 0, [], [[["", [], []], [[["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", [], [["role", "v"]]], {"t": "AlignDefault"}, 1, 1, [{"t": "CodeBlock", "c": [["", [], []], "ab"]}]]]]]]], [["", [], []], []]]}]}"###;
+    let expected = "<table>\n<tbody>\n<tr>\n<td id=\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" role=\"v\"><pre><code>ab</code></pre></td>\n</tr>\n</tbody>\n</table>\n";
+    let warnings: &[&str] = &[];
+    check(doc, &options, Version::Html5, expected, warnings);
+}
+
+#[test]
+fn code_text_takes_no_width_after_a_cell_tag_on_many_lines() {
+    let options = WriterOptions::default();
+    let doc = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Table", "c": [["", [], []], [null, []], [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]], [["", [], []], []], [[["", [], []], 0, [], [[["", [], []], [[["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", [], [["role", "v"]]], {"t": "AlignDefault"}, 1, 1, [{"t": "CodeBlock", "c": [["", [], []], "ab\ncd"]}]]]]]]], [["", [], []], []]]}]}"###;
+    let expected = "<table>\n<tbody>\n<tr>\n<td id=\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\nrole=\"v\"><pre><code>ab\ncd</code></pre></td>\n</tr>\n</tbody>\n</table>\n";
+    let warnings: &[&str] = &[];
+    check(doc, &options, Version::Html5, expected, warnings);
+}
+
+#[test]
+fn code_text_takes_no_width_before_a_second_block_html4() {
+    let options = WriterOptions::default();
+    let doc = r###"{"pandoc-api-version": [1, 23, 1, 2], "meta": {}, "blocks": [{"t": "Table", "c": [["", [], []], [null, []], [[{"t": "AlignDefault"}, {"t": "ColWidthDefault"}]], [["", [], []], []], [[["", [], []], 0, [], [[["", [], []], [[["id_1a", ["smallcaps", "q1"], [["role", "v"]]], {"t": "AlignCenter"}, 1, 1, [{"t": "CodeBlock", "c": [["", [], []], "a < b\n\n c"]}, {"t": "CodeBlock", "c": [["", [], []], "x"]}]]]]]]], [["", [], []], []]]}]}"###;
+    let expected = "<table>\n<tbody>\n<tr>\n<td id=\"id_1a\" class=\"smallcaps q1\" align=\"center\" role=\"v\"><pre><code>a &lt; b\n\n c</code></pre>\n<pre><code>x</code></pre></td>\n</tr>\n</tbody>\n</table>\n";
+    let warnings: &[&str] = &[];
+    check(doc, &options, Version::Html4, expected, warnings);
+}

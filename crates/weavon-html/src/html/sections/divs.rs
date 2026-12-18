@@ -140,7 +140,7 @@ impl Html<'_> {
             inlines,
             rest,
         } = heading;
-        let number = self.next_section_number(level, header);
+        let number = self.next_section_number(level, header)?;
         let id = if section.id.is_empty() {
             &header.id
         } else {
@@ -165,12 +165,10 @@ impl Html<'_> {
         self.open(name, &attrs);
         self.out.newline();
         self.header(level, header, Attrs::new(), number.as_ref(), inlines, depth)?;
-        if self.block_level == 0 {
-            self.flush_notes(ReferenceLocation::EndOfBlock, "")?;
-        }
+        self.flush_after_block(false, &[])?;
         self.stream_section_children(rest, |w| w.section_children(rest, None, depth, &[]))?;
         self.toc_open.pop();
-        self.flush_leaf_section_notes(rest)?;
+        self.flush_leaf_section_notes(rest, &[])?;
         self.out.newline();
         self.close(name);
         self.report_later(later);

@@ -130,20 +130,32 @@ impl Html<'_> {
                 && self.section_spans(content).first() == Some(&content.len())
         };
         if wrapper_value(attr) == Some("1") && (content.len() == 1 || one_section()) {
-            let attrs = self.wrapper_attrs(attr, extra);
-            if sections {
-                return self.section_units(content, None, depth, "\n", &attrs);
-            }
-            return match content {
-                [child] if self.block_present(child) => self.block_with(child, depth, attrs),
-                [child] => {
-                    self.report_skipped_block(child);
-                    Ok(())
+            // Pandoc computes the attributes of the wrapper after its block,
+            // so their warnings come after those of the block.
+            let (attrs, later) = self.warn_later(|w| w.wrapper_attrs(attr, extra));
+            let written = if sections {
+                self.enter(depth).and_then(|depth| {
+                    let spans = self.section_spans(content);
+                    match self.section_unit(content, &spans, 0) {
+                        Some(unit) => self.unit_at_level(unit, depth, &attrs),
+                        None => Ok(()),
+                    }
+                })
+            } else {
+                match content {
+                    [child] if self.block_present(child) => self
+                        .enter(depth)
+                        .and_then(|depth| self.block_at_level(child, depth, attrs)),
+                    [child] => {
+                        self.report_skipped_block(child);
+                        Ok(())
+                    }
+                    _ => Ok(()),
                 }
-                _ => Ok(()),
             };
+            self.report_later(later);
+            return written;
         }
-        let outer = self.block_level;
         let notes = self.slides.is_some() && attr.has_class("notes");
         if notes && !self.html5() {
             return Ok(());
@@ -154,9 +166,6 @@ impl Html<'_> {
         if let Some((name, attrs)) = &element {
             self.open(name, attrs);
             self.out.newline();
-        }
-        if !attr.has_class("section") {
-            self.block_level += 1;
         }
         let outer_plain = self.plain_paragraphs;
         self.plain_paragraphs = outer_plain || has_div_rule(attr, DivRule::Entry);
@@ -184,7 +193,6 @@ impl Html<'_> {
             (false, false) => self.lines(content, depth, separator, &[]),
         };
         self.toc_hidden = hidden;
-        self.block_level = outer;
         self.plain_paragraphs = outer_plain;
         self.pop_incremental();
         body?;
@@ -242,8 +250,6 @@ impl Html<'_> {
             }
         };
         self.out.newline();
-        let outer = self.block_level;
-        self.block_level += 1;
         // The headings of a callout are not in the table of contents.
         let hidden = self.toc_hidden;
         if self.options.table_of_contents && self.options.template.is_some() {
@@ -252,7 +258,6 @@ impl Html<'_> {
         let body_class = [("class".to_owned(), "callout-body".to_owned())];
         let body = self.block_element("div", &body_class, |w| w.lines(content, depth, "\n", &[]));
         self.toc_hidden = hidden;
-        self.block_level = outer;
         body?;
         self.out.newline();
         self.close(name);

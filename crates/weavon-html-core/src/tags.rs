@@ -20,6 +20,8 @@ pub fn write_close(out: &mut Sink, name: &str) {
     }
 }
 
+const SPACE_OR_NON_ASCII: u8 = 4 | 8;
+
 /// Writes a start or void tag with borrowed `(&str, &str)` attribute pairs.
 pub fn write_tag_attrs_str(out: &mut Sink, name: &str, attrs: &[(&str, &str)], close_suffix: &str) {
     let Some((last, init)) = attrs.split_last() else {
@@ -37,7 +39,9 @@ pub fn write_tag_attrs_str(out: &mut Sink, name: &str, attrs: &[(&str, &str)], c
             && fast.write_parts_no_space(&["<", name], 1 + name.len());
         if ok {
             for &(key, value) in init {
-                if (text_flags(key) & 8) != 0 || (text_flags(value) & CODE_ESCAPE_MASK) != 0 {
+                if (text_flags(key) & SPACE_OR_NON_ASCII) != 0
+                    || (text_flags(value) & CODE_ESCAPE_MASK) != 0
+                {
                     ok = false;
                     break;
                 }
@@ -49,7 +53,10 @@ pub fn write_tag_attrs_str(out: &mut Sink, name: &str, attrs: &[(&str, &str)], c
                     break;
                 }
             }
-            if ok && (text_flags(last.0) & 8) == 0 && (text_flags(last.1) & CODE_ESCAPE_MASK) == 0 {
+            if ok
+                && (text_flags(last.0) & SPACE_OR_NON_ASCII) == 0
+                && (text_flags(last.1) & CODE_ESCAPE_MASK) == 0
+            {
                 fast.push_space();
                 if fast.write_parts_no_space(
                     &[last.0, "=\"", last.1, close_suffix],
@@ -141,12 +148,32 @@ fn write_tag_open_prefix(out: &mut Sink, name: &str) {
 
 #[inline]
 fn write_attr_token(out: &mut Sink, key: &str, value: &str, suffix: &str) {
+    let key = write_attr_name(out, key);
     if (text_flags(key) & 8) == 0 && (text_flags(value) & CODE_ESCAPE_MASK) == 0 {
         let total = key.len() + 2 + value.len() + suffix.len();
         out.text_parts_sized(&[key, "=\"", value, suffix], total, total);
         return;
     }
     out.text_parts(&[key, "=\"", &escape_attribute_borrowed(value), suffix]);
+}
+
+/// Writes an attribute name up to its last single space, and returns the
+/// rest of the name. Pandoc breaks a line at a single space in a name, but
+/// not in a run of two or more spaces.
+pub fn write_attr_name<'k>(out: &mut Sink, key: &'k str) -> &'k str {
+    let bytes = key.as_bytes();
+    let space = |i: usize| bytes.get(i) == Some(&b' ');
+    let mut start = 0;
+    for (i, _) in key.match_indices(' ') {
+        if (i == 0 || !space(i - 1)) && !space(i + 1) {
+            if start < i {
+                out.text(&key[start..i]);
+            }
+            out.space();
+            start = i + 1;
+        }
+    }
+    &key[start..]
 }
 
 fn static_open_tag(name: &str) -> Option<&'static str> {

@@ -18,6 +18,8 @@ fn check(doc: &str, options: &WriterOptions, version: Version, expected: &str, w
     assert_eq!(log, warnings);
 }
 
+#[path = "option_tests/issue_tests.rs"]
+mod issue_tests;
 #[path = "option_tests/options_tests.rs"]
 mod options_tests;
 #[path = "option_tests/regression_tests.rs"]

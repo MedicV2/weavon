@@ -281,18 +281,6 @@ mod tests {
         }
     }
 
-    /// Write units with a known divergence. See `docs/ISSUES.md`, I-HTML-01 and
-    /// I-HL-01 (`haskell` is not an embedded syntax).
-    const KNOWN_DIVERGENCES: &[&str] = &[
-        "cite-math/math-inline#",
-        "cite-math/math-display#",
-        "cite-math/math-in-text#",
-        "cite-math/math-special-chars#",
-        "trees/tree-math-empty#",
-        "wrapping/long-math#",
-        "inlines/code-inline-attrs#",
-    ];
-
     /// Runs each recorded `#write:` unit of the conformance suite through the
     /// writer: the oracle tree of the `#read` unit is the input, and the oracle
     /// output without its final newline is the expected text.
@@ -328,8 +316,7 @@ mod tests {
                 let Some((case, format)) = id.split_once("#write:") else {
                     continue;
                 };
-                let full = format!("{suite}/{case}#");
-                if case.starts_with("opt-") || KNOWN_DIVERGENCES.contains(&full.as_str()) {
+                if case.starts_with("opt-") {
                     continue;
                 }
                 let tree = units[&format!("{case}#read")]["stdout"].as_str().unwrap();
@@ -347,7 +334,7 @@ mod tests {
                 let expected = expected.strip_suffix('\n').unwrap_or(expected);
                 checked += 1;
                 if output != expected {
-                    failures.push(format!("{full}{format}"));
+                    failures.push(format!("{suite}/{case}#{format}"));
                 }
             }
         }

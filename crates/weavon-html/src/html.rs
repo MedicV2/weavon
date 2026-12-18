@@ -24,7 +24,7 @@ use weavon_layout::{Doc, Sink, Tape};
 
 use crate::shared::{Dimension, escape_attribute, escape_text_borrowed};
 use weavon_core::shared::{stringify, stringify_blocks};
-use weavon_html_core::{escape_attribute_borrowed, write_words};
+use weavon_html_core::{escape_attribute_borrowed, write_attr_name, write_words};
 
 mod blocks;
 mod inlines;
@@ -38,7 +38,9 @@ use blocks::{
 #[cfg(test)]
 pub(crate) use inlines::MATH_ENVIRONMENTS;
 use inlines::{obfuscate, starts_math_environment};
-use sections::{DivPart, LooseSection, SectionNumber, div_part, holds_a_section_div};
+use sections::{
+    DivPart, LooseSection, SectionCounters, SectionNumber, div_part, holds_a_section_div,
+};
 
 /// Renders a document: through the template of the options, or as an HTML
 /// fragment without a final newline when the options have no template.
@@ -106,11 +108,11 @@ pub(crate) fn write_with_slides(
     }
     // The notes that no section has taken go at the end of the document. A
     // section that does not write its notes drops them (`flush_leaf_section_notes`).
-    writer.end_notes(ReferenceLocation::EndOfDocument, "")?;
+    writer.end_notes(ReferenceLocation::EndOfDocument, &[])?;
     let out = std::mem::replace(&mut writer.out, Sink::recorder());
     let mut out = match (&options.template, template_context.as_mut()) {
         (Some(template), Some(fields)) => {
-            writer.add_writer_fields(fields, &doc.meta, context)?;
+            writer.add_writer_fields(fields, doc, context)?;
             writer.add_slide_fields(fields, context)?;
             if writer.wrote_highlighting
                 && let Some(style) = &options.highlight_style
@@ -280,7 +282,7 @@ fn render_fragment(
     writer.out = output_sink(width, context);
     writer.out.reserve(blocks.len().saturating_mul(64));
     writer.section_blocks(blocks, 0)?;
-    writer.end_notes(ReferenceLocation::EndOfDocument, "")?;
+    writer.end_notes(ReferenceLocation::EndOfDocument, &[])?;
     let out = std::mem::replace(&mut writer.out, Sink::recorder());
     let mut out = finish_output(out, width, context)?;
     out.truncate(out.trim_end_matches('\n').len());
@@ -405,19 +407,21 @@ pub(crate) struct Html<'a> {
     notes: Vec<(usize, Tape)>,
     pending_from: usize,
     /// The counters of the numbered section levels. They start at the offsets.
-    section_numbers: Vec<i64>,
+    section_numbers: SectionCounters,
     /// The number of notes that are in the output already or dropped.
     flushed: usize,
     /// The number of notes sections in the output.
     note_groups: usize,
-    /// The number of block containers around the blocks that the writer
-    /// renders now. A div with the class `section` does not count. Pandoc
-    /// writes the notes for `--reference-location=block` after each block
-    /// with a note at level 0, and after a section at level 1.
-    pub(crate) block_level: usize,
+    /// The number of blocks around the blocks that the writer renders now.
+    /// A section, a div with the class `section`, and the block of a wrapper
+    /// div do not count. Pandoc writes the notes for
+    /// `--reference-location=block` after each block at level 0, and after a
+    /// section at level 1.
+    block_level: usize,
     /// `true` inside a div with the class `csl-entry`: Pandoc writes each
     /// paragraph in it, also in a note, as plain text.
     plain_paragraphs: bool,
+    trailing: Attrs,
     /// `true` when lists get the class `incremental`: with `--incremental`,
     /// or inside a div with the class `incremental`. A div with the class
     /// `nonincremental` and not `incremental` turns it off.
@@ -499,15 +503,19 @@ impl<'a> Html<'a> {
             out: Sink::recorder(),
             notes: Vec::new(),
             pending_from: 0,
-            section_numbers: if matches!(version, Version::Epub2 | Version::Epub3) {
-                Vec::new()
-            } else {
-                options.number_offset.clone()
-            },
+            section_numbers: SectionCounters::new(
+                if matches!(version, Version::Epub2 | Version::Epub3) {
+                    &[]
+                } else {
+                    &options.number_offset
+                },
+                usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX),
+            ),
             flushed: 0,
             note_groups: 0,
             block_level: 0,
             plain_paragraphs: false,
+            trailing: Attrs::new(),
             incremental: options.incremental,
             in_link: false,
             in_cite: false,
@@ -676,9 +684,11 @@ impl Html<'_> {
     pub(crate) fn record(&mut self, write: impl FnOnce(&mut Self) -> Result<()>) -> Result<Tape> {
         #[cfg(test)]
         RECORD_CALLS.with(|c| c.set(c.get() + 1));
+        let trailing = std::mem::take(&mut self.trailing);
         self.out.begin();
         let result = write(self);
         let tape = self.out.end();
+        self.trailing = trailing;
         result.map(|()| tape)
     }
 
@@ -691,9 +701,11 @@ impl Html<'_> {
     ) -> Result<Tape> {
         #[cfg(test)]
         RECORD_CALLS.with(|c| c.set(c.get() + 1));
+        let trailing = std::mem::take(&mut self.trailing);
         self.out.begin_with_capacity(events, text);
         let result = write(self);
         let tape = self.out.end();
+        self.trailing = trailing;
         result.map(|()| tape)
     }
 
@@ -732,33 +744,80 @@ impl Html<'_> {
 
     /// Writes the start tag of an element with no attributes.
     pub(crate) fn open_empty(&mut self, name: &str) {
-        weavon_html_core::write_open_empty(&mut self.out, name);
+        if self.trailing.is_empty() {
+            weavon_html_core::write_open_empty(&mut self.out, name);
+        } else {
+            self.tag_owned(name, &[], "\">");
+        }
     }
 
     /// Writes the start tag of an element with borrowed `(key, value)` pairs.
     pub(crate) fn open_str(&mut self, name: &str, attrs: &[(&str, &str)]) {
-        weavon_html_core::write_tag_attrs_str(&mut self.out, name, attrs, "\">");
+        self.tag_str(name, attrs, "\">");
     }
 
     /// Writes the start tag of an element: `<name attr="value">`.
     pub(crate) fn open(&mut self, name: &str, attrs: &[(String, String)]) {
-        weavon_html_core::write_tag_attrs_owned(&mut self.out, name, attrs, "\">");
+        self.tag_owned(name, attrs, "\">");
     }
 
     /// Writes an empty element with borrowed `(key, value)` pairs: `<name attr="value" />`.
     pub(crate) fn void_str(&mut self, name: &str, attrs: &[(&str, &str)]) {
-        weavon_html_core::write_tag_attrs_str(&mut self.out, name, attrs, "\" />");
+        self.tag_str(name, attrs, "\" />");
     }
 
     /// Writes an empty element: `<name attr="value" />`.
     pub(crate) fn void(&mut self, name: &str, attrs: &[(String, String)]) {
-        weavon_html_core::write_tag_attrs_owned(&mut self.out, name, attrs, "\" />");
+        self.tag_owned(name, attrs, "\" />");
+    }
+
+    fn tag_owned(&mut self, name: &str, attrs: &[(String, String)], suffix: &str) {
+        if self.trailing.is_empty() {
+            weavon_html_core::write_tag_attrs_owned(&mut self.out, name, attrs, suffix);
+        } else {
+            let mut all = attrs.to_vec();
+            all.append(&mut self.trailing);
+            weavon_html_core::write_tag_attrs_owned(&mut self.out, name, &all, suffix);
+        }
+    }
+
+    fn tag_str(&mut self, name: &str, attrs: &[(&str, &str)], suffix: &str) {
+        if self.trailing.is_empty() {
+            weavon_html_core::write_tag_attrs_str(&mut self.out, name, attrs, suffix);
+        } else {
+            let attrs: Attrs = attrs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect();
+            self.tag_owned(name, &attrs, suffix);
+        }
+    }
+
+    /// Writes inline content whose top-level elements take `attrs` after their
+    /// own attributes, as Pandoc writes the plain content of a wrapper div.
+    pub(crate) fn inlines_with(
+        &mut self,
+        inlines: &[Inline],
+        depth: usize,
+        attrs: &Attrs,
+    ) -> Result<()> {
+        if attrs.is_empty() {
+            return self.inlines(inlines, depth);
+        }
+        for inline in inlines {
+            self.trailing.clone_from(attrs);
+            let result = self.inline(inline, depth);
+            self.trailing.clear();
+            result?;
+        }
+        Ok(())
     }
 
     fn tag_start(&mut self, name: &str, attrs: &[(String, String)]) {
         self.out.text_parts(&["<", name]);
         for (key, value) in attrs {
             self.out.space();
+            let key = write_attr_name(&mut self.out, key);
             self.out
                 .text_parts(&[key, "=\"", &escape_attribute_borrowed(value), "\""]);
         }
@@ -935,6 +994,7 @@ fn tag_start_escaped(out: &mut Sink, name: &str, attrs: &[(String, String)]) {
     out.text_parts(&["<", name]);
     for (key, value) in attrs {
         out.space();
+        let key = write_attr_name(out, key);
         out.text_parts(&[key, "=\"", value, "\""]);
     }
 }

@@ -20,17 +20,7 @@ for line in io.lines() do
     if o.columns then wo.columns = o.columns end
     if o.mathjax then wo.html_math_method = "mathjax" end
     if o.caption_below then wo.table_caption_position = "below" end
-    local variables = o.variables or {}
-    -- The command line owns the fallback of `pagetitle`: each case without a
-    -- title gets a fixed one, and the writer test does the same.
-    local title = doc.meta.title
-    if pandoc.utils.type(title) == "Blocks" then
-      title = (#title == 1 and (title[1].t == "Para" or title[1].t == "Plain")) and title[1].content or ""
-    end
-    if not variables.pagetitle and pandoc.utils.stringify(title or "") == "" then
-      variables.pagetitle = "Fixed"
-    end
-    wo.variables = variables
+    wo.variables = o.variables or {}
     return {doc = pandoc.write(doc, "json"), out = pandoc.write(doc, req.fmt, pandoc.WriterOptions(wo))}
   end)
   if ok then io.write(json.encode(res), "\n") else io.write(json.encode({error = tostring(res)}), "\n") end

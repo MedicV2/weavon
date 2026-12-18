@@ -4,16 +4,20 @@
 //! The context holds the metadata, the variables of the writer options and
 //! `meta-json` (`weavon_core::shared::meta_context`). The writer then sets
 //! each field below only when the context has no value of that name. The
-//! command line owns the fields that depend on it (`pagetitle` when the
-//! document has no title, `css`, the include options and `-V`).
+//! command line owns the fields that depend on it (`css`, the include
+//! options and `-V`).
+
+mod page_title;
 
 use std::cell::RefCell;
 use weavon_ast::SortCold as _;
 
-use weavon_ast::{Attr, Block, Citation, Inline, Meta, MetaValue, Target};
+use weavon_ast::{Attr, Block, Citation, Inline, Meta, MetaValue, Pandoc, Target};
 use weavon_core::shared::meta_context::{meta_to_context, normalize_date};
 use weavon_core::shared::{stringify, stringify_blocks, stringify_meta};
-use weavon_core::{CaptionPosition, Context, Error, HighlightMethod, HtmlMathMethod, Result, Term};
+use weavon_core::{
+    CaptionPosition, Context, Error, HighlightMethod, HtmlMathMethod, LogMessage, Result, Term,
+};
 use weavon_layout::Doc;
 use weavon_templates::{Context as TemplateContext, Val};
 
@@ -57,9 +61,11 @@ impl Html<'_> {
     pub(crate) fn add_writer_fields(
         &mut self,
         context: &mut TemplateContext,
-        meta: &Meta,
+        doc: &Pandoc,
         core: &mut Context,
     ) -> Result<()> {
+        let meta = &doc.meta;
+        let kept_title = context.get("pagetitle").map(page_title::is_kept);
         let mut fields: Vec<(&str, Val)> = Vec::new();
         if self.options.table_of_contents
             && !self
@@ -71,11 +77,12 @@ impl Html<'_> {
             fields.push(("table-of-contents", Val::Simple(toc)));
         }
         let text = |value: String| Val::text(escape_attribute(&value, false));
-        if let Some(title) = meta
+        let title = meta
             .get("title")
             .and_then(inline_text)
-            .filter(|t| !t.is_empty())
-        {
+            .filter(|t| !t.is_empty());
+        let kept_title = kept_title.unwrap_or(title.is_some());
+        if let Some(title) = title {
             fields.push(("pagetitle", text(title)));
         }
         // A list gives each item with inline text, in the order of the
@@ -146,6 +153,19 @@ impl Html<'_> {
         }
         for (name, value) in fields {
             context.0.entry(name.to_owned()).or_insert(value);
+        }
+        if let Some(template) = &self.options.template
+            && !kept_title
+            && let Some(title) = page_title::fallback(template.source(), &self.options.variables)
+        {
+            if self.native && self.slides.is_none() {
+                context.insert("pagetitle", text(page_title::native(&doc.blocks)));
+            } else {
+                self.warnings
+                    .borrow_mut()
+                    .push(LogMessage::NoTitleElement(title.as_str().into()));
+                context.insert("pagetitle", Val::text(title));
+            }
         }
         Ok(())
     }
@@ -568,9 +588,7 @@ mod tests {
         Template::compile(&path, &source, 64, &mut load).unwrap()
     }
 
-    /// The options of `tools/standalone.lua`, with the same fixed `pagetitle`
-    /// for a document without a title.
-    fn options(opts: &serde_json::Value, doc: &weavon_ast::Pandoc) -> WriterOptions {
+    fn standalone_lua_options(opts: &serde_json::Value) -> WriterOptions {
         let flag = |key: &str| opts[key].as_bool().unwrap_or(false);
         let mut options = WriterOptions::default();
         options.table_of_contents = flag("toc");
@@ -604,14 +622,6 @@ mod tests {
                 .variables
                 .insert(key.clone(), value.as_str().unwrap_or_default());
         }
-        let titled = doc
-            .meta
-            .get("title")
-            .and_then(super::inline_text)
-            .is_some_and(|t| !t.is_empty());
-        if !titled && options.variables.get("pagetitle").is_none() {
-            options.variables.insert("pagetitle", Val::text("Fixed"));
-        }
         options
     }
 
@@ -631,7 +641,7 @@ mod tests {
             };
             let format = format.as_str().unwrap();
             let doc = weavon_ast::json::from_json(doc.as_str().unwrap()).unwrap();
-            let mut options = options(opts, &doc);
+            let mut options = standalone_lua_options(opts);
             options.template = Some(compile("probe", format, "$toc$|$body$"));
             let version = if format == "html4" {
                 Version::Html4
@@ -755,9 +765,7 @@ mod tests {
 
     /// Replays `src/meta_fields.jsonl` (`tools/meta_fields.py`): the fields
     /// `pagetitle`, `author-meta`, `date-meta` and `description-meta` for
-    /// each metadata value kind. `pandoc.write` gives `Untitled` for a
-    /// document without a title text; Weavon leaves that to the command line
-    /// (I-HTML-35), so the test sets the same variable.
+    /// each metadata value kind.
     #[test]
     fn the_meta_field_matrix_has_no_difference() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/meta_fields.jsonl");
@@ -774,14 +782,6 @@ mod tests {
             };
             let doc = weavon_ast::json::from_json(doc.as_str().unwrap()).unwrap();
             let mut options = WriterOptions::default();
-            let titled = doc
-                .meta
-                .get("title")
-                .and_then(super::inline_text)
-                .is_some_and(|t| !t.is_empty());
-            if !titled {
-                options.variables.insert("pagetitle", Val::text("Untitled"));
-            }
             let format = format.as_str().unwrap();
             options.template = Some(compile("probe", format, probe));
             let version = if format == "html4" {
@@ -823,7 +823,7 @@ mod tests {
             };
             let format = format.as_str().unwrap();
             let doc = weavon_ast::json::from_json(doc.as_str().unwrap()).unwrap();
-            let mut options = options(opts, &doc);
+            let mut options = standalone_lua_options(opts);
             options.template = Some(compile(template.as_str().unwrap(), format, probe));
             options.extensions = weavon_core::FormatSpec::parse(format).extensions().unwrap();
             let version = if format == "html4" {

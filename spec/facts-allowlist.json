@@ -1976,9 +1976,15 @@
     },
     {
       "path": "crates/weavon-html/tools/oracle_tests.py",
-      "text": "\"//! Unit tests with expected texts and warnings from Pandoc 3.14.\",",
-      "class": "record",
-      "reason": "source code, header, or tool constant, limit, or example"
+      "text": "(\"i_html_24_reduced_tree_45\", [Pa(Note(Pa(Note({\"t\": \"LineBlock\", \"c\": [[Code([\"1a\", [], [[\"role\", \"50%\"], [\"role\", \"v\"]]], \"c\")]]}))))], {\"columns\": 40}, \"html\"),",
+      "class": "not-a-fact",
+      "reason": "reduced synthetic oracle test fixture attribute value"
+    },
+    {
+      "path": "crates/weavon-html/tools/oracle_tests.py",
+      "text": "(\"i_html_24_reduced_tree_277\", [Pa(Note(Pa(Note(Pa(Code([\"x y\", [], [[\"data-x\", \"10\"], [\"data-x\", \"50%\"]]], \"c\")))),",
+      "class": "not-a-fact",
+      "reason": "reduced synthetic oracle test fixture attribute value"
     },
     {
       "path": "crates/weavon-html/tools/oracle_tests.py",

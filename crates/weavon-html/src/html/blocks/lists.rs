@@ -79,10 +79,7 @@ impl Html<'_> {
                     let def_depth = self.enter(depth)?;
                     self.out.text_sized("<dd>", 4);
                     self.out.newline();
-                    self.block_level += 1;
-                    let res = self.inlines(inlines, def_depth);
-                    self.block_level -= 1;
-                    res?;
+                    self.lone_plain(inlines, def_depth)?;
                     self.out.newline();
                     self.out.text_sized("</dd>", 5);
                 } else {
@@ -131,10 +128,7 @@ impl Html<'_> {
             {
                 let item_depth = self.enter(depth)?;
                 self.out.text_sized("<li>", 4);
-                self.block_level += 1;
-                let res = self.inlines(inlines, item_depth);
-                self.block_level -= 1;
-                res?;
+                self.lone_plain(inlines, item_depth)?;
                 self.out.text_sized("</li>", 5);
             } else {
                 let class = self.list_item_class();

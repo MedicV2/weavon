@@ -122,6 +122,24 @@ fn katex_indented_template_keeps_inner_script_lines_flush() {
 }
 
 #[test]
+fn a_javascript_email_gives_no_duplicate_warning() {
+    let doc = weavon_ast::json::from_json(
+        r#"{"pandoc-api-version":[1,23,1,2],"meta":{},"blocks":[{"t":"Para","c":[{"t":"Link","c":[["",[],[["k","1"],["k","2"]]],[{"t":"Str","c":"m"}],["mailto:m@x.org",""]]}]}]}"#,
+    )
+    .unwrap();
+    let mut options = WriterOptions::default();
+    options.email_obfuscation = ObfuscationMethod::JavascriptObfuscation;
+    let mut context = Context::pure();
+    write(&doc, &options, &mut context, Version::Html5).unwrap();
+    let log: Vec<_> = context
+        .log()
+        .iter()
+        .map(|message| message.render())
+        .collect();
+    assert_eq!(log, Vec::<weavon_ast::Text>::new());
+}
+
+#[test]
 fn sha256_gives_the_standard_test_vectors() {
     assert_eq!(
         sha256_hex(b""),

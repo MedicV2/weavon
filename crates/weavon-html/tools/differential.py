@@ -48,14 +48,19 @@ def flags(opts):
     return out
 
 
+def warnings(log):
+    """The writer also logs `[INFO]` lines, which the oracle prints only
+    with `--verbose`."""
+    return "".join(l + "\n" for l in log.splitlines() if l.startswith("[WARNING]"))
+
+
 def oracle(doc, fmt, opts):
     try:
         r = subprocess.run([P, "-f", "json", "-t", fmt, *flags(opts)], input=json.dumps(doc).encode(),
                            capture_output=True, timeout=60)
     except subprocess.TimeoutExpired:
         return None
-    err = "".join(l + "\n" for l in r.stderr.decode().splitlines() if l.startswith("[WARNING]"))
-    return {"out": r.stdout.decode(), "err": err}
+    return {"out": r.stdout.decode(), "err": warnings(r.stderr.decode())}
 
 
 def compare(cases):
@@ -76,7 +81,7 @@ def compare(cases):
     for case, mine, other in zip(cases, ours, theirs):
         if other is None:
             continue
-        if mine.get("out") != other["out"] or mine.get("err", "") != other["err"]:
+        if mine.get("out") != other["out"] or warnings(mine.get("err", "")) != other["err"]:
             diffs.append((case, mine, other))
     return diffs
 
@@ -344,7 +349,7 @@ def main():
     for (name, doc, fmt, opts), mine, other in diffs[: int(os.environ.get("SHOW", "20"))]:
         print("===", name, fmt, opts)
         print(json.dumps(doc["blocks"], ensure_ascii=False)[:600])
-        print("R:", repr(mine.get("out", mine.get("error")))[:900], repr(mine.get("err", "")))
+        print("R:", repr(mine.get("out", mine.get("error")))[:900], repr(warnings(mine.get("err", ""))))
         print("O:", repr(other["out"])[:900], repr(other["err"]))
     print(f"{len(diffs)} differences in {len(cases)} cases")
 

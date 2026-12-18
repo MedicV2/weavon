@@ -243,6 +243,69 @@ def round6_cases():
         yield f"round6 number {number!r} {place}", fmt, opts, contain(place, [heading, para("t")])
 
 
+def issue_cases():
+    para = lambda *xs: {"t": "Para", "c": list(xs)}
+    plain = lambda *xs: {"t": "Plain", "c": list(xs)}
+    head = lambda level, *xs, attr=A: {"t": "Header", "c": [level, attr, list(xs)]}
+    div = lambda attr, *blocks: {"t": "Div", "c": [attr, list(blocks)]}
+    span = lambda attr, *xs: {"t": "Span", "c": [attr, list(xs)]}
+    note = lambda text: {"t": "Note", "c": [para(S(text))]}
+    inlines = {"emph": {"t": "Emph", "c": [S("e")]}, "strong": {"t": "Strong", "c": [S("s")]},
+               "link": {"t": "Link", "c": [A, [S("l")], ["u", ""]]},
+               "image": {"t": "Image", "c": [A, [S("i")], ["i.png", ""]]},
+               "span": span(["", ["mark"], []], S("m")), "plainspan": span(A, S("p")), "break": {"t": "LineBreak"},
+               "note": note("n"), "quoted": {"t": "Quoted", "c": [{"t": "DoubleQuote"}, [S("q")]]},
+               "smallcaps": {"t": "SmallCaps", "c": [S("c")]}, "raw": {"t": "RawInline", "c": ["html", "<b>"]}}
+    wrappers = [["w", ["c"], [["wrapper", "1"], ["data-k", "v"]]], ["", [], [["wrapper", "1"]]],
+                ["", ["section"], [["wrapper", "1"]]]]
+    for (name, inline), wrapper, block, opts, fmt in itertools.product(
+            inlines.items(), wrappers, [plain, para], [{}, {"refloc": "block"}, {"q_tags": True}, {"columns": 20}],
+            ["html", "html4"]):
+        content = block(S("a"), inline, S("z"))
+        yield f"issue I-HTML-29 {name} {wrapper[1]} {block(S(''))['t']}", fmt, opts, [div(wrapper, content)]
+        if block is para:
+            entry = div(["e", ["csl-entry"], []], div(wrapper, content))
+            yield f"issue I-HTML-29 csl-entry {name} {wrapper[1]}", fmt, opts, [entry]
+    x = ["x", [], []]
+    notes = {
+        "h-note+p": lambda w: [div(w, head(1, S("h"), note("n")), para(S("p")))],
+        "h+p-note": lambda w: [div(w, head(1, S("h")), para(S("p"), note("n")))],
+        "h-note": lambda w: [div(w, head(1, S("h"), note("n")))],
+        "h-empty-note": lambda w: [div(w, head(1, {"t": "Note", "c": [plain()]}))],
+        "p-note": lambda w: [div(w, para(S("p"), note("n")))],
+        "h-note+p+after": lambda w: [div(w, head(1, S("h"), note("n")), para(S("p"))), para(S("a"), note("m"))],
+        "h-note+h2+p": lambda w: [div(w, head(1, S("h"), note("n")), head(2, S("s")), para(S("p"), note("o")))],
+        "h-id-note+p-note": lambda w: [div(w, head(1, S("h"), note("n"), attr=x), para(S("p"), note("o")))],
+        "h2-id": lambda w: [div(w, head(1, S("h"), note("n")), head(2, S("s"), note("q"), attr=["y", [], []]),
+                                para(S("p"), note("o"))), para(S("z"))],
+        "secdiv": lambda w: [div(w, div(["d", ["section"], []], head(1, S("h"), note("n")), para(S("p"), note("o"))))],
+        "nested": lambda w: [div(w, div(["", ["cell"], [["wrapper", "1"]]], head(1, S("h"), note("n")),
+                                        para(S("p"), note("o")))), para(S("a"))],
+        "bq-secdiv": lambda w: [{"t": "BlockQuote", "c": [div(w, div(["d", ["section"], []],
+                                                                     head(1, S("h"), note("n")),
+                                                                     para(S("p"), note("o"))))]}],
+        "list": lambda w: [{"t": "BulletList", "c": [[div(w, head(1, S("h"), note("n"), attr=x), para(S("p")))]]}],
+        "bq": lambda w: [div(w, {"t": "BlockQuote", "c": [para(S("p"), note("n"))]}), para(S("a"))],
+        "two": lambda w: [div(w, para(S("p"), note("n"))), div(w, head(1, S("h"), note("m")), para(S("q")))],
+    }
+    for (name, make), classes, refloc, section_divs, fmt in itertools.product(
+            notes.items(), [["column"], ["cell"], ["columns"], ["fragment"], ["c"], []],
+            ["block", "section", "document"], [False, True], ["html", "html4"]):
+        opts = {"refloc": refloc, **({"section_divs": True} if section_divs else {})}
+        wrapper = ["w", classes, [["wrapper", "1"], ["data-k", "v"]]]
+        yield f"issue I-HTML-31 {name} {classes}", fmt, opts, make(wrapper)
+    for name, make in notes.items():
+        if name not in ("bq", "nested", "two"):
+            for refloc in ["block", "section"]:
+                yield f"issue I-HTML-31 {name} section", "html", {"refloc": refloc}, make(["", ["section"], [["wrapper", "1"]]])
+    heading = head(1, span(["", [], [["r", "1"], ["r", "2"]]], S("s")), attr=["", [], [["k", "v"], ["k", "w"]]])
+    for fmt, opts in itertools.product(["html", "html4"], [{}, {"section_divs": True, "number_sections": True}]):
+        yield "issue I-HTML-32", fmt, opts, [heading, para(S("t"))]
+    for offsets, fmt in itertools.product([[2], [2, 3], [0, 5, 1]], ["html", "html4"]):
+        blocks = [head(1, S("h")), head(2, S("s")), head(3, S("t")), para(S("p"))]
+        yield f"issue number-offset {offsets}", fmt, {"number_offset": offsets}, blocks
+
+
 def products():
     for product in PRODUCTS:
         keys = list(product)
@@ -280,22 +343,15 @@ SUPPORTED = {"incremental", "section_divs", "number_sections", "number_offset", 
              "q_tags", "ascii", "email"}
 
 
-# Review inputs that show a recorded row of `docs/ISSUES.md`, not a rule of this matrix.
-KNOWN = {"opus wctx-entry-notepara": "I-HTML-29", "opus6 diffs-t9 ": "I-HTML-31", "opus6 diffs-t10 ": "I-HTML-31",
-         "opus6 diffs-t6-2 rand2-40": "I-HTML-31", "opus6 diffs-t6-2 rand2-110": "I-HTML-29",
-         "opus6 diffs-t6-2 rand2-526": "I-HTML-29", "opus6 diffs-t6-3 ": "I-HTML-32",
-         "opus6 diffs-t3 ": "weavon-cli: --number-offset alone"}
 SCOPE_GAP = re.compile(r'"Math"|"t": "Code(Block)?", "c": \[\["(?:[^"\\]|\\.)*", \["')  # I-HTML-01, I-HTML-02
 
 
 def matrix(dirs):
     seen = set()
     rows = ([case_of(c) for c in pairwise()] + [case_of(c) for c in products()] + list(incremental_cases())
-            + list(round6_cases()) + list(reviews(dirs)))
+            + list(round6_cases()) + list(issue_cases()) + list(reviews(dirs)))
     for name, fmt, opts, blocks in rows:
         if not set(opts) <= SUPPORTED or SCOPE_GAP.search(json.dumps(blocks)):
-            continue
-        if any(name.startswith(prefix) for prefix in KNOWN):
             continue
         key = json.dumps([fmt, opts, blocks], sort_keys=True)
         if key not in seen:
