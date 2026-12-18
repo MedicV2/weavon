@@ -79,6 +79,7 @@ lua = ["dep:weavon-lua", "weavon-server?/lua"]
 server = ["dep:weavon-server"]
 next = ["weavon/next"]
 pdf-edit = ["weavon-cos/document", "dep:weavon-font"]
+office-edit = []
 
 [dependencies]
 weavon-alloc = { workspace = true }

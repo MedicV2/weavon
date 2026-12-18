@@ -146,6 +146,19 @@ class OfficeGateTest(unittest.TestCase):
         faults = faults_of(OFFICE, case, o.write_package(parts))
         self.assertTrue(any("differ from the cached values" in fault for fault in faults), faults)
 
+    def test_a_chart_that_changes_a_cell_of_its_sheet_fails(self) -> None:
+        for kind in ("bar", "line", "area", "pie", "scatter"):
+            case = first(OFFICE_CASES, f"xlsx.insert_chart.{kind}")
+            parts = edited_parts(OFFICE, case)
+            sheet = parts["xl/worksheets/sheet1.xml"].decode()
+            sheet = re.sub(r'<c r="A1" t="s"><v>\d+</v></c>', '<c r="A1" t="inlineStr"><is><t>Planted</t></is></c>', sheet)
+            sheet = sheet.replace("</sheetData>", '<row r="40"><c r="H40"><v>7</v></c></row></sheetData>')
+            parts["xl/worksheets/sheet1.xml"] = sheet.encode()
+            faults = faults_of(OFFICE, case, o.write_package(parts))
+            with self.subTest(kind=kind):
+                self.assertIn("Data!A1: s 'Planted', expected s 'Category'", faults)
+                self.assertTrue(any(fault.startswith("Data!H40: a new cell") for fault in faults), faults)
+
     def test_the_command_line_verifies_a_corpus_folder(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -11,6 +11,7 @@ and each untouched paragraph, shape, slide and cell keeps its locator.
 
 usage: office_edit_corpus.py generate CORPUS
        office_edit_corpus.py reference CORPUS OUTPUTS
+       office_edit_corpus.py run CORPUS OUTPUTS --weavon PROGRAM [--report FILE]
        office_edit_corpus.py verify CORPUS OUTPUTS [--report FILE]
        office_edit_corpus.py selftest
        office_edit_corpus.py lock [--write]
@@ -18,7 +19,11 @@ usage: office_edit_corpus.py generate CORPUS
 
 from __future__ import annotations
 
+import argparse
+import json
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import office_charts as charts
@@ -44,5 +49,77 @@ GATE = Gate(
     HERE / "office_corpus.lock",
 )
 
+CELL_TYPES = {"string": "text", "number": "number", "boolean": "bool", "formula": "formula"}
+
+
+def slide(part: str) -> int:
+    return int(part.removeprefix("ppt/slides/slide").removesuffix(".xml"))
+
+
+def chart_block(chart: dict) -> str:
+    block = {"type": chart["type"], "title": chart["title"]}
+    if chart["type"] == "scatter":
+        xs = [json.loads(value) for value in chart["categories"]]
+        block["series"] = [{"name": s["name"], "x": xs, "y": [json.loads(v) for v in s["values"]]} for s in chart["series"]]
+    else:
+        block["labels"] = chart["categories"]
+        block["series"] = [{"name": s["name"], "values": [json.loads(v) for v in s["values"]]} for s in chart["series"]]
+    return json.dumps(block)
+
+
+def edit_spec(op: str, p: dict) -> list[dict]:
+    if op == "docx.replace_text":
+        return [{"op": "replace-text", "para-id": p["locator"], "find": p["old"], "replace": p["new"]}]
+    if op == "docx.insert_paragraph":
+        return [{"op": "insert-paragraph", "para-id": p["after"], "text": p["text"]}]
+    if op == "docx.insert_table_row":
+        return [{"op": "insert-table-row", "table": p["table"] + 1, "after-row": p["after_row"], "cell": p["cells"]}]
+    if op == "pptx.replace_text":
+        return [{"op": "replace-text", "slide": slide(p["part"]), "shape": int(p["shape"]), "find": p["old"], "replace": p["new"]}]
+    if op == "pptx.insert_slide":
+        return [{"op": "insert-slide", "slide": p["after"] + 1, "title": p["title"], "body": p["body"]}]
+    if op.startswith("pptx.insert_chart."):
+        return [{"op": "chart", "slide": slide(p["part"]), "spec": chart_block(p["chart"])}]
+    if op == "xlsx.replace_text":
+        return [{"op": "replace-text", "at": f"{p['sheet']}/{p['cell']}", "find": p["old"], "replace": p["new"]}]
+    if op == "xlsx.set_cell":
+        return [{"op": "set-cell", "at": f"{p['sheet']}/{p['cell']}", "value": p["value"], "type": CELL_TYPES[p["type"]]}]
+    if op == "xlsx.insert_row":
+        cells = [
+            {"op": "set-cell", "at": f"{p['sheet']}/{column}{p['at']}", "value": value, "type": "number" if index else "text"}
+            for index, (column, value) in enumerate(zip("ABCDEFGH", p["values"]))
+        ]
+        return [{"op": "insert-row", "sheet": p["sheet"], "row": p["at"]}, *cells]
+    if op.startswith("xlsx.insert_chart."):
+        return [{"op": "chart", "at": f"{p['sheet']}/{p['range']}", "type": p["type"], "title": p["title"]}]
+    raise ValueError(f"no weavon edit operation for {op}")
+
+
+def run_weavon(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="office_edit_corpus.py run", description="Run weavon edit on each case, then verify the outputs.")
+    parser.add_argument("corpus", type=Path)
+    parser.add_argument("outputs", type=Path)
+    parser.add_argument("--weavon", required=True, help="the weavon program, built with the office-edit feature")
+    parser.add_argument("--report", type=Path, help="write the JSON report to this file")
+    args = parser.parse_args(argv)
+    records = json.loads((args.corpus / "cases.json").read_text(encoding="utf-8"))["records"]
+    args.outputs.mkdir(parents=True, exist_ok=True)
+
+    def edit(record: dict) -> str | None:
+        output = args.outputs / Path(record["output"]).name
+        output.unlink(missing_ok=True)
+        command = [args.weavon, "edit", str(args.corpus / record["inputs"][0]["path"]), "--ops", "-", "-o", str(output)]
+        spec = json.dumps(edit_spec(record["op"], record["params"])).encode()
+        done = subprocess.run(command, input=spec, capture_output=True, check=False)
+        message = done.stderr.decode(errors="replace").strip()
+        return None if done.returncode == 0 else f"{record['id']} ({record['op']}): weavon edit exited with {done.returncode}: {message}"
+
+    with ThreadPoolExecutor() as pool:
+        refusals = [line for line in pool.map(edit, records) if line]
+    print("\n".join(refusals) or f"weavon edit wrote {len(records)} outputs")
+    verify = ["verify", str(args.corpus), str(args.outputs)] + (["--report", str(args.report)] if args.report else [])
+    return main(GATE, verify)
+
+
 if __name__ == "__main__":
-    sys.exit(main(GATE))
+    sys.exit(run_weavon(sys.argv[2:]) if sys.argv[1:2] == ["run"] else main(GATE))

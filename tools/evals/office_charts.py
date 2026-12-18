@@ -324,9 +324,20 @@ def check_chart(case, inputs: tuple[bytes, ...], output: bytes) -> list[str]:
     return faults + chart_faults(after, new[0], expect["chart"])
 
 
+def check_xlsx_chart(case, inputs: tuple[bytes, ...], output: bytes) -> list[str]:
+    before, after = o.read_package(inputs[0]), o.read_package(output)
+    host = case.expect["host"]
+    sheet = next(name for name, part in o.xlsx_sheets(before).items() if part == host)
+    want = {address: text.cell_expectation(cell) for address, cell in o.xlsx_cells(before, host).items()}
+    return check_chart(case, inputs, output) + text.cell_faults(sheet, o.xlsx_cells(after, host), want)
+
+
 def chart_ops() -> tuple[Op, ...]:
     return tuple(
-        Op(f"{fmt}.insert_chart.{kind}", fmt, 5, build(kind), apply, check_chart)
-        for fmt, build, apply in (("pptx", build_pptx_chart, apply_pptx_chart), ("xlsx", build_xlsx_chart, apply_xlsx_chart))
+        Op(f"{fmt}.insert_chart.{kind}", fmt, 5, build(kind), apply, check)
+        for fmt, build, apply, check in (
+            ("pptx", build_pptx_chart, apply_pptx_chart, check_chart),
+            ("xlsx", build_xlsx_chart, apply_xlsx_chart, check_xlsx_chart),
+        )
         for kind in TYPES
     )

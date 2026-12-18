@@ -304,7 +304,16 @@ fn push_grouped_commands(text: &mut String) {
         ("", &[S::Build, S::Watch, S::Preview, S::Merge]),
         (
             "  Check and compare:\n",
-            &[S::Lint, S::Fmt, S::Diff, S::Audit, S::Inspect, S::Pdf],
+            &[
+                S::Lint,
+                S::Fmt,
+                S::Diff,
+                S::Audit,
+                S::Inspect,
+                S::Pdf,
+                #[cfg(feature = "office-edit")]
+                S::Edit,
+            ],
         ),
         (
             "  AI and retrieval:\n",
@@ -559,7 +568,7 @@ mod tests {
         assert_eq!(compat, crate::opts::help_text());
         assert!(native.starts_with("Weavon converts documents"), "{native}");
         assert!(
-            native.lines().count() <= 46,
+            native.lines().count() <= 46 + usize::from(cfg!(feature = "office-edit")),
             "concise native --help should stay compact, got {} lines:\n{native}",
             native.lines().count()
         );

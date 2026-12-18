@@ -13,6 +13,17 @@ mod completions;
 mod diff;
 mod doctor;
 mod document;
+#[cfg(feature = "office-edit")]
+mod edit;
+#[cfg(not(feature = "office-edit"))]
+mod edit {
+    pub(super) const SUMMARY: &str = "Edit Office files in office-edit builds";
+    pub(super) const USAGE: &str = "Usage: weavon edit OPERATION FILE [--FIELD VALUE]...\nBuild with the office-edit feature to edit DOCX, XLSX and PPTX files.\n";
+
+    pub(super) fn run(_: &[String]) -> weavon::Result<i32> {
+        Err(weavon::Error::Option(USAGE.into()))
+    }
+}
 mod extract;
 mod fmt;
 mod font_archive;
@@ -80,6 +91,8 @@ pub enum Subcommand {
     Trust,
     /// `weavon pdf` inspects files and edits them with the `pdf-edit` feature.
     Pdf,
+    /// `weavon edit` edits DOCX, XLSX and PPTX files with the `office-edit` feature.
+    Edit,
 }
 
 /// The `server` command. The program dispatches it before the other
@@ -88,7 +101,7 @@ pub(crate) const SERVER: (&str, &str) = ("server", "Run the HTTP conversion serv
 
 impl Subcommand {
     /// Each subcommand.
-    pub const ALL: [Subcommand; 22] = [
+    pub const ALL: [Subcommand; 23] = [
         Subcommand::Init,
         Subcommand::Build,
         Subcommand::Watch,
@@ -111,6 +124,7 @@ impl Subcommand {
         Subcommand::Check,
         Subcommand::Trust,
         Subcommand::Pdf,
+        Subcommand::Edit,
     ];
 
     /// Returns the word of the subcommand.
@@ -138,14 +152,17 @@ impl Subcommand {
             Subcommand::Check => "check",
             Subcommand::Trust => "trust",
             Subcommand::Pdf => "pdf",
+            Subcommand::Edit => "edit",
         }
     }
 
     /// Returns the one-line summary of the subcommand for `--help` and the
     /// completion scripts.
     pub fn summary(self) -> &'static str {
-        if self == Self::Pdf {
-            return pdf::SUMMARY;
+        match self {
+            Self::Pdf => return pdf::SUMMARY,
+            Self::Edit => return edit::SUMMARY,
+            _ => {}
         }
         crate::cold_text::get(crate::cold_text::SUBCOMMAND_SUMMARIES)
             .lines()
@@ -189,6 +206,7 @@ impl Subcommand {
             Subcommand::Check => ct::local(ct::LOCAL_USAGE_CHECK),
             Subcommand::Trust => ct::local(ct::LOCAL_USAGE_TRUST),
             Subcommand::Pdf => pdf::USAGE,
+            Subcommand::Edit => edit::USAGE,
         }
     }
 }
@@ -232,5 +250,6 @@ pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
         Subcommand::Check => check::run(arguments),
         Subcommand::Trust => trust::run(arguments),
         Subcommand::Pdf => pdf::run(arguments),
+        Subcommand::Edit => edit::run(arguments),
     }
 }
