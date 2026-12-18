@@ -613,7 +613,7 @@ fn split_words(
             .filter(|&c| !is_hidden_mark(c))
             .collect::<String>()
             .to_lowercase();
-        if inside >= 2 || KEYWORDS.contains(&word.as_str()) {
+        if inside >= 2 || weavon_ast::is_name!(&word, in KEYWORDS) {
             report(
                 hits,
                 start,
@@ -630,18 +630,17 @@ fn split_words(
 
 fn decode_bits(region: &str) -> Option<String> {
     let marks: Vec<char> = region.chars().filter(|&c| is_hidden_mark(c)).collect();
-    let mut kinds = marks.clone();
-    kinds.sort_unstable();
-    kinds.dedup();
-    let [zero, one] = kinds.as_slice() else {
-        return None;
-    };
     if marks.len() < 16 {
         return None;
     }
-    [(*zero, *one), (*one, *zero)]
+    let &first = marks.first()?;
+    let &second = marks.iter().find(|&&mark| mark != first)?;
+    if marks.iter().any(|&mark| mark != first && mark != second) {
+        return None;
+    }
+    [first.min(second), first.max(second)]
         .into_iter()
-        .find_map(|(low, _)| {
+        .find_map(|low| {
             let text: String = marks
                 .as_chunks::<8>()
                 .0

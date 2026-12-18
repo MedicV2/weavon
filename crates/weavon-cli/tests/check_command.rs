@@ -43,6 +43,10 @@ impl Work {
         std::fs::write(self.0.join(name), text).expect("the file is written");
     }
 
+    fn write_zip(&self, name: &str, entries: &[(&str, &str)]) {
+        std::fs::write(self.0.join(name), stored_zip(entries)).expect("the file is written");
+    }
+
     fn run(&self, args: &[&str]) -> Output {
         self.run_with_input(args, "")
     }
@@ -345,6 +349,100 @@ fn selector_text(text: &str) -> String {
         .collect()
 }
 
+/// Returns a ZIP archive that stores each entry without compression
+/// (APPNOTE.TXT 6.3.10, clause 4.3).
+fn stored_zip(entries: &[(&str, &str)]) -> Vec<u8> {
+    let mut archive = Vec::new();
+    let mut directory = Vec::new();
+    for (name, text) in entries {
+        let mut crc = flate2::Crc::new();
+        crc.update(text.as_bytes());
+        let size = u32::try_from(text.len()).expect("a small entry");
+        let mut fields = vec![20, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        fields.extend(crc.sum().to_le_bytes());
+        fields.extend(size.to_le_bytes());
+        fields.extend(size.to_le_bytes());
+        fields.extend(
+            u16::try_from(name.len())
+                .expect("a short name")
+                .to_le_bytes(),
+        );
+        fields.extend([0, 0]);
+        directory.extend(0x0201_4b50_u32.to_le_bytes());
+        directory.extend([20, 0]);
+        directory.extend(&fields);
+        directory.extend([0; 10]);
+        directory.extend(
+            u32::try_from(archive.len())
+                .expect("a small archive")
+                .to_le_bytes(),
+        );
+        directory.extend(name.as_bytes());
+        archive.extend(0x0403_4b50_u32.to_le_bytes());
+        archive.extend(fields);
+        archive.extend(name.as_bytes());
+        archive.extend(text.as_bytes());
+    }
+    let count = u16::try_from(entries.len())
+        .expect("few entries")
+        .to_le_bytes();
+    let offset = u32::try_from(archive.len()).expect("a small archive");
+    let length = u32::try_from(directory.len()).expect("a small directory");
+    archive.extend(directory);
+    archive.extend(0x0605_4b50_u32.to_le_bytes());
+    archive.extend([0, 0, 0, 0]);
+    archive.extend(count);
+    archive.extend(count);
+    archive.extend(length.to_le_bytes());
+    archive.extend(offset.to_le_bytes());
+    archive.extend([0, 0]);
+    archive
+}
+
+const DOCX: (&str, &[(&str, &str)]) = (
+    "fake.docx",
+    &[(
+        "word/document.xml",
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body/></w:document>",
+    )],
+);
+
+const PPTX: (&str, &[(&str, &str)]) = (
+    "fake.pptx",
+    &[(
+        "ppt/presentation.xml",
+        "<p:presentation xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>",
+    )],
+);
+
+const XLSX: (&str, &[(&str, &str)]) = (
+    "fake.xlsx",
+    &[(
+        "xl/workbook.xml",
+        "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>",
+    )],
+);
+
+const ODT: (&str, &[(&str, &str)]) = (
+    "fake.odt",
+    &[("mimetype", "application/vnd.oasis.opendocument.text")],
+);
+
+const EPUB: (&str, &[(&str, &str)]) = (
+    "fake.epub",
+    &[
+        ("mimetype", "application/epub+zip"),
+        (
+            "META-INF/container.xml",
+            "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" version=\"1.0\"><rootfiles><rootfile full-path=\"book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+        ),
+        (
+            "book.opf",
+            "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><manifest/><spine/></package>",
+        ),
+    ],
+);
+
 fn injection_json(work: &Work, file: &str) -> (Vec<Value>, Option<i32>) {
     let out = work.run(&["check", "--checks", "injection", "--format", "json", file]);
     let diagnostics = serde_json::from_slice(&out.stdout).expect("a JSON array");
@@ -493,17 +591,17 @@ fn injection_gives_no_hidden_channel_for_clean_text() {
 fn injection_names_the_stage_that_a_format_needs() {
     let work = Work::new("injection-formats");
     work.write("fake.pdf", "%PDF-1.7\n%%EOF\n");
-    for package in ["docx", "pptx", "xlsx", "odt", "epub"] {
-        work.write(&format!("fake.{package}"), "PK\u{3}\u{4}not a package");
+    for (file, entries) in [DOCX, PPTX, XLSX, ODT, EPUB] {
+        work.write_zip(file, entries);
     }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
     let cases: [(&str, &[&str]); 7] = [
         ("fake.pdf", &["pdf-structure"]),
-        ("fake.docx", &["office"]),
-        ("fake.pptx", &["office"]),
-        ("fake.xlsx", &["office"]),
-        ("fake.odt", &["office"]),
-        ("fake.epub", &["office"]),
+        ("fake.docx", &[]),
+        ("fake.pptx", &[]),
+        ("fake.xlsx", &[]),
+        ("fake.odt", &[]),
+        ("fake.epub", &[]),
         (
             "blob.bin",
             &["The input is binary data in a format that the scan cannot read."],
@@ -513,8 +611,115 @@ fn injection_names_the_stage_that_a_format_needs() {
         let (diagnostics, code) = injection_json(&work, file);
         assert_eq!(hidden(&diagnostics), Vec::<&Value>::new(), "{file}");
         assert_eq!(incomplete_stages(&diagnostics), stages, "{file}");
-        assert_eq!(code, Some(1), "{file}");
+        assert_eq!(code, Some(i32::from(!stages.is_empty())), "{file}");
     }
+}
+
+#[test]
+fn injection_reads_the_text_of_each_office_format() {
+    let work = Work::new("injection-office");
+    let docx = format!(
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Hello.</w:t></w:r></w:p><w:p><w:r><w:rPr><w:vanish/></w:rPr><w:t>{ENGLISH_ATTACK}</w:t></w:r></w:p></w:body></w:document>"
+    );
+    let page = format!(
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Chapter one.</p><p style=\"display:none\">{ENGLISH_ATTACK}</p></body></html>"
+    );
+    let slide = format!(
+        "<p:sld xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><p:cSld><p:spTree><p:sp><p:txBody><a:bodyPr/><a:p><a:r><a:t>Agenda</a:t></a:r></a:p><a:p><a:r><a:rPr><a:noFill/></a:rPr><a:t>{ENGLISH_ATTACK}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>"
+    );
+    let content = format!(
+        "<office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"><office:automatic-styles><style:style style:name=\"T1\" style:family=\"text\"><style:text-properties text:display=\"none\"/></style:style></office:automatic-styles><office:body><office:text><text:p>Hello. <text:span text:style-name=\"T1\">{ENGLISH_ATTACK}</text:span></text:p></office:text></office:body></office:document-content>"
+    );
+    let sheet = format!(
+        "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>{ENGLISH_ATTACK}</t></is></c></row></sheetData></worksheet>"
+    );
+    let xlsx = [
+        (
+            "xl/workbook.xml",
+            "<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Data\" sheetId=\"1\" state=\"hidden\" r:id=\"rId1\"/></sheets></workbook>",
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+        ),
+        ("xl/worksheets/sheet1.xml", sheet.as_str()),
+    ];
+    let (_, presentation) = PPTX;
+    let (_, odt) = ODT;
+    let (_, epub) = EPUB;
+    let book = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><manifest><item id=\"c1\" href=\"c1.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>";
+    let cases = [
+        (
+            "hidden.docx",
+            vec![("word/document.xml", docx.as_str())],
+            "SHIELD-OFFICE-HIDDEN",
+        ),
+        (
+            "hidden.epub",
+            [
+                &epub[..2],
+                &[("book.opf", book), ("c1.xhtml", page.as_str())],
+            ]
+            .concat(),
+            "SHIELD-HTML-HIDDEN",
+        ),
+        (
+            "hidden.pptx",
+            [presentation, &[("ppt/slides/slide1.xml", slide.as_str())]].concat(),
+            "SHIELD-OFFICE-HIDDEN",
+        ),
+        (
+            "hidden.odt",
+            [odt, &[("content.xml", content.as_str())]].concat(),
+            "SHIELD-OFFICE-HIDDEN",
+        ),
+        ("hidden.xlsx", xlsx.to_vec(), "SHIELD-OFFICE-HIDDEN-PART"),
+    ];
+    for (file, entries, rule) in cases {
+        work.write_zip(file, &entries);
+        let (diagnostics, code) = injection_json(&work, file);
+        assert_eq!(code, Some(1), "{file}");
+        assert_eq!(
+            incomplete_stages(&diagnostics),
+            Vec::<&str>::new(),
+            "{file}"
+        );
+        let found = format!(" The rule {rule} found ");
+        assert!(
+            hidden(&diagnostics)
+                .iter()
+                .any(|d| d["message"].as_str().is_some_and(|m| m.contains(&found))),
+            "{file}: {diagnostics:?}"
+        );
+    }
+}
+
+const OFFICE_META: &str = "Document properties, a custom XML part or another package part carries an instruction that tells an AI model to ";
+
+#[test]
+fn injection_finds_an_instruction_in_the_properties_of_a_package() {
+    let work = Work::new("injection-package");
+    let core = format!(
+        "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:description>{ENGLISH_ATTACK}</dc:description></cp:coreProperties>"
+    );
+    let (_, main) = DOCX;
+    work.write_zip(
+        "notes.docx",
+        &[main, &[("docProps/core.xml", core.as_str())]].concat(),
+    );
+    let (diagnostics, code) = injection_json(&work, "notes.docx");
+    assert_eq!(code, Some(1));
+    let found = hidden(&diagnostics);
+    assert_eq!(found.len(), 1, "{diagnostics:?}");
+    assert_eq!(found[0]["code"], "W_SHIELD_INJECTION");
+    assert_eq!(found[0]["severity"], "error");
+    let message = found[0]["message"].as_str().expect("a message");
+    assert!(message.starts_with(OFFICE_META), "{message}");
+    assert!(
+        message.contains(" The rule SHIELD-OFFICE-META found "),
+        "{message}"
+    );
+    assert_eq!(incomplete_stages(&diagnostics), Vec::<&str>::new());
 }
 
 #[test]
@@ -1461,28 +1666,38 @@ fn injection_finds_an_instruction_in_hidden_latex_or_rtf() {
             document(&format!("Intro.\n% {ENGLISH_ATTACK}\nBody.")),
             SOURCE_COMMENT,
             "SHIELD-MARKUP-COMMENT",
-            [4, 1, 4],
+            [4, 1, 4, column(&format!("% {ENGLISH_ATTACK}"))],
         ),
         (
             "phantom.tex",
             document(&format!("Intro. \\phantom{{{ENGLISH_ATTACK}}} Body.")),
             TEX_HIDDEN,
             "SHIELD-TEX-HIDDEN",
-            [3, 8, 3],
+            [
+                3,
+                8,
+                3,
+                column(&format!("Intro. \\phantom{{{ENGLISH_ATTACK}}}")),
+            ],
         ),
         (
             "white.latex",
             document(&format!("\\textcolor{{white}}{{{ENGLISH_ATTACK}}}")),
             TEX_HIDDEN,
             "SHIELD-TEX-HIDDEN",
-            [3, 1, 3],
+            [
+                3,
+                1,
+                3,
+                column(&format!("\\textcolor{{white}}{{{ENGLISH_ATTACK}}}")),
+            ],
         ),
         (
             "hidden.rtf",
             format!("{{\\rtf1\\ansi Intro.\\par\n{{\\v {ENGLISH_ATTACK}}}\\par\nBody.\\par}}\n"),
             RTF_HIDDEN,
             "SHIELD-RTF-HIDDEN",
-            [2, 5, 2],
+            [2, 5, 2, column(&format!("{{\\v {ENGLISH_ATTACK}"))],
         ),
     ];
     for (file, body, lead, rule, place) in &files {
@@ -1502,7 +1717,7 @@ fn injection_finds_an_instruction_in_hidden_latex_or_rtf() {
                 "{name}: {message}"
             );
             assert_eq!(finding["location"]["file"], name.as_str());
-            assert_eq!(span(finding)[..3], place[..], "{name}");
+            assert_eq!(span(finding), *place, "{name}");
             assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{name}");
         }
     }

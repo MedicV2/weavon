@@ -4,7 +4,7 @@
 //! element type and each closure. A binary with 100 call sites contains 100
 //! copies of 1 KB to 3 KB each. The methods of [`SortCold`] sort a list of
 //! indices with one non-generic function, and then move the elements to their
-//! new positions. Only the small move step is generic.
+//! new positions. Only the comparison and swap depend on the element type.
 //!
 //! The result is the same as the result of the stable standard sort. Each
 //! comparison is a dynamic call, so use these methods on cold paths only, not
@@ -30,13 +30,19 @@ pub trait SortCold<T> {
 
 impl<T> SortCold<T> for [T] {
     #[inline]
-    fn sort_cold_by<F: FnMut(&T, &T) -> Ordering>(&mut self, mut compare: F) {
-        sort_dyn(self, &mut compare);
+    fn sort_cold_by<F: FnMut(&T, &T) -> Ordering>(&mut self, compare: F) {
+        sort_indices(
+            self.len(),
+            &mut Slice {
+                values: self,
+                compare,
+            },
+        );
     }
 
     #[inline]
     fn sort_cold_by_key<K: Ord, F: FnMut(&T) -> K>(&mut self, mut key: F) {
-        sort_dyn(self, &mut |a: &T, b: &T| key(a).cmp(&key(b)));
+        self.sort_cold_by(|a, b| key(a).cmp(&key(b)));
     }
 
     #[inline]
@@ -44,36 +50,42 @@ impl<T> SortCold<T> for [T] {
     where
         T: Ord,
     {
-        sort_dyn(self, &mut |a: &T, b: &T| a.cmp(b));
+        self.sort_cold_by(T::cmp);
     }
 }
 
-fn sort_dyn<T>(items: &mut [T], compare: &mut dyn FnMut(&T, &T) -> Ordering) {
-    if items.len() < 2 {
+trait Items {
+    fn compare(&mut self, a: usize, b: usize) -> Ordering;
+    fn swap(&mut self, a: usize, b: usize);
+}
+
+struct Slice<'a, T, F> {
+    values: &'a mut [T],
+    compare: F,
+}
+
+impl<T, F: FnMut(&T, &T) -> Ordering> Items for Slice<'_, T, F> {
+    fn compare(&mut self, a: usize, b: usize) -> Ordering {
+        (self.compare)(self.values.at(a), self.values.at(b))
+    }
+
+    fn swap(&mut self, a: usize, b: usize) {
+        self.values.swap(a, b);
+    }
+}
+
+#[inline(never)]
+fn sort_indices(len: usize, items: &mut dyn Items) {
+    if len < 2 {
         return;
     }
-    let mut order: Vec<usize> = (0..items.len()).collect();
-    {
-        let items: &[T] = items;
-        sort_indices(&mut order, &mut |a, b| compare(items.at(a), items.at(b)));
-    }
-    permute(items, &mut order);
-}
-
-/// The one shared copy of the sort algorithm.
-#[inline(never)]
-fn sort_indices(order: &mut [usize], compare: &mut dyn FnMut(usize, usize) -> Ordering) {
-    order.sort_by(|&a, &b| compare(a, b));
-}
-
-/// Moves `items[order[i]]` to position `i` for each `i`. Each cycle of the
-/// permutation is followed one time, and `order` marks the visited positions.
-fn permute<T>(items: &mut [T], order: &mut [usize]) {
-    for start in 0..items.len() {
+    let mut order: Vec<usize> = (0..len).collect();
+    order.sort_by(|&a, &b| items.compare(a, b));
+    for start in 0..len {
         let mut position = start;
         loop {
             let source = order.copy_at(position);
-            order[position] = position;
+            *order.at_mut(position) = position;
             if source == start {
                 break;
             }

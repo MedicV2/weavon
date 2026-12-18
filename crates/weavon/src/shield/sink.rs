@@ -9,6 +9,7 @@ pub(crate) struct Site {
     pub(crate) part: Option<String>,
     pub(crate) locator: Option<String>,
     pub(crate) span: Option<(usize, usize)>,
+    pub(crate) hidden_part: Option<Rule>,
 }
 
 impl Site {
@@ -168,6 +169,7 @@ impl<'a> Sink<'a> {
                 .as_deref()
                 .map(|locator| unicode::escape_text(locator).into_owned()),
             span: site.span,
+            hidden_part: site.hidden_part,
         };
         Some((site, snippet, unicode::escape_text(&message).into_owned()))
     }
@@ -184,6 +186,9 @@ impl<'a> Sink<'a> {
     }
 
     pub(crate) fn visible_text(&mut self, site: &Site, text: &str) {
+        if let Some(rule) = site.hidden_part {
+            return self.hidden_text(rule, site, text);
+        }
         match self.stages.intent {
             Some(intent) => (intent.visible)(self, site, text),
             None => self.missing(Stage::Intent, site),

@@ -1,10 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use weavon_archive::xml::{XmlBudget, XmlElement, XmlLimits, XmlNode, XmlOptions};
 use weavon_archive::zip::{Archive, ArchiveLimits};
 
-use crate::shield::markup::{self, check_url};
-use crate::shield::rules;
+use crate::shield::markup::{self, Words, check_url};
+use crate::shield::rules::{self, Rule};
 use crate::shield::stages::Stage;
 use crate::shield::{ShieldSeverity, Sink, Site, decode_lossy};
 
@@ -20,16 +20,24 @@ pub(super) type PackageScan = fn(&mut Sink<'_>, &mut Package<'_>);
 /// scan also reads a part whose name differs only in case.
 pub(super) struct Package<'a> {
     archive: Archive<'a>,
-    names: Vec<String>,
-    by_key: HashMap<String, String>,
-    read: HashSet<String>,
+    names: &'a [String],
+    by_key: HashMap<String, usize>,
+    state: Vec<PartState>,
 }
 
-impl Package<'_> {
-    pub(super) fn entry(&self, name: &str) -> Option<&str> {
-        self.by_key
-            .get(&name.to_ascii_lowercase())
-            .map(String::as_str)
+#[derive(Clone, Default)]
+struct PartState {
+    read: bool,
+    queued: bool,
+}
+
+impl<'a> Package<'a> {
+    fn index(&self, name: &str) -> Option<usize> {
+        self.by_key.get(&name.to_ascii_lowercase()).copied()
+    }
+
+    pub(super) fn entry(&self, name: &str) -> Option<&'a str> {
+        self.names.get(self.index(name)?).map(String::as_str)
     }
 
     pub(super) fn has(&self, name: &str) -> bool {
@@ -39,20 +47,21 @@ impl Package<'_> {
     pub(super) fn names(&self, prefix: &str, suffix: &str) -> Vec<String> {
         let prefix = prefix.to_ascii_lowercase();
         let suffix = suffix.to_ascii_lowercase();
-        self.names
-            .iter()
-            .filter(|name| {
-                let key = name.to_ascii_lowercase();
-                key.starts_with(&prefix) && key.ends_with(&suffix)
-            })
-            .cloned()
-            .collect()
+        let mut names = Vec::new();
+        for name in self.names {
+            let key = name.to_ascii_lowercase();
+            if key.starts_with(&prefix) && key.ends_with(&suffix) {
+                names.push(name.clone());
+            }
+        }
+        names
     }
 
     pub(super) fn read(&mut self, sink: &mut Sink<'_>, name: &str) -> Option<Vec<u8>> {
-        let name = self.entry(name)?.to_owned();
-        self.read.insert(name.to_ascii_lowercase());
-        match self.archive.read(&name) {
+        let index = self.index(name)?;
+        let name = self.names.get(index)?;
+        self.state.get_mut(index)?.read = true;
+        match self.archive.read(name) {
             Ok(bytes) => bytes,
             Err(error) => {
                 sink.incomplete(
@@ -98,33 +107,34 @@ impl Package<'_> {
         } else {
             weavon_ast::join_text!(folder, "/_rels/", file, ".rels")
         };
-        if !self.has(&rels) {
-            return Vec::new();
-        }
-        let Some(root) = self.xml(sink, &rels) else {
-            return Vec::new();
+        self.relationship_part(sink, &rels, folder)
+    }
+
+    fn relationship_part(
+        &mut self,
+        sink: &mut Sink<'_>,
+        name: &str,
+        folder: &str,
+    ) -> Vec<Relationship> {
+        let mut relationships = Vec::new();
+        let Some(root) = self.xml(sink, name) else {
+            return relationships;
         };
-        root.children_local("Relationship")
-            .map(|relationship| {
-                let target = relationship.attr_unqualified("Target").unwrap_or("");
-                let external = relationship
-                    .attr_unqualified("TargetMode")
-                    .is_some_and(|mode| mode.eq_ignore_ascii_case("External"));
-                Relationship {
-                    id: relationship.attr_unqualified("Id").unwrap_or("").to_owned(),
-                    external,
-                    kind: relationship
-                        .attr_unqualified("Type")
-                        .unwrap_or("")
-                        .to_owned(),
-                    target: if external {
-                        target.to_owned()
-                    } else {
-                        resolve(folder, target)
-                    },
-                }
-            })
-            .collect()
+        for relationship in root.children_local("Relationship") {
+            let attribute = |name| relationship.attr_unqualified(name).unwrap_or("");
+            let external = attribute("TargetMode").eq_ignore_ascii_case("External");
+            relationships.push(Relationship {
+                id: attribute("Id").to_owned(),
+                external,
+                kind: attribute("Type").to_owned(),
+                target: if external {
+                    attribute("Target").to_owned()
+                } else {
+                    resolve(folder, attribute("Target"))
+                },
+            });
+        }
+        relationships
     }
 }
 
@@ -155,12 +165,13 @@ pub(super) fn related(
     part: &str,
     kinds: &[&str],
 ) -> Vec<String> {
-    package
-        .relationships(sink, part)
-        .into_iter()
-        .filter(|relationship| kinds.iter().any(|kind| relationship.is(kind)))
-        .map(|relationship| relationship.target)
-        .collect()
+    let mut targets = Vec::new();
+    for relationship in package.relationships(sink, part) {
+        if kinds.iter().any(|kind| relationship.is(kind)) {
+            targets.push(relationship.target);
+        }
+    }
+    targets
 }
 
 /// Returns the stored name of the first part of type `kind` that `main`
@@ -173,7 +184,7 @@ pub(super) fn first_part(
     usual: &str,
 ) -> Option<String> {
     let mut names = related(sink, package, main, &[kind]);
-    union(&mut names, [usual.to_owned()]);
+    names.push(usual.to_owned());
     names
         .iter()
         .find_map(|name| package.entry(name).map(str::to_owned))
@@ -181,7 +192,7 @@ pub(super) fn first_part(
 
 /// Adds each name of `more` that `parts` does not hold yet, without regard to
 /// ASCII case.
-pub(super) fn union(parts: &mut Vec<String>, more: impl IntoIterator<Item = String>) {
+pub(super) fn union(parts: &mut Vec<String>, more: Vec<String>) {
     for name in more {
         if !parts.iter().any(|part| part.eq_ignore_ascii_case(&name)) {
             parts.push(name);
@@ -189,14 +200,74 @@ pub(super) fn union(parts: &mut Vec<String>, more: impl IntoIterator<Item = Stri
     }
 }
 
-/// Returns the `r:id` attribute of an element, which is an attribute `id`
-/// in the relationships namespace.
-pub(super) fn relationship_id(element: &XmlElement) -> Option<&str> {
-    element
+pub(super) struct PartKind {
+    pub(super) relationship: &'static str,
+    pub(super) prefix: &'static str,
+    pub(super) rule: Option<Rule>,
+}
+
+pub(super) fn parts(
+    sink: &mut Sink<'_>,
+    package: &mut Package<'_>,
+    sources: &[String],
+    kinds: &[PartKind],
+) -> Vec<(String, Option<Rule>)> {
+    let mut parts: Vec<(String, Option<Rule>)> = Vec::new();
+    let mut add = |name: String, rule| {
+        if !parts
+            .iter()
+            .any(|(part, _)| part.eq_ignore_ascii_case(&name))
+        {
+            parts.push((name, rule));
+        }
+    };
+    for source in sources {
+        for relationship in package.relationships(sink, source) {
+            if let Some(kind) = kinds.iter().find(|kind| relationship.is(kind.relationship)) {
+                add(relationship.target, kind.rule);
+            }
+        }
+    }
+    for kind in kinds {
+        for name in package.names(kind.prefix, ".xml") {
+            if !name.to_ascii_lowercase().contains("/_rels/") {
+                add(name, kind.rule);
+            }
+        }
+    }
+    parts
+}
+
+pub(super) fn children<'a>(
+    root: &'a XmlElement,
+    group: &str,
+    name: &'static str,
+) -> impl Iterator<Item = &'a XmlElement> {
+    root.child_local(group)
+        .map(|parent| parent.children_local(name))
+        .into_iter()
+        .flatten()
+}
+
+pub(super) fn branches(element: &XmlElement) -> impl Iterator<Item = (&XmlElement, usize)> {
+    let shown = element
+        .child_local("Choice")
+        .or_else(|| element.child_local("Fallback"));
+    element.elements().map(move |branch| {
+        let hidden = !shown.is_some_and(|shown| std::ptr::eq(shown, branch));
+        (branch, usize::from(hidden))
+    })
+}
+
+pub(super) fn target_of(relationships: &[Relationship], element: &XmlElement) -> Option<String> {
+    let (_, id) = element
         .attrs
         .iter()
-        .find(|(name, _)| name.local == "id" && name.ns.is_some())
-        .map(|(_, value)| value.as_str())
+        .find(|(name, _)| name.local == "id" && name.ns.is_some())?;
+    relationships
+        .iter()
+        .find(|relationship| relationship.id == *id)
+        .map(|relationship| relationship.target.clone())
 }
 
 pub(super) fn resolve(folder: &str, target: &str) -> String {
@@ -244,11 +315,8 @@ pub(super) fn scan(sink: &mut Sink<'_>, bytes: &[u8], formats: Formats) {
         .map(str::to_owned)
         .collect();
     let mut by_key = HashMap::with_capacity(names.len());
-    for name in &names {
-        if by_key
-            .insert(name.to_ascii_lowercase(), name.clone())
-            .is_some()
-        {
+    for (index, name) in names.iter().enumerate() {
+        if by_key.insert(name.to_ascii_lowercase(), index).is_some() {
             sink.incomplete(
                 &Site::part(name.as_str()),
                 "The package has two parts whose names differ only in case, so a program can read either part.".to_owned(),
@@ -257,29 +325,33 @@ pub(super) fn scan(sink: &mut Sink<'_>, bytes: &[u8], formats: Formats) {
     }
     let mut package = Package {
         archive,
-        names,
+        names: &names,
         by_key,
-        read: HashSet::new(),
+        state: vec![PartState::default(); names.len()],
     };
-    let mimetype = if package.has("mimetype") {
-        package.text(sink, "mimetype").unwrap_or_default()
-    } else {
-        String::new()
-    };
+    let mimetype = package.text(sink, "mimetype").unwrap_or_default();
     let mimetype = mimetype.trim();
     let mut known = office_open_xml(sink, &mut package, formats);
-    if mimetype.starts_with("application/epub") || package.has("META-INF/container.xml") {
-        known = true;
-        match formats.epub {
-            Some(scan) => scan(sink, &mut package),
-            None => sink.missing(Stage::OfficeDocxEpub, &Site::default()),
-        }
-    }
-    if mimetype.starts_with("application/vnd.oasis.opendocument") || package.has("content.xml") {
-        known = true;
-        match formats.odf {
-            Some(scan) => scan(sink, &mut package),
-            None => sink.missing(Stage::OfficePptxOdf, &Site::default()),
+    let packages = [
+        (
+            mimetype.starts_with("application/epub") || package.has("META-INF/container.xml"),
+            formats.epub,
+            Stage::OfficeDocxEpub,
+        ),
+        (
+            mimetype.starts_with("application/vnd.oasis.opendocument")
+                || package.has("content.xml"),
+            formats.odf,
+            Stage::OfficePptxOdf,
+        ),
+    ];
+    for (found, scan, stage) in packages {
+        if found {
+            known = true;
+            match scan {
+                Some(scan) => scan(sink, &mut package),
+                None => sink.missing(stage, &Site::default()),
+            }
         }
     }
     if !known {
@@ -293,16 +365,18 @@ pub(super) fn scan(sink: &mut Sink<'_>, bytes: &[u8], formats: Formats) {
 /// so one package that holds the parts of more than one format gets each scan.
 fn office_open_xml(sink: &mut Sink<'_>, package: &mut Package<'_>, formats: Formats) -> bool {
     let mut mains = related(sink, package, "", &["officeDocument"]);
-    union(&mut mains, MAIN_PARTS.iter().map(|&name| name.to_owned()));
-    let mains: Vec<String> = mains
-        .iter()
-        .filter_map(|main| package.entry(main).map(str::to_owned))
-        .collect();
-    if mains.is_empty() {
+    union(&mut mains, MAIN_PARTS.map(str::to_owned).to_vec());
+    let mut stored = Vec::new();
+    for main in &mains {
+        if let Some(name) = package.entry(main) {
+            stored.push(name);
+        }
+    }
+    if stored.is_empty() {
         return false;
     }
     properties(sink, package);
-    for main in &mains {
+    for &main in &stored {
         let Some(root) = package.xml(sink, main) else {
             continue;
         };
@@ -317,43 +391,88 @@ fn office_open_xml(sink: &mut Sink<'_>, package: &mut Package<'_>, formats: Form
         };
         match scan {
             Some(scan) => scan(sink, package, main, &root),
-            None => sink.missing(stage, &Site::part(main.as_str())),
+            None => sink.missing(stage, &Site::part(main)),
         }
     }
-    unread_parts(sink, package, mains);
+    unread_parts(sink, package, stored);
     true
 }
 
 fn part_text(sink: &mut Sink<'_>, name: &str, root: &XmlElement) {
-    let text = paragraph_text(root);
-    if text.chars().any(char::is_alphanumeric) {
-        sink.hidden(rules::OFFICE_META, &Site::part(name), &text);
+    report(
+        sink,
+        Some(rules::OFFICE_META),
+        &Site::part(name),
+        &paragraph_text(root),
+    );
+}
+
+pub(super) fn check_part(
+    sink: &mut Sink<'_>,
+    package: &mut Package<'_>,
+    name: &str,
+    rule: Option<Rule>,
+) {
+    if let Some(root) = package.xml(sink, name) {
+        report(sink, rule, &Site::part(name), &paragraph_text(&root));
+    }
+}
+
+pub(super) fn alternative_text(sink: &mut Sink<'_>, site: &Site, element: &XmlElement) {
+    for name in ["descr", "title"] {
+        for (attribute, value) in &element.attrs {
+            if attribute.local == name {
+                sink.hidden(rules::OFFICE_ATTR, site, value);
+            }
+        }
+    }
+}
+
+pub(super) fn has_text(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
+pub(super) fn report(sink: &mut Sink<'_>, rule: Option<Rule>, site: &Site, text: &str) {
+    if has_text(text) {
+        match rule {
+            Some(rule) => sink.hidden(rule, site, text),
+            None => sink.visible(site, text),
+        }
     }
 }
 
 /// Reads each XML part that a relationship of the package or of a main
 /// part reaches and that no format scan read.
-fn unread_parts(sink: &mut Sink<'_>, package: &mut Package<'_>, mains: Vec<String>) {
-    let mut seen: HashSet<String> = mains.iter().map(|main| main.to_ascii_lowercase()).collect();
-    let mut queue = mains;
-    queue.push(String::new());
+fn unread_parts<'a>(sink: &mut Sink<'_>, package: &mut Package<'a>, mut queue: Vec<&'a str>) {
+    for main in &queue {
+        if let Some(state) = package.index(main).and_then(|i| package.state.get_mut(i)) {
+            state.queued = true;
+        }
+    }
+    queue.push("");
     while let Some(part) = queue.pop() {
-        for relationship in package.relationships(sink, &part) {
+        for relationship in package.relationships(sink, part) {
             if relationship.external {
                 continue;
             }
-            let Some(target) = package.entry(&relationship.target).map(str::to_owned) else {
+            let Some(index) = package.index(&relationship.target) else {
                 continue;
             };
-            let key = target.to_ascii_lowercase();
-            if !seen.insert(key.clone()) {
+            let Some(state) = package.state.get_mut(index) else {
+                continue;
+            };
+            if state.queued {
                 continue;
             }
-            if key.ends_with(".xml")
-                && !package.read.contains(&key)
-                && let Some(root) = package.xml(sink, &target)
+            state.queued = true;
+            let Some(target) = package.names.get(index) else {
+                continue;
+            };
+            if !state.read
+                && target.to_ascii_lowercase().ends_with(".xml")
+                && let Some(root) = package.xml(sink, target)
             {
-                part_text(sink, &target, &root);
+                part_text(sink, target, &root);
             }
             queue.push(target);
         }
@@ -371,35 +490,29 @@ fn properties(sink: &mut Sink<'_>, package: &mut Package<'_>) {
             "custom-properties",
         ],
     );
-    union(
-        &mut parts,
-        [
-            "docProps/core.xml",
-            "docProps/app.xml",
-            "docProps/custom.xml",
-        ]
-        .map(str::to_owned),
-    );
-    union(
-        &mut parts,
-        package
-            .names("customXml/", ".xml")
-            .into_iter()
-            .filter(|name| {
-                let key = name.to_ascii_lowercase();
-                !key.contains("/itemprops") && !key.contains("/_rels/")
-            }),
-    );
-    for name in parts {
-        let Some(name) = package.entry(&name).map(str::to_owned) else {
-            continue;
-        };
-        if let Some(root) = package.xml(sink, &name) {
-            leaves(sink, rules::OFFICE_META, &Site::part(name.as_str()), &root);
+    let mut more = [
+        "docProps/core.xml",
+        "docProps/app.xml",
+        "docProps/custom.xml",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    for name in package.names("customXml/", ".xml") {
+        let key = name.to_ascii_lowercase();
+        if !key.contains("/itemprops") && !key.contains("/_rels/") {
+            more.push(name);
         }
     }
-    let names = package.names.clone();
-    for name in &names {
+    union(&mut parts, more);
+    for name in parts {
+        let Some(name) = package.entry(&name) else {
+            continue;
+        };
+        if let Some(root) = package.xml(sink, name) {
+            leaves(sink, rules::OFFICE_META, &Site::part(name), &root);
+        }
+    }
+    for name in package.names {
         let lower = name.to_ascii_lowercase();
         if lower.ends_with("vbaproject.bin") || lower.ends_with("vbadata.xml") {
             macro_part(sink, name, "a VBA macro project", ShieldSeverity::High);
@@ -412,7 +525,19 @@ fn properties(sink: &mut Sink<'_>, package: &mut Package<'_>) {
                     .to_owned(),
             );
         } else if lower.ends_with(".rels") {
-            outside_links(sink, package, name);
+            for relationship in package.relationship_part(sink, name, "") {
+                if relationship.external {
+                    let loads = relationship.kind.ends_with("/image")
+                        || relationship.kind.ends_with("/frame");
+                    check_url(
+                        sink,
+                        &Site::part(name.as_str()),
+                        &relationship.target,
+                        "target of a package relationship",
+                        loads,
+                    );
+                }
+            }
         }
     }
 }
@@ -431,36 +556,14 @@ pub(super) fn macro_part(sink: &mut Sink<'_>, name: &str, what: &str, severity: 
     );
 }
 
-fn outside_links(sink: &mut Sink<'_>, package: &mut Package<'_>, name: &str) {
-    let Some(root) = package.xml(sink, name) else {
-        return;
-    };
-    for relationship in root.children_local("Relationship") {
-        let external = relationship
-            .attr_unqualified("TargetMode")
-            .is_some_and(|mode| mode.eq_ignore_ascii_case("External"));
-        let kind = relationship.attr_unqualified("Type").unwrap_or("");
-        if let (true, Some(target)) = (external, relationship.attr_unqualified("Target")) {
-            let loads = kind.ends_with("/image") || kind.ends_with("/frame");
-            check_url(
-                sink,
-                &Site::part(name),
-                target,
-                "target of a package relationship",
-                loads,
-            );
-        }
-    }
-}
-
 fn other(sink: &mut Sink<'_>, package: &mut Package<'_>) {
-    const TEXT: &[&str] = &[
-        ".xml", ".html", ".xhtml", ".htm", ".txt", ".md", ".json", ".csv",
-    ];
-    let names = package.names.clone();
-    for name in &names {
+    const TEXT: Words = Words("xml html xhtml htm txt md json csv");
+    for name in package.names {
         let lower = name.to_ascii_lowercase();
-        if !TEXT.iter().any(|suffix| lower.ends_with(suffix)) {
+        if !lower
+            .rsplit_once('.')
+            .is_some_and(|(_, extension)| TEXT.contains(extension))
+        {
             continue;
         }
         if let Some(text) = package.text(sink, name) {
@@ -474,40 +577,21 @@ fn other(sink: &mut Sink<'_>, package: &mut Package<'_>) {
     );
 }
 
-pub(super) fn leaves(sink: &mut Sink<'_>, rule: rules::Rule, site: &Site, root: &XmlElement) {
-    let mut stack = vec![root];
-    while let Some(element) = stack.pop() {
-        for (_, value) in &element.attrs {
-            if value.chars().any(char::is_alphabetic) {
-                sink.hidden(rule, site, value);
-            }
+pub(super) fn leaves(sink: &mut Sink<'_>, rule: Rule, site: &Site, element: &XmlElement) {
+    for (_, value) in &element.attrs {
+        if value.chars().any(char::is_alphabetic) {
+            sink.hidden(rule, site, value);
         }
-        let text = element.text();
-        if text.chars().any(char::is_alphanumeric) {
-            sink.hidden(rule, site, &text);
-        }
-        stack.extend(element.elements().collect::<Vec<_>>().into_iter().rev());
+    }
+    report(sink, Some(rule), site, &element.text());
+    for child in element.elements() {
+        leaves(sink, rule, site, child);
     }
 }
 
-const INLINE: &[&str] = &[
-    "r",
-    "t",
-    "rPr",
-    "pPr",
-    "endParaRPr",
-    "span",
-    "a",
-    "hyperlink",
-    "ins",
-    "fld",
-    "fldSimple",
-    "smartTag",
-    "bookmark",
-    "bookmarkStart",
-    "bookmarkEnd",
-    "soft-page-break",
-];
+const INLINE: Words = Words(
+    "r t rPr pPr endParaRPr span a hyperlink ins fld fldSimple smartTag bookmark bookmarkStart bookmarkEnd soft-page-break",
+);
 
 pub(super) fn paragraph_text(root: &XmlElement) -> String {
     let mut out = String::new();
@@ -521,9 +605,7 @@ pub(super) fn paragraph_text(root: &XmlElement) -> String {
         match node {
             XmlNode::Text(text) => out.push_str(text),
             XmlNode::Element(element) if closing => {
-                if !INLINE.contains(&&*element.name.local)
-                    && !out.is_empty()
-                    && !out.ends_with('\n')
+                if !INLINE.contains(&element.name.local) && !out.is_empty() && !out.ends_with('\n')
                 {
                     out.push('\n');
                 }

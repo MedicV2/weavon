@@ -1,3 +1,5 @@
+use weavon_ast::SortCold as _;
+
 use crate::shield::rules;
 use crate::shield::stages::Stage;
 use crate::shield::{Sink, Site};
@@ -160,7 +162,7 @@ fn code_ranges(text: &str, metadata: usize) -> Vec<(usize, usize)> {
     for (start, end) in outside {
         code_spans(text, start, end, &mut ranges);
     }
-    ranges.sort_unstable();
+    ranges.sort_cold();
     ranges
 }
 

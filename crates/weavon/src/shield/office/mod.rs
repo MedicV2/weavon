@@ -9,6 +9,8 @@ mod package;
 #[cfg(any(feature = "format-html", feature = "format-office"))]
 mod pptx;
 #[cfg(any(feature = "format-html", feature = "format-office"))]
+mod style;
+#[cfg(any(feature = "format-html", feature = "format-office"))]
 mod xlsx;
 
 use super::Sink;

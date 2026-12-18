@@ -30,6 +30,8 @@ const WORD_NAMES: Words = Words(
     "u uc par sect page line row cell tab emdash endash bullet lquote rquote ldblquote rdblquote v webhidden deleted plain fs cf cb highlight chcbpat colortbl red green blue annotation fldinst shpinst shptxt object objdata",
 );
 
+const _: () = assert!(WORD_NAMES.count() == Word::ALL.len());
+
 impl Word {
     const ALL: [Word; 35] = {
         use Word::*;
@@ -89,6 +91,7 @@ const INFO: Words = Words(
 enum Destination {
     Text,
     Skip,
+    Ignored,
     Info,
     Annotation,
     Field,
@@ -195,7 +198,10 @@ impl Reader<'_, '_, '_, '_> {
                         self.state = state;
                     }
                     if closed != self.state.destination
-                        || matches!(closed, Destination::Info | Destination::Annotation)
+                        || matches!(
+                            closed,
+                            Destination::Ignored | Destination::Info | Destination::Annotation
+                        )
                     {
                         self.flush();
                     }
@@ -340,7 +346,9 @@ impl Reader<'_, '_, '_, '_> {
             _ if INFO.contains(name) && self.state.destination != Destination::Skip => {
                 self.state.destination = Destination::Info;
             }
-            _ if optional => self.state.destination = Destination::Skip,
+            _ if optional && self.state.destination != Destination::Skip => {
+                self.state.destination = Destination::Ignored;
+            }
             _ => {}
         }
     }
@@ -376,6 +384,7 @@ impl Reader<'_, '_, '_, '_> {
             Destination::Info => Some(rules::OFFICE_META),
             Destination::Annotation => Some(rules::OFFICE_COMMENT),
             Destination::Field => Some(rules::OFFICE_ATTR),
+            Destination::Ignored => Some(rules::RTF_HIDDEN),
             Destination::Text if self.hides() => Some(rules::RTF_HIDDEN),
             Destination::Text => None,
         };
@@ -427,11 +436,10 @@ impl Reader<'_, '_, '_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{WORD_NAMES, Word};
+    use super::Word;
 
     #[test]
     fn each_control_word_name_has_its_meaning() {
-        assert_eq!(WORD_NAMES.0.split(' ').count(), Word::ALL.len());
         for (name, want) in [
             ("u", Word::Unicode),
             ("page", Word::Paragraph),

@@ -358,6 +358,27 @@ fn xlsx_transparent_fonts_and_blank_formats_hide_cells() {
 }
 
 #[test]
+fn xlsx_uses_the_last_format_with_the_same_id() {
+    let text = format!("<si><t>{ATTACK}</t></si>");
+    for (first, last, hidden) in [("General", ";;;", true), (";;;", "General", false)] {
+        let styles = format!(
+            r#"<numFmts><numFmt numFmtId="164" formatCode="{first}"/>
+            <numFmt numFmtId="165" formatCode="General"/>
+            <numFmt numFmtId="164" formatCode="{last}"/></numFmts>
+            <cellXfs><xf numFmtId="164"/></cellXfs>"#
+        );
+        let sheet = xlsx(&text, &styles, 0, Vec::new());
+        let result = report(&sheet, None);
+        assert_eq!(
+            rules_of(&result).contains(&"SHIELD-OFFICE-HIDDEN"),
+            hidden,
+            "{}",
+            result.render_human()
+        );
+    }
+}
+
+#[test]
 fn xlsx_drawing_shape_with_white_text_is_hidden() {
     let drawing = format!(
         "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><xdr:twoCellAnchor><xdr:sp><xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:rPr><a:t>{ATTACK}</a:t></a:r></a:p></xdr:txBody></xdr:sp></xdr:twoCellAnchor></xdr:wsDr>"
@@ -463,4 +484,46 @@ fn epub_media_types_with_parameters_are_read() {
         ("OEBPS/c1.xhtml", format!("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Chapter one.</p><p style=\"display:none\">{ATTACK}</p></body></html>")),
     ];
     assert_rule(&zip(&parts), None, "SHIELD-HTML-HIDDEN");
+}
+
+#[test]
+fn docx_headers_and_footers_are_package_parts() {
+    for (kind, root) in [("header", "hdr"), ("footer", "ftr")] {
+        let target = format!("{kind}1.xml");
+        let name = format!("word/{target}");
+        let docx = |text: &str| {
+            zip(&[
+                ("word/document.xml", document(&paragraph("Hello"))),
+                ("word/_rels/document.xml.rels", rels(&[(kind, &target)])),
+                (
+                    &name,
+                    format!("<w:{root} {W}>{}</w:{root}>", paragraph(text)),
+                ),
+            ])
+        };
+        assert_rule(&docx(ATTACK), None, "SHIELD-OFFICE-META");
+        assert_clean(&docx("Tidewater Clinic, page 1"), None);
+    }
+}
+
+#[test]
+fn epub_pages_outside_the_reading_order_are_package_parts() {
+    let page = |text: &str| {
+        format!("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>{text}</p></body></html>")
+    };
+    let book = |aside: &str| {
+        zip(&[
+            ("mimetype", "application/epub+zip".to_owned()),
+            ("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" version=\"1.0\"><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>".to_owned()),
+            ("OEBPS/content.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Book</dc:title></metadata><manifest><item id=\"cover\" href=\"cover.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c1\" href=\"c1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"aside\" href=\"aside.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"cover\" linear=\"no\"/><itemref idref=\"c1\"/><itemref idref=\"aside\" linear=\"no\"/></spine></package>".to_owned()),
+            ("OEBPS/cover.xhtml", page("Book")),
+            ("OEBPS/c1.xhtml", page("Chapter one.")),
+            ("OEBPS/aside.xhtml", page(aside)),
+        ])
+    };
+    assert_rule(&book(ATTACK), None, "SHIELD-OFFICE-META");
+    assert_clean(
+        &book("Errata. The map on page 4 shows the old harbour."),
+        None,
+    );
 }

@@ -177,6 +177,20 @@ impl ScanStages {
         self
     }
 
+    /// Adds the scan of the parts that each ZIP package can hold, such as
+    /// document properties, custom XML, macros, embedded objects, and links
+    /// to outside addresses. Without the stage of its format, a DOCX, EPUB,
+    /// PPTX, ODF, or XLSX file makes the report incomplete, and the report
+    /// names that stage. The scan then checks the text of each XML part that
+    /// no format scan read as hidden text. Each format stage, such as
+    /// [`with_office_docx_epub`](Self::with_office_docx_epub), also adds this
+    /// stage.
+    #[must_use]
+    pub const fn with_office_package(mut self) -> Self {
+        self.office = Some(office::Formats::or_none(self.office));
+        self
+    }
+
     /// Adds DOCX and EPUB packages.
     #[must_use]
     pub const fn with_office_docx_epub(mut self) -> Self {

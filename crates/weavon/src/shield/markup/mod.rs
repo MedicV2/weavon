@@ -234,6 +234,18 @@ impl Words {
     pub(crate) fn position(self, word: &str) -> Option<usize> {
         self.0.split(' ').position(|item| item == word)
     }
+
+    pub(crate) const fn count(self) -> usize {
+        let mut rest = self.0.as_bytes();
+        let mut count = 1;
+        while let [first, tail @ ..] = rest {
+            if *first == b' ' {
+                count += 1;
+            }
+            rest = tail;
+        }
+        count
+    }
 }
 
 pub(crate) fn hidden_ranges(

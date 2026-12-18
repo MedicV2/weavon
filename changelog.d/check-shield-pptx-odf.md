@@ -1,0 +1,3 @@
+### Added
+
+- `weavon check --checks injection` and its alias `weavon scan` now read the text of PPTX files and of OpenDocument text, spreadsheet, and presentation files. The check finds an instruction to an AI model in hidden text, in text with the color of its background, in very small text, in text that a shape covers, in text outside the slide, in hidden slides, in speaker notes, in comments, and in the alternative text of a shape. A script or an event macro in an OpenDocument file gives an error. A clean PPTX or OpenDocument file gives no `W_SHIELD_INCOMPLETE` error, and the command exits with 0.

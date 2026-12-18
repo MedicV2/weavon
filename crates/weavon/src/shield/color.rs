@@ -23,6 +23,7 @@ pub(crate) struct Rgb {
 
 impl Rgb {
     pub(crate) const WHITE: Rgb = Rgb::new(1.0, 1.0, 1.0);
+    pub(crate) const TRANSPARENT: Rgb = Rgb::WHITE.with_alpha(0.0);
 
     /// Returns an opaque color. A component outside 0 to 1 is clamped, as a
     /// renderer does.
@@ -75,8 +76,12 @@ impl Rgb {
         0.2126 * channel(self.red) + 0.7152 * channel(self.green) + 0.0722 * channel(self.blue)
     }
 
+    pub(crate) fn nearly_transparent(self) -> bool {
+        self.alpha < 0.1
+    }
+
     pub(crate) fn hides_on(self, background: Rgb) -> bool {
-        if self.alpha < 0.1 {
+        if self.nearly_transparent() {
             return true;
         }
         let (light, dark) = {
@@ -209,7 +214,7 @@ fn hsl(hue: f32, saturation: f32, lightness: f32) -> Rgb {
 
 fn named(value: &str) -> Option<Rgb> {
     if value == "transparent" {
-        return Some(Rgb::WHITE.with_alpha(0.0));
+        return Some(Rgb::TRANSPARENT);
     }
     parse_hex(super::tables::color(value)?)
 }

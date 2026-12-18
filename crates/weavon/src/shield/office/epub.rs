@@ -3,27 +3,23 @@ use crate::shield::markup::html::Mode;
 use crate::shield::rules;
 use crate::shield::{ShieldSeverity, Sink, Site};
 
-use super::package::{Package, leaves, macro_part, paragraph_text, resolve};
+use super::package::{Package, children, leaves, macro_part, paragraph_text, report, resolve};
 
 struct Item {
     name: String,
     media_type: String,
     scripted: bool,
+    non_linear: bool,
 }
 
 pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
-    let rootfile = if package.has("META-INF/container.xml") {
-        package
-            .xml(sink, "META-INF/container.xml")
-            .and_then(|root| {
-                let rootfiles = root.child_local("rootfiles")?;
-                rootfiles
-                    .children_local("rootfile")
-                    .find_map(|file| file.attr_unqualified("full-path").map(str::to_owned))
-            })
-    } else {
-        None
-    };
+    let rootfile = package
+        .xml(sink, "META-INF/container.xml")
+        .and_then(|root| {
+            root.child_local("rootfiles")?
+                .children_local("rootfile")
+                .find_map(|file| file.attr_unqualified("full-path").map(str::to_owned))
+        });
     let Some(rootfile) = rootfile.filter(|name| package.has(name)) else {
         sink.incomplete(
             &Site::part("META-INF/container.xml"),
@@ -43,39 +39,42 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
         );
     }
     let folder = rootfile.rsplit_once('/').map_or("", |(folder, _)| folder);
-    let items: Vec<Item> = opf
-        .child_local("manifest")
-        .map(|manifest| {
-            manifest
-                .children_local("item")
-                .filter_map(|item| {
-                    let href = item.attr_unqualified("href")?;
-                    let href = href.split('#').next().unwrap_or(href);
-                    Some(Item {
-                        name: resolve(folder, &percent_decode(href)),
-                        media_type: item
-                            .attr_unqualified("media-type")
-                            .unwrap_or("")
-                            .split(';')
-                            .next()
-                            .unwrap_or("")
-                            .trim()
-                            .to_ascii_lowercase(),
-                        scripted: item
-                            .attr_unqualified("properties")
-                            .is_some_and(|properties| {
-                                properties
-                                    .split_whitespace()
-                                    .any(|value| value == "scripted")
-                            }),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut non_linear = Vec::new();
+    for itemref in children(&opf, "spine", "itemref") {
+        if itemref.attr_unqualified("linear") == Some("no") {
+            non_linear.extend(itemref.attr_unqualified("idref"));
+        }
+    }
+    let mut items = Vec::new();
+    for item in children(&opf, "manifest", "item") {
+        let Some(href) = item.attr_unqualified("href") else {
+            continue;
+        };
+        let href = href.split('#').next().unwrap_or(href);
+        let media_type = item.attr_unqualified("media-type").unwrap_or("");
+        items.push(Item {
+            name: resolve(folder, &percent_decode(href)),
+            media_type: media_type
+                .split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase(),
+            scripted: item
+                .attr_unqualified("properties")
+                .is_some_and(|properties| {
+                    properties
+                        .split_whitespace()
+                        .any(|value| value == "scripted")
+                }),
+            non_linear: item
+                .attr_unqualified("id")
+                .is_some_and(|id| non_linear.contains(&id)),
+        });
+    }
     let mut sheet = Sheet::default();
-    for item in items.iter().filter(|item| item.media_type == "text/css") {
-        if package.has(&item.name)
+    for item in &items {
+        if item.media_type == "text/css"
             && let Some(css) = package.text(sink, &item.name)
         {
             sink.style(&mut sheet, &css, &Site::part(item.name.as_str()));
@@ -89,10 +88,10 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
         if item.scripted {
             macro_part(sink, &item.name, "a scripted page", ShieldSeverity::Medium);
         }
-        if !package.has(&item.name) {
-            continue;
-        }
-        let site = Site::part(item.name.as_str());
+        let site = Site {
+            hidden_part: item.non_linear.then_some(rules::OFFICE_META),
+            ..Site::part(item.name.as_str())
+        };
         weavon_ast::match_name! { item.media_type.as_str(),
             "application/xhtml+xml" | "text/html" | "image/svg+xml" => {
                 if let Some(text) = package.text(sink, &item.name) {
@@ -102,18 +101,14 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
             },
             "application/x-dtbncx+xml" => {
                 if let Some(root) = package.xml(sink, &item.name) {
-                    let text = paragraph_text(&root);
-                    if text.chars().any(char::is_alphanumeric) {
-                        sink.visible(&site, &text);
-                    }
+                    report(sink, None, &site, &paragraph_text(&root));
                 }
             },
             _ => {}
         }
     }
-    let listed: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
     for name in package.names("", ".js") {
-        if !listed.contains(&name.as_str()) {
+        if !items.iter().any(|item| item.name == name) {
             macro_part(sink, &name, "a script", ShieldSeverity::High);
         }
     }

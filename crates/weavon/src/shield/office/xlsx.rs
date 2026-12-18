@@ -1,13 +1,16 @@
-use std::collections::HashMap;
-
 use weavon_archive::xml::XmlElement;
+use weavon_ast::SortCold as _;
 
 use crate::shield::color::{Rgb, parse_css, parse_hex};
 use crate::shield::rules::{self, Rule};
 use crate::shield::{Sink, Site};
 
-use super::package::{Package, first_part, paragraph_text, relationship_id, union};
+use super::package::{
+    Package, PartKind, alternative_text, check_part, children, first_part, has_text,
+    paragraph_text, parts, report, target_of,
+};
 use super::pptx::shape_text;
+use super::style::TINY_POINTS;
 
 #[derive(Debug, Clone, Copy)]
 struct Format {
@@ -36,87 +39,68 @@ fn format_color(code: &str) -> Option<Rgb> {
 }
 
 fn formats(root: &XmlElement) -> Vec<Format> {
-    let codes: HashMap<&str, &str> = root
-        .child_local("numFmts")
-        .map(|formats| {
-            formats
-                .children_local("numFmt")
-                .filter_map(|format| {
-                    Some((
-                        format.attr_unqualified("numFmtId")?,
-                        format.attr_unqualified("formatCode")?,
-                    ))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let fonts: Vec<(f32, Option<Rgb>)> = root
-        .child_local("fonts")
-        .map(|fonts| {
-            fonts
-                .children_local("font")
-                .map(|font| {
-                    let size = font
-                        .child_local("sz")
-                        .and_then(|size| size.attr_unqualified("val"))
-                        .and_then(|size| size.parse().ok())
-                        .unwrap_or(11.0);
-                    (size, font.child_local("color").and_then(spreadsheet_color))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let fills: Vec<Option<Rgb>> = root
-        .child_local("fills")
-        .map(|fills| {
-            fills
-                .children_local("fill")
-                .map(|fill| {
-                    let pattern = fill.child_local("patternFill")?;
-                    if pattern.attr_unqualified("patternType") != Some("solid") {
-                        return None;
-                    }
-                    pattern.child_local("fgColor").and_then(spreadsheet_color)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let index = |format: &XmlElement, name: &str| {
-        format
-            .attr_unqualified(name)
-            .and_then(|value| value.parse::<usize>().ok())
-            .unwrap_or(0)
-    };
-    root.child_local("cellXfs")
-        .map(|formats| {
-            formats
-                .children_local("xf")
-                .map(|format| {
-                    let code = format
-                        .attr_unqualified("numFmtId")
-                        .and_then(|id| codes.get(id))
-                        .copied()
-                        .unwrap_or("");
-                    let (size, font_color) = fonts
-                        .get(index(format, "fontId"))
-                        .copied()
-                        .unwrap_or((11.0, None));
-                    let background = fills
-                        .get(index(format, "fillId"))
-                        .copied()
-                        .flatten()
-                        .unwrap_or(Rgb::WHITE);
-                    let color = format_color(code).or(font_color);
-                    Format {
-                        hidden: shows_nothing(code)
-                            || size <= 1.5
-                            || color.is_some_and(|color| color.hides_on(background)),
-                        background,
-                    }
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    let mut codes = Vec::new();
+    for format in children(root, "numFmts", "numFmt") {
+        if let (Some(id), Some(code)) = (
+            format.attr_unqualified("numFmtId"),
+            format.attr_unqualified("formatCode"),
+        ) {
+            codes.push((id, code));
+        }
+    }
+    codes.sort_cold_by_key(|&(id, _)| id);
+    let mut fonts = Vec::new();
+    for font in children(root, "fonts", "font") {
+        fonts.push(font_style(font));
+    }
+    let mut fills = Vec::new();
+    for fill in children(root, "fills", "fill") {
+        let color = fill
+            .child_local("patternFill")
+            .filter(|pattern| pattern.attr_unqualified("patternType") == Some("solid"))
+            .and_then(|pattern| pattern.child_local("fgColor"))
+            .and_then(spreadsheet_color);
+        fills.push(color);
+    }
+    let mut styles = Vec::new();
+    for format in children(root, "cellXfs", "xf") {
+        let index = |name| {
+            format
+                .attr_unqualified(name)
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0)
+        };
+        let code = format
+            .attr_unqualified("numFmtId")
+            .and_then(|id| {
+                let end = codes.partition_point(|&(key, _)| key <= id);
+                let &(key, code) = codes.get(end.checked_sub(1)?)?;
+                (key == id).then_some(code)
+            })
+            .unwrap_or("");
+        let (size, font_color) = fonts.get(index("fontId")).copied().unwrap_or_default();
+        let background = fills
+            .get(index("fillId"))
+            .copied()
+            .flatten()
+            .unwrap_or(Rgb::WHITE);
+        let color = format_color(code).or(font_color);
+        styles.push(Format {
+            hidden: shows_nothing(code)
+                || size.is_some_and(|size| size <= TINY_POINTS)
+                || color.is_some_and(|color| color.hides_on(background)),
+            background,
+        });
+    }
+    styles
+}
+
+fn font_style(font: &XmlElement) -> (Option<f32>, Option<Rgb>) {
+    let size = font
+        .child_local("sz")
+        .and_then(|size| size.attr_unqualified("val"))
+        .and_then(|size| size.parse().ok());
+    (size, font.child_local("color").and_then(spreadsheet_color))
 }
 
 fn spreadsheet_color(element: &XmlElement) -> Option<Rgb> {
@@ -147,7 +131,7 @@ struct Run {
 impl Run {
     fn hides_on(&self, background: Rgb) -> bool {
         self.phonetic
-            || self.size.is_some_and(|size| size <= 1.5)
+            || self.size.is_some_and(|size| size <= TINY_POINTS)
             || self.color.is_some_and(|color| color.hides_on(background))
     }
 }
@@ -155,52 +139,36 @@ impl Run {
 fn runs(item: &XmlElement) -> Vec<Run> {
     let mut out = Vec::new();
     for child in item.elements() {
-        let text = |element: &XmlElement| {
-            element
-                .children_local("t")
-                .map(|text| text.text().to_string())
-                .collect::<String>()
-        };
-        weavon_ast::match_name! { child.name.local.as_str(),
-            "t" => out.push(Run {
-                text: child.text().to_string(),
-                color: None,
-                size: None,
-                phonetic: false,
-            }),
-            "r" => {
-                let properties = child.child_local("rPr");
-                out.push(Run {
-                    text: text(child),
-                    color: properties
-                        .and_then(|properties| properties.child_local("color"))
-                        .and_then(spreadsheet_color),
-                    size: properties
-                        .and_then(|properties| properties.child_local("sz"))
-                        .and_then(|size| size.attr_unqualified("val"))
-                        .and_then(|size| size.parse().ok()),
-                    phonetic: false,
-                });
-            },
-            "rPh" => out.push(Run {
-                text: text(child),
-                color: None,
-                size: None,
-                phonetic: true,
-            }),
-            _ => {}
+        let mut text = String::new();
+        let mut style = None;
+        let name = child.name.local.as_str();
+        match name {
+            "t" => text.push_str(&child.text()),
+            "r" | "rPh" => {
+                for part in child.children_local("t") {
+                    text.push_str(&part.text());
+                }
+                if name == "r" {
+                    style = child.child_local("rPr").map(font_style);
+                }
+            }
+            _ => continue,
         }
+        let (size, color) = style.unwrap_or_default();
+        out.push(Run {
+            text,
+            size,
+            color,
+            phonetic: name == "rPh",
+        });
     }
     out
 }
 
-fn cell(reference: &str) -> Option<(u32, &str)> {
-    let letters = reference
-        .chars()
-        .take_while(char::is_ascii_uppercase)
-        .count();
+fn column_number(reference: &str) -> Option<u32> {
+    let letters = reference.bytes().take_while(u8::is_ascii_uppercase).count();
     let (column, row) = reference.split_at(letters);
-    if letters == 0 || row.is_empty() || !row.chars().all(|c| c.is_ascii_digit()) {
+    if letters == 0 || row.is_empty() || !row.bytes().all(|c| c.is_ascii_digit()) {
         return None;
     }
     let number = column.bytes().fold(0u32, |total, letter| {
@@ -208,7 +176,7 @@ fn cell(reference: &str) -> Option<(u32, &str)> {
             .saturating_mul(26)
             .saturating_add(u32::from(letter - b'A' + 1))
     });
-    Some((number, row))
+    Some(number)
 }
 
 struct Sheet<'a> {
@@ -218,6 +186,24 @@ struct Sheet<'a> {
     formats: &'a [Format],
     shared: &'a [Vec<Run>],
 }
+
+const PARTS: [PartKind; 3] = [
+    PartKind {
+        relationship: "comments",
+        prefix: "xl/comments",
+        rule: Some(rules::OFFICE_COMMENT),
+    },
+    PartKind {
+        relationship: "threadedComment",
+        prefix: "xl/threadedComments/",
+        rule: Some(rules::OFFICE_COMMENT),
+    },
+    PartKind {
+        relationship: "drawing",
+        prefix: "xl/drawings/drawing",
+        rule: None,
+    },
+];
 
 pub(super) fn scan(
     sink: &mut Sink<'_>,
@@ -243,39 +229,23 @@ pub(super) fn scan(
             }
         }
     }
-    let mut comments = Vec::new();
-    let mut drawings = Vec::new();
-    let sheets = workbook.child_local("sheets");
-    for sheet in sheets
-        .iter()
-        .flat_map(|sheets| sheets.children_local("sheet"))
-    {
-        let Some(target) = relationship_id(sheet)
-            .and_then(|id| {
-                relationships
-                    .iter()
-                    .find(|relationship| relationship.id == id)
-            })
-            .map(|relationship| relationship.target.clone())
-        else {
-            continue;
-        };
-        if !package.has(&target) {
-            continue;
+    let mut sheets = Vec::new();
+    let mut targets = Vec::new();
+    for sheet in children(workbook, "sheets", "sheet") {
+        if let Some(target) = target_of(&relationships, sheet).filter(|target| package.has(target))
+        {
+            sheets.push(sheet);
+            targets.push(target);
         }
-        for relationship in package.relationships(sink, &target) {
-            if relationship.is("comments") || relationship.is("threadedComment") {
-                union(&mut comments, [relationship.target]);
-            } else if relationship.is("drawing") {
-                union(&mut drawings, [relationship.target]);
-            }
-        }
-        let Some(root) = package.xml(sink, &target) else {
+    }
+    let parts = parts(sink, package, &targets, &PARTS);
+    for (sheet, target) in sheets.iter().zip(&targets) {
+        let Some(root) = package.xml(sink, target) else {
             continue;
         };
         let sheet = Sheet {
             name: sheet.attr_unqualified("name").unwrap_or("Sheet"),
-            part: &target,
+            part: target,
             hidden: sheet
                 .attr_unqualified("state")
                 .is_some_and(|state| matches!(state, "hidden" | "veryHidden")),
@@ -284,22 +254,14 @@ pub(super) fn scan(
         };
         sheet.scan(sink, &root);
     }
-    union(&mut comments, package.names("xl/comments", ".xml"));
-    union(&mut comments, package.names("xl/threadedComments/", ".xml"));
-    union(&mut drawings, package.names("xl/drawings/drawing", ".xml"));
-    for name in comments {
-        if package.has(&name)
-            && let Some(root) = package.xml(sink, &name)
-        {
-            let text = paragraph_text(&root);
-            if text.chars().any(char::is_alphanumeric) {
-                sink.hidden(rules::OFFICE_COMMENT, &Site::part(name.as_str()), &text);
-            }
+    for (name, rule) in &parts {
+        if rule.is_some() {
+            check_part(sink, package, name, *rule);
         }
     }
-    for name in drawings {
-        if package.has(&name)
-            && let Some(root) = package.xml(sink, &name)
+    for (name, rule) in &parts {
+        if rule.is_none()
+            && let Some(root) = package.xml(sink, name)
         {
             drawing(sink, &Site::part(name.as_str()), &root);
         }
@@ -310,33 +272,18 @@ fn drawing(sink: &mut Sink<'_>, site: &Site, root: &XmlElement) {
     let mut stack = vec![root];
     while let Some(element) = stack.pop() {
         weavon_ast::match_name! { element.name.local.as_str(),
-            "cNvPr" => {
-                for attribute in ["descr", "title"] {
-                    if let Some(text) = element.attr_unqualified(attribute) {
-                        sink.hidden(rules::OFFICE_ATTR, site, text);
-                    }
-                }
-            },
+            "cNvPr" => alternative_text(sink, site, element),
             "sp" => {
                 let (visible, hidden) = shape_text(element);
-                if visible.chars().any(char::is_alphanumeric) {
-                    sink.visible(site, &visible);
-                }
-                if hidden.chars().any(char::is_alphanumeric) {
-                    sink.hidden(rules::OFFICE_HIDDEN, site, &hidden);
-                }
+                report(sink, None, site, &visible);
+                report(sink, Some(rules::OFFICE_HIDDEN), site, &hidden);
                 stack.extend(
                     element
                         .elements()
                         .filter(|child| child.name.local != "txBody"),
                 );
             },
-            "txBody" => {
-                let text = paragraph_text(element);
-                if text.chars().any(char::is_alphanumeric) {
-                    sink.visible(site, &text);
-                }
-            },
+            "txBody" => report(sink, None, site, &paragraph_text(element)),
             _ => stack.extend(element.elements()),
         }
     }
@@ -345,11 +292,7 @@ fn drawing(sink: &mut Sink<'_>, site: &Site, root: &XmlElement) {
 impl Sheet<'_> {
     fn scan(&self, sink: &mut Sink<'_>, root: &XmlElement) {
         let mut hidden_columns: Vec<(u32, u32)> = Vec::new();
-        for column in root
-            .child_local("cols")
-            .iter()
-            .flat_map(|cols| cols.children_local("col"))
-        {
+        for column in children(root, "cols", "col") {
             let hidden = column
                 .attr_unqualified("hidden")
                 .is_some_and(|hidden| matches!(hidden, "1" | "true"))
@@ -368,7 +311,7 @@ impl Sheet<'_> {
                 hidden_columns.push((min, max));
             }
         }
-        hidden_columns.sort_unstable();
+        hidden_columns.sort_cold();
         let mut merged: Vec<(u32, u32)> = Vec::with_capacity(hidden_columns.len());
         for (min, max) in hidden_columns {
             match merged.last_mut() {
@@ -376,8 +319,7 @@ impl Sheet<'_> {
                 _ => merged.push((min, max)),
             }
         }
-        let rows = root.child_local("sheetData");
-        for row in rows.iter().flat_map(|data| data.children_local("row")) {
+        for row in children(root, "sheetData", "row") {
             let row_hidden = row
                 .attr_unqualified("hidden")
                 .is_some_and(|hidden| matches!(hidden, "1" | "true"))
@@ -390,7 +332,7 @@ impl Sheet<'_> {
             let mut part_hidden = Line::default();
             for cell_element in row.children_local("c") {
                 let reference = cell_element.attr_unqualified("r").unwrap_or("");
-                let column = cell(reference).map_or(0, |(column, _)| column);
+                let column = column_number(reference).unwrap_or(0);
                 if let Some(formula) = cell_element.child_local("f") {
                     let formula = formula.text();
                     if formula.chars().any(char::is_alphabetic) {
@@ -453,13 +395,12 @@ impl Sheet<'_> {
             Some("str") => (cell.child_local("v")?.text().to_string(), String::new()),
             _ => return None,
         };
-        (shown.chars().any(char::is_alphanumeric) || hidden.chars().any(char::is_alphanumeric))
-            .then_some((shown, hidden))
+        (has_text(&shown) || has_text(&hidden)).then_some((shown, hidden))
     }
 
     fn site(&self, first: &str, last: &str) -> Site {
-        let locator = (cell(first).is_some() && cell(last).is_some())
-            .then(|| format!("{}/{first}:{last}", self.name));
+        let locator = (column_number(first).is_some() && column_number(last).is_some())
+            .then(|| [self.name, "/", first, ":", last].concat());
         Site::part(self.part).with_locator(locator)
     }
 
@@ -467,11 +408,7 @@ impl Sheet<'_> {
         if line.text.is_empty() {
             return;
         }
-        let site = self.site(&line.first, &line.last);
-        match rule {
-            Some(rule) => sink.hidden(rule, &site, &line.text),
-            None => sink.visible(&site, &line.text),
-        }
+        report(sink, rule, &self.site(&line.first, &line.last), &line.text);
     }
 }
 
@@ -484,7 +421,7 @@ struct Line {
 
 impl Line {
     fn add(&mut self, reference: &str, text: &str) {
-        if !text.chars().any(char::is_alphanumeric) {
+        if !has_text(text) {
             return;
         }
         if self.text.is_empty() {
