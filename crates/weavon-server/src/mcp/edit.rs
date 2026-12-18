@@ -603,7 +603,7 @@ mod tests {
             "analysis_id":rev["analysis_id"],"old":"30 days","new":"45 days"});
         for (key, value, code) in [
             ("address", Some("b1"), "E_NO_MATCH"),
-            ("address", Some("other.md#b3"), "E_OPTION"),
+            ("address", Some("other.md#b3"), "E_ADDRESS"),
             ("address", None, "E_OPTION"),
             ("analysis_id", None, "E_OPTION"),
             ("analysis_id", Some("older"), "E_ADDRESS_STALE"),

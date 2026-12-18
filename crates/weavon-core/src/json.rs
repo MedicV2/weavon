@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 
 pub(crate) enum Json {
-    Null,
     Number(u64),
     String(String),
     Array(Vec<Json>),
@@ -13,13 +12,8 @@ impl Json {
         Json::String(text.to_owned())
     }
 
-    pub(crate) fn optional(text: Option<&str>) -> Json {
-        text.map_or(Json::Null, Json::string)
-    }
-
     pub(crate) fn write(&self, out: &mut String) {
         match self {
-            Json::Null => out.push_str("null"),
             Json::Number(number) => {
                 let _ = write!(out, "{number}");
             }

@@ -738,6 +738,25 @@ mod tests {
     }
 
     #[test]
+    fn failed_nested_containers_restore_depth_without_closing() {
+        let mut w = JsonWriter::pretty(2);
+        let result = w.try_array(|w| {
+            w.item_str("first");
+            w.try_item(|w| {
+                w.try_object(|w| {
+                    w.field_bool("ok", false);
+                    Err("stop")
+                })?;
+                Ok::<(), &str>(())
+            })?;
+            Ok::<(), &str>(())
+        });
+        assert_eq!(result.unwrap_err(), "stop");
+        assert_eq!(w.depth(), 0);
+        assert_eq!(w.as_str(), "[\n  \"first\",\n  {\n    \"ok\": false");
+    }
+
+    #[test]
     fn compact_and_pretty_writer_round_trip() {
         let mut w = JsonWriter::new();
         w.object(|w| {

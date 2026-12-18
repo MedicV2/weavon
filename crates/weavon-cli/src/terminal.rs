@@ -112,7 +112,7 @@ pub(crate) fn may_draw(settings: &crate::settings::Settings) -> bool {
         settings.native.diagnostics,
         None | Some(weavon::DiagnosticFormat::Human)
     );
-    !quiet && text && !settings.dump_args
+    !quiet && text && !settings.dump_args && !settings.native.json.enabled()
 }
 
 /// Starts the drawing of a native command on standard error when the

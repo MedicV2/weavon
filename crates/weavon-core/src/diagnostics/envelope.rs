@@ -1,5 +1,6 @@
-use super::{Diagnostic, LabeledSpan, diagnostic_json, secondary_json};
-use crate::json::Json;
+use super::{
+    Diagnostic, LabeledSpan, Severity, location, optional, quoted, secondary_json, separator,
+};
 use crate::locator::Loc;
 use crate::spans::{ByteSpan, SourceMap};
 
@@ -75,21 +76,23 @@ impl DiagnosticFix {
             .filter(|kind| has_location || !matches!(kind, FixKind::Edit { .. }))
     }
 
-    fn json(&self, has_location: bool) -> Json {
-        let mut fields = vec![("text", Json::string(&self.text))];
+    fn write_json(&self, out: &mut String, has_location: bool) {
+        out.push_str(",\"fix\":{\"text\":");
+        quoted(out, &self.text);
         match self.written_kind(has_location) {
-            Some(FixKind::Edit { replace }) => fields.extend([
-                ("kind", Json::string("edit")),
-                ("replace", Json::string(replace)),
-            ]),
-            Some(FixKind::Argument { from, to }) => fields.extend([
-                ("kind", Json::string("argument")),
-                ("from", Json::string(from)),
-                ("to", Json::string(to)),
-            ]),
+            Some(FixKind::Edit { replace }) => {
+                out.push_str(",\"kind\":\"edit\",\"replace\":");
+                quoted(out, replace);
+            }
+            Some(FixKind::Argument { from, to }) => {
+                out.push_str(",\"kind\":\"argument\",\"from\":");
+                quoted(out, from);
+                out.push_str(",\"to\":");
+                quoted(out, to);
+            }
             None => {}
         }
-        Json::Object(fields)
+        out.push('}');
     }
 }
 
@@ -195,42 +198,69 @@ impl DiagnosticEntry {
         self.secondary.push(Secondary::Loc(loc, label.into()));
         self
     }
+}
 
-    fn json(&self, sources: &SourceMap) -> Json {
-        let mut after_message = Vec::new();
-        if let Some(loc) = &self.loc {
-            after_message.push(("loc", Json::String(loc.to_string())));
-        }
-        let suggestion = match &self.fix {
-            Some(fix) => {
-                let has_location = self
-                    .diagnostic
-                    .primary
-                    .and_then(|span| sources.lookup_range(span))
-                    .is_some();
-                after_message.push(("fix", fix.json(has_location)));
-                fix.written_kind(has_location).map(FixKind::new_text)
-            }
-            None => self.diagnostic.suggestion.as_deref(),
-        };
-        let secondary = self
-            .secondary
-            .iter()
-            .map(|item| match item {
-                Secondary::Span(labeled, loc) => {
-                    secondary_json(sources, Some(labeled.span), loc.as_ref(), &labeled.label)
-                }
-                Secondary::Loc(loc, label) => secondary_json(sources, None, Some(loc), label),
-            })
-            .collect();
-        diagnostic_json(
-            &self.diagnostic,
-            sources,
-            after_message,
-            secondary,
-            suggestion,
-        )
+pub(super) fn write_diagnostic(
+    out: &mut String,
+    d: &Diagnostic,
+    sources: &SourceMap,
+    entry: Option<&DiagnosticEntry>,
+) {
+    separator(out);
+    let range = d.primary.and_then(|span| sources.lookup_range(span));
+    out.push_str("{\"code\":");
+    quoted(out, &d.code);
+    out.push_str(",\"severity\":");
+    quoted(out, d.severity.as_str());
+    out.push_str(",\"message\":");
+    quoted(out, &d.message);
+    let loc = entry.and_then(|e| e.loc.as_ref());
+    let fix = entry.and_then(|e| e.fix.as_ref());
+    if let Some(loc) = loc {
+        out.push_str(",\"loc\":");
+        quoted(out, &loc.to_string());
     }
+    let mut suggestion = d.suggestion.as_deref();
+    if let Some(fix) = fix {
+        fix.write_json(out, range.is_some());
+        suggestion = fix.written_kind(range.is_some()).map(FixKind::new_text);
+    } else if loc.is_none() && d.severity == Severity::Error && d.code.starts_with("E_") {
+        let record = crate::error::ErrorRecord::new(
+            &d.code,
+            &d.message,
+            range.as_ref().map(|r| r.file_name.as_str()),
+        );
+        out.push_str(",\"schema_version\":1,\"address\":");
+        optional(out, record.address);
+        out.push_str(",\"fix\":");
+        optional(out, record.fix);
+    }
+    out.push_str(",\"location\":");
+    location(out, range.as_ref());
+    out.push_str(",\"secondary\":[");
+    if let Some(entry) = entry {
+        for item in &entry.secondary {
+            match item {
+                Secondary::Span(labeled, loc) => secondary_json(
+                    out,
+                    sources,
+                    Some(labeled.span),
+                    loc.as_ref(),
+                    &labeled.label,
+                ),
+                Secondary::Loc(loc, label) => secondary_json(out, sources, None, Some(loc), label),
+            }
+        }
+    } else {
+        for labeled in &d.secondary {
+            secondary_json(out, sources, Some(labeled.span), None, &labeled.label);
+        }
+    }
+    out.push_str("],\"help\":");
+    optional(out, d.help.as_deref());
+    out.push_str(",\"suggestion\":");
+    optional(out, suggestion);
+    out.push('}');
 }
 
 /// Writes the root object of version `"1.0"` of the `"weavon.diagnostics"`
@@ -246,15 +276,14 @@ impl DiagnosticEntry {
 ///
 /// [`render_json`]: super::render_json
 pub fn render_diagnostics_envelope(entries: &[DiagnosticEntry], sources: &SourceMap) -> String {
-    Json::Object(vec![
-        ("schema", Json::string("weavon.diagnostics")),
-        ("schema_version", Json::string("1.0")),
-        (
-            "diagnostics",
-            Json::Array(entries.iter().map(|entry| entry.json(sources)).collect()),
-        ),
-    ])
-    .render_line()
+    let mut out = String::from(
+        "{\"schema\":\"weavon.diagnostics\",\"schema_version\":\"1.0\",\"diagnostics\":[",
+    );
+    for entry in entries {
+        write_diagnostic(&mut out, &entry.diagnostic, sources, Some(entry));
+    }
+    out.push_str("]}\n");
+    out
 }
 
 #[cfg(test)]

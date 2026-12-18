@@ -78,7 +78,12 @@ pub fn native_io_error(path: &str, error: &std::io::Error) -> Error {
         }
         _ => weavon::ast::join_text!("error: cannot read ", path, ": ", error),
     };
-    Error::Io(msg.into_text())
+    Error::file(
+        path,
+        weavon::error::FileFailure::Input,
+        error,
+        msg.into_text(),
+    )
 }
 
 /// Formats an I/O error according to the active compatibility mode: native mode

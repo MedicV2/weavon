@@ -1,0 +1,33 @@
+E_ADDRESS	weavon inspect FILE --json
+E_ADDRESS_STALE	weavon inspect FILE --json
+E_AMBIGUOUS	weavon inspect FILE --json
+E_BIBLIOGRAPHY	--bibliography FILE
+E_CANCELLED	weavon convert FILE
+E_CHECK	weavon check FILE
+E_COULD_NOT_FIND_DATA_FILE	--data-dir DIR
+E_COULD_NOT_FIND_METADATA_FILE	--metadata-file FILE
+E_FILTER	--filter PROGRAM
+E_FORMAT	weavon help convert
+E_INPUT	weavon inspect FILE
+E_INPUT_NOT_TEXT	--from FORMAT
+E_IO	weavon inspect FILE
+E_LIMIT	--max-memory MIB
+E_NO_MATCH	weavon inspect FILE --json
+E_NO_TEMPLATE	--template FILE
+E_OCR_PACK_MISSING	weavon setup --models ocr
+E_OPTION	weavon --help
+E_OUTPUT	--output FILE
+E_PARSE	--from FORMAT
+E_PARTIAL	weavon build DIR --keep-going
+E_PASSWORD	--password-env NAME
+E_PDF_PROGRAM_NOT_FOUND	--pdf-engine=embedded
+E_PERMISSION	weavon doctor
+E_RESOURCE_NOT_FOUND	--resource-path DIR
+E_SANDBOX	weavon help convert
+E_TEMPLATE	--template FILE
+E_TIMEOUT	--timeout SECONDS
+E_TOOL_MISSING	weavon doctor
+E_UNKNOWN_READER	weavon --list-input-formats
+E_UNKNOWN_WRITER	weavon --list-output-formats
+E_UNSUPPORTED_EXTENSION	weavon --list-extensions=FORMAT
+E_USAGE	weavon --help

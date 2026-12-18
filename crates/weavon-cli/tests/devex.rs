@@ -338,6 +338,11 @@ fn native_help_leads_with_the_quick_start_and_compat_help_is_unchanged() {
         .count();
     assert_eq!(edit_lines, usize::from(cfg!(feature = "office-edit")));
     let search_group_lines = if cfg!(feature = "index") { 4 } else { 0 };
+    let edit = "    edit         Edit DOCX, XLSX and PPTX files";
+    assert_eq!(
+        native.stdout.lines().any(|line| line == edit),
+        cfg!(feature = "office-edit")
+    );
     assert!(
         native.stdout.lines().count() <= 46 + search_group_lines + edit_lines,
         "{}",

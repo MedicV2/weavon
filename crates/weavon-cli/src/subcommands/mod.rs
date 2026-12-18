@@ -258,6 +258,14 @@ impl Subcommand {
 /// A bad option gives [`weavon::Error::Option`]. A read, conversion or
 /// write error stops the subcommand.
 pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
+    run_with_mode(command, arguments, crate::JsonMode::Off)
+}
+
+pub(crate) fn run_with_mode(
+    command: Subcommand,
+    arguments: &[String],
+    json: crate::JsonMode,
+) -> Result<i32> {
     let job = index::option_job(command, arguments);
     let help = arguments
         .iter()
@@ -280,16 +288,16 @@ pub fn run(command: Subcommand, arguments: &[String]) -> Result<i32> {
         Subcommand::Fmt => fmt::run(arguments),
         Subcommand::Inspect => inspect::run(arguments),
         Subcommand::Doctor => doctor::run(arguments),
-        Subcommand::Build => batch::run(arguments),
+        Subcommand::Build => batch::run(arguments, json),
         Subcommand::Watch => watch::run(arguments),
         Subcommand::Completions => completions::run(arguments),
         Subcommand::Mcp => mcp::run(arguments),
         Subcommand::Lsp => lsp::run(arguments),
         Subcommand::Preview => preview::run(arguments),
-        Subcommand::Extract => extract::run(arguments),
+        Subcommand::Extract => extract::run(arguments, json),
         Subcommand::Redact => redact::run(arguments),
         Subcommand::GitSetup => git_setup::run(arguments),
-        Subcommand::Merge => merge::run(arguments),
+        Subcommand::Merge => merge::run(arguments, json),
         Subcommand::Audit => audit::run(arguments),
         Subcommand::Check => check::run(arguments),
         Subcommand::Trust => trust::run(arguments),

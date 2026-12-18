@@ -1,19 +1,7 @@
 //! The log of a conversion in the JSON form of Pandoc.
 
-use weavon_ast::SortCold as _;
-use weavon_ast::Text;
 use weavon_ast::json::{self, JsonWriter, ToJson};
 use weavon_core::{LogMessage, SourcePos};
-
-enum LogVal<'a> {
-    Str(&'a str),
-    Owned(String),
-    I64(i64),
-    U64(u64),
-    Strs(&'a [Text]),
-    Json(String),
-    Pos(&'a SourcePos),
-}
 
 /// Writes `messages` as the JSON array of Pandoc's `--log` file into
 /// `writer`. Each record has `type`, `verbosity`, the fields of the message
@@ -22,302 +10,243 @@ enum LogVal<'a> {
 pub fn write_log_array(writer: &mut JsonWriter, messages: &[LogMessage], max_depth: usize) {
     writer.array(|w| {
         for message in messages {
-            write_log_entry(w, message, max_depth);
+            w.item(|w| {
+                w.object(|w| write_log_entry(w, message, max_depth));
+            });
         }
     });
 }
 
-fn shown_ast<'a, T: ToJson>(
-    shown: &'a str,
+fn kind(message: &LogMessage) -> &'static str {
+    match message {
+        LogMessage::NotUtf8Encoded(..) => "NotUTF8Encoded",
+        LogMessage::CouldNotDeduceFormat(..) => "CouldNotDeduceFormat",
+        LogMessage::LoadedResource(..) => "LoadedResource",
+        LogMessage::NoTitleElement(..) => "NoTitleElement",
+        LogMessage::NoLangSpecified => "NoLangSpecified",
+        LogMessage::InvalidLang(..) => "InvalidLang",
+        LogMessage::RunningFilter(..) => "RunningFilter",
+        LogMessage::FilterCompleted(..) => "FilterCompleted",
+        LogMessage::Deprecated(..) => "Deprecated",
+        LogMessage::NoTranslation(..) => "NoTranslation",
+        LogMessage::CouldNotLoadTranslations(..) => "CouldNotLoadTranslations",
+        LogMessage::CiteprocWarning(..) => "CiteprocWarning",
+        LogMessage::CouldNotFetchResource(..) => "CouldNotFetchResource",
+        LogMessage::CouldNotDetermineImageSize(..) => "CouldNotDetermineImageSize",
+        LogMessage::CouldNotConvertImage(..) => "CouldNotConvertImage",
+        LogMessage::Fetching(..) => "Fetching",
+        LogMessage::Extracting(..) => "Extracting",
+        LogMessage::CouldNotDetermineMimeType(..) => "CouldNotDetermineMimeType",
+        LogMessage::NoteDefinedButNotUsed(..) => "NoteDefinedButNotUsed",
+        LogMessage::SkippedContent(..) => "SkippedContent",
+        LogMessage::DuplicateLinkReference(..) => "DuplicateLinkReference",
+        LogMessage::DuplicateNoteReference(..) => "DuplicateNoteReference",
+        LogMessage::DuplicateIdentifier(..) => "DuplicateIdentifier",
+        LogMessage::ReferenceNotFound(..) => "ReferenceNotFound",
+        LogMessage::CircularReference(..) => "CircularReference",
+        LogMessage::UndefinedToggle(..) => "UndefinedToggle",
+        LogMessage::ParsingUnescaped(..) => "ParsingUnescaped",
+        LogMessage::CouldNotLoadIncludeFile(..) => "CouldNotLoadIncludeFile",
+        LogMessage::CouldNotParseIncludeFile(..) => "CouldNotParseIncludeFile",
+        LogMessage::MacroAlreadyDefined(..) => "MacroAlreadyDefined",
+        LogMessage::ScriptingInfo(..) => "ScriptingInfo",
+        LogMessage::ScriptingWarning(..) => "ScriptingWarning",
+        LogMessage::YamlWarning(..) => "YamlWarning",
+        LogMessage::CouldNotConvertTexMath(..) => "CouldNotConvertTeXMath",
+        LogMessage::IgnoredElement(..) => "IgnoredElement",
+        LogMessage::InlineNotRendered(..) => "InlineNotRendered",
+        LogMessage::BlockNotRendered(..) => "BlockNotRendered",
+        LogMessage::DocxParserWarning(..) => "DocxParserWarning",
+        LogMessage::PowerpointTemplateWarning(..) => "PowerpointTemplateWarning",
+        LogMessage::IgnoredIoError(..) => "IgnoredIOError",
+        LogMessage::CouldNotParseCss(..) => "CouldNotParseCSS",
+        LogMessage::CouldNotHighlight(..) => "CouldNotHighlight",
+        LogMessage::MissingCharacter(..) => "MissingCharacter",
+        LogMessage::UnusualConversion(..) => "UnusualConversion",
+        LogMessage::UnexpectedXmlElement(..) => "UnexpectedXmlElement",
+        LogMessage::UnknownOrgExportOption(..) => "UnknownOrgExportOption",
+        LogMessage::AtxHeadingInLhs(..) => "ATXHeadingInLHS",
+        LogMessage::EnvironmentVariableUndefined(..) => "EnvironmentVariableUndefined",
+        LogMessage::DuplicateAttribute(..) => "DuplicateAttribute",
+        LogMessage::MakePdfInfo(..) => "MakePDFInfo",
+        LogMessage::MakePdfWarning(..) => "MakePDFWarning",
+        LogMessage::UnclosedDiv(..) => "UnclosedDiv",
+        LogMessage::UnsupportedCodePage(..) => "UnsupportedCodePage",
+    }
+}
+
+fn position(w: &mut JsonWriter, pos: &SourcePos) {
+    w.field_str("source", &pos.source)
+        .field_u64("line", u64::from(pos.line))
+        .field_u64("column", u64::from(pos.column));
+}
+
+fn shown_ast<T: ToJson>(
+    w: &mut JsonWriter,
+    shown: &str,
     read: fn(&str, usize) -> Option<T>,
     max_depth: usize,
-) -> LogVal<'a> {
-    read(shown, max_depth).map_or(LogVal::Str(shown), |node| {
-        LogVal::Json(json::value_to_json(&node))
-    })
-}
-
-fn pos_fields<'a>(contents: Option<&'a str>, pos: &'a SourcePos) -> Fields<'a> {
-    let mut fields = Vec::with_capacity(4);
-    if let Some(contents) = contents {
-        fields.push(("contents", LogVal::Str(contents)));
-    }
-    fields.push(("source", LogVal::Str(&pos.source)));
-    fields.push(("line", LogVal::U64(u64::from(pos.line))));
-    fields.push(("column", LogVal::U64(u64::from(pos.column))));
-    fields
-}
-
-type Fields<'a> = Vec<(&'static str, LogVal<'a>)>;
-
-fn one<'a>(kind: &'static str, key: &'static str, value: &'a str) -> (&'static str, Fields<'a>) {
-    (kind, vec![(key, LogVal::Str(value))])
-}
-
-fn two<'a>(
-    kind: &'static str,
-    (key1, value1): (&'static str, &'a str),
-    (key2, value2): (&'static str, &'a str),
-) -> (&'static str, Fields<'a>) {
-    (
-        kind,
-        vec![(key1, LogVal::Str(value1)), (key2, LogVal::Str(value2))],
-    )
-}
-
-fn fields_of(message: &LogMessage, max_depth: usize) -> (&'static str, Fields<'_>) {
-    match message {
-        LogMessage::NotUtf8Encoded(source) => one("NotUTF8Encoded", "source", source),
-        LogMessage::CouldNotDeduceFormat(extensions, format) => (
-            "CouldNotDeduceFormat",
-            vec![
-                ("extensions", LogVal::Strs(extensions)),
-                ("format", LogVal::Str(format)),
-            ],
-        ),
-        LogMessage::LoadedResource(original, found) => {
-            two("LoadedResource", ("for", original), ("from", found))
+) {
+    let Some(node) = read(shown, max_depth) else {
+        w.field_str("contents", shown);
+        return;
+    };
+    let json = json::value_to_json(&node);
+    let depth = json::nesting_depth(&json) + 1;
+    w.field("contents", |w| {
+        if let Ok(tape) = json::parse_value(&json, depth) {
+            w.aeson_value(tape.root());
+        } else {
+            w.raw(&json);
         }
-        LogMessage::NoTitleElement(fallback) => one("NoTitleElement", "fallback", fallback),
-        LogMessage::NoLangSpecified => ("NoLangSpecified", Vec::new()),
-        LogMessage::InvalidLang(lang) => one("InvalidLang", "lang", lang),
-        LogMessage::RunningFilter(path) => one("RunningFilter", "path", path),
-        LogMessage::FilterCompleted(path, ms) => (
-            "FilterCompleted",
-            vec![
-                ("path", LogVal::Str(path)),
-                ("milliseconds", LogVal::Owned(ms.to_string())),
-            ],
-        ),
-        LogMessage::Deprecated(thing, detail) => {
-            two("Deprecated", ("message", detail), ("thing", thing))
-        }
-        LogMessage::NoTranslation(term) => one("NoTranslation", "term", term),
-        LogMessage::CouldNotLoadTranslations(lang, detail) => two(
-            "CouldNotLoadTranslations",
-            ("message", detail),
-            ("lang", lang),
-        ),
-        LogMessage::CiteprocWarning(detail) => one("CiteprocWarning", "message", detail),
-        LogMessage::CouldNotFetchResource(path, detail) => {
-            two("CouldNotFetchResource", ("message", detail), ("path", path))
-        }
-        LogMessage::CouldNotDetermineImageSize(path, detail) => two(
-            "CouldNotDetermineImageSize",
-            ("message", detail),
-            ("path", path),
-        ),
-        LogMessage::CouldNotConvertImage(path, detail) => {
-            two("CouldNotConvertImage", ("message", detail), ("path", path))
-        }
-        LogMessage::Fetching(path) => one("Fetching", "path", path),
-        LogMessage::Extracting(path) => one("Extracting", "path", path),
-        LogMessage::CouldNotDetermineMimeType(path) => {
-            one("CouldNotDetermineMimeType", "path", path)
-        }
-        LogMessage::NoteDefinedButNotUsed(key, pos) => {
-            let mut fields = pos_fields(None, pos);
-            fields.push(("key", LogVal::Str(key)));
-            ("NoteDefinedButNotUsed", fields)
-        }
-        LogMessage::SkippedContent(contents, pos) => {
-            ("SkippedContent", pos_fields(Some(contents), pos))
-        }
-        LogMessage::DuplicateLinkReference(contents, pos) => {
-            ("DuplicateLinkReference", pos_fields(Some(contents), pos))
-        }
-        LogMessage::DuplicateNoteReference(contents, pos) => {
-            ("DuplicateNoteReference", pos_fields(Some(contents), pos))
-        }
-        LogMessage::DuplicateIdentifier(contents, pos) => {
-            ("DuplicateIdentifier", pos_fields(Some(contents), pos))
-        }
-        LogMessage::ReferenceNotFound(contents, pos) => {
-            ("ReferenceNotFound", pos_fields(Some(contents), pos))
-        }
-        LogMessage::CircularReference(contents, pos) => {
-            ("CircularReference", pos_fields(Some(contents), pos))
-        }
-        LogMessage::UndefinedToggle(contents, pos) => {
-            ("UndefinedToggle", pos_fields(Some(contents), pos))
-        }
-        LogMessage::ParsingUnescaped(contents, pos) => {
-            ("ParsingUnescaped", pos_fields(Some(contents), pos))
-        }
-        LogMessage::CouldNotLoadIncludeFile(path, pos) => {
-            let mut fields = vec![("path", LogVal::Str(path))];
-            fields.extend(pos_fields(None, pos));
-            ("CouldNotLoadIncludeFile", fields)
-        }
-        LogMessage::CouldNotParseIncludeFile(path, pos) => {
-            let mut fields = vec![("path", LogVal::Str(path))];
-            fields.extend(pos_fields(None, pos));
-            ("CouldNotParseIncludeFile", fields)
-        }
-        LogMessage::MacroAlreadyDefined(name, pos) => {
-            let mut fields = vec![("name", LogVal::Str(name))];
-            fields.extend(pos_fields(None, pos));
-            ("MacroAlreadyDefined", fields)
-        }
-        LogMessage::ScriptingInfo(detail, pos) => {
-            let mut fields = vec![("message", LogVal::Str(detail))];
-            if let Some(pos) = pos {
-                fields.extend(pos_fields(None, pos));
-            }
-            ("ScriptingInfo", fields)
-        }
-        LogMessage::ScriptingWarning(detail, pos) => {
-            let mut fields = vec![("message", LogVal::Str(detail))];
-            if let Some(pos) = pos {
-                fields.extend(pos_fields(None, pos));
-            }
-            ("ScriptingWarning", fields)
-        }
-        LogMessage::YamlWarning(pos, detail) => {
-            let mut fields = vec![("message", LogVal::Str(detail))];
-            fields.extend(pos_fields(None, pos));
-            ("YamlWarning", fields)
-        }
-        LogMessage::CouldNotConvertTexMath(input, detail) => two(
-            "CouldNotConvertTeXMath",
-            ("contents", input),
-            ("message", detail),
-        ),
-        LogMessage::IgnoredElement(element) => one("IgnoredElement", "contents", element),
-        LogMessage::InlineNotRendered(shown) => (
-            "InlineNotRendered",
-            vec![(
-                "contents",
-                shown_ast(shown, weavon_native::read_inline, max_depth),
-            )],
-        ),
-        LogMessage::BlockNotRendered(shown) => (
-            "BlockNotRendered",
-            vec![(
-                "contents",
-                shown_ast(shown, weavon_native::read_block, max_depth),
-            )],
-        ),
-        LogMessage::DocxParserWarning(detail) => one("DocxParserWarning", "contents", detail),
-        LogMessage::PowerpointTemplateWarning(detail) => {
-            one("PowerpointTemplateWarning", "contents", detail)
-        }
-        LogMessage::IgnoredIoError(detail) => one("IgnoredIOError", "contents", detail),
-        LogMessage::CouldNotParseCss(detail) => one("CouldNotParseCSS", "message", detail),
-        LogMessage::CouldNotHighlight(detail) => one("CouldNotHighlight", "message", detail),
-        LogMessage::MissingCharacter(character) => one("MissingCharacter", "message", character),
-        LogMessage::UnusualConversion(detail) => one("UnusualConversion", "message", detail),
-        LogMessage::UnexpectedXmlElement(element, parent) => two(
-            "UnexpectedXmlElement",
-            ("element", element),
-            ("parent", parent),
-        ),
-        LogMessage::UnknownOrgExportOption(option) => {
-            one("UnknownOrgExportOption", "option", option)
-        }
-        LogMessage::AtxHeadingInLhs(level, text) => (
-            "ATXHeadingInLHS",
-            vec![
-                ("level", LogVal::I64(*level)),
-                ("contents", LogVal::Str(text)),
-            ],
-        ),
-        LogMessage::EnvironmentVariableUndefined(name) => {
-            one("EnvironmentVariableUndefined", "variable", name)
-        }
-        LogMessage::DuplicateAttribute(attribute, value) => two(
-            "DuplicateAttribute",
-            ("attribute", attribute),
-            ("value", value),
-        ),
-        LogMessage::MakePdfInfo(description, detail) => two(
-            "MakePDFInfo",
-            ("description", description),
-            ("contents", detail),
-        ),
-        LogMessage::MakePdfWarning(detail) => one("MakePDFWarning", "message", detail),
-        LogMessage::UnclosedDiv(open, close) => (
-            "UnclosedDiv",
-            vec![
-                ("openpos", LogVal::Pos(open)),
-                ("closepos", LogVal::Pos(close)),
-            ],
-        ),
-        LogMessage::UnsupportedCodePage(codepage) => (
-            "UnsupportedCodePage",
-            vec![("codepage", LogVal::I64(*codepage))],
-        ),
-    }
+    });
 }
 
 fn write_log_entry(w: &mut JsonWriter, message: &LogMessage, max_depth: usize) {
-    let (kind, mut fields) = fields_of(message, max_depth);
-    fields.push(("pretty", LogVal::Owned(message.text().into())));
-    // The key order of `encodeLogMessages` in Pandoc: these keys
-    // first, then the other keys in code point order.
-    const KEY_ORDER: [&str; 6] = ["contents", "message", "path", "source", "line", "column"];
-    fields.sort_cold_by_key(|&(name, _)| {
-        (
-            KEY_ORDER
-                .iter()
-                .position(|key| *key == name)
-                .unwrap_or(KEY_ORDER.len()),
-            name,
-        )
-    });
-    w.item(|w| {
-        w.object(|w| {
-            w.field_str("type", kind)
-                .field_str("verbosity", message.level().label());
-            for (name, value) in &fields {
-                match value {
-                    LogVal::Str(text) => {
-                        w.field_str(name, text);
+    use LogMessage::*;
+    w.field_str("type", kind(message))
+        .field_str("verbosity", message.level().label());
+
+    // Pandoc puts contents, message, path, source, line and column first.
+    // The remaining keys, including pretty, follow in code point order.
+    match message {
+        NotUtf8Encoded(source) => {
+            w.field_str("source", source);
+        }
+        CouldNotDeduceFormat(extensions, format) => {
+            w.field("extensions", |w| {
+                w.array(|w| {
+                    for item in extensions {
+                        w.item_str(item);
                     }
-                    LogVal::Owned(text) => {
-                        w.field_str(name, text);
-                    }
-                    LogVal::I64(n) => {
-                        w.field_i64(name, *n);
-                    }
-                    LogVal::U64(n) => {
-                        w.field_u64(name, *n);
-                    }
-                    LogVal::Pos(pos) => {
-                        w.field(name, |w| {
-                            w.object(|w| {
-                                w.field_str("source", &pos.source)
-                                    .field_u64("line", u64::from(pos.line))
-                                    .field_u64("column", u64::from(pos.column));
-                            });
-                        });
-                    }
-                    LogVal::Json(json) => {
-                        let depth = json::nesting_depth(json) + 1;
-                        match json::parse_value(json, depth) {
-                            Ok(tape) => {
-                                w.field(name, |w| {
-                                    w.aeson_value(tape.root());
-                                });
-                            }
-                            Err(_) => {
-                                w.field_raw(name, json);
-                            }
-                        }
-                    }
-                    LogVal::Strs(items) => {
-                        w.field(name, |w| {
-                            w.array(|w| {
-                                for item in *items {
-                                    w.item_str(item);
-                                }
-                            });
-                        });
-                    }
-                }
+                });
+            })
+            .field_str("format", format);
+        }
+        LoadedResource(original, found) => {
+            w.field_str("for", original).field_str("from", found);
+        }
+        NoTitleElement(fallback) => {
+            w.field_str("fallback", fallback);
+        }
+        NoLangSpecified | NoTranslation(_) | EnvironmentVariableUndefined(_) => {}
+        InvalidLang(lang) => {
+            w.field_str("lang", lang);
+        }
+        RunningFilter(path)
+        | Fetching(path)
+        | Extracting(path)
+        | CouldNotDetermineMimeType(path) => {
+            w.field_str("path", path);
+        }
+        FilterCompleted(path, ms) => {
+            w.field_str("path", path)
+                .field_str("milliseconds", &ms.to_string());
+        }
+        Deprecated(_, detail)
+        | CiteprocWarning(detail)
+        | CouldNotParseCss(detail)
+        | CouldNotHighlight(detail)
+        | MissingCharacter(detail)
+        | UnusualConversion(detail)
+        | MakePdfWarning(detail) => {
+            w.field_str("message", detail);
+        }
+        CouldNotLoadTranslations(lang, detail) => {
+            w.field_str("message", detail).field_str("lang", lang);
+        }
+        CouldNotFetchResource(path, detail)
+        | CouldNotDetermineImageSize(path, detail)
+        | CouldNotConvertImage(path, detail) => {
+            w.field_str("message", detail).field_str("path", path);
+        }
+        NoteDefinedButNotUsed(key, pos) => {
+            position(w, pos);
+            w.field_str("key", key);
+        }
+        SkippedContent(contents, pos)
+        | DuplicateLinkReference(contents, pos)
+        | DuplicateNoteReference(contents, pos)
+        | DuplicateIdentifier(contents, pos)
+        | ReferenceNotFound(contents, pos)
+        | CircularReference(contents, pos)
+        | UndefinedToggle(contents, pos)
+        | ParsingUnescaped(contents, pos) => {
+            w.field_str("contents", contents);
+            position(w, pos);
+        }
+        CouldNotLoadIncludeFile(path, pos) | CouldNotParseIncludeFile(path, pos) => {
+            w.field_str("path", path);
+            position(w, pos);
+        }
+        MacroAlreadyDefined(name, pos) => {
+            position(w, pos);
+            w.field_str("name", name);
+        }
+        ScriptingInfo(detail, pos) | ScriptingWarning(detail, pos) => {
+            w.field_str("message", detail);
+            if let Some(pos) = pos {
+                position(w, pos);
             }
-        });
-    });
+        }
+        YamlWarning(pos, detail) => {
+            w.field_str("message", detail);
+            position(w, pos);
+        }
+        CouldNotConvertTexMath(input, detail) => {
+            w.field_str("contents", input).field_str("message", detail);
+        }
+        IgnoredElement(text)
+        | DocxParserWarning(text)
+        | PowerpointTemplateWarning(text)
+        | IgnoredIoError(text) => {
+            w.field_str("contents", text);
+        }
+        InlineNotRendered(shown) => shown_ast(w, shown, weavon_native::read_inline, max_depth),
+        BlockNotRendered(shown) => shown_ast(w, shown, weavon_native::read_block, max_depth),
+        UnexpectedXmlElement(element, parent) => {
+            w.field_str("element", element).field_str("parent", parent);
+        }
+        UnknownOrgExportOption(option) => {
+            w.field_str("option", option);
+        }
+        AtxHeadingInLhs(level, text) => {
+            w.field_str("contents", text).field_i64("level", *level);
+        }
+        DuplicateAttribute(attribute, _) => {
+            w.field_str("attribute", attribute);
+        }
+        MakePdfInfo(description, detail) => {
+            w.field_str("contents", detail)
+                .field_str("description", description);
+        }
+        UnclosedDiv(open, close) => {
+            for (key, pos) in [("closepos", close), ("openpos", open)] {
+                w.field(key, |w| {
+                    w.object(|w| position(w, pos));
+                });
+            }
+        }
+        UnsupportedCodePage(codepage) => {
+            w.field_i64("codepage", *codepage);
+        }
+    }
+    w.field_str("pretty", &message.text());
+    match message {
+        Deprecated(thing, _) => {
+            w.field_str("thing", thing);
+        }
+        NoTranslation(term) => {
+            w.field_str("term", term);
+        }
+        EnvironmentVariableUndefined(name) => {
+            w.field_str("variable", name);
+        }
+        DuplicateAttribute(_, value) => {
+            w.field_str("value", value);
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -328,6 +257,16 @@ mod tests {
         let mut writer = JsonWriter::new();
         write_log_array(&mut writer, messages, 64);
         serde_json::from_str(&writer.into_string()).unwrap_or_default()
+    }
+
+    #[test]
+    fn pretty_precedes_value_in_a_duplicate_attribute_log() {
+        let message = LogMessage::DuplicateAttribute("key".into(), "val".into());
+        let mut writer = JsonWriter::new();
+        write_log_array(&mut writer, &[message], 64);
+        let text = writer.as_str();
+        assert!(text.contains(r#""attribute":"key","pretty":"#), "{text}");
+        assert!(text.ends_with(r#"","value":"val"}]"#), "{text}");
     }
 
     #[test]

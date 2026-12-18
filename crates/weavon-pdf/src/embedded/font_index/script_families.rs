@@ -3,8 +3,8 @@ use super::*;
 pub(super) fn preferred_families(
     script: ScriptId,
     body_class: FontClass,
-) -> &'static [&'static str] {
-    match (script, body_class) {
+) -> impl Iterator<Item = &'static str> {
+    let names = match (script, body_class) {
         (ScriptId::Arabic, FontClass::Serif) => ARABIC_SERIF,
         (ScriptId::Arabic, FontClass::Sans) => ARABIC_SANS,
         (ScriptId::Hebrew, FontClass::Serif) => HEBREW_SERIF,
@@ -28,11 +28,17 @@ pub(super) fn preferred_families(
         (ScriptId::Emoji, _) => EMOJI,
         (ScriptId::Greek | ScriptId::Cyrillic | ScriptId::Latin, FontClass::Serif) => LATIN_SERIF,
         (ScriptId::Greek | ScriptId::Cyrillic | ScriptId::Latin, FontClass::Sans) => LATIN_SANS,
-        _ => &[],
-    }
+        _ => "",
+    };
+    names.split_terminator('|')
 }
 
-const ARABIC_SERIF: &[&str] = &[
+// One string per list avoids a pointer and a relocation for each name.
+macro_rules! families {
+    ($($name:literal,)+) => { concat!($($name, "|",)+) };
+}
+
+const ARABIC_SERIF: &str = families![
     "geeza pro",
     "geezapro",
     "noto naskh arabic",
@@ -44,7 +50,7 @@ const ARABIC_SERIF: &[&str] = &[
     "arial",
 ];
 
-const ARABIC_SANS: &[&str] = &[
+const ARABIC_SANS: &str = families![
     "sf arabic",
     "sfarabic",
     "geeza pro",
@@ -57,7 +63,7 @@ const ARABIC_SANS: &[&str] = &[
     "segoe ui",
 ];
 
-const HEBREW_SERIF: &[&str] = &[
+const HEBREW_SERIF: &str = families![
     "times new roman",
     "noto serif hebrew",
     "frank ruehl",
@@ -68,7 +74,7 @@ const HEBREW_SERIF: &[&str] = &[
     "sfhebrew",
 ];
 
-const HEBREW_SANS: &[&str] = &[
+const HEBREW_SANS: &str = families![
     "arial hebrew",
     "arialhb",
     "sf hebrew",
@@ -80,7 +86,7 @@ const HEBREW_SANS: &[&str] = &[
     "segoe ui",
 ];
 
-const DEVANAGARI_SERIF: &[&str] = &[
+const DEVANAGARI_SERIF: &str = families![
     "devanagari mt",
     "devanagarimt",
     "itf devanagari",
@@ -90,7 +96,7 @@ const DEVANAGARI_SERIF: &[&str] = &[
     "kohinoor",
 ];
 
-const DEVANAGARI_SANS: &[&str] = &[
+const DEVANAGARI_SANS: &str = families![
     "kohinoor devanagari",
     "kohinoor",
     "devanagari sangam",
@@ -100,7 +106,7 @@ const DEVANAGARI_SANS: &[&str] = &[
     "mangal",
 ];
 
-const THAI_SERIF: &[&str] = &[
+const THAI_SERIF: &str = families![
     "angsana",
     "cordia",
     "noto serif thai",
@@ -109,7 +115,7 @@ const THAI_SERIF: &[&str] = &[
     "ayuthaya",
 ];
 
-const THAI_SANS: &[&str] = &[
+const THAI_SANS: &str = families![
     "thonburi",
     "noto sans thai",
     "notosansthai",
@@ -121,7 +127,7 @@ const THAI_SANS: &[&str] = &[
     "leelawadee",
 ];
 
-const ARMENIAN_SERIF: &[&str] = &[
+const ARMENIAN_SERIF: &str = families![
     "mshtakan",
     "noto serif armenian",
     "sylfaen",
@@ -130,7 +136,7 @@ const ARMENIAN_SERIF: &[&str] = &[
     "sfarmenian",
 ];
 
-const ARMENIAN_SANS: &[&str] = &[
+const ARMENIAN_SANS: &str = families![
     "noto sans armenian",
     "notosansarmenian",
     "sf armenian",
@@ -140,7 +146,7 @@ const ARMENIAN_SANS: &[&str] = &[
     "segoe ui",
 ];
 
-const GEORGIAN_SERIF: &[&str] = &[
+const GEORGIAN_SERIF: &str = families![
     "noto serif georgian",
     "sylfaen",
     "sf georgian",
@@ -149,7 +155,7 @@ const GEORGIAN_SERIF: &[&str] = &[
     "dejavu serif",
 ];
 
-const GEORGIAN_SANS: &[&str] = &[
+const GEORGIAN_SANS: &str = families![
     "sf georgian",
     "sfgeorgian",
     "noto sans georgian",
@@ -159,7 +165,7 @@ const GEORGIAN_SANS: &[&str] = &[
     "menlo",
 ];
 
-const HANGUL_SERIF: &[&str] = &[
+const HANGUL_SERIF: &str = families![
     "applemyungjo",
     "myungjo",
     "myeongjo",
@@ -169,7 +175,7 @@ const HANGUL_SERIF: &[&str] = &[
     "nanum myeongjo",
 ];
 
-const HANGUL_SANS: &[&str] = &[
+const HANGUL_SANS: &str = families![
     "apple sd gothic",
     "applesdgothic",
     "malgun",
@@ -182,7 +188,7 @@ const HANGUL_SANS: &[&str] = &[
     "dotum",
 ];
 
-const KANA_SERIF: &[&str] = &[
+const KANA_SERIF: &str = families![
     "hiragino mincho",
     "hiramin",
     "yu mincho",
@@ -193,7 +199,7 @@ const KANA_SERIF: &[&str] = &[
     "ipam",
 ];
 
-const KANA_SANS: &[&str] = &[
+const KANA_SANS: &str = families![
     "hiragino sans",
     "hiragino kaku",
     "hirakaku",
@@ -207,7 +213,7 @@ const KANA_SANS: &[&str] = &[
     "stheiti",
 ];
 
-const HAN_SERIF: &[&str] = &[
+const HAN_SERIF: &str = families![
     "songti",
     "simsun",
     "mingliu",
@@ -216,7 +222,7 @@ const HAN_SERIF: &[&str] = &[
     "noto serif sc",
 ];
 
-const HAN_SANS: &[&str] = &[
+const HAN_SANS: &str = families![
     "stheiti",
     "pingfang",
     "msyh",
@@ -228,7 +234,7 @@ const HAN_SANS: &[&str] = &[
     "noto sans sc",
 ];
 
-const MATH: &[&str] = &[
+const MATH: &str = families![
     "stix two math",
     "stixtwomath",
     "stixgeneral",
@@ -239,7 +245,7 @@ const MATH: &[&str] = &[
     "apple symbols",
 ];
 
-const SYMBOLS: &[&str] = &[
+const SYMBOLS: &str = families![
     "apple symbols",
     "applesymbols",
     "dejavu sans",
@@ -249,7 +255,7 @@ const SYMBOLS: &[&str] = &[
     "arial unicode",
 ];
 
-const EMOJI: &[&str] = &[
+const EMOJI: &str = families![
     "noto emoji",
     "notoemoji",
     "segoe ui emoji",
@@ -257,7 +263,7 @@ const EMOJI: &[&str] = &[
     "apple symbols",
 ];
 
-const LATIN_SERIF: &[&str] = &[
+const LATIN_SERIF: &str = families![
     "times new roman",
     "georgia",
     "stix two text",
@@ -268,7 +274,7 @@ const LATIN_SERIF: &[&str] = &[
     "cambria",
 ];
 
-const LATIN_SANS: &[&str] = &[
+const LATIN_SANS: &str = families![
     "arial",
     "helvetica",
     "liberation sans",

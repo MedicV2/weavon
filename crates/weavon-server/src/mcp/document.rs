@@ -78,7 +78,22 @@ impl McpServer {
         let parsed = self.parse_addressed(a, cx)?;
         let address = a.str("address");
         let tokens = a.num("tokens").unwrap_or(DEFAULT_TOKENS);
-        Ok(Out::object(&parsed.extract(address, tokens, false, cx)?))
+        let result = parsed
+            .extract(address, tokens, false, cx)
+            .map_err(|error| {
+                if !matches!(error, weavon::document_tools::ExtractError::Address(_)) {
+                    return ToolError::from(error);
+                }
+                let mut failure = ToolError::from(error);
+                failure.nearest = parsed
+                    .document()
+                    .blocks
+                    .len()
+                    .checked_sub(1)
+                    .and_then(|last| parsed.address(last));
+                failure
+            })?;
+        Ok(Out::object(&result))
     }
 
     pub(super) fn find(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
@@ -541,7 +556,7 @@ mod tests {
             let args = json!({"path": path, "address": address});
             let (failed, refused) = structured(&server, "read", args);
             assert!(failed, "{address}: {refused}");
-            assert_eq!(refused["diagnostics"][0]["code"], "E_OPTION", "{address}");
+            assert_eq!(refused["diagnostics"][0]["code"], "E_ADDRESS", "{address}");
             assert!(message(&refused).ends_with(reason), "{address}: {refused}");
         }
         let (failed, refused) = structured(&server, "read", json!({"address": "#b1"}));

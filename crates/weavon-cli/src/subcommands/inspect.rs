@@ -6,13 +6,14 @@ use std::fmt::Write as _;
 use weavon::ast::json::JsonWriter;
 use weavon::ast::walk::{Visitor, query};
 use weavon::ast::{Block, Inline, Pandoc};
-use weavon::{CompatMode, NativeHost, Result, SniffConfidence, shared::stringify};
+use weavon::locator::{BlockNo, Locator, Part};
+use weavon::{CompatMode, FormatId, NativeHost, Result, SniffConfidence, shared::stringify};
 
 use super::args::{Arg, Args};
 use super::document::{LoadOptions, Loaded, load, native_context, write_output};
 use weavon::shared::block_kind_name as block_kind;
 
-const KNOWN: &str = "from extensions meta ast json help";
+const KNOWN: &str = "from extensions meta ast json help password-env";
 
 /// The counts of the elements of a document.
 #[derive(Debug, Default)]
@@ -69,6 +70,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         load_options.from = Some(args.value(&name, value)?);
                         continue;
                     },
+                    "--password-env" => {
+                        load_options.password = weavon::Password::new(crate::native::password_env(
+                            &args.value(&name, value)?,
+                        )?);
+                        continue;
+                    },
                     "--extensions" => &mut extensions,
                     "--meta" => &mut meta,
                     "--ast" => &mut ast,
@@ -83,7 +90,40 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         }
     }
     let mut context = native_context();
-    let loaded = load(input.as_deref(), &load_options, &mut context)?;
+    let requested = input
+        .as_deref()
+        .filter(|s| s.contains('#') && !std::path::Path::new(s).is_file());
+    let locator = requested
+        .map(|s| {
+            s.parse::<Locator>()
+                .map_err(|_| weavon::Error::address(s, None))
+        })
+        .transpose()?;
+    let source = locator.as_ref().map(Locator::path).or(input.as_deref());
+    load_options.quiet = json;
+    let mut loaded = load(source, &load_options, &mut context)?;
+    let path = source.unwrap_or("-");
+    let addressable = !matches!(
+        FormatId::from_name(&loaded.format),
+        Some(FormatId::Pdf | FormatId::Pptx | FormatId::Xlsx)
+    );
+    let mut first = 1;
+    if let Some(locator) = &locator {
+        let count = loaded.doc.blocks.len();
+        match locator.part() {
+            Part::DocBlock { block } if addressable && block.get() as usize <= count => {
+                first = block.get() as usize;
+                loaded.doc.blocks = vec![loaded.doc.blocks.swap_remove(first - 1)];
+            }
+            _ => {
+                let nearest = addressable.then(|| block_address(path, count)).flatten();
+                return Err(weavon::Error::address(
+                    &locator.to_string(),
+                    nearest.as_deref(),
+                ));
+            }
+        }
+    }
     let start = input
         .as_deref()
         .filter(|path| *path != "-")
@@ -99,7 +139,13 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         ast,
     };
     let text = if json {
-        report_json(&loaded, config.as_deref(), &sections)
+        report_json(
+            &loaded,
+            config.as_deref(),
+            &sections,
+            addressable.then_some(path),
+            first,
+        )
     } else {
         report_text(&loaded, config.as_deref(), &sections)
     };
@@ -186,7 +232,22 @@ fn report_text(loaded: &Loaded, config: Option<&str>, sections: &Sections) -> St
     weavon::terminal_text(&out).into_owned()
 }
 
-fn report_json(loaded: &Loaded, config: Option<&str>, sections: &Sections) -> String {
+fn block_address(path: &str, number: usize) -> Option<String> {
+    let block = BlockNo::new(u32::try_from(number).ok()?)?;
+    Some(
+        Locator::new(path, Part::DocBlock { block })
+            .ok()?
+            .to_string(),
+    )
+}
+
+fn report_json(
+    loaded: &Loaded,
+    config: Option<&str>,
+    sections: &Sections,
+    path: Option<&str>,
+    first: usize,
+) -> String {
     let mut writer = JsonWriter::pretty(2);
     writer.object(|w| {
         if sections.ast {
@@ -199,6 +260,17 @@ fn report_json(loaded: &Loaded, config: Option<&str>, sections: &Sections) -> St
             });
         }
         if sections.summary {
+            if let Some(path) = path {
+                w.field("addresses", |w| {
+                    w.array(|w| {
+                        for index in 0..loaded.doc.blocks.len() {
+                            if let Some(address) = block_address(path, first + index) {
+                                w.item_str(&address);
+                            }
+                        }
+                    });
+                });
+            }
             w.field_opt_str("config", config);
             let counts = counts(&loaded.doc);
             w.field("counts", |w| {

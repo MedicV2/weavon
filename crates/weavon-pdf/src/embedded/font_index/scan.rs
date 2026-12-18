@@ -341,9 +341,7 @@ pub(super) fn script_preference(
     {
         return u16::try_from(score).unwrap_or(50);
     }
-    let preferred = preferred_families(script, body_class);
-    preferred
-        .iter()
+    preferred_families(script, body_class)
         .position(|tok| lower_fam.contains(tok) || lower_ps.contains(tok))
         .map_or(500, |pos| u16::try_from(pos).unwrap_or(50))
 }

@@ -3,6 +3,7 @@ Usage: weavon extract INPUT [OPTIONS]
 Extracts clean Markdown, JSON, or RAG chunks from a document or URL.
 
 Options:
+      --password-env NAME  Read the PDF password from environment variable NAME.
   -f, --from FORMAT       The input format.
   -o, --output PATH       Write the result to PATH.
   -t, --to FORMAT         Output format: markdown (default), llm-markdown, json, or chunks

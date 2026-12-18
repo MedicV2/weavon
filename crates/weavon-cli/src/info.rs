@@ -293,10 +293,16 @@ fn push_cmd_line(text: &mut String, name: &str, summary: &str) {
 }
 
 fn push_grouped_commands(text: &mut String) {
+    commands(&mut |heading, name, summary| {
+        text.push_str(heading);
+        push_cmd_line(text, name, summary);
+    });
+}
+
+pub(crate) fn commands(visit: &mut dyn FnMut(&str, &str, &str)) {
     use crate::subcommands::Subcommand as S;
-    text.push_str("  Convert:\n");
-    push_cmd_line(
-        text,
+    visit(
+        "  Convert:\n",
         "convert",
         "Convert files or stdin (explicit alias for default action)",
     );
@@ -337,15 +343,16 @@ fn push_grouped_commands(text: &mut String) {
         ("  Search:\n", search),
         ("  Servers:\n", &[S::Lsp]),
     ];
-    for &(heading, items) in groups.iter().filter(|(_, items)| !items.is_empty()) {
-        text.push_str(heading);
+    for &(heading, items) in groups {
+        let mut title = heading;
         for &command in items.iter().filter(|command| !command.hidden()) {
-            push_cmd_line(text, command.name(), command.summary());
+            visit(title, command.name(), command.summary());
+            title = "";
         }
     }
     if cfg!(feature = "server") {
         let (name, summary) = crate::subcommands::SERVER;
-        push_cmd_line(text, name, summary);
+        visit("", name, summary);
     }
 }
 

@@ -17,11 +17,10 @@ pub enum Arg {
     Optional(&'static str),
 }
 
-/// A byte span into `OPTIONS_TEXT`.
 type Span = (u16, u16);
 
 fn opt_text((start, end): Span) -> &'static str {
-    OPTIONS_TEXT
+    weavon_data::cold::get(weavon_data::cold::CLI_OPTION_NAMES)
         .get(usize::from(start)..usize::from(end))
         .unwrap_or_default()
 }
@@ -72,29 +71,6 @@ impl OptDef {
         }
     }
 }
-
-/// The packed text of `OPTIONS`.
-const OPTIONS_TEXT: &str = concat!(
-    "none|default|idiomatic|<stylename>|<themepath>none|javascript|referenceslist-highlight-l",
-    "anguagesdefault-image-extensionfigure-caption-positionprint-default-data-fileblock|secti",
-    "on|documentcitation-abbreviationsprint-default-templateshift-heading-level-bytable-capti",
-    "on-positionindented-code-classeslist-highlight-stylesprint-highlight-styleno-check-certi",
-    "ficatesection|chapter|partinclude-before-bodylist-output-formatssyntax-highlightingauto|",
-    "none|preserveepub-chapter-levelinclude-after-bodylist-input-formatsreference-locationtop",
-    "-level-divisionaccept|reject|allbase-header-levelemail-obfuscationepub-subdirectoryinclu",
-    "de-in-headermarkdown-headingssyntax-definitiontable-of-contentsepub-cover-imagefail-if-w",
-    "arningsbash-completionembed-resourcesepub-embed-fontepub-title-pagelist-extensionslist-o",
-    "f-figuresnumber-sectionsreference-linkschunk-templatecrlf|lf|nativelist-of-tablespdf-eng",
-    "ine-optrequest-headerself-containedstrip-commentsall|none|bestepub-metadataextract-media",
-    "metadata-filenumber-offsetpreserve-tabsreference-docresource-pathtrack-changesvariable-j",
-    "sonPATHTEMPLATEbibliographyipynb-outputno-highlightsection-divstitle-prefixKEY[=VALUE]ab",
-    "ove|belowhtml-q-tagsignore-argsincrementallink-imageslist-tablesmath-methodslide-levelsp",
-    "lit-leveltypst-inputKEY[:JSON]NAME=VALUESCRIPTPATHSEARCHPATHSTYLE|FILEfile-scopelua-filt",
-    "ersetext|atxstandalonetrue|falseDIRECTORYKEY=VALUEdump-argsid-prefixtoc-depthbiblatexcit",
-    "eprocdata-dirdefaultslistingstab-stopDIRNAMENUMBERSPROGRAMcolumnsgladtexmathjaxsandboxve",
-    "rboseversionFORMATMETHODSTRINGmathmlnatbibwebtexSHELLasciikatexquiettracewritefromhelpre",
-    "adwrapURLcslcssdpieollofloglottw",
-);
 
 /// The options in the order of `pandoc --help`.
 #[rustfmt::skip]
@@ -339,12 +315,19 @@ impl Opt {
     /// message about the value, for example `--toc/--table-of-contents`.
     pub fn spellings(self) -> String {
         let def = self.def();
-        let mut names: Vec<String> = def
-            .long_names()
-            .map(|name| weavon_data::concat2("--", name))
-            .collect();
-        names.extend(def.short().chars().map(|c| weavon::ast::join_text!("-", c)));
-        names.join("/")
+        let mut names = String::new();
+        for name in def.long_names() {
+            if !names.is_empty() {
+                names.push('/');
+            }
+            names.push_str("--");
+            names.push_str(name);
+        }
+        for c in def.short().chars() {
+            names.push_str("/-");
+            names.push(c);
+        }
+        names
     }
 }
 
@@ -422,6 +405,26 @@ impl std::fmt::Debug for NativeAction {
             .field("value", &value)
             .finish()
     }
+}
+
+pub(crate) fn requires_value(arg: &str) -> bool {
+    let def = if let Some(name) = arg.strip_prefix("--") {
+        if name == "token" {
+            return true;
+        }
+        if let Some(option) = crate::native::native_options()
+            .iter()
+            .find(|def| def.long == name)
+        {
+            return option.value.is_some() && !option.optional;
+        }
+        find_long(name).ok()
+    } else if let [b'-', short] = arg.as_bytes() {
+        find_short(char::from(*short))
+    } else {
+        None
+    };
+    def.is_some_and(|def| matches!(def.arg_kind, ArgKind::Required))
 }
 
 fn find_short(c: char) -> Option<&'static OptDef> {
@@ -667,44 +670,65 @@ fn parse_short<'a>(
 /// Each row has the short names and the long names in two padded columns.
 /// The rows keep the trailing spaces, as in the message for an ambiguous option.
 pub fn usage_lines(defs: &[&OptDef]) -> Vec<String> {
-    let columns: Vec<(String, String)> = defs
-        .iter()
-        .map(|def| {
-            let arg = def.arg();
-            let shorts: Vec<String> = def
-                .short()
-                .chars()
-                .map(|c| match arg {
-                    Arg::None => weavon::ast::join_text!("-", c),
-                    Arg::Required(a) => weavon::ast::join_text!("-", c, " ", a),
-                    Arg::Optional(a) => weavon::ast::join_text!("-", c, "[", a, "]"),
-                })
-                .collect();
-            let longs: Vec<String> = def
-                .long_names()
-                .map(|name| match arg {
-                    Arg::None => weavon_data::concat2("--", name),
-                    Arg::Required(a) => weavon_data::concat4("--", name, "=", a),
-                    Arg::Optional(a) => weavon_data::concat5("--", name, "[=", a, "]"),
-                })
-                .collect();
-            (shorts.join(", "), longs.join(", "))
-        })
-        .collect();
-    let short_width = columns
-        .iter()
-        .map(|(s, _)| s.chars().count())
-        .max()
-        .unwrap_or(0);
-    let long_width = columns
-        .iter()
-        .map(|(_, l)| l.chars().count())
-        .max()
-        .unwrap_or(0);
-    columns
-        .iter()
-        .map(|(s, l)| format!("  {s:short_width$}  {l:long_width$}  "))
-        .collect()
+    let mut columns = Vec::with_capacity(defs.len());
+    let (mut short_width, mut long_width) = (0, 0);
+    for def in defs {
+        let mut short = String::new();
+        let mut long = String::new();
+        for c in def.short().chars() {
+            if !short.is_empty() {
+                short.push_str(", ");
+            }
+            short.push('-');
+            short.push(c);
+            append_argument(&mut short, def.arg(), " ");
+        }
+        for name in def.long_names() {
+            if !long.is_empty() {
+                long.push_str(", ");
+            }
+            long.push_str("--");
+            long.push_str(name);
+            append_argument(&mut long, def.arg(), "=");
+        }
+        short_width = short_width.max(short.len());
+        long_width = long_width.max(long.len());
+        columns.push((short, long));
+    }
+    let mut lines = Vec::with_capacity(defs.len());
+    for (short, long) in columns {
+        let mut line = String::from("  ");
+        line.push_str(&short);
+        pad(&mut line, short_width + 4);
+        line.push_str(&long);
+        pad(&mut line, short_width + long_width + 6);
+        lines.push(line);
+    }
+    lines
+}
+
+fn pad(line: &mut String, width: usize) {
+    while line.len() < width {
+        line.push(' ');
+    }
+}
+
+fn append_argument(out: &mut String, arg: Arg, separator: &str) {
+    match arg {
+        Arg::None => {}
+        Arg::Required(name) => {
+            out.push_str(separator);
+            out.push_str(name);
+        }
+        Arg::Optional(name) => {
+            out.push('[');
+            if separator == "=" {
+                out.push('=');
+            }
+            out.push_str(name);
+            out.push(']');
+        }
+    }
 }
 
 /// Returns the text of `--help`.
@@ -728,6 +752,7 @@ mod tests {
 
     #[test]
     fn each_variant_has_its_row() {
+        assert!(weavon_data::cold::get(weavon_data::cold::CLI_OPTION_NAMES).is_ascii());
         for (index, def) in OPTIONS.iter().enumerate() {
             assert_eq!(def.id as usize, index, "{def:?}");
         }

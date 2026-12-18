@@ -826,6 +826,19 @@ fn a_failed_conversion_writes_no_log() {
 }
 
 #[test]
+fn a_directory_output_keeps_the_output_error_code() {
+    use std::io::ErrorKind;
+
+    let kind = if cfg!(windows) {
+        ErrorKind::PermissionDenied
+    } else {
+        ErrorKind::IsADirectory
+    };
+    let error = super::write_error(".", "withFile", &kind.into());
+    assert_eq!(error.record(&error.message(), None).code, "E_OUTPUT");
+}
+
+#[test]
 fn a_log_to_a_directory_has_the_text_of_pandoc() {
     let folder = out_path("log-folder");
     std::fs::create_dir_all(&folder).unwrap();

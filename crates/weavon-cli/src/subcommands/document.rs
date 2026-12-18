@@ -27,6 +27,8 @@ pub(super) struct LoadOptions {
     pub(super) clean: bool,
     /// The base URL of relative links and images.
     pub(super) base_url: Option<String>,
+    pub(super) password: weavon::Password,
+    pub(super) quiet: bool,
 }
 
 /// A document and the facts of its read.
@@ -80,7 +82,9 @@ pub(super) fn load(
     let bytes = read_bytes(path, context)?;
     let name = path.filter(|_| !is_stdin(path)).unwrap_or_default();
     let loaded = load_bytes(&bytes, name, options, context)?;
-    note_diagnostics(context);
+    if !options.quiet {
+        note_diagnostics(context);
+    }
     Ok(loaded)
 }
 
@@ -114,6 +118,7 @@ pub(super) fn load_bytes(
     let mut reader_options = ReaderOptions::default();
     reader_options.extensions = extensions;
     reader_options.native_features = true;
+    reader_options.password = options.password.clone();
     let mut text = None;
     let mut doc = match reader {
         Reader::Binary(reader) => reader.read(bytes, &reader_options, context)?,

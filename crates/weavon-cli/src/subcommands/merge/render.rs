@@ -100,7 +100,7 @@ pub(super) fn render_rows(
                             if !keep_going {
                                 stop.store(true, Ordering::Relaxed);
                             }
-                            plan.result(0, Some(err.to_string()))
+                            plan.result(0, Some(err.into()))
                         }
                     }
                 }

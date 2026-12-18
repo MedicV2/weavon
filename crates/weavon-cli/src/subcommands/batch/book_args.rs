@@ -30,6 +30,7 @@ pub(super) struct BookCli {
     pub(super) no_cache: bool,
     pub(super) verbose: bool,
     pub(super) json_summary: bool,
+    pub(super) json: crate::JsonMode,
     pub(super) from: Option<String>,
     pub(super) metadata: Vec<(String, String)>,
     pub(super) variables: Vec<(String, String)>,

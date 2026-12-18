@@ -2,8 +2,10 @@ Usage: weavon inspect [INPUT] [OPTIONS]
 
 Prints the input format, the mode, the project file, the extensions, the
 metadata keys, the element counts and the heading outline of a document.
+Use FILE#b2 to inspect the second block. Use --json to list the addresses.
 
 Options:
+      --password-env NAME  Read the PDF password from environment variable NAME.
   -f, --from FORMAT    The input format. The default comes from the file
                        extension or from the content.
       --extensions     Print only the extensions.

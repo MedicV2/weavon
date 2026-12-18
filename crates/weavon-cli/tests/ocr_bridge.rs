@@ -327,6 +327,27 @@ fn ocr_bridge_max_pages_limits_the_runs() {
     assert!(String::from_utf8_lossy(&alone.stderr).contains("Use --ocr-max-pages with --ocr."));
 }
 
+#[test]
+fn error_codes_for_a_scan_without_ocr() {
+    let work = Work::new();
+    work.put("scan.pdf", scanned_pdf(1));
+    for command in ["extract", "convert"] {
+        for flag in ["--json", "--error-format=json"] {
+            let output = Command::new(WEAVON)
+                .current_dir(&work.0)
+                .args([command, "scan.pdf", flag])
+                .output()
+                .expect("run weavon");
+            assert!(!output.status.success(), "{command} {output:?}");
+            assert!(output.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error");
+            assert_eq!(error["schema_version"], 1);
+            assert_eq!(error["code"], "E_OCR_PACK_MISSING");
+            assert_eq!(error["fix"], "weavon setup --models ocr");
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn weavon_ocr_batches_only_selected_scans_and_retries_older_programs() {

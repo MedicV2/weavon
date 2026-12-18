@@ -92,7 +92,10 @@ fn write_error(path: &str, operation: &str, error: &std::io::Error) -> Error {
     if error.kind() == std::io::ErrorKind::IsADirectory
         || (cfg!(windows) && Path::new(path).is_dir())
     {
-        Error::Io(
+        Error::file(
+            path,
+            weavon::error::FileFailure::Output,
+            &std::io::ErrorKind::IsADirectory.into(),
             weavon_data::concat4(
                 path,
                 ": ",
@@ -354,10 +357,11 @@ pub fn run(settings: Settings, positional: Vec<String>) -> Result<()> {
 pub(crate) fn run_native(settings: Box<Settings>, positional: Vec<String>) -> Result<i32> {
     let inputs = input_files(&settings, positional.clone());
     let progress = crate::terminal::convert_progress(&settings, &inputs);
-    let result = match crate::memory::limit_conversion(settings.native.max_memory)? {
-        Some(code) => Ok(code),
-        None => run_once(*settings, positional).map(|()| 0),
-    };
+    let result =
+        match crate::memory::limit_conversion(settings.native.max_memory, settings.native.json)? {
+            Some(code) => Ok(code),
+            None => run_once(*settings, positional).map(|()| 0),
+        };
     if let Some(progress) = progress {
         progress.finish(matches!(result, Ok(0)));
     }
@@ -479,7 +483,8 @@ pub(crate) fn run_with(
 
     let mut context = new_context(&settings, &inputs, &data_dir, host);
 
-    let can_stream_json = output.is_none()
+    let can_stream_json = !settings.native.json.enabled()
+        && output.is_none()
         && settings.native.outputs.is_empty()
         && rule.is_none()
         && !settings.native.envelope;
@@ -543,6 +548,15 @@ pub(crate) fn run_with(
         None => convert(&mut context),
     };
     if result.is_ok()
+        && settings.native.json.enabled()
+        && context
+            .diagnostics()
+            .iter()
+            .any(|d| d.code == weavon_pdf::SCANNED_PAGE_DIAGNOSTIC_CODE)
+    {
+        return Err(weavon::Error::ocr_pack_missing());
+    }
+    if result.is_ok()
         && let Some(format) = loss_format
     {
         let report = loss_report_of(loss, &context);
@@ -566,13 +580,15 @@ pub(crate) fn run_with(
             let finalized = enveloped.and_then(|converted| {
                 finalize_log_and_warnings(&settings, &context).map(|()| converted)
             });
-            if settings.native.mode.is_native() {
+            if settings.native.mode.is_native() && !settings.native.json.enabled() {
                 native_steps::print_diagnostics(
                     &settings.native,
                     &context,
                     finalized.as_ref().err(),
                 );
-            } else if context.state.verbosity >= Verbosity::Warning {
+            } else if settings.native.mode.is_compat()
+                && context.state.verbosity >= Verbosity::Warning
+            {
                 // Missing glyphs in the embedded PDF engine must never be
                 // silent, even in Pandoc-compat mode.
                 let missing: Vec<_> = context
@@ -616,7 +632,7 @@ pub(crate) fn run_with(
             .map_err(|error| error.uncaught_io(settings.native.mode))
         }
         Err(error) => {
-            if settings.native.mode.is_native() {
+            if settings.native.mode.is_native() && !settings.native.json.enabled() {
                 native_steps::print_diagnostics(&settings.native, &context, Some(&error));
             }
             Err(error)
@@ -667,11 +683,12 @@ fn new_context(
     context.set_compat_mode(settings.native.mode);
     // `--diagnostics=json` and `sarif` write each log message in the one
     // document of `native_steps::print_diagnostics`, not as text.
-    if settings.native.mode.is_native()
-        && matches!(
-            settings.native.diagnostics,
-            Some(weavon::DiagnosticFormat::Json | weavon::DiagnosticFormat::Sarif)
-        )
+    if settings.native.json.enabled()
+        || settings.native.mode.is_native()
+            && matches!(
+                settings.native.diagnostics,
+                Some(weavon::DiagnosticFormat::Json | weavon::DiagnosticFormat::Sarif)
+            )
     {
         context.set_show_messages(false);
     }

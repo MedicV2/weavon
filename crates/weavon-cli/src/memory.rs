@@ -143,11 +143,17 @@ fn watch(state: &State, on_stop: &OnStop) {
 
 static PROCESS_WATCHER: OnceLock<Watcher> = OnceLock::new();
 
-pub(crate) fn limit_conversion(limit: Option<MemoryLimit>) -> weavon::Result<Option<i32>> {
+pub(crate) fn limit_conversion(
+    limit: Option<MemoryLimit>,
+    json: crate::JsonMode,
+) -> weavon::Result<Option<i32>> {
     let Some(limit) = limit else {
         return Ok(None);
     };
     let mut report = limit.message(LimitOptions::Memory);
+    if json.enabled() {
+        report = weavon::error::ErrorRecord::new("E_LIMIT", &report, None).json();
+    }
     report.push('\n');
     child::limit(limit, report)
         .map_err(|error| crate::app_err_fmt(format_args!("--max-memory: {error}")))

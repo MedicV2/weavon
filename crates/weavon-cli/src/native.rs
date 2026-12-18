@@ -81,6 +81,8 @@ impl FilterApiVersion {
 pub struct NativeSettings {
     /// The conversion mode.
     pub mode: CompatMode,
+    /// Output selected by `--json` or `--error-format=json`.
+    pub json: crate::JsonMode,
     /// True when `--compat` or `WEAVON_COMPAT` was explicitly provided.
     pub compat_explicit: bool,
     /// `--help-all`: print full native and Pandoc option tables.
@@ -224,6 +226,14 @@ impl NativeSettings {
             .as_ref()
             .is_none_or(|trusted| trusted.names(setting))
     }
+}
+
+pub(crate) fn password_env(name: &str) -> Result<String> {
+    std::env::var(name).map_err(|_| {
+        crate::opt_err_fmt(format_args!(
+            "The environment variable '{name}' of --password-env is not set."
+        ))
+    })
 }
 
 /// Parses the value of `--filter-api`.
@@ -450,11 +460,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
             let password = if action.name == "password" {
                 value
             } else {
-                std::env::var(&value).map_err(|_| {
-                    crate::opt_err_fmt(format_args!(
-                        "The environment variable '{value}' of --password-env is not set."
-                    ))
-                })?
+                password_env(&value)?
             };
             native.password = Some(PasswordOption {
                 option: action.name,

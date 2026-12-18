@@ -1,0 +1,28 @@
+convert	[FILES...]	notes.md -o notes.pdf
+build	[INPUTS...]	docs --output-dir site
+watch	INPUT	notes.md -o notes.html
+preview	FILE	notes.md
+merge	TEMPLATE	letter.md --data people.csv --output-dir letters
+lint	[INPUT...]	notes.md
+fmt	[INPUT...]	--check notes.md
+diff	OLD NEW	old.docx new.docx -o redline.docx
+audit	[INPUT]	notes.md --to html
+inspect	[INPUT]	notes.md --json
+pdf	info FILE	info report.pdf
+extract	INPUT	report.pdf --format json
+chunk	[INPUT]	notes.md
+redact	INPUT	notes.md --dry-run
+mcp		--sandbox
+init		--dir docs
+trust	[FILE]	--list
+doctor		--json
+setup	[pandoc]	pandoc --help
+completions	SHELL	bash
+git-setup		--dry-run
+lsp		--help
+server		--port 3030
+check	[FILE]	notes.md --checks lint
+index	[DIR]	docs
+grep	QUERY [DIR]	budget docs
+read	INPUT[#PART]	report.pdf#p2
+edit	OPERATION FILE	replace-text letter.docx --find May --replace June -o new.docx

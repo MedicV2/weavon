@@ -29,11 +29,11 @@ pub(super) struct RowResult {
     pub(super) relative: String,
     pub(super) format: String,
     pub(super) bytes: usize,
-    pub(super) error: Option<String>,
+    pub(super) error: Option<Error>,
 }
 
 impl RowPlan {
-    pub(super) fn result(&self, bytes: usize, error: Option<String>) -> RowResult {
+    pub(super) fn result(&self, bytes: usize, error: Option<Error>) -> RowResult {
         RowResult {
             index: self.index,
             display_path: self.display_path.clone(),
@@ -49,7 +49,7 @@ impl PlannedRow {
     /// The result of a row with no output. A failed plan keeps its own error.
     pub(super) fn error_result(&self, message: &str) -> RowResult {
         match self {
-            Self::Ready(plan) => plan.result(0, Some(message.to_owned())),
+            Self::Ready(plan) => plan.result(0, Some(Error::ShouldNeverHappen(message.into()))),
             Self::Failed(result) => result.clone(),
         }
     }
@@ -86,7 +86,7 @@ pub(super) fn dry_run_results(
                 match checked {
                     Ok(rendered) => dry_results.push(plan.result(rendered.len(), None)),
                     Err(err) if cli.keep_going => {
-                        dry_results.push(plan.result(0, Some(err.to_string())));
+                        dry_results.push(plan.result(0, Some(err.into())));
                     }
                     Err(err) => return Err(err),
                 }
@@ -240,7 +240,7 @@ pub(super) fn plan_rows(
                 ),
                 format: explicit_to.unwrap_or("unknown").to_owned(),
                 bytes: 0,
-                error: Some(err.to_string()),
+                error: Some(err),
             })),
             Err(err) => return Err(err.into()),
         }
@@ -254,7 +254,7 @@ pub(super) fn emit_summary(
     total_planned: usize,
     output_dir: &str,
     dry_run: bool,
-    json: bool,
+    json: crate::JsonMode,
     started: Instant,
 ) -> CliResult<i32> {
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
@@ -267,7 +267,14 @@ pub(super) fn emit_summary(
         error_count
     };
 
-    if json {
+    if json.enabled() {
+        for item in results {
+            if let Some(error) = &item.error {
+                crate::report::failure(error, Some(&item.display_path));
+            }
+        }
+    }
+    if json == crate::JsonMode::Output {
         let mut out = JsonWriter::pretty(2);
         out.object(|w| {
             w.field_usize("rendered", rendered)
@@ -292,14 +299,20 @@ pub(super) fn emit_summary(
                     });
                 });
             if error_count > 0 {
+                crate::report::partial(w);
                 w.field("errors", |w| {
                     w.array(|w| {
-                        for item in results.iter().filter(|r| r.error.is_some()) {
+                        for item in results {
+                            let Some(error) = &item.error else { continue };
+                            let message = error.message();
                             w.item(|w| {
                                 w.object(|w| {
                                     w.field_usize("index", item.index)
                                         .field_str("path", &item.display_path)
-                                        .field_str("error", item.error.as_deref().unwrap_or(""));
+                                        .field_str("error", &message);
+                                    error
+                                        .record(&message, Some(&item.display_path))
+                                        .write_fields(w);
                                 });
                             });
                         }
@@ -316,17 +329,19 @@ pub(super) fn emit_summary(
             let _ = writeln!(text, "{}", item.display_path);
         }
         write_output(None, text.as_bytes())?;
-        note(&format!(
-            "Dry run: planned {rendered}/{total} documents into {output_dir} in {elapsed_ms} ms"
-        ));
-    } else {
+        if !json.enabled() {
+            note(&format!(
+                "Dry run: planned {rendered}/{total} documents into {output_dir} in {elapsed_ms} ms"
+            ));
+        }
+    } else if !json.enabled() {
         for item in results {
             if let Some(err) = &item.error {
                 note(&format!(
                     "row {} ({}): {}",
                     item.index + 1,
                     item.relative,
-                    err.trim_end()
+                    err.to_string().trim_end()
                 ));
             }
         }

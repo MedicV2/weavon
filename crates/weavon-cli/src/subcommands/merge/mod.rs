@@ -80,9 +80,13 @@ struct MergeCli {
 }
 
 #[inline(never)]
-pub(super) fn run(arguments: &[String]) -> Result<i32> {
+pub(super) fn run(arguments: &[String], mut json: crate::JsonMode) -> Result<i32> {
     let started = Instant::now();
-    let cli = parse_args(arguments)?;
+    let mut cli = parse_args(arguments)?;
+    if cli.json {
+        json = crate::JsonMode::Output;
+    }
+    cli.keep_going |= json.enabled();
 
     let template_path = cli.template_path.as_deref().ok_or_else(|| {
         crate::opt_err("weavon merge: specify a TEMPLATE input file.\nTry weavon merge --help for more information.")
@@ -168,7 +172,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             planned_rows.len(),
             output_dir,
             true,
-            cli.json,
+            json,
             started,
         )
         .map_err(Into::into);
@@ -214,7 +218,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         planned_rows.len(),
         output_dir,
         false,
-        cli.json,
+        json,
         started,
     )
     .map_err(Into::into)
@@ -708,7 +712,7 @@ mod tests {
             planned.len(),
             "out",
             false,
-            false,
+            crate::JsonMode::Off,
             Instant::now(),
         )
         .unwrap();
@@ -736,7 +740,7 @@ mod tests {
             planned.len(),
             "out",
             false,
-            false,
+            crate::JsonMode::Off,
             Instant::now(),
         )
         .unwrap();
@@ -747,8 +751,15 @@ mod tests {
 
         // Even if the results slice has fewer items than planned, exit code is 1.
         let partial_ok = vec![make_ok(0), make_ok(1)];
-        let code_partial =
-            emit_summary(&partial_ok, 3, "out", false, false, Instant::now()).unwrap();
+        let code_partial = emit_summary(
+            &partial_ok,
+            3,
+            "out",
+            false,
+            crate::JsonMode::Off,
+            Instant::now(),
+        )
+        .unwrap();
         assert_eq!(
             code_partial, 1,
             "incomplete result set must not return exit code 0"

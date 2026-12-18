@@ -23,10 +23,10 @@ use crate::convert::is_http_url;
 use super::args::{Arg, Args};
 use super::document::{LoadOptions, load_bytes, note, note_diagnostics, read_bytes, write_output};
 
-const OPTIONS: &str = "from output to format max-tokens overlap clean main-content ocr ocr-max-pages allow-network timeout envelope";
+const OPTIONS: &str = "from output to format max-tokens overlap clean main-content ocr ocr-max-pages allow-network timeout envelope password-env";
 
 #[inline(never)]
-pub(super) fn run(arguments: &[String]) -> Result<i32> {
+pub(super) fn run(arguments: &[String], json: crate::JsonMode) -> Result<i32> {
     let mut args = Args::new("extract", OPTIONS, arguments);
     let mut load = LoadOptions::default();
     let mut chunks = ChunkOptions::default();
@@ -41,6 +41,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 "-f" | "--from" => load.from = Some(args.value(&name, value)?),
                 "-o" | "--output" => output = Some(args.value(&name, value)?),
                 "-t" | "--to" | "--format" => format = args.value(&name, value)?,
+                "--password-env" => {
+                    load.password = weavon::Password::new(crate::native::password_env(
+                        &args.value(&name, value)?,
+                    )?)
+                },
                 "--max-tokens" => chunks.max_tokens = args.number(&name, value)?,
                 "--overlap" => chunks.overlap_tokens = args.number(&name, value)?,
                 "--timeout" => timeout = args.number(&name, value)?,
@@ -74,6 +79,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         (None, Some(_)) => return Err(crate::opt_err("Use --ocr-max-pages with --ocr.")),
         (None, None) => None,
     };
+    if json.enabled()
+        && let Some(program) = ocr.as_ref().and_then(|(argv, _)| argv.first())
+    {
+        require_tool(program)?;
+    }
     let deadline = Instant::now()
         .checked_add(Duration::from_secs(timeout as u64))
         .filter(|_| timeout != 0)
@@ -92,11 +102,20 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     context.set_compat_mode(CompatMode::Native);
     context.limits.max_nesting_depth = crate::CLI_MAX_NESTING_DEPTH;
     context.set_deadline(Some(deadline));
+    let needs_ocr = json.enabled() && ocr.is_none();
     let ReadDocument {
         doc,
         format: source_format,
         input_digest,
     } = read_document(&input, &mut load, ocr, deadline, envelope, &mut context)?;
+    if needs_ocr
+        && context
+            .diagnostics()
+            .iter()
+            .any(|d| d.code == weavon_pdf::SCANNED_PAGE_DIAGNOSTIC_CODE)
+    {
+        return Err(Error::ocr_pack_missing());
+    }
     let mut result = match (FormatId::from_name(format.as_str()), format.as_str()) {
         (_, "chunks") => chunks_to_jsonl(&chunk_document(&doc, &chunks, &mut context)?),
         (Some(FormatId::Json), _) => {
@@ -109,7 +128,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         _ => markdown(&doc, "markdown", load.clean, &mut context)?,
     };
     context.check_deadline()?;
-    if format != FormatId::Json {
+    if format != FormatId::Json && !json.enabled() {
         note_diagnostics(&context);
     }
     if let Some(digest) = input_digest {
@@ -118,6 +137,16 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     }
     write_output(output.as_deref(), result.as_bytes())?;
     Ok(0)
+}
+
+fn require_tool(program: &str) -> Result<()> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    if !std::path::Path::new(program).is_file()
+        && super::doctor::find_program(program, &path).is_none()
+    {
+        return Err(Error::tool_missing(program));
+    }
+    Ok(())
 }
 
 struct ReadDocument {
@@ -181,6 +210,12 @@ fn read_document(
             },
         )
     };
+    if load.from.is_none()
+        && (bytes.starts_with(b"7z\xbc\xaf\x27\x1c") || bytes.starts_with(b"Rar!\x1a\x07"))
+    {
+        require_tool("7z")?;
+        return Err(crate::opt_err("Extract the archive with 7z first."));
+    }
     let input_digest = envelope.then(|| Sha256Digest::of(&bytes));
     if let Some((argv, max_pages)) = ocr {
         let format = match load.from.as_deref() {
@@ -193,6 +228,7 @@ fn read_document(
         }
         let mut options = ReaderOptions::default();
         options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
+        options.password = load.password.clone();
         let mut ocr = Ocr {
             argv,
             pages_left: max_pages,
