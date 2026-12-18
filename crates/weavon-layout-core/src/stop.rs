@@ -1,17 +1,20 @@
 use std::fmt;
+use std::panic::{RefUnwindSafe, UnwindSafe};
 use std::time::Instant;
 
 /// A check that ends a layout early, for example on a cancel or at a
 /// deadline. The layout calls the check on its first step and then after
 /// each 256 steps, and stops when the check returns `true`.
 pub struct Stop {
-    check: Box<dyn FnMut() -> bool + Send + Sync>,
+    check: Box<dyn FnMut() -> bool + Send + Sync + UnwindSafe + RefUnwindSafe>,
     steps: usize,
 }
 
 impl Stop {
     /// Makes a stop that ends the layout when `check` returns `true`.
-    pub fn new(check: impl FnMut() -> bool + Send + Sync + 'static) -> Stop {
+    pub fn new(
+        check: impl FnMut() -> bool + Send + Sync + UnwindSafe + RefUnwindSafe + 'static,
+    ) -> Stop {
         Stop {
             check: Box::new(check),
             steps: 0,
