@@ -4,6 +4,7 @@
 //! completes. A format crate exports a constructor and does not change this file.
 
 use std::sync::Arc;
+use weavon_core::shared::text_from;
 
 use weavon_ast::{Pandoc, Text};
 #[cfg(feature = "format-markdown")]
@@ -194,7 +195,7 @@ pub fn native_format_spec(spec: &str) -> Option<FormatSpec> {
         .max_by_key(|name| name.len())?;
     let changes = FormatSpec::parse(&format!("markdown{}", &lower[name.len()..])).changes;
     Some(FormatSpec {
-        name: Text::from(*name),
+        name: text_from(name),
         changes,
     })
 }

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a, 'c> Parser<'a, 'c> {
     pub fn blocks(&mut self, end: End) -> R<Vec<Block>> {
@@ -247,7 +248,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                         parser.skip_options()?;
                         let inner = parser.blocks(End::Environment(&environment))?;
                         blocks.push(Block::div(
-                            Attr::new("", vec![Text::new(&*environment)], vec![]),
+                            Attr::new("", vec![text_from(&environment)], vec![]),
                             inner,
                         ));
                         if parser.peek_raw().is_none() {

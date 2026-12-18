@@ -30,6 +30,7 @@
 //! value, for `--print-config`.
 
 use std::collections::BTreeMap;
+use weavon_core::shared::IntoText;
 
 use weavon_core::shared::is_scheme_url as is_url;
 use weavon_core::{Error, Host, PathKind, did_you_mean};
@@ -119,7 +120,7 @@ impl ProjectFile {
             .map_err(|error| {
                 let text = error.to_string();
                 let reason = text.strip_prefix(&format!("{path}: ")).unwrap_or(&text);
-                Error::Option(format!("{path}: {reason}").into())
+                Error::Option(format!("{path}: {reason}").into_text())
             })?;
         Ok(ProjectFile {
             path: path.to_owned(),
@@ -613,16 +614,16 @@ fn parse_project_text(
     profile: Option<&str>,
 ) -> weavon_core::Result<ExtendedConfig> {
     let text = std::str::from_utf8(bytes)
-        .map_err(|_| Error::Option(format!("{path}: the file is not valid UTF-8").into()))?;
+        .map_err(|_| Error::Option(format!("{path}: the file is not valid UTF-8").into_text()))?;
     let root = weavon_yaml::parse_single(text, weavon_yaml::Limits::default())
-        .map_err(|error| Error::Option(error.in_file(path).into()))?;
+        .map_err(|error| Error::Option(error.in_file(path).into_text()))?;
     if let Some((line, control)) = control_character(&root, false) {
         return Err(Error::Option(
             format!(
                 "{path}: line {line}: the file has the control character U+{:04X}",
                 u32::from(control)
             )
-            .into(),
+            .into_text(),
         ));
     }
     let mut config = ExtendedConfig::from(ResolvedConfig {
@@ -634,7 +635,7 @@ fn parse_project_text(
         Kind::Scalar { text, .. } if text.trim().is_empty() => &[],
         _ => {
             return Err(Error::Option(
-                format!("{path}: the project file must be a YAML mapping").into(),
+                format!("{path}: the project file must be a YAML mapping").into_text(),
             ));
         }
     };
@@ -673,7 +674,7 @@ fn parse_project_text(
                     config.base.available_profiles.join(", ")
                 ));
             }
-            return Err(Error::Option(message.into()));
+            return Err(Error::Option(message.into_text()));
         };
         let origin = ConfigOrigin::Profile {
             file: path.to_owned(),

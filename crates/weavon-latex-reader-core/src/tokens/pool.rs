@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 /// Error returned when a source buffer, arena, or token index would exceed the
 /// configured byte limit or the `TextSpan` representable range.
@@ -259,7 +260,7 @@ impl TextPool {
         self.included.push(IncludedText {
             arena_start: arena_base,
             len: kept.len(),
-            name: name.into(),
+            name: name.into_text(),
             line,
             column,
         });

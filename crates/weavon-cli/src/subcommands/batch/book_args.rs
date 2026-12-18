@@ -1,6 +1,7 @@
 //! The command line and the configuration of `weavon build`.
 
 use super::*;
+use crate::CliResult;
 use crate::native::FilterApiVersion;
 use crate::native::config::Applied;
 use crate::settings::Filter;
@@ -58,7 +59,7 @@ fn parse_key_value_arg(raw: &str) -> (String, String) {
     }
 }
 
-pub(super) fn scan_build_args(arguments: &[String]) -> Result<BookCli> {
+pub(super) fn scan_build_args(arguments: &[String]) -> CliResult<BookCli> {
     let mut cli = BookCli::default();
     let mut iter = arguments.iter();
     let mut only_pos = false;
@@ -84,13 +85,14 @@ fn next_val(
     name: &str,
     inline: Option<&str>,
     it: &mut std::slice::Iter<'_, String>,
-) -> Result<String> {
+) -> CliResult<String> {
     match inline {
         Some(v) => Ok(v.to_owned()),
         None => it.next().cloned().ok_or_else(|| {
             crate::opt_err_fmt(format_args!(
                 "weavon build: option `{name}' requires an argument"
             ))
+            .into()
         }),
     }
 }
@@ -100,7 +102,7 @@ fn scan_long_option(
     name: &str,
     inline: Option<&str>,
     iter: &mut std::slice::Iter<'_, String>,
-) -> Result<()> {
+) -> CliResult<()> {
     match name {
         "target" => cli.targets.push(next_val("--target", inline, iter)?),
         "config" => cli.config = Some(next_val("--config", inline, iter)?),
@@ -116,7 +118,8 @@ fn scan_long_option(
             return Err(crate::opt_err_fmt(format_args!(
                 "weavon build: {}",
                 crate::native::hints::TRUST_CONFIG_REMOVED
-            )));
+            ))
+            .into());
         }
         "clean" => cli.clean = true,
         "clean-output" => cli.clean_output = true,
@@ -243,7 +246,7 @@ fn scan_short_option(
     cli: &mut BookCli,
     arg: &str,
     iter: &mut std::slice::Iter<'_, String>,
-) -> Result<()> {
+) -> CliResult<()> {
     let short = &arg[1..];
     let mut chars = short.chars();
     let Some(first) = chars.next() else {
@@ -251,7 +254,7 @@ fn scan_short_option(
     };
     let rest = chars.as_str();
     let take_short_val =
-        |flag: &str, rest: &str, it: &mut std::slice::Iter<'_, String>| -> Result<String> {
+        |flag: &str, rest: &str, it: &mut std::slice::Iter<'_, String>| -> CliResult<String> {
             if !rest.is_empty() {
                 Ok(rest.to_owned())
             } else {
@@ -316,7 +319,7 @@ fn scan_short_option(
 pub(super) fn load_raw_book_config(
     cli: &BookCli,
     host: &mut dyn weavon::Host,
-) -> Result<Option<crate::native::config::Loaded>> {
+) -> CliResult<Option<crate::native::config::Loaded>> {
     let native = crate::native::NativeSettings {
         config: cli.config.clone(),
         profile: cli.profile.clone(),
@@ -324,9 +327,10 @@ pub(super) fn load_raw_book_config(
         ..Default::default()
     };
     crate::native::config::load(&native, cli.sandbox, &cli.positionals, None, host)
+        .map_err(Into::into)
 }
 
-fn parse_inline_bool(flag: &str, inline: Option<&str>) -> Result<bool> {
+fn parse_inline_bool(flag: &str, inline: Option<&str>) -> CliResult<bool> {
     match inline {
         None => Ok(true),
         Some(v) if v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("yes") || v == "1" => {
@@ -337,7 +341,8 @@ fn parse_inline_bool(flag: &str, inline: Option<&str>) -> Result<bool> {
         }
         Some(v) => Err(crate::opt_err_fmt(format_args!(
             "weavon build: invalid value '{v}' for {flag} (use true or false)."
-        ))),
+        ))
+        .into()),
     }
 }
 
@@ -360,21 +365,21 @@ pub(super) fn resolve_book_pdf_css_paths(config: &mut ResolvedConfig) {
     }
 }
 
-pub(super) fn apply_book_trust_policy(loaded: crate::native::config::Loaded) -> Result<Applied> {
+pub(super) fn apply_book_trust_policy(loaded: crate::native::config::Loaded) -> CliResult<Applied> {
     let name = loaded.name().to_owned();
     let applied = loaded.apply_trust();
     match applied.refusal {
         Some(Refusal::Changed(what)) if !applied.skipped.is_empty() => Err(crate::opt_err_fmt(
             format_args!("weavon build: {what}, so the build stops."),
-        )),
+        ).into()),
         Some(_) if !applied.skipped.is_empty() => Err(crate::opt_err_fmt(format_args!(
             "weavon build: refused to build with skipped settings from {name} (which would produce incomplete output).\nhint: run 'weavon trust' to trust {name} and its scripts, or pass '--config {name}' to trust it for one build"
-        ))),
+        )).into()),
         _ => Ok(applied),
     }
 }
 
-pub(super) fn check_book_settings(config: &ExtendedConfig) -> Result<()> {
+pub(super) fn check_book_settings(config: &ExtendedConfig) -> CliResult<()> {
     let ExtendedConfig {
         base,
         pdf_preset,
@@ -518,13 +523,16 @@ pub(super) fn apply_book_cli_overrides(config: &mut ResolvedConfig, cli: &BookCl
     }
 }
 
-pub(super) fn resolve_targets(cli: &BookCli, config: &ResolvedConfig) -> Result<Vec<TargetConfig>> {
+pub(super) fn resolve_targets(
+    cli: &BookCli,
+    config: &ResolvedConfig,
+) -> CliResult<Vec<TargetConfig>> {
     let mut requested: Vec<String> = Vec::new();
     for raw in &cli.targets {
         for part in raw.split(',') {
             let token = part.trim().to_ascii_lowercase();
             if token.is_empty() {
-                return Err(crate::opt_err("weavon build: empty target in --target."));
+                return Err(crate::opt_err("weavon build: empty target in --target.").into());
             }
             requested.push(token);
         }
@@ -609,7 +617,7 @@ pub(super) fn resolve_targets(cli: &BookCli, config: &ResolvedConfig) -> Result<
         }
     }
     if selected.is_empty() {
-        return Err(crate::opt_err("weavon build: no targets selected."));
+        return Err(crate::opt_err("weavon build: no targets selected.").into());
     }
     Ok(selected)
 }

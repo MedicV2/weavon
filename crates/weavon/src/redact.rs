@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use weavon_core::shared::IntoText;
 mod image_metadata;
 mod pii;
 mod scrubber;
@@ -170,7 +171,7 @@ pub fn redact_document_with_tokens(
     scrub.anchors(doc, &anchors, &mut ids);
     if scrub.exceeded {
         return Err(Error::App(
-            "The redaction patterns exceed the work limit.".into(),
+            "The redaction patterns exceed the work limit.".into_text(),
         ));
     }
     let mut counts = BTreeMap::new();
@@ -352,7 +353,7 @@ fn rewrite_raw_fragments(text: &mut Text, replace: &mut impl FnMut(&str) -> Opti
     }
     if last != 0 {
         clean.push_str(str_from(text, last));
-        *text = clean.into();
+        *text = clean.into_text();
     }
 }
 

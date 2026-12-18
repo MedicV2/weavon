@@ -11,6 +11,7 @@ use weavon_ast::{
 use weavon_core::Extension;
 use weavon_core::FormatId;
 use weavon_core::options::Abbreviations;
+use weavon_core::shared::{IntoText, text_from};
 use weavon_latex_reader::{CommandClass, RawKind};
 
 use crate::block::{SPACE, escape_uri};
@@ -32,7 +33,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
         self.delimited(
             2,
             Stop::Mark,
-            |xs| Inline::span(Attr::new("", vec!["mark".into()], vec![]), xs),
+            |xs| Inline::span(Attr::new("", vec!["mark".into_text()], vec![]), xs),
             out,
         )
     }
@@ -50,7 +51,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
                 .is_some();
             self.note_crossing(crosses);
             self.i = start + 1;
-            out.push(Inline::Str("\u{201c}".into()));
+            out.push(Inline::Str("\u{201c}".into_text()));
             return true;
         }
         if self.quote == Some(QuoteType::DoubleQuote) {
@@ -65,7 +66,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             // and the next `"` is read again.
             if contents.is_empty() {
                 self.i = start + 1;
-                out.push(Inline::Str("\u{201c}".into()));
+                out.push(Inline::Str("\u{201c}".into_text()));
                 return true;
             }
             self.i += 1;
@@ -77,7 +78,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
         }
         self.remember_failure(start, Construct::Opener(Stop::DoubleQuote));
         self.i = start + 1;
-        out.push(Inline::Str("\u{201c}".into()));
+        out.push(Inline::Str("\u{201c}".into_text()));
         true
     }
 
@@ -120,31 +121,31 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             self.i = start;
         }
         self.i = start + 1;
-        out.push(Inline::Str("\u{2019}".into()));
+        out.push(Inline::Str("\u{2019}".into_text()));
     }
 
     pub(crate) fn dash(&mut self, out: &mut Vec<Inline>) -> bool {
         if self.ext(Extension::OldDashes) {
             if self.starts_with("--") {
                 self.i += 2;
-                out.push(Inline::Str("\u{2014}".into()));
+                out.push(Inline::Str("\u{2014}".into_text()));
                 return true;
             }
             if self.peek(1).is_some_and(|c| c.is_ascii_digit()) {
                 self.i += 1;
-                out.push(Inline::Str("\u{2013}".into()));
+                out.push(Inline::Str("\u{2013}".into_text()));
                 return true;
             }
             return false;
         }
         if self.starts_with("---") {
             self.i += 3;
-            out.push(Inline::Str("\u{2014}".into()));
+            out.push(Inline::Str("\u{2014}".into_text()));
             return true;
         }
         if self.starts_with("--") {
             self.i += 2;
-            out.push(Inline::Str("\u{2013}".into()));
+            out.push(Inline::Str("\u{2013}".into_text()));
             return true;
         }
         false
@@ -313,9 +314,9 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             let Some(email_slice) = rest.get(..len) else {
                 return false;
             };
-            let email = Text::new(email_slice);
+            let email = text_from(email_slice);
             self.i += len;
-            let attr = Attr::new("", vec!["email".into()], vec![]);
+            let attr = Attr::new("", vec!["email".into_text()], vec![]);
             let mut mailto = Text::with_capacity(7 + email.len());
             mailto.push_str("mailto:");
             mailto.push_str(&email);
@@ -357,9 +358,9 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
         let Some(url_slice) = rest.get(..end) else {
             return false;
         };
-        let url = Text::new(url_slice);
+        let url = text_from(url_slice);
         self.i += end;
-        let attr = Attr::new("", vec!["uri".into()], vec![]);
+        let attr = Attr::new("", vec!["uri".into_text()], vec![]);
         let escaped = escape_uri(&url);
         out.push(Inline::link(
             attr,
@@ -393,7 +394,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             // environment ends at `pos`.
             if matches!(raw.kind, RawKind::Environment { .. }) {
                 raw.len = text.len();
-                raw.text = Text::new(text);
+                raw.text = text_from(text);
             }
             (text, raw)
         } else {
@@ -594,10 +595,14 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
         let Some(symbol) = weavon_core::shared::emoji_from_alias(name_str) else {
             return false;
         };
-        let name = Text::new(name_str);
+        let name = text_from(name_str);
         self.i = k + 1;
-        let attr = Attr::new("", vec!["emoji".into()], vec![("data-emoji".into(), name)]);
-        out.push(Inline::span(attr, vec![Inline::Str(symbol.into())]));
+        let attr = Attr::new(
+            "",
+            vec!["emoji".into_text()],
+            vec![("data-emoji".into_text(), name)],
+        );
+        out.push(Inline::span(attr, vec![Inline::Str(symbol.into_text())]));
         true
     }
 }

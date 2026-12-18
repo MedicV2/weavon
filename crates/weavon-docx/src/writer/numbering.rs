@@ -1,8 +1,8 @@
 use std::fmt::Write;
 
+use crate::Result;
 use weavon_archive::xml::XmlDoc;
 use weavon_ast::{ListAttributes, ListNumberDelim, ListNumberStyle};
-use weavon_core::Result;
 
 use super::xml::{Budget, DECL, W, Xml, end_tag, start_tag, write_elements};
 

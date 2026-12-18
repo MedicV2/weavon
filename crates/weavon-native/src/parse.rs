@@ -6,6 +6,7 @@
 //! parentheses there, as in `Read`.
 
 use weavon_ast::Text;
+use weavon_core::shared::text_from;
 
 use crate::value::Value;
 
@@ -120,7 +121,7 @@ impl<'a> Lexer<'a> {
                     _ => return Err(ParseError),
                 },
                 _ if c.is_alphabetic() || c == '_' => {
-                    Token::Ident(Text::from(self.take_while(is_ident_char)))
+                    Token::Ident(text_from(self.take_while(is_ident_char)))
                 }
                 _ => return Err(ParseError),
             };
@@ -162,7 +163,7 @@ impl<'a> Lexer<'a> {
             });
         let (taken, rest) = rest.split_at(end);
         self.rest = rest;
-        Text::from(taken)
+        text_from(taken)
     }
 
     /// Reads a string literal after its opening quote.

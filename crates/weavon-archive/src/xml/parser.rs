@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
 use weavon_core::shared::named_entity;
@@ -171,7 +172,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         XmlError::UnknownEntity {
             start: XmlPos::at(self.root_input, span.start),
             end: XmlPos::at(self.root_input, span.end),
-            name: Text::from(name),
+            name: text_from(name),
         }
     }
 
@@ -391,7 +392,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 let raw = QName {
                     ns: None,
                     prefix: None,
-                    local: Text::from(key),
+                    local: text_from(key),
                 };
                 attrs.push((raw, value));
             }
@@ -482,7 +483,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         if let Some(XmlNode::Text(prev)) = self.last_child() {
             prev.push_str(text);
         } else {
-            self.children().push(XmlNode::Text(Text::from(text)));
+            self.children().push(XmlNode::Text(text_from(text)));
         }
         Ok(())
     }
@@ -521,7 +522,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 return Err(self.syntax_span(span.clone(), format!("recursive entity &{name};")));
             }
             self.charge_entity_bytes(replacement.len())?;
-            let key = Text::from(name);
+            let key = text_from(name);
             self.expanding.push(key);
             let res = if replacement.contains('<') || replacement.contains('&') {
                 self.parse_stream(&replacement, entity_depth + 1, Some(span))
@@ -543,11 +544,11 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             return Err(self.syntax_span(span.clone(), "invalid XML 1.0 character in attribute"));
         }
         if !raw.contains('&') {
-            return Ok(Text::from(raw));
+            return Ok(text_from(raw));
         }
         let mut out = String::with_capacity(raw.len());
         self.expand_attr_into(raw, span, 0, &mut out)?;
-        Ok(out.into())
+        Ok(out.into_text())
     }
 
     fn expand_attr_into(
@@ -583,7 +584,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 if out.len().saturating_add(replacement.len()) > self.limits.max_attr_bytes {
                     return Err(XmlError::EntityBudget);
                 }
-                let key = Text::from(name);
+                let key = text_from(name);
                 self.expanding.push(key);
                 let r = self.expand_attr_into(&replacement, span, depth + 1, out);
                 self.expanding.pop();
@@ -765,7 +766,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         Ok(QName {
             ns,
             prefix,
-            local: Text::from(local),
+            local: text_from(local),
         })
     }
 }

@@ -4,6 +4,7 @@
 //! rules were found with Pandoc as a black box.
 
 use weavon_ast::Text;
+use weavon_core::shared::IntoText;
 use weavon_core::{Context, Extension, Extensions};
 
 use crate::parse::translations::caption_term;
@@ -159,7 +160,7 @@ pub fn raw_tex_block(text: &str) -> Option<(usize, Text)> {
                     break;
                 };
                 let len = 1 + symbol.len_utf8();
-                (len, rest.get(..len)?.into(), false)
+                (len, rest.get(..len)?.into_text(), false)
             }
             _ => break,
         };
@@ -239,7 +240,7 @@ fn environment(text: &str) -> Option<RawTex> {
     let end = text.get(body_start..)?.find(&end_marker)? + body_start + end_marker.len();
     Some(RawTex {
         len: end,
-        text: text.get(..end)?.into(),
+        text: text.get(..end)?.into_text(),
         kind: RawKind::Environment {
             math: parse::is_inline_environment(name),
         },
@@ -259,7 +260,7 @@ impl<'t> Scan<'t> {
         Scan {
             text,
             pos,
-            out: text.get(..pos).unwrap_or("").into(),
+            out: text.get(..pos).unwrap_or("").into_text(),
             at_letter: false,
         }
     }
@@ -646,21 +647,21 @@ impl Macros {
     /// Keeps the definitions in a raw TeX block and expands later commands.
     pub fn expand_block(&mut self, raw: &str) -> Text {
         if raw.len() > MAX_RAW_LENGTH || !raw.contains('\\') {
-            return raw.into();
+            return raw.into_text();
         }
         let mut context = Context::pure();
         let Ok(mut parser) = new_parser(raw, macro_extensions(), &mut context) else {
-            return raw.into();
+            return raw.into_text();
         };
         let state = std::mem::take(&mut self.state);
         if Cold(&mut parser).set_macro_state(state).is_err() {
-            return raw.into();
+            return raw.into_text();
         }
         let expanded = Cold(&mut parser).expanded_raw_block();
         if let Ok(state) = Cold(&mut parser).take_macro_state() {
             self.state = state;
         }
-        expanded.unwrap_or_else(|_| raw.into())
+        expanded.unwrap_or_else(|_| raw.into_text())
     }
 
     /// Keeps the definitions in the raw TeX.
@@ -676,7 +677,7 @@ impl Macros {
             for argument in &mut arguments {
                 scan.spaces();
                 let Some(len) = scan.group_len() else {
-                    return raw.into();
+                    return raw.into_text();
                 };
                 *argument = &scan.rest()[1..len - 1];
                 scan.take(len);
@@ -691,21 +692,21 @@ impl Macros {
     /// fails to expand, for example at the expansion limit, stays as it is.
     pub fn expand_math(&mut self, math: &str) -> Text {
         if self.state.is_empty() || !math.contains('\\') || math.len() > MAX_RAW_LENGTH {
-            return math.into();
+            return math.into_text();
         }
         let mut context = Context::pure();
         let Ok(mut parser) = new_parser(math, macro_extensions(), &mut context) else {
-            return math.into();
+            return math.into_text();
         };
         let state = std::mem::take(&mut self.state);
         if Cold(&mut parser).set_macro_state(state).is_err() {
-            return math.into();
+            return math.into_text();
         }
         let expanded = Cold(&mut parser).expanded_input();
         if let Ok(state) = Cold(&mut parser).take_macro_state() {
             self.state = state;
         }
-        expanded.unwrap_or_else(|_| math.into())
+        expanded.unwrap_or_else(|_| math.into_text())
     }
 }
 

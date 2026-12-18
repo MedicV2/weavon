@@ -1,6 +1,7 @@
 //! Matches the custom terms and glob patterns of the redaction options.
 
 use std::collections::VecDeque;
+use weavon_core::shared::IntoText;
 
 use crate::shared::{nfc, nfc_with_spans};
 use crate::{Error, Result};
@@ -173,7 +174,7 @@ pub(super) enum Atom {
 }
 
 pub(super) fn pattern(pattern: &str) -> Result<Vec<Atom>> {
-    let invalid = || Error::Option("Invalid redaction pattern.".into());
+    let invalid = || Error::Option("Invalid redaction pattern.".into_text());
     let mut chars = pattern.chars().peekable();
     let mut atoms = Vec::new();
     while let Some(ch) = chars.next() {

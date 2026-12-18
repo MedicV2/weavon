@@ -6,6 +6,7 @@
 //! ([MS-OFFCRYPTO] 2.3.4.4) and its key data in the stream `EncryptionInfo`.
 
 use crate::Error;
+use crate::shared::IntoText;
 
 const SIGNATURE: &[u8; 8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 const MAJOR_VERSION_AT: usize = 0x1A;
@@ -227,7 +228,7 @@ pub fn refusal(file: CompoundFile, name: &str) -> Error {
             "{subject} is a legacy binary Office file (an OLE compound file), which Weavon does not read. Open it in {program} and save it in the {format} format."
         ),
     };
-    Error::Parse(message.into())
+    Error::Parse(message.into_text())
 }
 
 /// Returns the program that opens the file `name` and the format to save

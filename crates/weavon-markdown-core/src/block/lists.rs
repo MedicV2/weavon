@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// Tells whether `t` starts with an example marker (`(@)`, `@x.`, `(@x)`)
 /// and a space or the line end.
@@ -230,7 +231,7 @@ impl Parser {
                     acc.wrapping_mul(10).wrapping_add(i64::from(b - b'0'))
                 })
             };
-            candidates.push((Example, n, Some(Text::new(label))));
+            candidates.push((Example, n, Some(text_from(label))));
         } else {
             let mut chars = token.chars();
             let single = match (chars.next(), chars.next()) {
@@ -712,11 +713,11 @@ impl Parser {
         if !rest_empty {
             match &mut pending.text {
                 PendingText::Shared(_, start, _) => *start += delta,
-                PendingText::Owned(s) => *s = Text::new(s.get(delta..).unwrap_or("")),
+                PendingText::Owned(s) => *s = text_from(s.get(delta..).unwrap_or("")),
             }
             pending.skip_plain = false;
         }
-        let mut inlines = vec![Inline::Str(Text::new(symbol))];
+        let mut inlines = vec![Inline::Str(text_from(symbol))];
         if !rest_empty {
             inlines.push(Inline::Space);
             inlines.push(Inline::raw_inline(

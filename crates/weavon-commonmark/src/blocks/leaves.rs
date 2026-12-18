@@ -1,4 +1,5 @@
 use weavon_ast::{Attr, Text};
+use weavon_core::shared::text_from;
 
 use super::{CodeBlockData, Content, Kind, Parser, Start, TableData};
 use crate::attrs;
@@ -37,7 +38,7 @@ impl Parser<'_> {
                 if !inner.trim().is_empty() {
                     attr = attrs::merge(pairs, Attr::default());
                 }
-                Content::Owned(Text::new(inner))
+                Content::Owned(text_from(inner))
             } else {
                 let start = self.line_start + self.offset;
                 Content::from_slice(start, start + stripped.len(), self.full)
@@ -81,7 +82,7 @@ impl Parser<'_> {
         if fence_char == b'`' && info.contains('`') {
             return Start::None;
         }
-        let info = Text::new(info.trim_matches([' ', '\t']));
+        let info = text_from(info.trim_matches([' ', '\t']));
         self.close_unmatched_blocks();
         let fence_offset = self.indent;
         let ci = self.code_blocks.len();
@@ -416,7 +417,7 @@ pub(super) fn parse_reference(text: &str, attributes: bool) -> Option<(usize, Te
         && let Some(e) = with_attrs(title_end)
     {
         title = match std::str::from_utf8(raw) {
-            Ok(raw_str) => Text::from(unescape_str(raw_str).as_ref()),
+            Ok(raw_str) => text_from(unescape_str(raw_str).as_ref()),
             Err(_) => Text::from(unescape(raw)),
         };
         found = Some(e);
@@ -425,12 +426,12 @@ pub(super) fn parse_reference(text: &str, attributes: bool) -> Option<(usize, Te
         Some(e) => e,
         None => with_attrs(before_title)?,
     };
-    let label = Text::from(normalize_label_cow(raw_label).as_ref());
+    let label = text_from(normalize_label_cow(raw_label).as_ref());
     if label.is_empty() {
         return None;
     }
     let url = match std::str::from_utf8(dest) {
-        Ok(dest_str) => Text::from(unescape_destination_str(dest_str).as_ref()),
+        Ok(dest_str) => text_from(unescape_destination_str(dest_str).as_ref()),
         Err(_) => Text::from(crate::scan::unescape_destination(dest)),
     };
     Some((

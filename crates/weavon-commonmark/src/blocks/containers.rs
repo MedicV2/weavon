@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use weavon_core::shared::text_from;
 
 use weavon_ast::{Attr, Text};
 
@@ -403,7 +404,7 @@ impl Parser<'_> {
                 if spec.contains([' ', '\t']) {
                     return Start::None;
                 }
-                Attr::new("", vec![weavon_ast::Text::new(spec)], Vec::new())
+                Attr::new("", vec![text_from(spec)], Vec::new())
             }
         };
         self.close_unmatched_blocks();
@@ -541,7 +542,7 @@ impl Parser<'_> {
                 } else if let Content::Owned(ref text) = content
                     && text.capacity() > text.len().saturating_mul(2).saturating_add(256)
                 {
-                    content = Content::Owned(Text::new(text));
+                    content = Content::Owned(text_from(text));
                 }
                 let empty = content
                     .as_str(self.full)

@@ -3,6 +3,7 @@
 use super::dep_hash::build_dep_hash_for_batch;
 use super::links::rewrite_folder_markdown_links;
 use super::*;
+use crate::CliResult;
 
 /// Converts each input of a batch with the settings of the command line.
 /// `settings.native.output_dir` is the output folder.
@@ -12,7 +13,7 @@ use super::*;
 /// An input that does not exist, or no input, gives [`Error::Option`]. A
 /// failed file does not give an error: it gives exit code 1.
 pub fn run_conversion_batch(settings: Settings, inputs: Vec<String>) -> Result<i32> {
-    run_conversion_batch_inner(settings, inputs, false, false)
+    run_conversion_batch_inner(settings, inputs, false, false).map_err(Into::into)
 }
 
 pub(super) fn run_conversion_batch_inner(
@@ -20,7 +21,7 @@ pub(super) fn run_conversion_batch_inner(
     inputs: Vec<String>,
     clean_output: bool,
     force: bool,
-) -> Result<i32> {
+) -> CliResult<i32> {
     refuse_single_output_options(&settings)?;
     let started = Instant::now();
     let output_dir = settings.native.output_dir.clone().unwrap_or_default();
@@ -40,7 +41,7 @@ pub(super) fn run_conversion_batch_inner(
     if jobs.is_empty() {
         return Err(crate::opt_err(
             "weavon: the batch has no input files.\nhint: pass a file, folder, or glob, for example: weavon build .",
-        ));
+        ).into());
     }
     let outputs: Vec<String> = jobs
         .iter()
@@ -207,31 +208,34 @@ pub(super) fn run_conversion_batch_inner(
 
 /// Refuses the options that need one output file. The workers run at the
 /// same time, so each would overwrite the one report file of the others.
-fn refuse_single_output_options(settings: &Settings) -> Result<()> {
+fn refuse_single_output_options(settings: &Settings) -> CliResult<()> {
     if settings.native.loss_report_file.is_some() {
         return Err(crate::opt_err(
             "weavon: --loss-report-file needs one output file, not --output-dir. Use --loss-report to write the report of each file to standard error.",
-        ));
+        ).into());
     }
     if settings.native.depfile.is_some() {
-        return Err(crate::opt_err(
-            "weavon: --depfile needs one conversion, not --output-dir.",
-        ));
+        return Err(
+            crate::opt_err("weavon: --depfile needs one conversion, not --output-dir.").into(),
+        );
     }
     if settings.native.max_memory.is_some() {
         return Err(crate::opt_err(
             "weavon: --max-memory needs one output file, not --output-dir.",
-        ));
+        )
+        .into());
     }
     if !settings.native.outputs.is_empty() {
         return Err(crate::opt_err(
             "weavon: more than one -o needs output files, not --output-dir.",
-        ));
+        )
+        .into());
     }
     if settings.native.envelope {
         return Err(crate::opt_err(
             "weavon: --envelope needs -o or standard output, not --output-dir.",
-        ));
+        )
+        .into());
     }
     Ok(())
 }
@@ -434,7 +438,7 @@ fn llms_entry(
     job: &Job,
     output: &str,
     mut document: Pandoc,
-) -> Result<LlmsEntry> {
+) -> CliResult<LlmsEntry> {
     clean_ast_for_llm(&mut document, settings.native.base_url.as_deref());
     let writer = formats::writer_with_mode("llm-markdown", CompatMode::Native)
         .ok_or_else(|| crate::unknown_writer_err("llm-markdown"))?;
@@ -471,7 +475,7 @@ fn llms_entry(
     })
 }
 
-fn write_llms_txt(output_dir: &str, entries: &[LlmsEntry]) -> Result<()> {
+fn write_llms_txt(output_dir: &str, entries: &[LlmsEntry]) -> CliResult<()> {
     let site = Path::new(output_dir).file_name().map_or_else(
         || "Documentation".to_owned(),
         |name| name.to_string_lossy().into_owned(),
@@ -567,7 +571,7 @@ fn expand_inputs(
     output_dir: &Path,
     target_extension: &str,
     force: bool,
-) -> Result<Vec<Job>> {
+) -> CliResult<Vec<Job>> {
     let skip = resolve_real_path(output_dir).ok();
     let record = skip.as_deref().map(OutputRecord::load);
     let mut jobs = Vec::new();
@@ -660,7 +664,7 @@ fn expand_inputs(
         } else {
             return Err(crate::opt_err_fmt(format_args!(
                 "weavon: the input '{input}' is not a file, a folder or a glob pattern that matches files."
-            )));
+            )).into());
         }
     }
     for ((index, _), relative) in files.iter().zip(relative_paths(&files)) {
@@ -714,7 +718,7 @@ fn is_generated_weavon_html(path: &Path) -> bool {
     text.contains("<meta name=\"generator\" content=\"weavon ") || text.contains("id=\"book-toc\"")
 }
 
-fn clean_planned_paths(input_paths: &[PathBuf], outputs: &[PathBuf]) -> Result<()> {
+fn clean_planned_paths(input_paths: &[PathBuf], outputs: &[PathBuf]) -> CliResult<()> {
     let input_set: HashSet<String> = input_paths
         .iter()
         .map(|p| p.to_string_lossy().to_lowercase())
@@ -732,7 +736,8 @@ fn clean_planned_paths(input_paths: &[PathBuf], outputs: &[PathBuf]) -> Result<(
                         &path.to_string_lossy(),
                         "removeFile",
                         &error,
-                    ));
+                    )
+                    .into());
                 }
             }
             _ => {}

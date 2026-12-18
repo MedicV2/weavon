@@ -3,6 +3,7 @@
 //! that depend on the document and renders the template.
 
 use weavon::ast::{Block, Inline, MetaValue, Pandoc};
+use weavon::shared::IntoText;
 use weavon::{Context, Error, FormatId, LogMessage, Result};
 use weavon_templates::{CompileError, Context as Variables, Template, Val};
 
@@ -287,7 +288,10 @@ pub(crate) fn compile_with_refs(
             match files.read(&candidate, context) {
                 Ok(bytes) => {
                     if is_local {
-                        context.report(LogMessage::LoadedResource(path.into(), candidate.into()));
+                        context.report(LogMessage::LoadedResource(
+                            path.into_text(),
+                            candidate.into_text(),
+                        ));
                     }
                     crate::convert::check_utf8(path, &bytes)?;
                     let partial = String::from_utf8_lossy(&crate::convert::clean_template(bytes))
@@ -301,14 +305,14 @@ pub(crate) fn compile_with_refs(
         }
         let partial = weavon_data::data_file(&data_path)
             .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-            .ok_or_else(|| Error::CouldNotFindDataFile(data_path.into()))?;
+            .ok_or_else(|| Error::CouldNotFindDataFile(data_path.into_text()))?;
         scan_template_refs(&partial, &mut refs);
         Ok(partial)
     };
     let compiled = Template::compile(&template.path, &template.text, max_depth, &mut load)
         .map_err(|error| match error {
             CompileError::Syntax(text) => {
-                Error::Template(weavon_data::concat3("'", &text, "'").into())
+                Error::Template(weavon_data::concat3("'", &text, "'").into_text())
             }
             CompileError::Partial(error) => error,
             CompileError::TooDeep => Error::Template(
@@ -317,7 +321,7 @@ pub(crate) fn compile_with_refs(
                     &(template.path),
                     "': the template is nested too deeply",
                 )
-                .into(),
+                .into_text(),
             ),
         })?;
     Ok((compiled, refs))
@@ -623,7 +627,7 @@ pub fn page_title_fallback(vars: &mut Variables, doc: &Pandoc, context: &mut Con
     };
     let source = first.map(|v| val_text(&v)).unwrap_or_default();
     let fallback = base_name(&source);
-    context.report(LogMessage::NoTitleElement(fallback.as_str().into()));
+    context.report(LogMessage::NoTitleElement(fallback.as_str().into_text()));
     vars.insert("pagetitle", Val::text(fallback));
 }
 
@@ -721,7 +725,7 @@ pub(crate) fn find_template(
     }
     let last = candidates.last().map_or(name, |c| c.name.as_str());
     Err(Error::CouldNotFindDataFile(
-        weavon_data::concat2("templates/", file_name(last)).into(),
+        weavon_data::concat2("templates/", file_name(last)).into_text(),
     ))
 }
 
@@ -736,8 +740,8 @@ fn compile_template_file(
 ) -> Result<(weavon_templates::Template, TemplateRefs)> {
     if !candidate.in_data_dir {
         context.report(LogMessage::LoadedResource(
-            candidate.name.as_str().into(),
-            candidate.path.as_str().into(),
+            candidate.name.as_str().into_text(),
+            candidate.path.as_str().into_text(),
         ));
     }
     check_utf8(&candidate.name, &bytes)?;

@@ -1,4 +1,5 @@
 use weavon_ast::{Attr, Inline, Target, Text};
+use weavon_core::shared::text_from;
 
 use super::{Bracket, Kind, LinkDef, Parser};
 use crate::FastHashMap;
@@ -339,7 +340,7 @@ impl<'a, 'e> Parser<'a, 'e> {
                 let mut has_title = false;
                 if space_before && let Some((title_end, raw)) = scan_link_title(self.s, q) {
                     let raw_str = std::str::from_utf8(raw).unwrap_or("");
-                    title = Text::new(unescape_str(raw_str).as_ref());
+                    title = text_from(unescape_str(raw_str).as_ref());
                     q = skip_spnl(self.s, title_end);
                     has_title = true;
                 }

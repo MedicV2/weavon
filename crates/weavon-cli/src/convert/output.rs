@@ -1,6 +1,7 @@
 //! The writer of a conversion, the log and the output files.
 
 use super::*;
+use weavon::shared::IntoText;
 
 use std::hash::{BuildHasher, RandomState};
 use std::path::PathBuf;
@@ -109,7 +110,7 @@ pub(super) fn write_chunked_html_dir(dir: &str, zip: &[u8]) -> Result<()> {
     create_parent_dirs(dir)?;
     std::fs::create_dir(dir).map_err(|error| io_error(dir, "createDirectory", &error))?;
     let archive_error = |error: weavon_archive::zip::ArchiveError| {
-        Error::Io(weavon_data::concat3(dir, ": ", &error.to_string()).into())
+        Error::Io(weavon_data::concat3(dir, ": ", &error.to_string()).into_text())
     };
     let mut archive = Archive::open(zip, ArchiveLimits::default()).map_err(archive_error)?;
     let names: Vec<String> = archive
@@ -128,7 +129,7 @@ pub(super) fn write_chunked_html_dir(dir: &str, zip: &[u8]) -> Result<()> {
         if !safe {
             return Err(Error::Io(
                 weavon_data::concat3(dir, ": unsafe path in the chunkedhtml archive: ", &name)
-                    .into(),
+                    .into_text(),
             ));
         }
         let path = Path::new(dir).join(&name);
@@ -190,7 +191,7 @@ pub(super) fn stream_json_output(
             {
                 Ok(()) => Ok(()),
                 Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-                Err(error) => Err(Error::Io(format!("<stdout>: {error}").into())),
+                Err(error) => Err(Error::Io(format!("<stdout>: {error}").into_text())),
             }
         }
     }

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::SortCold as _;
 
 pub(super) fn mono_edge_class(c: char) -> CjkClass {
     let class = cjk::classify_char(c);
@@ -123,7 +124,7 @@ pub(super) fn cjk_latin_run_breaks(
     }
 
     // Sort by offset, keeping Uax14 ahead of AutoHyphen on ties.
-    out.sort_by_key(|&(off, kind)| {
+    let key = |&(off, kind): &(usize, CjkRunBreak)| {
         let rank = match kind {
             CjkRunBreak::Uax14 => 0u8,
             CjkRunBreak::ExplicitHyphen => 1,
@@ -131,7 +132,10 @@ pub(super) fn cjk_latin_run_breaks(
             CjkRunBreak::EmergencyHyphen => 3,
         };
         (off, rank)
-    });
+    };
+    if !out.is_sorted_by_key(key) {
+        out.sort_cold_by_key(key);
+    }
     out.dedup_by_key(|(off, _)| *off);
 
     // 3. Emergency hyphenation ONLY if an unbroken alphabetic chunk alone
@@ -174,7 +178,7 @@ pub(super) fn cjk_latin_run_breaks(
         }
         if !extra.is_empty() {
             out.extend(extra);
-            out.sort_by_key(|&(off, _)| off);
+            out.sort_cold_by_key(|&(off, _)| off);
             out.dedup_by_key(|(off, _)| *off);
         }
     }

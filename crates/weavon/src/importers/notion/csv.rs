@@ -4,6 +4,7 @@ use weavon_ast::{
     Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, Inline, Meta, Pandoc, Row, Table,
     TableBody, TableFoot, TableHead,
 };
+use weavon_core::shared::IntoText;
 use weavon_core::{Context, Error, Result};
 
 use crate::importers::{meta_inlines, slugify, words_to_inlines};
@@ -34,7 +35,7 @@ pub(super) fn parse_notion_csv(text: &str, title: &str, context: &Context) -> Re
         .is_none_or(|total| total > max_cells)
     {
         return Err(Error::Parse(
-            format!("Notion CSV table exceeds maximum cell limit ({max_cells})").into(),
+            format!("Notion CSV table exceeds maximum cell limit ({max_cells})").into_text(),
         ));
     }
 
@@ -125,7 +126,8 @@ fn parse_csv_rows(input: &str, max_cells: usize) -> Result<Vec<Vec<String>>> {
                 total_cells = total_cells.saturating_add(1);
                 if total_cells > max_cells {
                     return Err(Error::Parse(
-                        format!("Notion CSV table exceeds maximum cell limit ({max_cells})").into(),
+                        format!("Notion CSV table exceeds maximum cell limit ({max_cells})")
+                            .into_text(),
                     ));
                 }
                 row.push(std::mem::take(&mut field));
@@ -137,7 +139,7 @@ fn parse_csv_rows(input: &str, max_cells: usize) -> Result<Vec<Vec<String>>> {
                     if total_cells > max_cells {
                         return Err(Error::Parse(
                             format!("Notion CSV table exceeds maximum cell limit ({max_cells})")
-                                .into(),
+                                .into_text(),
                         ));
                     }
                     row.push(std::mem::take(&mut field));
@@ -155,7 +157,7 @@ fn parse_csv_rows(input: &str, max_cells: usize) -> Result<Vec<Vec<String>>> {
         total_cells = total_cells.saturating_add(1);
         if total_cells > max_cells {
             return Err(Error::Parse(
-                format!("Notion CSV table exceeds maximum cell limit ({max_cells})").into(),
+                format!("Notion CSV table exceeds maximum cell limit ({max_cells})").into_text(),
             ));
         }
         row.push(field);

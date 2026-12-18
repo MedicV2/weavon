@@ -9,6 +9,7 @@
 
 use std::ops::Range;
 use std::path::Path;
+use weavon_core::shared::IntoText;
 
 use weavon_ast::json::JsonWriter;
 use weavon_ast::source::NodePath;
@@ -434,7 +435,7 @@ fn address_field(w: &mut JsonWriter, address: Option<&str>) {
 fn markdown(doc: &Pandoc, cx: &mut Context) -> Result<String, Error> {
     let spec = formats::format_spec_with_mode("llm-markdown", CompatMode::Native);
     let writer = formats::writer_with_mode(&spec.name, CompatMode::Native)
-        .ok_or_else(|| Error::UnknownWriter("llm-markdown".into()))?;
+        .ok_or_else(|| Error::UnknownWriter("llm-markdown".into_text()))?;
     let mut options = WriterOptions::default();
     options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
     options.native_features = true;

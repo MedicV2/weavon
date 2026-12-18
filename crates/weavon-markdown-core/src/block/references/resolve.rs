@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl Parser {
     pub fn resolve_document(&mut self, blocks: &mut Vec<Block>, top_resolve: &[usize]) {
@@ -29,7 +30,7 @@ impl Parser {
         let mut seen = crate::inline::FastHashSet::default();
         for (key, pos) in self.note_pos.iter().rev() {
             if !used.contains(key.as_ref()) && seen.insert(key.as_ref()) {
-                unused.push((Text::new(key.as_ref()), pos.clone()));
+                unused.push((text_from(key.as_ref()), pos.clone()));
             }
         }
         if unused.is_empty() && self.log.is_empty() {

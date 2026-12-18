@@ -6,6 +6,7 @@
 
 use mlua::Value;
 use weavon_ast::{Block, Inline};
+use weavon_core::shared::IntoText;
 use weavon_core::shared::{
     auto_identifier,
     sections::{make_sections_with_budget, slide_level},
@@ -260,7 +261,10 @@ fn block_to_inlines(block: &Block) -> Vec<Inline> {
             let mut result = Vec::new();
             for (term, definitions) in items {
                 append(&mut result, term.clone());
-                append(&mut result, vec![Inline::Str(":".into()), Inline::Space]);
+                append(
+                    &mut result,
+                    vec![Inline::Str(":".into_text()), Inline::Space],
+                );
                 for definition in definitions {
                     append(&mut result, nested(definition));
                 }

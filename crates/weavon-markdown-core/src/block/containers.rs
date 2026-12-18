@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 pub fn div_fence(t: &str) -> Option<(usize, &str)> {
     let n = t.len() - t.trim_start_matches(':').len();
@@ -157,11 +158,11 @@ impl Parser {
             Some((class, title)) => {
                 let mut content = vec![Block::div(
                     Attr::new("", vec!["title".into()], vec![]),
-                    vec![Block::Para(vec![Inline::Str(title.into())])],
+                    vec![Block::Para(vec![Inline::Str(title.into_text())])],
                 )];
                 content.extend(blocks);
                 out.push(Block::div(
-                    Attr::new("", vec![class.into(), "alert".into()], vec![]),
+                    Attr::new("", vec![class.into_text(), "alert".into()], vec![]),
                     content,
                 ));
             }

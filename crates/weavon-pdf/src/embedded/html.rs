@@ -15,6 +15,7 @@
 //! path of the prepared tree back to the original node, and each
 //! [`HtmlEffect`] names the original raw node.
 
+use weavon_core::shared::IntoText;
 mod blocks;
 mod inlines;
 mod origins;
@@ -316,14 +317,15 @@ fn attribute<'t>(token: &'t Token, name: &str) -> Option<&'t str> {
 fn attr_of(token: &Token, keys: &[&str]) -> Attr {
     let mut attr = Attr::default();
     if let Some(id) = attribute(token, "id") {
-        attr.id = id.trim().into();
+        attr.id = id.trim().into_text();
     }
     if let Some(class) = attribute(token, "class") {
         attr.classes = class.split_ascii_whitespace().map(Text::from).collect();
     }
     for key in keys {
         if let Some(value) = attribute(token, key) {
-            attr.attributes.push(((*key).into(), value.into()));
+            attr.attributes
+                .push(((*key).into_text(), value.into_text()));
         }
     }
     attr
@@ -424,7 +426,7 @@ impl Sequence {
         let text = raw.text.get(token.bytes.clone())?;
         Some(Inline::raw_inline(
             weavon_ast::Format(raw.format.clone()),
-            text.into(),
+            text.into_text(),
         ))
     }
 }
@@ -796,7 +798,7 @@ fn words(text: &str, out: &mut Vec<Inline>) {
             out.push(Inline::Space);
             space = false;
         }
-        out.push(Inline::Str(word.into()));
+        out.push(Inline::Str(word.into_text()));
     }
     if space {
         out.push(Inline::Space);

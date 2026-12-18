@@ -18,6 +18,7 @@
 //! file and network access goes through the [`Host`](weavon_core::Host) of
 //! the context: a sandboxed host or a host with no network makes no request.
 
+use weavon_core::shared::IntoText;
 mod fetch;
 
 use std::collections::{BTreeMap, HashSet};
@@ -662,7 +663,7 @@ fn read_lockfile(path: &str, context: &mut Context) -> Result<Option<CitationLoc
 fn lockfile_error(context: &mut Context, path: &str, error: &Error) -> Error {
     let message = format!("{}: {}", path, error);
     context.emit_diagnostic(Diagnostic::error("E_CITATION_LOCKFILE", message.clone()));
-    Error::App(message.into())
+    Error::App(message.into_text())
 }
 
 /// Returns the span of `@key` in the first source file.
@@ -754,7 +755,7 @@ pub fn resolve_document_citations(
                         "the citation @{} is not in the lockfile {}{}",
                         cite, path, more
                     )
-                    .into(),
+                    .into_text(),
                 ));
             }
         }
@@ -765,7 +766,7 @@ pub fn resolve_document_citations(
                     missing.len()
                 );
                 context.emit_diagnostic(Diagnostic::error("E_CITATION_NETWORK", message.clone()));
-                return Err(Error::App(message.into()));
+                return Err(Error::App(message.into_text()));
             }
             for key in &missing {
                 context.check_deadline()?;
@@ -788,7 +789,7 @@ pub fn resolve_document_citations(
                             diagnostic = diagnostic.with_span(span);
                         }
                         context.emit_diagnostic(diagnostic);
-                        return Err(Error::App(message.into()));
+                        return Err(Error::App(message.into_text()));
                     }
                 }
             }
@@ -802,7 +803,7 @@ pub fn resolve_document_citations(
                             json.len(),
                             limit
                         )
-                        .into(),
+                        .into_text(),
                     );
                     return Err(lockfile_error(context, path, &error));
                 }

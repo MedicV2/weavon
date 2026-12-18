@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use weavon_core::shared::{IntoText, text_from};
 
 use crate::schema::{
     NumberFormat, Object, array, budget_error, charge, decoding, encode, invalid, metadata, object,
@@ -133,22 +134,22 @@ pub(crate) fn read(
     };
     let mut meta = std::collections::BTreeMap::new();
     for (key, value) in fields {
-        meta.insert(key.into(), metadata(value, &mut notebook.budget)?);
+        meta.insert(key.into_text(), metadata(value, &mut notebook.budget)?);
     }
     meta.insert(
-        "nbformat".into(),
-        MetaValue::MetaString(version.to_string().into()),
+        "nbformat".into_text(),
+        MetaValue::MetaString(version.to_string().into_text()),
     );
     meta.insert(
-        "nbformat_minor".into(),
-        MetaValue::MetaString(minor.to_string().into()),
+        "nbformat_minor".into_text(),
+        MetaValue::MetaString(minor.to_string().into_text()),
     );
     let mut blocks = Vec::with_capacity(cells.len());
     for cell in cells {
         blocks.push(notebook.cell(&object(cell)?, language, version < 4)?);
     }
     let mut doc_meta = std::collections::BTreeMap::new();
-    doc_meta.insert("jupyter".into(), MetaValue::MetaMap(meta));
+    doc_meta.insert("jupyter".into_text(), MetaValue::MetaMap(meta));
     Ok(Pandoc {
         meta: Meta(doc_meta),
         blocks,
@@ -167,11 +168,11 @@ impl Notebook<'_> {
         for (key, value) in metadata {
             let text = if let Some(text) = value.as_str().filter(|_| strings) {
                 charge(&mut self.budget, 1 + text.len())?;
-                Text::new(text)
+                text_from(text)
             } else {
-                encode(value, NumberFormat::Compact, &mut self.budget)?.into()
+                encode(value, NumberFormat::Compact, &mut self.budget)?.into_text()
             };
-            out.push((key.into(), text));
+            out.push((key.into_text(), text));
         }
         Ok(out)
     }
@@ -187,12 +188,12 @@ impl Notebook<'_> {
         } else {
             object(required(cell, "metadata")?)?
         };
-        let mut attr = Attr::new(id, vec!["cell".into(), kind.into()], Vec::new());
+        let mut attr = Attr::new(id, vec!["cell".into_text(), kind.into_text()], Vec::new());
         let blocks = match kind {
             "markdown" if self.options.extensions.contains(Extension::RawMarkdown) => {
                 vec![Block::raw_block(
-                    Format("markdown".into()),
-                    text(required(cell, "source")?)?.into(),
+                    Format("markdown".into_text()),
+                    text(required(cell, "source")?)?.into_text(),
                 )]
             }
             "markdown" | "heading" if kind == "markdown" || legacy => {
@@ -200,7 +201,7 @@ impl Notebook<'_> {
                 if kind == "heading" {
                     let level = integer(required(cell, "level")?)?.clamp(1, 6) as usize;
                     source = format!("{} {source}", "#".repeat(level));
-                    attr.classes[1] = "markdown".into();
+                    attr.classes[1] = "markdown".into_text();
                 }
                 let mut options = self.options.clone();
                 options.standalone = false;
@@ -219,9 +220,9 @@ impl Notebook<'_> {
                             return;
                         }
                         let mut path = if attr.id.is_empty() {
-                            Text::new(name)
+                            text_from(name)
                         } else {
-                            format!("{}-{name}", attr.id).into()
+                            format!("{}-{name}", attr.id).into_text()
                         };
                         let name_decoded = decode_percent_bytes(name, name.len())
                             .and_then(|bytes| String::from_utf8(bytes).ok());
@@ -236,7 +237,7 @@ impl Notebook<'_> {
                                         && (attr.id.is_empty()
                                             || self.context.media.get(path.as_str()).is_some());
                                     let target = (!content_path).then_some(path.as_str());
-                                    path = self.media(mime, bytes, target)?.into();
+                                    path = self.media(mime, bytes, target)?.into_text();
                                 }
                                 Ok(())
                             })();
@@ -259,14 +260,16 @@ impl Notebook<'_> {
                     },
                 )? {
                     attr.attributes
-                        .push(("execution_count".into(), count.to_string().into()));
+                        .push(("execution_count".into_text(), count.to_string().into_text()));
                 }
                 if legacy && let Some(raw) = cell.get("language") {
                     attr.attributes
-                        .push(("language".into(), as_string(*raw)?.into()));
+                        .push(("language".into_text(), as_string(*raw)?.into_text()));
                 }
-                let code =
-                    Block::code_block(Attr::new("", vec![language.into()], vec![]), source.into());
+                let code = Block::code_block(
+                    Attr::new("", vec![language.into_text()], vec![]),
+                    source.into_text(),
+                );
                 let mut blocks = vec![code];
                 for output in array(required(cell, "outputs")?)? {
                     blocks.push(self.output(&object(output)?, legacy)?);
@@ -279,8 +282,8 @@ impl Notebook<'_> {
                     .find_map(|key| metadata.get(key).and_then(|value| value.as_str()))
                     .unwrap_or("ipynb");
                 vec![Block::raw_block(
-                    Format(raw_format(mime).unwrap_or(mime).into()),
-                    text(required(cell, "source")?)?.into(),
+                    Format(raw_format(mime).unwrap_or(mime).into_text()),
+                    text(required(cell, "source")?)?.into_text(),
                 )]
             }
             _ => return Err(invalid()),
@@ -299,17 +302,17 @@ impl Notebook<'_> {
         let all = self.options.ipynb_output == IpynbOutput::All
             || self.options.output_format.as_deref() == Some(FormatId::Ipynb.as_str());
         let none = self.options.ipynb_output == IpynbOutput::None;
-        let mut attr = Attr::new("", vec!["output".into(), kind.into()], vec![]);
+        let mut attr = Attr::new("", vec!["output".into_text(), kind.into_text()], vec![]);
         let blocks = match kind {
             "stream" | "error" => {
                 let text = if kind == "stream" {
                     attr.classes
-                        .push(string(output, if legacy { "stream" } else { "name" })?.into());
+                        .push(string(output, if legacy { "stream" } else { "name" })?.into_text());
                     text(required(output, "text")?)?
                 } else {
                     for key in ["ename", "evalue"] {
                         attr.attributes
-                            .push((key.into(), string(output, key)?.into()));
+                            .push((key.into_text(), string(output, key)?.into_text()));
                     }
                     let mut trace = String::new();
                     for line in array(required(output, "traceback")?)? {
@@ -324,9 +327,9 @@ impl Notebook<'_> {
                     vec![Block::code_block(
                         Attr::default(),
                         if all {
-                            text.into()
+                            text.into_text()
                         } else {
-                            strip_terminal(&text).into()
+                            strip_terminal(&text).into_text()
                         },
                     )]
                 }
@@ -345,11 +348,11 @@ impl Notebook<'_> {
                         && self.context.compat_mode().is_native()
                         && count.kind() == JsonKind::Null
                     {
-                        "null".into()
+                        "null".into_text()
                     } else {
-                        integer(count)?.to_string().into()
+                        integer(count)?.to_string().into_text()
                     };
-                    attr.attributes.push(("execution_count".into(), count));
+                    attr.attributes.push(("execution_count".into_text(), count));
                 }
                 let metadata = if legacy {
                     optional_object(output, "metadata")?
@@ -418,14 +421,14 @@ impl Notebook<'_> {
                             Target::new(path, ""),
                         )])
                     } else if let Some(format) = raw_format(mime) {
-                        Block::raw_block(Format(format.into()), text(raw)?.into())
+                        Block::raw_block(Format(format.into_text()), text(raw)?.into_text())
                     } else if is_json(mime) {
                         Block::code_block(
-                            Attr::new("", vec!["json".into()], vec![]),
-                            encode(raw, NumberFormat::Compact, &mut self.budget)?.into(),
+                            Attr::new("", vec!["json".into_text()], vec![]),
+                            encode(raw, NumberFormat::Compact, &mut self.budget)?.into_text(),
                         )
                     } else if mime == "text/plain" {
-                        Block::code_block(Attr::default(), text(raw)?.into())
+                        Block::code_block(Attr::default(), text(raw)?.into_text())
                     } else {
                         continue;
                     };
@@ -463,7 +466,7 @@ impl Notebook<'_> {
         self.context.media.insert(
             path.clone(),
             MediaItem {
-                mime_type: mime.into(),
+                mime_type: mime.into_text(),
                 contents: bytes,
             },
         );

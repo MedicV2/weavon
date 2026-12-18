@@ -1,6 +1,7 @@
 //! Finds and replaces the sensitive text of a document.
 
 use std::collections::{BTreeMap, HashMap};
+use weavon_core::shared::IntoText;
 
 use weavon_ast::walk::{self, VisitorMut};
 use weavon_ast::{Attr, Block, Inline, MetaValue, Pandoc, Text};
@@ -202,7 +203,7 @@ impl Scrubber<'_> {
             last = end;
         }
         out.push_str(str_from(text, last));
-        *text = out.into();
+        *text = out.into_text();
     }
 
     fn remember_slug(&mut self, matched: &str, category: Category) {
@@ -211,7 +212,7 @@ impl Scrubber<'_> {
         }
         if !matches!(category, Category::Term | Category::Pattern) || self.options.case_insensitive
         {
-            let label = [Inline::Str(format!("x {matched}").into())];
+            let label = [Inline::Str(format!("x {matched}").into_text())];
             for slug in [
                 auto_identifier(&label, Default::default()),
                 commonmark_auto_identifier(&label, Default::default()),
@@ -293,7 +294,7 @@ impl Scrubber<'_> {
         walk::walk_inlines_mut(doc, |inline| match inline {
             Inline::Link(link) => {
                 if let Some(id) = link.2.url.strip_prefix('#').and_then(&mut fragment) {
-                    link.2.url = format!("#{id}").into();
+                    link.2.url = format!("#{id}").into_text();
                 }
             }
             Inline::RawInline(raw) if raw.0.0 == FormatId::Html => {
@@ -435,7 +436,7 @@ impl Scrubber<'_> {
                 };
                 let mut suffix = index;
                 loop {
-                    name = format!("redacted-media/{suffix}{extension}").into();
+                    name = format!("redacted-media/{suffix}{extension}").into_text();
                     if original.get(&name).is_none() && media.get(&name).is_none() {
                         break;
                     }
@@ -477,7 +478,7 @@ impl Scrubber<'_> {
                 rest = after.split_once("-->").map_or("", |(_, tail)| tail);
             }
             kept.push_str(rest);
-            *text = kept.into();
+            *text = kept.into_text();
         }
         // `anchors` rewrites each `#fragment` of a raw link, so the decoded
         // text of a fragment such as `#alice%40example.com` stays for it.
@@ -653,7 +654,7 @@ impl Scrubber<'_> {
                     out.push_str(str_range(&text, cursor, end));
                 }
                 covered = cursor;
-                **node = Inline::Str(out.into());
+                **node = Inline::Str(out.into_text());
             }
             offset = end;
         }

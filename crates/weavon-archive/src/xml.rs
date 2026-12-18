@@ -6,6 +6,7 @@
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
+use weavon_core::shared::IntoText;
 
 use weavon_ast::Text;
 use weavon_core::{Context, ConversionLimits, Error, Limits, XmlMemory};
@@ -444,19 +445,19 @@ impl XmlError {
     /// Formats the error with Pandoc-style positions.
     pub fn format_pandoc(&self) -> Text {
         match self {
-            XmlError::Syntax { start, end, detail } => format!("{start}-{end}: {detail}").into(),
+            XmlError::Syntax { start, end, detail } => format!("{start}-{end}: {detail}").into_text(),
             XmlError::UnknownEntity { start, end, name } => {
-                format!("{start}-{end}: Unresolved entity &{name};").into()
+                format!("{start}-{end}: Unresolved entity &{name};").into_text()
             }
             XmlError::Depth(limit) => {
-                format!("XML nesting exceeded limit of {limit} levels").into()
+                format!("XML nesting exceeded limit of {limit} levels").into_text()
             }
-            XmlError::EntityBudget => "XML entity expansion exceeded limit".into(),
-            XmlError::DomBudget => "XML DOM allocation exceeded limit".into(),
+            XmlError::EntityBudget => "XML entity expansion exceeded limit".into_text(),
+            XmlError::DomBudget => "XML DOM allocation exceeded limit".into_text(),
             XmlError::NotUtf8 { byte, .. } => {
                 format!(
                     "Cannot decode byte '\\x{byte:02x}': Data.Text.Internal.Encoding: Invalid UTF-8 stream"
-                ).into()
+                ).into_text()
             }
         }
     }
@@ -510,7 +511,7 @@ impl XmlParseError {
             XmlParseError::Xml(error) => error.format_pandoc(),
             XmlParseError::ExternalEntity {
                 start, end, name, ..
-            } => format!("{start}-{end}: Unresolved entity {}", reference(name)).into(),
+            } => format!("{start}-{end}: Unresolved entity {}", reference(name)).into_text(),
         }
     }
 
@@ -532,7 +533,7 @@ impl XmlParseError {
             format!(
                 "The {format} file uses the external entity {reference} (system identifier {shown:?}) in its XML. Weavon does not load external entities, so it refuses the file. Remove the DOCTYPE declaration and the entity reference from the XML."
             )
-            .into(),
+            .into_text(),
         ))
     }
 }

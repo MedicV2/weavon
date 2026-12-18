@@ -1,5 +1,6 @@
 use super::*;
 use pipeline::SharedRead;
+use weavon::shared::IntoText;
 
 const MAX_OUTPUTS: usize = 16;
 
@@ -108,7 +109,7 @@ pub(super) fn convert_targets(
         }
         shared.last = index + 1 == outputs.len();
         let exits = process_exits && shared.last;
-        context.state.output_file = Some(output.path.as_str().into());
+        context.state.output_file = Some(output.path.as_str().into_text());
         context.media = weavon::MediaBag::default();
         let captures = Captures {
             shared: Some(&mut shared),

@@ -40,7 +40,9 @@ pub mod edit;
 use std::sync::Arc;
 
 use weavon_ast::Pandoc;
-use weavon_core::{BinaryReader, Context, FormatId, Reader, ReaderOptions, Result, Writer};
+use weavon_core::{BinaryReader, Context, FormatId, Reader, ReaderOptions, Writer};
+
+type Result<T> = std::result::Result<T, weavon_core::error::BoxError>;
 
 /// Returns the DOCX reader when `format == "docx"`.
 pub fn reader(format: &str) -> Option<Reader> {
@@ -61,7 +63,12 @@ pub fn writer(format: &str) -> Option<Writer> {
 struct DocxReader;
 
 impl BinaryReader for DocxReader {
-    fn read(&self, bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<Pandoc> {
+    fn read(
+        &self,
+        bytes: &[u8],
+        options: &ReaderOptions,
+        context: &mut Context,
+    ) -> weavon_core::Result<Pandoc> {
         convert::read_docx(bytes, options, context)
     }
 }

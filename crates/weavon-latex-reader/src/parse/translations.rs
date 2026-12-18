@@ -2,6 +2,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
+use weavon_core::shared::IntoText;
 
 use weavon_ast::Text;
 use weavon_ast::json::{JsonKind, parse_value, value_from_json};
@@ -77,7 +78,7 @@ fn load(context: &mut Context, tag: &str) -> Option<Table> {
             user_table(context, tag).or_else(|| {
                 let mut table = Table::new();
                 for &(key, value) in term_table(tag)? {
-                    table.insert(key.into(), value.into());
+                    table.insert(key.into_text(), value.into_text());
                 }
                 Some(table)
             })
@@ -114,7 +115,7 @@ fn parse_table(text: &str) -> Option<Table> {
         let json = parse_value(text, 2).ok()?;
         for (key, value) in json.root().entries() {
             if let JsonKind::String(value) = value.kind() {
-                table.insert(key.into(), value.into());
+                table.insert(key.into_text(), value.into_text());
             }
         }
         return Some(table);
@@ -175,7 +176,7 @@ fn label_scalar(text: &str) -> Option<Text> {
     {
         return None;
     }
-    Some(value.into())
+    Some(value.into_text())
 }
 
 #[cfg(test)]

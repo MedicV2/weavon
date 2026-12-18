@@ -6,6 +6,7 @@
 //! crate `weavon`.
 
 use std::collections::BTreeMap;
+use weavon_core::shared::IntoText;
 
 use mlua::{Lua, Table, Value};
 use weavon_ast::SortCold as _;
@@ -230,7 +231,7 @@ fn build_text_sources(call: &Call, format_name: &str, markup: &[Vec<u8>]) -> Pee
         }
         return Ok(Sources(vec![Source {
             name: items.first().map(|s| s.name.clone()).unwrap_or_default(),
-            text: combined.into(),
+            text: combined.into_text(),
         }]));
     }
     let bytes = if is_commonmark && markup.len() > 1 {
@@ -564,8 +565,8 @@ fn checked_extension(format: &str, name: &str, supported: Extensions) -> Peek<Ex
         .filter(|extension| supported.contains(*extension))
         .ok_or_else(|| {
             thrown(&Error::UnsupportedExtension {
-                extension: name.into(),
-                format: format.into(),
+                extension: name.into_text(),
+                format: format.into_text(),
             })
         })
 }

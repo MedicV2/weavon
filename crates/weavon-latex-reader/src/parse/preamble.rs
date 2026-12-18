@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// The preamble after `\documentclass`: definitions and metadata count,
@@ -138,7 +139,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// document, such a failure drops each definition of the file, without
     /// a message. In a package file, it fails the `\usepackage` item.
     pub(super) fn use_package(&mut self, name: &str) -> R<()> {
-        let mut path = Text::new(name);
+        let mut path = text_from(name);
         if !name.ends_with(".sty") {
             path.push_str(".sty");
         }
@@ -198,7 +199,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let failed = failed?;
         if let Some(pos) = failed {
             self.context
-                .report(LogMessage::CouldNotParseIncludeFile(name.into(), pos));
+                .report(LogMessage::CouldNotParseIncludeFile(name.into_text(), pos));
         }
         Ok(())
     }

@@ -2,6 +2,7 @@
 //! JSON-LD scripts of the page and merges them into the document.
 
 use super::*;
+use weavon::shared::IntoText;
 
 /// Maximum JSON nesting depth when parsing `<script type="application/ld+json">`.
 const MAX_JSON_LD_DEPTH: usize = 64;
@@ -27,7 +28,7 @@ pub(super) struct ExtractedMetadata {
 pub(super) fn merge_metadata(doc: &mut Pandoc, extracted: ExtractedMetadata) {
     if let Some(title) = extracted.og_title.or(extracted.ld_title) {
         doc.meta
-            .insert("title", MetaValue::MetaString(title.into()));
+            .insert("title", MetaValue::MetaString(title.into_text()));
     }
     if doc.meta.get("description").is_none()
         && let Some(description) = extracted
@@ -35,8 +36,10 @@ pub(super) fn merge_metadata(doc: &mut Pandoc, extracted: ExtractedMetadata) {
             .or(extracted.ld_description)
             .or(extracted.meta_description)
     {
-        doc.meta
-            .insert("description", MetaValue::MetaString(description.into()));
+        doc.meta.insert(
+            "description",
+            MetaValue::MetaString(description.into_text()),
+        );
     }
     if doc.meta.get("author").is_none() {
         let authors = if !extracted.og_authors.is_empty() {
@@ -50,7 +53,7 @@ pub(super) fn merge_metadata(doc: &mut Pandoc, extracted: ExtractedMetadata) {
             let value = MetaValue::MetaList(
                 authors
                     .into_iter()
-                    .map(|author| MetaValue::MetaString(author.into()))
+                    .map(|author| MetaValue::MetaString(author.into_text()))
                     .collect(),
             );
             doc.meta.insert("author", value);
@@ -62,7 +65,8 @@ pub(super) fn merge_metadata(doc: &mut Pandoc, extracted: ExtractedMetadata) {
             .or(extracted.ld_date)
             .or(extracted.meta_date)
     {
-        doc.meta.insert("date", MetaValue::MetaString(date.into()));
+        doc.meta
+            .insert("date", MetaValue::MetaString(date.into_text()));
     }
 }
 

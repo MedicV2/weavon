@@ -2,6 +2,8 @@
 
 use super::rows::{PlannedRow, RowPlan, RowResult, handle_missing_placeholders};
 use super::*;
+use crate::CliResult;
+use weavon::shared::IntoText;
 
 /// Shared immutable inputs passed to worker threads.
 pub(super) struct RenderShared<'a> {
@@ -31,7 +33,7 @@ const SANDBOX_BLOCKED_ROW_KEYS: &str = "bibliography cjkmainfont csl css header-
 pub(super) fn compile_layout_template(
     path: &str,
     load_ctx: &mut Context,
-) -> Result<weavon_templates::Template> {
+) -> CliResult<weavon_templates::Template> {
     let bytes = read_local_file(
         path,
         usize::try_from(load_ctx.limits.max_input_size).unwrap_or(usize::MAX),
@@ -53,6 +55,7 @@ pub(super) fn compile_layout_template(
             weavon_templates::CompileError::Partial(inner) => inner,
             other => crate::parse_err_fmt(format_args!("weavon merge: template '{path}': {other}")),
         })
+        .map_err(Into::into)
 }
 
 /// Renders and writes the rows on `--jobs` worker threads. Without
@@ -148,7 +151,7 @@ fn render_and_write_row(
     row: &MergeRow,
     total: usize,
     shared: &RenderShared<'_>,
-) -> Result<usize> {
+) -> CliResult<usize> {
     let (rendered_source, missing) = shared.compiled_doc.render_tracking(
         RowContext {
             row,
@@ -182,8 +185,8 @@ fn render_and_write_row(
     let mut doc = match reader {
         Reader::Text(text_reader) => {
             let sources = Sources(vec![Source {
-                name: shared.template_name.into(),
-                text: rendered_source.as_str().into(),
+                name: shared.template_name.into_text(),
+                text: rendered_source.as_str().into_text(),
             }]);
             *ctx.source_map_mut() = SourceMap::from_sources(&sources);
             text_reader.read(&sources, &reader_options, &mut ctx)?
@@ -250,7 +253,8 @@ fn render_and_write_row(
             "weavon merge: row {}: output path '{}' changed during execution.",
             plan.index + 1,
             plan.relative
-        )));
+        ))
+        .into());
     }
     write_bytes_atomic(&target_path, &bytes)?;
     Ok(bytes.len())
@@ -302,7 +306,7 @@ fn apply_field_metadata_and_variable(
         }
         MergeValue::String(s) | MergeValue::Number(s) if !s.is_empty() => {
             doc.meta
-                .insert(key, MetaValue::MetaString(s.as_str().into()));
+                .insert(key, MetaValue::MetaString(s.as_str().into_text()));
             variables.insert(key, Val::text(s.as_str()));
         }
         _ => {}
@@ -335,7 +339,7 @@ fn write_target_document(
     row_vars: weavon_templates::Context,
     shared: &RenderShared<'_>,
     ctx: &mut Context,
-) -> Result<Vec<u8>> {
+) -> CliResult<Vec<u8>> {
     let mut row_vars = row_vars;
     // The default templates write `<meta name="generator" content="pandoc
     // $pandoc-version$">`, as a conversion of the command line does.
@@ -398,7 +402,7 @@ fn write_pdf_document(
     mut row_vars: weavon_templates::Context,
     shared: &RenderShared<'_>,
     ctx: &mut Context,
-) -> Result<Vec<u8>> {
+) -> CliResult<Vec<u8>> {
     if let Some(preset) = shared.pdf_preset {
         row_vars.insert("pdf-preset", Val::text(preset));
     }
@@ -427,7 +431,8 @@ fn write_pdf_document(
         opts.native_features = true;
         opts.extensions = default_extensions("latex");
         opts.variables = row_vars;
-        return weavon_pdf::write_embedded_pdf_from_writer_options(doc, &opts, ctx);
+        return weavon_pdf::write_embedded_pdf_from_writer_options(doc, &opts, ctx)
+            .map_err(Into::into);
     }
 
     let plan = weavon_pdf::resolve_pdf_plan(Some("pdf"), Some(shared.pdf_engine))?;
@@ -451,7 +456,7 @@ fn write_pdf_document(
     let mut variables = std::collections::BTreeMap::new();
     for (name, value) in &opts.variables.0 {
         if let Val::Simple(text) = value {
-            variables.insert(name.as_str().into(), text.render(None).into());
+            variables.insert(name.as_str().into_text(), text.render(None).into_text());
         }
     }
     weavon_pdf::make_pdf(
@@ -467,13 +472,14 @@ fn write_pdf_document(
         },
         |doc, options, context| writer.write(doc, options, context),
     )
+    .map_err(Into::into)
 }
 
 fn load_cached_default_template(
     format: &str,
     cache: &Arc<BatchCache>,
     max_depth: usize,
-) -> Result<weavon_templates::Template> {
+) -> CliResult<weavon_templates::Template> {
     let data_key = crate::info::template_name(format);
     let mut source = crate::template::bundled_template(&data_key, format, true)
         .ok_or_else(|| crate::data_file_err(&data_key))?;

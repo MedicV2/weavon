@@ -2,6 +2,7 @@
 
 use super::*;
 use weavon_ast::Block;
+use weavon_core::shared::text_from;
 
 impl<'a, 'c> Parser<'a, 'c> {
     pub fn unknown_inline(&mut self, source: &str, out: &mut Inlines) -> R<()> {
@@ -52,7 +53,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 let end_pos = self.position;
                 if raw_tex || (self.field.is_none() && self.context.records_info()) {
                     let raw = if end_pos == start_pos {
-                        Text::new(source)
+                        text_from(source)
                     } else if self.tokens[start_pos].span.is_source()
                         && self.tokens[end_pos - 1].span.is_source()
                     {
@@ -75,7 +76,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                                 [self.tokens[start_pos - 1].span.byte_start()..rest_start]
                                 == source)
                         {
-                            Text::new(
+                            text_from(
                                 &self.input[self.tokens[start_pos - 1].span.byte_start()..rest_end],
                             )
                         } else {

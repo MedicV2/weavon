@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 /// Macros handled directly by the <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> LaTeX reader whose template
 /// definitions must not be expanded.
@@ -192,7 +193,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 self.next_delimiter_id += 1;
                 let chunks = delimiters
                     .into_iter()
-                    .map(|tokens| Delimiter::new(tokens, |tok| self.tok_text(tok).into()))
+                    .map(|tokens| Delimiter::new(tokens, |tok| self.tok_text(tok).into_text()))
                     .collect();
                 Arc::new(Delimiters {
                     id: self.next_delimiter_id,
@@ -318,9 +319,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             match tok.kind() {
                 Kind::Word => {
                     self.bump();
-                    return Ok(weavon_ast::Text::new(
-                        self.tok_word(&tok).unwrap_or_default(),
-                    ));
+                    return Ok(text_from(self.tok_word(&tok).unwrap_or_default()));
                 }
                 Kind::Symbol(c) => {
                     self.bump();
@@ -349,7 +348,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// The name of the environment in `\newenvironment{name}`.
     pub(super) fn defined_environment_name(&mut self) -> R<Text> {
         let tokens = self.closed_argument()?;
-        Ok(Text::new(self.tokens_text(&tokens).trim()))
+        Ok(text_from(self.tokens_text(&tokens).trim()))
     }
 
     /// `[n][default]` of a definition.
@@ -390,8 +389,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             .strip_prefix('{')
             .and_then(|rest| rest.strip_suffix('}'))
         {
-            let path: Text = path.into();
-            let contents: Text = contents.into();
+            let path: Text = path.into_text();
+            let contents: Text = contents.into_text();
             self.file_contents.insert(path, contents);
         }
     }
@@ -468,7 +467,7 @@ pub(super) fn dimension(value: &str) -> Text {
             return out;
         }
     }
-    weavon_ast::Text::new(value)
+    text_from(value)
 }
 
 /// The date `YYYY-MM-DD` of a time in seconds since 1970.
@@ -535,7 +534,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
             && let Some(name) = self.peek_raw().and_then(|tok| self.tok_word(tok))
             && is_definition(name)
         {
-            return Some(weavon_ast::Text::new(name));
+            return Some(text_from(name));
         }
         None
     }

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn verbatim(&mut self, name: &str) -> Option<Block> {
@@ -17,7 +18,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let body = trimmed.strip_prefix('\n').unwrap_or(body);
         let end = body.trim_end_matches([' ', '\t']);
         let body = end.strip_suffix('\n').unwrap_or(body);
-        Some(Block::code_block(attr, weavon_ast::Text::new(body)))
+        Some(Block::code_block(attr, text_from(body)))
     }
 
     /// Consumes an unknown command after its name was peeked: the name, a
@@ -357,7 +358,11 @@ pub(super) fn listing_extension(path: &str) -> Option<&'static str> {
 pub(super) fn code_attributes<'a>(name: &str, body: &'a str) -> (Attr, &'a str) {
     if name == "code" {
         return (
-            Attr::new("", vec!["haskell".into(), "literate".into()], vec![]),
+            Attr::new(
+                "",
+                vec!["haskell".into_text(), "literate".into_text()],
+                vec![],
+            ),
             body,
         );
     }
@@ -373,10 +378,10 @@ pub(super) fn code_attributes<'a>(name: &str, body: &'a str) -> (Attr, &'a str) 
             match (name, key, value) {
                 ("lstlisting", "language", _) => attr.classes.push(listings_language(value)),
                 ("Verbatim" | "lstlisting", "numbers", "left") => {
-                    attr.classes.insert(0, "numberLines".into());
+                    attr.classes.insert(0, "numberLines".into_text());
                 }
                 ("minted", "linenos", "true") => minted_number_lines = true,
-                ("lstlisting", "label", _) => attr.id = weavon_ast::Text::new(value),
+                ("lstlisting", "label", _) => attr.id = text_from(value),
                 _ => {}
             }
             let attr_key = if key == "firstnumber" {
@@ -384,10 +389,8 @@ pub(super) fn code_attributes<'a>(name: &str, body: &'a str) -> (Attr, &'a str) 
             } else {
                 key
             };
-            attr.attributes.push((
-                weavon_ast::Text::new(attr_key),
-                weavon_ast::Text::new(value),
-            ));
+            attr.attributes
+                .push((text_from(attr_key), text_from(value)));
         }
     }
     if name == "minted"
@@ -397,10 +400,10 @@ pub(super) fn code_attributes<'a>(name: &str, body: &'a str) -> (Attr, &'a str) 
             .and_then(|rest| rest.split_once('}'))
     {
         body = rest;
-        attr.classes.push(weavon_ast::Text::new(language.trim()));
+        attr.classes.push(text_from(language.trim()));
     }
     if minted_number_lines {
-        attr.classes.push("numberLines".into());
+        attr.classes.push("numberLines".into_text());
     }
     (attr, body)
 }

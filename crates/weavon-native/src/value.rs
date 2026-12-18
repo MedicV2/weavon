@@ -9,6 +9,7 @@ use weavon_ast::{
     Inline, ListAttributes, ListNumberDelim, ListNumberStyle, MathType, Meta, MetaValue, Pandoc,
     QuoteType, Row, Table, TableBody, TableFoot, TableHead, Target, Text,
 };
+use weavon_core::shared::text_from;
 
 /// A Haskell value as `show` writes it and `read` reads it.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,7 +32,7 @@ pub(crate) enum Value {
 
 impl Value {
     fn con(name: &str, args: Vec<Value>) -> Value {
-        Value::Con(Text::from(name), args)
+        Value::Con(text_from(name), args)
     }
 
     fn nullary(name: &str) -> Value {
@@ -50,7 +51,7 @@ impl Value {
         match shown.strip_prefix('-') {
             Some(digits) => Value::Num {
                 negative: true,
-                digits: Text::from(digits),
+                digits: text_from(digits),
             },
             None => Value::Num {
                 negative: false,
@@ -130,8 +131,8 @@ impl Builder {
     pub(crate) fn meta(&self, meta: &Meta) -> Built {
         let map = self.meta_map(meta.0.iter(), 0)?;
         Ok(Value::Rec(
-            Text::from("Meta"),
-            vec![(Text::from("unMeta"), map)],
+            text_from("Meta"),
+            vec![(text_from("unMeta"), map)],
         ))
     }
 
@@ -461,9 +462,9 @@ impl Builder {
     }
 
     fn citation(&self, citation: &Citation, depth: usize) -> Built {
-        let field = |name: &str, value: Value| (Text::from(name), value);
+        let field = |name: &str, value: Value| (text_from(name), value);
         Ok(Value::Rec(
-            Text::from("Citation"),
+            text_from("Citation"),
             vec![
                 field("citationId", Value::Str(citation.id.clone())),
                 field("citationPrefix", self.inlines(&citation.prefix, depth)?),

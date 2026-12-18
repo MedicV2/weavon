@@ -15,6 +15,7 @@
 //! Strict image-dimension (`MAX_IMAGE_DIM`, `MAX_IMAGE_PIXELS`) and byte-size
 //! (`MAX_ASSET_INPUT_BYTES`) budgets protect against image bombs and OOMs.
 
+use weavon::shared::{IntoText, text_from};
 mod image;
 
 use std::collections::HashSet;
@@ -231,10 +232,9 @@ impl AssetOptimizer {
         let digest = sha256_hex(&original_bytes);
 
         let emitted = {
-            let mut guard = self
-                .state
-                .lock()
-                .map_err(|_| Error::ShouldNeverHappen("asset optimizer lock poisoned".into()))?;
+            let mut guard = self.state.lock().map_err(|_| {
+                Error::ShouldNeverHappen("asset optimizer lock poisoned".into_text())
+            })?;
             guard.stats.references += 1;
             guard.stats.bytes_before = guard.stats.bytes_before.saturating_add(before_len);
 
@@ -278,9 +278,9 @@ impl AssetOptimizer {
         let full_asset_path = resolved_assets_dir.join(&emitted.file_name);
         let rel_url = relative_posix_path(&resolved_out_dir, &full_asset_path);
         context.media.insert(
-            Text::from(rel_url.as_str()),
+            text_from(rel_url.as_str()),
             MediaItem {
-                mime_type: Text::from(emitted.mime),
+                mime_type: text_from(emitted.mime),
                 contents: emitted.bytes,
             },
         );

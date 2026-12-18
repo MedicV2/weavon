@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 pub fn listings_language(value: &str) -> Text {
     let mapped = match value {
@@ -84,7 +85,7 @@ pub fn listings_language(value: &str) -> Text {
         "XSLT" => "xslt",
         _ => value,
     };
-    mapped.into()
+    mapped.into_text()
 }
 
 impl<'a> Tokenizer<'a, '_> {
@@ -197,7 +198,7 @@ impl<'a> Tokenizer<'a, '_> {
             let Some((body_start, body_end)) = self.group_bounds(cur) else {
                 return;
             };
-            language = Some(weavon_ast::Text::new(&self.input[body_start..body_end]));
+            language = Some(text_from(&self.input[body_start..body_end]));
             cur = body_end + 1;
         }
         let Some(delimiter) = self.input[cur..].chars().next() else {

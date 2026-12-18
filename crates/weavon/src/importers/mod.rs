@@ -3,6 +3,7 @@
 //! Both formats are registered exclusively in [`weavon_core::CompatMode::Native`]
 //! and are completely absent in `--compat=pandoc`.
 
+use weavon_core::shared::IntoText;
 pub(crate) use weavon_core::shared::is_non_local_url as is_external_or_special_url;
 pub(crate) use weavon_core::shared::words_to_inlines;
 
@@ -65,7 +66,7 @@ pub(crate) fn validate_archive_entry_path(name: &str) -> Result<()> {
         || name.contains('\0')
     {
         return Err(Error::Parse(
-            format!("unsafe archive entry path '{name}'").into(),
+            format!("unsafe archive entry path '{name}'").into_text(),
         ));
     }
     let trimmed = name.trim_end_matches('/');
@@ -80,7 +81,7 @@ pub(crate) fn validate_archive_entry_path(name: &str) -> Result<()> {
             || segment.bytes().any(|b| b < 0x20 || b == 0x7f)
         {
             return Err(Error::Parse(
-                format!("unsafe archive entry path '{name}'").into(),
+                format!("unsafe archive entry path '{name}'").into_text(),
             ));
         }
     }
@@ -136,7 +137,7 @@ pub(crate) fn unpack_zip_entries(
     archive_limits.max_entries = archive_limits.max_entries.min(budget.remaining_entries);
 
     let mut archive = Archive::open(bytes, archive_limits)
-        .map_err(|err| Error::Parse(format!("invalid archive: {err}").into()))?;
+        .map_err(|err| Error::Parse(format!("invalid archive: {err}").into_text()))?;
 
     let names: Vec<String> = archive
         .entry_names()
@@ -161,7 +162,7 @@ pub(crate) fn unpack_zip_entries(
         }
         let data = archive
             .read(&name)
-            .map_err(|err| Error::Parse(format!("archive entry '{name}': {err}").into()))?
+            .map_err(|err| Error::Parse(format!("archive entry '{name}': {err}").into_text()))?
             .unwrap_or_default();
         let data_len = data.len() as u64;
         if data_len > budget.remaining_bytes {

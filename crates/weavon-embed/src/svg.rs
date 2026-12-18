@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use weavon_core::shared::IntoText;
 
 use weavon_archive::media::sha1_hex;
 use weavon_core::{Result, Text};
@@ -78,7 +79,7 @@ impl Inliner {
                     .or_else(|| attribute(&svg_attributes, "id"))
                     .map_or_else(|| format!("svg_{}", &digest[..20]), str::to_owned);
                 let mut root = merge(image.attributes, &svg_attributes);
-                root.insert(0, ("id".into(), id.clone().into()));
+                root.insert(0, ("id".into_text(), id.clone().into_text()));
                 dimensions(&mut root);
                 for token in &mut body {
                     if let TokenKind::Open(_, attributes) = token {
@@ -90,9 +91,9 @@ impl Inliner {
             } else {
                 let mut attributes = image.attributes;
                 attributes.retain(|(name, _)| name != "src");
-                let mut tokens = vec![TokenKind::Open("img".into(), attributes)];
+                let mut tokens = vec![TokenKind::Open("img".into_text(), attributes)];
                 if image.has_close {
-                    tokens.push(TokenKind::Close("img".into()));
+                    tokens.push(TokenKind::Close("img".into_text()));
                 }
                 tokens
             };
@@ -146,23 +147,23 @@ fn duplicate(attributes: Attributes, root: &[(Text, Text)]) -> Vec<TokenKind> {
         merge(attributes, root),
         vec![
             TokenKind::Open(
-                "use".into(),
+                "use".into_text(),
                 vec![
-                    ("href".into(), href.into()),
-                    ("width".into(), "100%".into()),
-                    ("height".into(), "100%".into()),
+                    ("href".into_text(), href.into_text()),
+                    ("width".into_text(), "100%".into_text()),
+                    ("height".into_text(), "100%".into_text()),
                 ],
             ),
-            TokenKind::Close("use".into()),
+            TokenKind::Close("use".into_text()),
         ],
     )
 }
 
 fn svg(attributes: Attributes, body: Vec<TokenKind>) -> Vec<TokenKind> {
     let mut tokens = Vec::with_capacity(body.len() + 2);
-    tokens.push(TokenKind::Open("svg".into(), attributes));
+    tokens.push(TokenKind::Open("svg".into_text(), attributes));
     tokens.extend(body);
-    tokens.push(TokenKind::Close("svg".into()));
+    tokens.push(TokenKind::Close("svg".into_text()));
     tokens
 }
 
@@ -177,10 +178,10 @@ fn merge(mut image: Attributes, fallback: &[(Text, Text)]) -> Attributes {
     if attribute(&image, "aria-label").is_none()
         && let Some(alt) = attribute(&image, "alt").filter(|alt| !alt.is_empty())
     {
-        image.insert(0, ("aria-label".into(), alt.into()));
+        image.insert(0, ("aria-label".into_text(), alt.into_text()));
     }
     if attribute(&image, "role").is_none() {
-        image.insert(0, ("role".into(), "img".into()));
+        image.insert(0, ("role".into_text(), "img".into_text()));
     }
     for (name, value) in fallback {
         if !matches!(
@@ -192,7 +193,7 @@ fn merge(mut image: Attributes, fallback: &[(Text, Text)]) -> Attributes {
         }
     }
     if let Some(classes) = classes {
-        image.push(("class".into(), classes.into()));
+        image.push(("class".into_text(), classes.into_text()));
     }
     image
 }
@@ -205,7 +206,10 @@ fn dimensions(attributes: &mut Attributes) {
         (Some(width), Some(height), None)
             if width.parse::<u32>().is_ok() && height.parse::<u32>().is_ok() =>
         {
-            attributes.push(("viewBox".into(), format!("0 0 {width} {height}").into()));
+            attributes.push((
+                "viewBox".into_text(),
+                format!("0 0 {width} {height}").into_text(),
+            ));
         }
         (None, None, Some(view_box)) => {
             let mut fields = view_box.split_whitespace().skip(2);
@@ -214,8 +218,8 @@ fn dimensions(attributes: &mut Attributes) {
                 && height.parse::<u32>().is_ok()
             {
                 let (width, height) = (width.to_owned(), height.to_owned());
-                attributes.push(("width".into(), width.into()));
-                attributes.push(("height".into(), height.into()));
+                attributes.push(("width".into_text(), width.into_text()));
+                attributes.push(("height".into_text(), height.into_text()));
             }
         }
         _ => {}
@@ -225,11 +229,11 @@ fn dimensions(attributes: &mut Attributes) {
 fn prefix_references(attributes: &mut Attributes, prefix: &str) {
     for (name, value) in attributes {
         if name == "id" {
-            *value = format!("{prefix}_{value}").into();
+            *value = format!("{prefix}_{value}").into_text();
         } else if matches!(name.as_str(), "href" | "xlink:href")
             && let Some(fragment) = value.strip_prefix('#')
         {
-            *value = format!("#{prefix}_{fragment}").into();
+            *value = format!("#{prefix}_{fragment}").into_text();
         } else if value.contains("url(#") {
             *value = weavon_ast::Text::from(value.replace("url(#", &format!("url(#{prefix}_")));
         }

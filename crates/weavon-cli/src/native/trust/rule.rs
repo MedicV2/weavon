@@ -7,6 +7,7 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
+use weavon::shared::IntoText;
 
 use weavon::{
     Accounts, EntryAccess, Host, PathKind, Principal, UnixAccounts, UnixEntry, WindowsAccount,
@@ -278,7 +279,7 @@ pub(super) fn check(file: &str, host: &mut dyn Host) -> Result<(), Refusal> {
 fn user_and_root(uid: u32) -> UnixAccounts {
     UnixAccounts {
         uid,
-        name: uid.to_string().into(),
+        name: uid.to_string().into_text(),
         admin_groups: Vec::new(),
         admins: vec![0],
         private_group: None,

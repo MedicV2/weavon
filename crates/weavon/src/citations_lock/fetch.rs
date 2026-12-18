@@ -1,6 +1,7 @@
 //! Fetches the record of a persistent identifier from its resolver.
 
 use weavon_ast::json::{JsonKind, parse_value};
+use weavon_core::shared::IntoText;
 use weavon_core::shared::percent_encode;
 use weavon_core::{Context, Error, FetchRequest, Result};
 
@@ -86,7 +87,7 @@ pub(super) fn fetch_entry(
     let url = fetch_url(scheme, id);
     let body = fetch_body(&url, accept(scheme), context)?;
     let text = String::from_utf8_lossy(&body);
-    let invalid = |message: &str| Error::Parse(format!("{}: {}", url, message).into());
+    let invalid = |message: &str| Error::Parse(format!("{}: {}", url, message).into_text());
     let mut entry = match scheme {
         "doi" => {
             let tape = parse_value(&text, MAX_JSON_DEPTH).map_err(|e| invalid(&e.to_string()))?;

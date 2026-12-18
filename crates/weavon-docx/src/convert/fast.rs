@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'b> Converter<'a, 'b> {
     fn render_fast_runs<'s>(
@@ -80,7 +81,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                                 bailed = true;
                                 break;
                             }
-                            scratch.push(Inline::code(Attr::default(), run_text.into()));
+                            scratch.push(Inline::code(Attr::default(), run_text.into_text()));
                             has_non_ws = true;
                             prev_is_fmt = false;
                         }
@@ -141,7 +142,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                         self.has_anchors = true;
                         self.anchor_count += 1;
                         scratch.push(Inline::span(
-                            Attr::new(name, vec!["anchor".into()], vec![]),
+                            Attr::new(name, vec!["anchor".into_text()], vec![]),
                             Vec::new(),
                         ));
                         has_non_ws = true;
@@ -465,7 +466,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                 }
                 let block_idx = blocks.len();
                 for name in deferred_heading_bms {
-                    self.heading_bookmarks.push((block_idx, Text::from(name)));
+                    self.heading_bookmarks.push((block_idx, text_from(name)));
                 }
                 blocks.push(Block::header(
                     level,
@@ -567,7 +568,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                 Some((false, route))
             } else {
                 let sid = style_id.unwrap_or_default();
-                let names = StyleNames::from_vec(vec![Text::from(sid)]);
+                let names = StyleNames::from_vec(vec![text_from(sid)]);
                 if is_caption_style(&names) {
                     return None;
                 }
@@ -630,7 +631,7 @@ impl<'a, 'b> Converter<'a, 'b> {
         let fp = view.para;
         if fp.has_num_pr {
             props.num_pr = Some(crate::styles::NumPr {
-                num_id: Text::from(view.text.slice(fp.num_id_start, fp.num_id_len)),
+                num_id: text_from(view.text.slice(fp.num_id_start, fp.num_id_len)),
                 ilvl: fp.ilvl,
             });
         } else if props.num_pr.is_none()
@@ -638,7 +639,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             && let Some((nid, ilvl)) = self.numbering.by_style_id(sid)
         {
             props.num_pr = Some(crate::styles::NumPr {
-                num_id: Text::from(nid),
+                num_id: text_from(nid),
                 ilvl,
             });
         }

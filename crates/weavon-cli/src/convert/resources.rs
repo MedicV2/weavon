@@ -1,3 +1,4 @@
+use weavon::shared::IntoText;
 mod sandbox_host;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -35,7 +36,7 @@ pub(super) fn load_highlight_theme(
     }
     let (bytes, _) = read_theme(style, read)?;
     Ok(Some(weavon::LoadedFile {
-        path: style.into(),
+        path: style.into_text(),
         bytes: bytes.into(),
     }))
 }
@@ -69,7 +70,7 @@ fn fetch_media_url(
     max_bytes: u64,
     context: &mut Context,
 ) -> std::result::Result<(Vec<u8>, Option<String>), String> {
-    context.report(LogMessage::Fetching(url.into()));
+    context.report(LogMessage::Fetching(url.into_text()));
     let wire_url = url.split('#').next().unwrap_or(url);
     let mut headers = context.state.request_headers.clone();
     if !headers
@@ -78,8 +79,8 @@ fn fetch_media_url(
         && !context.compat_mode().is_native()
     {
         headers.push((
-            "User-Agent".into(),
-            format!("pandoc/{}", weavon::PANDOC_VERSION).into(),
+            "User-Agent".into_text(),
+            format!("pandoc/{}", weavon::PANDOC_VERSION).into_text(),
         ));
     }
     let mut request = weavon::FetchRequest::new(wire_url, &headers);
@@ -209,7 +210,7 @@ fn fetch_media_for_url(
             context.media.insert(
                 key.clone(),
                 weavon::MediaItem {
-                    mime_type: mime.into(),
+                    mime_type: mime.into_text(),
                     contents: bytes,
                 },
             );
@@ -240,7 +241,7 @@ fn fetch_media_for_url(
                 context.media.insert(
                     key.clone(),
                     weavon::MediaItem {
-                        mime_type: mime.into(),
+                        mime_type: mime.into_text(),
                         contents: bytes,
                     },
                 );
@@ -248,8 +249,8 @@ fn fetch_media_for_url(
             }
             Err(detail) => {
                 context.report(LogMessage::CouldNotFetchResource(
-                    url.as_str().into(),
-                    detail.into(),
+                    url.as_str().into_text(),
+                    detail.into_text(),
                 ));
                 MediaFetch::Missing(url)
             }
@@ -292,7 +293,7 @@ fn fetch_media_for_url(
                 context.media.insert(
                     key.clone(),
                     weavon::MediaItem {
-                        mime_type: mime.into(),
+                        mime_type: mime.into_text(),
                         contents: bytes,
                     },
                 );
@@ -300,8 +301,8 @@ fn fetch_media_for_url(
             }
             Err(detail) => {
                 context.report(LogMessage::CouldNotFetchResource(
-                    resolved.as_str().into(),
-                    detail.into(),
+                    resolved.as_str().into_text(),
+                    detail.into_text(),
                 ));
                 MediaFetch::Missing(url)
             }
@@ -315,19 +316,19 @@ fn fetch_media_for_url(
         }
         weavon::LocalResource::InvalidScheme => {
             context.report(LogMessage::CouldNotFetchResource(
-                url.as_str().into(),
+                url.as_str().into_text(),
                 format!(
                     "{}\nReplacing image with description.",
                     weavon::invalid_scheme_message(&url)
                 )
-                .into(),
+                .into_text(),
             ));
             return MediaFetch::Missing(url);
         }
         weavon::LocalResource::InvalidFileUri => {
             context.report(LogMessage::CouldNotFetchResource(
-                url.as_str().into(),
-                "replacing image with description".into(),
+                url.as_str().into_text(),
+                "replacing image with description".into_text(),
             ));
             return MediaFetch::Missing(url);
         }
@@ -363,15 +364,15 @@ fn fetch_media_for_url(
         context.media.insert(
             key.clone(),
             weavon::MediaItem {
-                mime_type: mime.unwrap_or("application/octet-stream").into(),
+                mime_type: mime.unwrap_or("application/octet-stream").into_text(),
                 contents: bytes,
             },
         );
         MediaFetch::Stored { url, key }
     } else {
         context.report(LogMessage::CouldNotFetchResource(
-            url.as_str().into(),
-            "replacing image with description".into(),
+            url.as_str().into_text(),
+            "replacing image with description".into_text(),
         ));
         MediaFetch::Missing(url)
     }
@@ -401,7 +402,7 @@ fn write_media_entries(
             weavon_data::concat3(clean_dir, "/", &safe_key)
         };
         let log_target = ast_target.strip_prefix("./").unwrap_or(ast_target.as_str());
-        context.report(LogMessage::Extracting(log_target.into()));
+        context.report(LogMessage::Extracting(log_target.into_text()));
         if staged.is_some() && context.media.get(&ast_target).is_none() {
             context.media.insert(ast_target.clone(), item.clone());
         }
@@ -447,7 +448,7 @@ fn rewrite_media_urls(
                             .strip_prefix("./")
                             .and_then(|s| self.rewrites.get(s))
                     }) {
-                        target.url = new_url.as_str().into();
+                        target.url = new_url.as_str().into_text();
                     } else if self.missing.contains(target.url.as_str()) {
                         let orig_src = std::mem::take(&mut target.url);
                         let orig_title = std::mem::take(&mut target.title);
@@ -455,10 +456,10 @@ fn rewrite_media_urls(
                         *inline = Inline::span(
                             weavon::ast::Attr::new(
                                 "",
-                                vec!["image".into(), "placeholder".into()],
+                                vec!["image".into_text(), "placeholder".into_text()],
                                 vec![
-                                    ("original-image-src".into(), orig_src),
-                                    ("original-image-title".into(), orig_title),
+                                    ("original-image-src".into_text(), orig_src),
+                                    ("original-image-title".into_text(), orig_title),
                                 ],
                             ),
                             alt_inlines,
@@ -567,7 +568,7 @@ pub(crate) fn read_syntax_definition_paths<'a>(
                 weavon_highlight::MAX_DEFINITION_FILES as u64,
                 " syntax definitions",
             )
-            .into(),
+            .into_text(),
         ));
     }
     let mode = context.compat_mode();
@@ -589,7 +590,7 @@ pub(crate) fn read_syntax_definition_paths<'a>(
                             weavon_highlight::MAX_TOTAL_DEFINITION_BYTES as u64,
                             " bytes",
                         )
-                        .into(),
+                        .into_text(),
                     )
                 } else if cfg!(windows)
                     && context.host().path_kind(path, true).ok()
@@ -613,18 +614,18 @@ pub(crate) fn read_syntax_definition_paths<'a>(
             return Err(if mode.is_compat() {
                 Error::uncaught(&message, weavon::Uncaught::TextDecode)
             } else {
-                Error::Io(message.into())
+                Error::Io(message.into_text())
             });
         }
         files.push(weavon::LoadedFile {
-            path: path.into(),
+            path: path.into_text(),
             bytes: bytes.into(),
         });
     }
     if !files.is_empty() {
         weavon_highlight::Registry::new()
             .add_definitions(files.iter().map(|file| (file.path.as_str(), &*file.bytes)))
-            .map_err(|e| Error::SyntaxMap(e.into()))?;
+            .map_err(|e| Error::SyntaxMap(e.into_text()))?;
     }
     Ok(files)
 }
@@ -780,13 +781,16 @@ pub(super) fn read_include(
         path.to_owned()
     } else {
         find_resource(path, settings, context)
-            .ok_or_else(|| Error::ResourceNotFound(path.into()))?
+            .ok_or_else(|| Error::ResourceNotFound(path.into_text()))?
     };
     let bytes = context
         .host()
         .read_file(&found)
         .map_err(|error| io_error(&found, "withBinaryFile", &error))?;
-    context.report(LogMessage::LoadedResource(path.into(), found.into()));
+    context.report(LogMessage::LoadedResource(
+        path.into_text(),
+        found.into_text(),
+    ));
     Ok(bytes)
 }
 

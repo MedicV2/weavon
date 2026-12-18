@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 use weavon_core::shared::xml_scan;
 
 const MAX_DENSE_RIDS: usize = 16_384;
@@ -295,7 +296,7 @@ impl RelsTables {
             self.dense_rids[idx] = entry;
             prev.is_present()
         } else {
-            self.sparse.insert(Text::from(id_str), entry).is_some()
+            self.sparse.insert(text_from(id_str), entry).is_some()
         };
         if replaced {
             let decoded = &self.decoded;

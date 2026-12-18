@@ -1,6 +1,7 @@
 //! The bounded ZIP archive reader.
 
 use std::collections::{HashMap, HashSet};
+use weavon_core::shared::IntoText;
 
 use flate2::{Decompress, FlushDecompress, Status};
 use weavon_core::CompatMode;
@@ -247,7 +248,7 @@ impl<'a> Archive<'a> {
             let ratio = declared.div_ceil(compressed.max(1));
             if ratio > max_ratio {
                 return Err(ArchiveError::CompressionRatioExceeded {
-                    name: name.into(),
+                    name: name.into_text(),
                     ratio,
                     limit: max_ratio,
                 });
@@ -255,7 +256,7 @@ impl<'a> Archive<'a> {
         }
         if declared > self.limits.max_entry {
             return Err(ArchiveError::EntryTooLarge {
-                name: name.into(),
+                name: name.into_text(),
                 limit: self.limits.max_entry,
             });
         }
@@ -299,7 +300,7 @@ impl<'a> Archive<'a> {
     fn check_actual(&self, name: &str, actual: u64, compressed: u64) -> Result<(), ArchiveError> {
         if actual > self.limits.max_entry {
             return Err(ArchiveError::EntryTooLarge {
-                name: name.into(),
+                name: name.into_text(),
                 limit: self.limits.max_entry,
             });
         }
@@ -309,7 +310,7 @@ impl<'a> Archive<'a> {
             let ratio = actual.div_ceil(compressed.max(1));
             if ratio > max_ratio {
                 return Err(ArchiveError::CompressionRatioExceeded {
-                    name: name.into(),
+                    name: name.into_text(),
                     ratio,
                     limit: max_ratio,
                 });

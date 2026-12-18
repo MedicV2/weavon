@@ -1,6 +1,7 @@
 //! The conversion: read the inputs, call the reader, change the document,
 //! call the writer and write the output.
 
+use weavon::shared::IntoText;
 mod ast_cache;
 pub(crate) mod clipper;
 mod depfile;
@@ -97,7 +98,7 @@ fn write_error(path: &str, operation: &str, error: &std::io::Error) -> Error {
                 operation,
                 ": inappropriate type (Is a directory)",
             )
-            .into(),
+            .into_text(),
         )
     } else {
         io_error(path, operation, error)
@@ -201,7 +202,7 @@ fn writer_options(settings: &Settings, extensions: weavon::Extensions) -> Writer
     options.wrap_text = settings.wrap;
     options.columns = settings.columns;
     options.email_obfuscation = settings.email_obfuscation;
-    options.identifier_prefix = settings.identifier_prefix.as_str().into();
+    options.identifier_prefix = settings.identifier_prefix.as_str().into_text();
     options.cite_method = settings.cite_method;
     options.html_q_tags = settings.html_q_tags;
     options.slide_level = settings.slide_level;
@@ -210,25 +211,25 @@ fn writer_options(settings: &Settings, extensions: weavon::Extensions) -> Writer
         "default" => HighlightMethod::Default,
         "idiomatic" => HighlightMethod::Idiomatic,
         "none" => HighlightMethod::None,
-        style => HighlightMethod::Style(style.into()),
+        style => HighlightMethod::Style(style.into_text()),
     };
     options.listings = settings.syntax_highlighting == "idiomatic";
     options.highlight_style = match settings.syntax_highlighting.as_str() {
         "none" | "idiomatic" => None,
-        "default" => Some("pygments".into()),
-        style => Some(style.into()),
+        "default" => Some("pygments".into_text()),
+        style => Some(style.into_text()),
     };
     options.setext_headers = settings.setext_headings;
     options.list_tables = settings.list_tables;
-    options.epub_subdirectory = settings.epub_subdirectory.as_str().into();
+    options.epub_subdirectory = settings.epub_subdirectory.as_str().into_text();
     options.epub_fonts = settings
         .epub_fonts
         .iter()
-        .map(|s| s.as_str().into())
+        .map(|s| s.as_str().into_text())
         .collect();
     options.epub_title_page = settings.epub_title_page;
     options.split_level = settings.split_level;
-    options.chunk_template = settings.chunk_template.as_str().into();
+    options.chunk_template = settings.chunk_template.as_str().into_text();
     options.toc_depth = settings.toc_depth;
     options.reference_doc = settings.reference_doc.as_deref().map(Into::into);
     options.reference_location = settings.reference_location;
@@ -323,7 +324,7 @@ fn terminal_output_error(format: &str) -> Error {
             " output to terminal.\n\
          Specify an output file using the -o option, or use '-o -' to force output to stdout.",
         )
-        .into(),
+        .into_text(),
     )
 }
 
@@ -642,9 +643,9 @@ fn new_context(
     context.limits.max_nesting_depth = crate::CLI_MAX_NESTING_DEPTH;
     context.state.verbosity = settings.verbosity;
     context.state.trace = settings.trace;
-    context.state.input_files = inputs.iter().map(|s| s.as_str().into()).collect();
+    context.state.input_files = inputs.iter().map(|s| s.as_str().into_text()).collect();
     context.state.output_file = settings.output_file.as_deref().map(Into::into);
-    context.state.user_data_dir = Some(data_dir.into());
+    context.state.user_data_dir = Some(data_dir.into_text());
     context.state.data_dirs = crate::pandoc_data_dirs()
         .into_iter()
         .map(Into::into)
@@ -652,12 +653,12 @@ fn new_context(
     context.state.resource_path = settings
         .resource_path
         .iter()
-        .map(|s| s.as_str().into())
+        .map(|s| s.as_str().into_text())
         .collect();
     context.state.request_headers = settings
         .request_headers
         .iter()
-        .map(|(k, v)| (k.as_str().into(), v.as_str().into()))
+        .map(|(k, v)| (k.as_str().into_text(), v.as_str().into_text()))
         .collect();
     context.state.no_check_certificate = settings.no_check_certificate;
     context.set_compat_mode(settings.native.mode);
@@ -763,7 +764,7 @@ fn overwrite_error(flag: &str, file: &str, role: &str) -> Error {
         what,
         " another file name.",
     ));
-    Error::Option(message.into())
+    Error::Option(message.into_text())
 }
 
 /// Returns `true` when two paths name the same file.

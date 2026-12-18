@@ -8,9 +8,11 @@
 //! variable does not already give them.
 
 use weavon_ast::sort::SortCold;
+use weavon_core::shared::{IntoText, text_from};
 
+use crate::Result;
 use weavon_ast::{Attr, Block, Inline, Pandoc, Text};
-use weavon_core::{Context, Extension, ReferenceLocation, Result};
+use weavon_core::{Context, Extension, ReferenceLocation};
 use weavon_layout::{
     Doc, blankline, chomp, cr, double_quotes, empty, hang, literal, nest, nowrap, space, vcat,
 };
@@ -26,12 +28,12 @@ impl W<'_> {
         blocks: &[Block],
         template: &Template,
         conversion: &Context,
-    ) -> Result<Text> {
+    ) -> weavon_core::Result<Text> {
         let mut context = self.meta_context(&doc.meta)?;
         let json = context.0.remove("meta-json");
         if let Some(meta_json_value) = doc.meta.0.get("meta-json") {
             let mut single = weavon_ast::Meta::default();
-            single.0.insert("k".into(), meta_json_value.clone());
+            single.0.insert("k".into_text(), meta_json_value.clone());
             let note_count = self.note_count;
             let notes_len = self.notes.len();
             let refs_len = self.refs.len();
@@ -83,7 +85,7 @@ impl W<'_> {
             Some(mut out) => {
                 self.document(blocks, &mut out)?;
                 if let Some(text) = conversion.finish_template_body(out)? {
-                    return Ok(text.into());
+                    return Ok(text.into_text());
                 }
                 Doc::default()
             }
@@ -364,7 +366,7 @@ impl<'d> TocScan<'d> {
             parts.push(count.to_string());
             current += 1;
         }
-        parts.join(".").into()
+        parts.join(".").into_text()
     }
 }
 
@@ -475,7 +477,7 @@ impl W<'_> {
         scan.open.push((level, hidden));
         // Each open section is one level of the list.
         if scan.open.len() > self.max_depth.saturating_sub(self.depth) {
-            return Err(depth_error());
+            return Err(depth_error().into());
         }
         let id = scan.section_id.take().unwrap_or(&attr.id);
         if !hidden {
@@ -569,7 +571,7 @@ impl W<'_> {
             self.inline_list(entry.inlines, entry.id.is_empty() && entry.number.is_none())?;
         Ok(match &entry.number {
             Some(number) => {
-                let attr = Attr::new("", vec![Text::from("toc-section-number")], Vec::new());
+                let attr = Attr::new("", vec![text_from("toc-section-number")], Vec::new());
                 let number = self.span(&attr, &[Inline::Str(number.clone())])?;
                 number + space() + content
             }

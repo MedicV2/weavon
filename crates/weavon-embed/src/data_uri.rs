@@ -1,4 +1,5 @@
 use weavon_archive::media::base64_encode;
+use weavon_core::shared::IntoText;
 use weavon_core::{Error, Result};
 
 pub(crate) fn to_text(bytes: &[u8]) -> Result<String> {
@@ -6,7 +7,7 @@ pub(crate) fn to_text(bytes: &[u8]) -> Result<String> {
         let byte = bytes[error.valid_up_to()];
         Error::Io(
             format!("Cannot decode byte '\\x{byte:02x}': Data.Text.Encoding: Invalid UTF-8 stream")
-                .into(),
+                .into_text(),
         )
     })?;
     Ok(text

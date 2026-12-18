@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::{IntoText, text_from};
 mod css;
 mod data_uri;
 mod fetch;
@@ -105,7 +106,7 @@ fn rewrite_external(
     let item = match fetcher.fetch(url, hint)? {
         Fetched::Failed | Fetched::Unchanged => return Ok(None),
         Fetched::AlreadyData => {
-            move_first(attributes, key, weavon_ast::Text::new(url));
+            move_first(attributes, key, text_from(url));
             return Ok(None);
         }
         Fetched::Item(item) => item,
@@ -120,7 +121,11 @@ fn rewrite_external(
             && !attribute(attributes, "media").is_some_and(|media| !media.is_empty())
         {
             fetcher.charge(text.len())?;
-            return Ok(Some(inline_tag("style", Some("text/css"), text.into())));
+            return Ok(Some(inline_tag(
+                "style",
+                Some("text/css"),
+                text.into_text(),
+            )));
         }
         if item.mime.starts_with("text/") {
             data_uri(&item.mime, &processed)?
@@ -135,14 +140,14 @@ fn rewrite_external(
             .any(|part| part.eq_ignore_ascii_case(b"</script"))
         {
             fetcher.charge(text.len())?;
-            return Ok(Some(inline_tag("script", hint, text.into())));
+            return Ok(Some(inline_tag("script", hint, text.into_text())));
         }
         data_uri(&item.mime, &item.bytes)?
     } else {
         (encode_resource(&item, fetcher)?).into_string()
     };
     fetcher.charge(uri.len())?;
-    move_first(attributes, key, uri.into());
+    move_first(attributes, key, uri.into_text());
     Ok(None)
 }
 
@@ -180,18 +185,18 @@ fn attribute<'a>(attributes: &'a [(Text, Text)], key: &str) -> Option<&'a str> {
 
 fn move_first(attributes: &mut Vec<(Text, Text)>, key: &str, value: Text) {
     attributes.retain(|(name, _)| name != key);
-    attributes.insert(0, (key.into(), value));
+    attributes.insert(0, (key.into_text(), value));
 }
 
 fn inline_tag(name: &str, mime: Option<&str>, text: Text) -> [TokenKind; 3] {
     let attributes = mime
         .into_iter()
-        .map(|mime| ("type".into(), mime.into()))
+        .map(|mime| ("type".into_text(), mime.into_text()))
         .collect();
     [
-        TokenKind::Open(name.into(), attributes),
+        TokenKind::Open(name.into_text(), attributes),
         TokenKind::Text(text),
-        TokenKind::Close(name.into()),
+        TokenKind::Close(name.into_text()),
     ]
 }
 

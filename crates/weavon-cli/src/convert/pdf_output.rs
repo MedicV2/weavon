@@ -2,6 +2,7 @@
 //! external engine and the `--pdf-check` compliance gate.
 
 use super::*;
+use weavon::shared::IntoText;
 
 pub(super) fn has_pdf_assembly_options(native: &crate::native::NativeSettings) -> bool {
     !native.pdf_prepend.is_empty()
@@ -180,13 +181,13 @@ pub(super) fn write_external_pdf_output(
     let mut variables = std::collections::BTreeMap::new();
     for (name, value) in &writer_options.variables.0 {
         if let weavon_templates::Val::Simple(text) = value {
-            variables.insert(name.as_str().into(), text.render(None).into());
+            variables.insert(name.as_str().into_text(), text.render(None).into_text());
         }
     }
     let engine_arguments: Vec<weavon::ast::Text> = settings
         .pdf_engine_opts
         .iter()
-        .map(|s| s.as_str().into())
+        .map(|s| s.as_str().into_text())
         .collect();
     let guarded = settings
         .pdf_engine
@@ -261,7 +262,8 @@ fn emit_pdf_check_failure(
         context.emit_diagnostic(weavon::Diagnostic::error(code, msg));
     }
     Error::Pdf(
-        weavon_data::concat3("PDF compliance check (", report.standard_label, ") failed.").into(),
+        weavon_data::concat3("PDF compliance check (", report.standard_label, ") failed.")
+            .into_text(),
     )
 }
 

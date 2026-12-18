@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use weavon_core::shared::text_from;
 
 use weavon_archive::xml::{XmlBudget, XmlParseError};
 use weavon_ast::{ListNumberDelim, ListNumberStyle, Text};
@@ -407,7 +408,7 @@ impl Numbering {
                     }
                 }
             }
-            out.abstract_nums.insert(Text::from(abs_id), levels);
+            out.abstract_nums.insert(text_from(abs_id), levels);
         }
 
         for num in ns.w_children(root, "num") {
@@ -469,14 +470,14 @@ impl Numbering {
                     if let Some(ps) = &lvl.p_style {
                         out.style_to_num
                             .entry(ps.clone())
-                            .or_insert_with(|| (Text::from(num_id), *ilvl));
+                            .or_insert_with(|| (text_from(num_id), *ilvl));
                     }
                 }
             }
             out.nums.insert(
-                Text::from(num_id),
+                text_from(num_id),
                 NumDef {
-                    abstract_num_id: Text::from(abs_id),
+                    abstract_num_id: text_from(abs_id),
                     overrides,
                 },
             );
@@ -684,7 +685,7 @@ fn parse_lvl(el: ElemRef<'_>, ns: &DocxNs) -> Option<(i64, LevelDef)> {
         LevelDef {
             start: start.unwrap_or(1),
             num_fmt,
-            lvl_text: Text::from(lvl_text.unwrap_or("")),
+            lvl_text: text_from(lvl_text.unwrap_or("")),
             font,
             p_style,
             indent,

@@ -1,6 +1,7 @@
 //! Attribute syntax of the `attributes` extension: `{#id .class key=value}`.
 
 use weavon_ast::Attr;
+use weavon_core::shared::text_from;
 
 fn is_word_char(c: char) -> bool {
     c.is_alphanumeric() || crate::marks::is_mark(c)
@@ -139,7 +140,7 @@ pub fn merge(pairs: Pairs, mut attr: Attr) -> Attr {
     for (key, value) in pairs.into_iter().rev() {
         crate::steps::add(1);
         match key.as_str() {
-            "id" => id = Some(weavon_ast::Text::new(&value)),
+            "id" => id = Some(text_from(&value)),
             "class" => {
                 if !classes.contains(value.as_str()) {
                     let words: Vec<weavon_ast::Text> = value
@@ -151,9 +152,9 @@ pub fn merge(pairs: Pairs, mut attr: Attr) -> Attr {
                 }
             }
             _ => {
-                let key_t = weavon_ast::Text::new(&key);
+                let key_t = text_from(&key);
                 if keys.insert(key_t.clone()) {
-                    new_pairs.push((key_t, weavon_ast::Text::new(&value)));
+                    new_pairs.push((key_t, text_from(&value)));
                 }
             }
         }

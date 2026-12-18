@@ -7,6 +7,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::text_from;
 mod decode;
 mod parse;
 mod pretty;
@@ -87,7 +88,7 @@ fn read(sources: &Sources, _: &ReaderOptions, context: &mut Context) -> Result<P
         .limits
         .max_nesting_depth
         .saturating_mul(VALUE_LEVELS_PER_NODE);
-    let error = || Error::Parse(Text::from(READ_ERROR));
+    let error = || Error::Parse(text_from(READ_ERROR));
     let value = parse::parse(&sources.concat(), max_depth).map_err(|_| error())?;
     let only_blocks = |blocks| Pandoc {
         meta: Meta::default(),
@@ -113,7 +114,7 @@ fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context) -> Result
     let columns = usize::try_from(options.columns).unwrap_or(0).max(1);
     let standalone = options.template.is_some();
     let mut out = pretty::render(&builder, doc, standalone, columns).map_err(|_| {
-        Error::App(Text::from(
+        Error::App(text_from(
             "the document is nested too deeply for the native writer",
         ))
     })?;

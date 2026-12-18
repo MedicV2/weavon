@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 mod citations;
 
@@ -250,7 +251,7 @@ impl Inl<'_, '_> {
         self.i = k + 1;
         let url_raw = destination_url.as_str();
         let url = if !url_needs_slow {
-            Text::new(url_raw)
+            text_from(url_raw)
         } else {
             let url_clean: Cow<'_, str> = if url_raw.contains(['\n', '\u{a0}']) {
                 Cow::Owned(url_raw.replace(['\n', '\u{a0}'], " "))
@@ -259,7 +260,7 @@ impl Inl<'_, '_> {
             };
             let unescaped = unescape_cow(&url_clean);
             let decoded = decode_entities_cow(&unescaped);
-            Text::new(escape_uri_cow(&decoded).as_ref())
+            text_from(escape_uri_cow(&decoded).as_ref())
         };
         self.give_back_scratch(destination_url.into_scratch());
         let attr = self
@@ -326,7 +327,7 @@ impl Inl<'_, '_> {
             return None;
         }
         let title = if !title_needs_slow {
-            Text::new(slice)
+            text_from(slice)
         } else {
             let replaced: Cow<'_, str> = if slice.contains('\u{a0}') {
                 Cow::Owned(slice.replace('\u{a0}', " "))
@@ -335,7 +336,7 @@ impl Inl<'_, '_> {
             };
             let lines_title = title_lines(&replaced)?;
             let unescaped = unescape_cow(&lines_title);
-            Text::new(decode_entities_cow(&unescaped).as_ref())
+            text_from(decode_entities_cow(&unescaped).as_ref())
         };
         Some((title, paren))
     }

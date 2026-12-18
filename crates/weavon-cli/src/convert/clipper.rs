@@ -18,6 +18,7 @@
 //! `context.media` has its bytes or when it is a `data:` URI, so that no
 //! writer fetches or reads an image that the checks did not see.
 
+use weavon::shared::IntoText;
 mod html_metadata;
 
 use std::collections::HashSet;
@@ -70,8 +71,8 @@ pub(crate) struct ClippedPage {
 pub(crate) fn fetch_page(url: &str, context: &mut Context) -> Result<ClippedPage> {
     if url.contains(|c: char| c.is_ascii_control() || c.is_whitespace()) {
         return Err(Error::Http {
-            url: url.into(),
-            message: "URL contains whitespace or control characters".into(),
+            url: url.into_text(),
+            message: "URL contains whitespace or control characters".into_text(),
         });
     }
     let headers = context.state.request_headers.clone();
@@ -91,7 +92,7 @@ pub(crate) fn fetch_page(url: &str, context: &mut Context) -> Result<ClippedPage
         }
         request.timeout = Some(remaining);
     }
-    context.report(LogMessage::Fetching(url.into()));
+    context.report(LogMessage::Fetching(url.into_text()));
     let response = guarded_fetch(
         &request,
         Some(FetchRequest::NATIVE_IDLE_TIMEOUT),
@@ -101,8 +102,8 @@ pub(crate) fn fetch_page(url: &str, context: &mut Context) -> Result<ClippedPage
     )?;
     if !response.is_success() {
         return Err(Error::Http {
-            url: url.into(),
-            message: format!("HTTP error {}", response.status).into(),
+            url: url.into_text(),
+            message: format!("HTTP error {}", response.status).into_text(),
         });
     }
     let final_url = if response.final_url.is_empty() {
@@ -110,7 +111,7 @@ pub(crate) fn fetch_page(url: &str, context: &mut Context) -> Result<ClippedPage
     } else {
         response.final_url.into_string()
     };
-    context.state.source_url = Some(final_url.as_str().into());
+    context.state.source_url = Some(final_url.as_str().into_text());
     let media_type = response
         .content_type
         .as_deref()
@@ -151,8 +152,8 @@ pub(crate) fn clip_html_article(
     )?;
     let extracted = extract_html_metadata(&html);
     let sources = Sources(vec![Source {
-        name: page.final_url.as_str().into(),
-        text: html.into(),
+        name: page.final_url.as_str().into_text(),
+        text: html.into_text(),
     }]);
     let mut doc = formats::read_html_main_content(&sources, reader_options, context)?;
     merge_metadata(&mut doc, extracted);
@@ -218,8 +219,8 @@ fn guarded_fetch(
 ) -> Result<FetchResponse> {
     if !context.host().supports_single_hop_fetch() {
         return Err(Error::Http {
-            url: request.url.into(),
-            message: "the host cannot enforce single-hop redirect and address checks".into(),
+            url: request.url.into_text(),
+            message: "the host cannot enforce single-hop redirect and address checks".into_text(),
         });
     }
     follow_redirects(
@@ -230,8 +231,8 @@ fn guarded_fetch(
             if let Some(left) = bytes_left.as_deref() {
                 if *left == 0 {
                     return Err(Error::Http {
-                        url: hop.url.into(),
-                        message: "the images of the article exceed 64 MiB".into(),
+                        url: hop.url.into_text(),
+                        message: "the images of the article exceed 64 MiB".into_text(),
                     });
                 }
                 bounded.max_bytes = bounded.max_bytes.min(*left);
@@ -257,8 +258,8 @@ fn guarded_fetch(
         },
         |url| {
             validate_url(url, page_url).map_err(|reason| Error::Http {
-                url: url.into(),
-                message: reason.into(),
+                url: url.into_text(),
+                message: reason.into_text(),
             })
         },
     )
@@ -360,8 +361,8 @@ fn fetch_article_images(
         };
         if let Some(reason) = skipped {
             context.report(LogMessage::CouldNotFetchResource(
-                image_url.as_str().into(),
-                reason.into(),
+                image_url.as_str().into_text(),
+                reason.into_text(),
             ));
             continue;
         }
@@ -379,15 +380,15 @@ fn fetch_article_images(
                 context.media.insert(
                     image_url,
                     MediaItem {
-                        mime_type: mime.into(),
+                        mime_type: mime.into_text(),
                         contents: bytes,
                     },
                 );
             }
             Err(reason) => {
                 context.report(LogMessage::CouldNotFetchResource(
-                    image_url.as_str().into(),
-                    reason.into(),
+                    image_url.as_str().into_text(),
+                    reason.into_text(),
                 ));
             }
         }

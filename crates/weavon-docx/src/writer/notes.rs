@@ -1,7 +1,7 @@
 use std::fmt::Write;
 
+use crate::Result;
 use weavon_ast::{Attr, Block, Inline};
-use weavon_core::Result;
 
 use super::blocks::Flow;
 use super::inlines::Run;

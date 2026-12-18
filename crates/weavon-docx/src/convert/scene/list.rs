@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use weavon_core::shared::IntoText;
 
 use weavon_scene::{LabelSuffix, ListId, NumberFormat};
 
@@ -234,7 +235,9 @@ fn number_format(name: &str) -> NumberFormat {
         "upperLetter" => NumberFormat::UpperLetter,
         "bullet" => NumberFormat::Bullet,
         "none" => NumberFormat::None,
-        _ => NumberFormat::Other { name: name.into() },
+        _ => NumberFormat::Other {
+            name: name.into_text(),
+        },
     }
 }
 

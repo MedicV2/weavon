@@ -11,6 +11,8 @@ mod composition_table;
 use std::borrow::Cow;
 use std::ops::Range;
 
+use weavon_ast::SortCold as _;
+
 use ccc_table::CCC_RANGES;
 use composition_table::COMP;
 
@@ -150,7 +152,7 @@ fn flush_composed_spans(cluster: &mut [(Range<usize>, char)], pending: &mut Vec<
         return;
     }
     if pending.len() > 1 {
-        pending.sort_by_key(|r| (r.start, r.end));
+        pending.sort_cold_by_key(|r| (r.start, r.end));
         let mut write = 0;
         for read in 1..pending.len() {
             if pending[read].start <= pending[write].end {
@@ -218,7 +220,10 @@ pub(crate) fn nfc_clusters(text: &str) -> Vec<(Range<usize>, char)> {
         while pos < expanded.len() && expanded[pos].2 > 0 {
             pos += 1;
         }
-        expanded[start..pos].sort_by_key(|&(_, _, ccc)| ccc);
+        let marks = &mut expanded[start..pos];
+        if !marks.is_sorted_by_key(|m| m.2) {
+            marks.sort_cold_by_key(|m| m.2);
+        }
     }
     // Canonical composition (UAX #15).
     let mut out: Vec<(Range<usize>, char)> = Vec::with_capacity(expanded.len());

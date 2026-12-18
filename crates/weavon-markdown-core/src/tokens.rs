@@ -2,6 +2,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use weavon_core::shared::text_from;
 
 use weavon_core::{Extension, Extensions};
 
@@ -295,7 +296,7 @@ impl TokenIndex {
                         && !name.is_empty()
                         && !name.contains(['{', '\\'])
                     {
-                        let ends = self.tex_ends.entry(Text::new(name)).or_default();
+                        let ends = self.tex_ends.entry(text_from(name)).or_default();
                         ends.0.push(at(i));
                         if !commented {
                             ends.1.push(at(i));

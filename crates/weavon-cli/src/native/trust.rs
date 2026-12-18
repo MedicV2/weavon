@@ -11,6 +11,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use weavon::shared::IntoText;
 
 use weavon::ast::SortCold as _;
 use weavon::config::{ExtendedConfig, FormatValue, ProjectFile, ScriptKind};
@@ -305,7 +306,7 @@ impl weavon::StartGuard for TrustedScripts {
         let host = &mut weavon::NativeHost;
         let file = start_file(request, host)?;
         self.check_program(&file, None, host)?;
-        Ok(file.into())
+        Ok(file.into_text())
     }
 
     fn contents(&self, path: &str, contents: &[u8]) -> Result<(), StartRefusal> {
@@ -484,14 +485,10 @@ pub fn check(
         )));
     }
     let project = style.parent(&canonical).0.to_owned();
-    let named = config
-        .clone()
-        .split()
-        .1
-        .local_scripts()
-        .iter()
-        .map(|script| script.path.to_owned())
-        .collect();
+    let mut named = BTreeSet::new();
+    for script in config.clone().split().1.local_scripts() {
+        named.insert(script.path.to_owned());
+    }
     let scripts = read_scripts(config, folders, &project, host).map_err(Refusal::Changed)?;
     let mut lua = BTreeMap::new();
     let mut roots = vec![

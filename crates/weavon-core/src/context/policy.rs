@@ -1,5 +1,6 @@
 //! A capability policy and a host that applies it (ADR 30).
 
+use crate::shared::text_from;
 use std::collections::BTreeSet;
 use std::io;
 use std::net::IpAddr;
@@ -319,8 +320,8 @@ fn check_url(policy: &CapabilityPolicy, url: &str) -> Result<()> {
         Ok(())
     } else {
         Err(Error::Http {
-            url: Text::from(url),
-            message: Text::from("the capability policy does not permit this fetch"),
+            url: text_from(url),
+            message: text_from("the capability policy does not permit this fetch"),
         })
     }
 }
@@ -334,8 +335,8 @@ fn fetch_dyn(
 ) -> Result<FetchResponse> {
     if !inner.supports_single_hop_fetch() {
         return Err(Error::Http {
-            url: Text::from(request.url),
-            message: Text::from("the capability policy cannot check the redirects of this host"),
+            url: text_from(request.url),
+            message: text_from("the capability policy cannot check the redirects of this host"),
         });
     }
     super::net::follow_redirects(

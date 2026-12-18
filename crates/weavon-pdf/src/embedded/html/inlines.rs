@@ -3,6 +3,7 @@
 
 use weavon_ast::{Inline, Target, Text};
 use weavon_core::NodePath;
+use weavon_core::shared::{IntoText, text_from};
 use weavon_tagsoup::{Token, TokenKind};
 
 use super::parse::{Elem, Part, Tok};
@@ -186,7 +187,7 @@ impl Converter<'_> {
                 if attr.id.is_empty()
                     && let Some(name) = sequence.token(elem.open).and_then(|t| attribute(t, "name"))
                 {
-                    attr.id = name.trim().into();
+                    attr.id = name.trim().into_text();
                 }
                 Inline::span(attr, children)
             }
@@ -206,7 +207,7 @@ impl Converter<'_> {
         for key in ["width", "height"] {
             let value = style_length(token, key).or_else(|| attribute(token, key));
             if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
-                attr.attributes.push((key.into(), value.into()));
+                attr.attributes.push((key.into_text(), value.into_text()));
             }
         }
         let alt = attribute(token, "alt");
@@ -217,12 +218,12 @@ impl Converter<'_> {
         words(alt.unwrap_or_default().trim_ascii(), &mut description);
         let title = attribute(token, "title").unwrap_or_default();
         let title: Text = if title.starts_with("fig:") {
-            Text::from(" ") + title
+            text_from(" ") + title
         } else {
-            title.into()
+            title.into_text()
         };
         let target = Target {
-            url: src.into(),
+            url: src.into_text(),
             title,
         };
         Some((Inline::image(attr, description, target), src.to_owned()))

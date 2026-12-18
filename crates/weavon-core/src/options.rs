@@ -1,5 +1,6 @@
 //! Reader and writer options.
 
+use crate::shared::text_from;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
@@ -536,16 +537,16 @@ impl Default for WriterOptions {
             top_level_division: TopLevelDivision::default(),
             listings: false,
             highlight_method: HighlightMethod::default(),
-            highlight_style: Some(Text::from("pygments")),
+            highlight_style: Some(text_from("pygments")),
             highlight_theme: None,
             setext_headers: false,
             list_tables: false,
-            epub_subdirectory: Text::from("EPUB"),
+            epub_subdirectory: text_from("EPUB"),
             epub_metadata: None,
             epub_fonts: Vec::new(),
             epub_title_page: true,
             split_level: 1,
-            chunk_template: Text::from("%s-%i.html"),
+            chunk_template: text_from("%s-%i.html"),
             toc_depth: 3,
             reference_doc: None,
             reference_location: ReferenceLocation::default(),

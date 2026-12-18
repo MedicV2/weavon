@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 pub(super) enum ParseOutcome {
     Done,
@@ -65,7 +66,7 @@ impl ParserState {
         XmlError::UnknownEntity {
             start: XmlPos::at(content, start.saturating_sub(self.content_start)),
             end: XmlPos::at(content, end.saturating_sub(self.content_start)),
-            name: Text::from(name),
+            name: text_from(name),
         }
     }
 

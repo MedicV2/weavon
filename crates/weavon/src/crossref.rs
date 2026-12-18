@@ -20,6 +20,7 @@
 //! `lstPrefix`, `secPrefix` and `eqnIndexTemplate` (default `($$i$$)`).
 
 use std::collections::BTreeMap;
+use weavon_core::shared::IntoText;
 
 use weavon_ast::{
     Attr, Block, Caption, Citation, CitationMode, Inline, MathType, Meta, MetaValue, Pandoc, Target,
@@ -493,7 +494,8 @@ impl Numbering<'_> {
                 self.add(&id, Kind::Listing, number.clone(), String::new());
                 if let Some(caption) = caption {
                     let title = &self.words.titles[Kind::Listing.index()];
-                    let mut inlines = vec![Inline::Str(format!("{title}\u{a0}{number}:").into())];
+                    let mut inlines =
+                        vec![Inline::Str(format!("{title}\u{a0}{number}:").into_text())];
                     inlines.push(Inline::Space);
                     inlines.push(Inline::Str(caption));
                     return Some(Block::Para(inlines));
@@ -873,7 +875,7 @@ impl Resolver<'_> {
         }
         out.push(Inline::link(
             Attr::default(),
-            vec![Inline::Str(text.into())],
+            vec![Inline::Str(text.into_text())],
             Target::new(format!("#{target}"), ""),
         ));
         out.extend(citation.suffix.iter().cloned());

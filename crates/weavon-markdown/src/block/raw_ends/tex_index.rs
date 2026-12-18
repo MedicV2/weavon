@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// A `\begin{name}` or an `\end{name}` in a line.
 #[derive(Clone, Debug)]
@@ -150,7 +151,7 @@ impl TexIndex {
                 match item {
                     TexItem::Comment(k) => comments.entry(j).or_default().push(off + k),
                     TexItem::Mark { at, begin, name } => {
-                        let name = Text::new(name);
+                        let name = text_from(name);
                         by_name.entry(name.clone()).or_default().push(marks.len());
                         if !begin {
                             end_lines.entry(name.clone()).or_default().push(j);

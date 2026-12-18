@@ -1,6 +1,7 @@
 //! The `json` reader and writer.
 
 use std::sync::Arc;
+use weavon_core::shared::IntoText;
 
 use weavon_ast::{Pandoc, Text, json};
 use weavon_core::{
@@ -66,7 +67,7 @@ pub fn scientific_stop() -> Error {
 }
 
 fn parse_error(error: &json::JsonError) -> Error {
-    Error::Parse(format!("JSON parse error: {error}").into())
+    Error::Parse(format!("JSON parse error: {error}").into_text())
 }
 
 /// Pandoc gives the JSON parser the source text with a final newline and one
@@ -82,7 +83,7 @@ fn parser_text(text: &str) -> Text {
 }
 
 fn write(doc: &Pandoc, _: &WriterOptions, _: &mut Context) -> Result<Text> {
-    Ok(json::to_json(doc).into())
+    Ok(json::to_json(doc).into_text())
 }
 
 #[cfg(test)]

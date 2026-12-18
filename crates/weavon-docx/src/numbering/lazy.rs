@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 pub(super) fn try_parse_lazy(
     source: String,
@@ -127,7 +128,7 @@ impl<'s> NumberingScan<'s> {
                     if let Some(ps) = &lvl.p_style {
                         style_to_num
                             .entry(ps.clone())
-                            .or_insert_with(|| (Text::from(num_id), *ilvl));
+                            .or_insert_with(|| (text_from(num_id), *ilvl));
                     }
                 }
             }
@@ -157,7 +158,7 @@ impl<'s> NumberingScan<'s> {
                 *slot = entry;
                 continue;
             }
-            sparse_nums.insert(Text::from(num_id), entry);
+            sparse_nums.insert(text_from(num_id), entry);
         }
         LazyParts::Populated {
             abstract_nums: self.abstract_nums,
@@ -229,7 +230,7 @@ fn scan_numbering_children(
                 )?;
             }
             if let Some((s, e)) = abs_id_span {
-                scan.abstract_nums.insert(Text::from(&source[s..e]), levels);
+                scan.abstract_nums.insert(text_from(&source[s..e]), levels);
             }
         } else if tag_name == b"w:num" {
             let (after_open, empty, num_id_span) =

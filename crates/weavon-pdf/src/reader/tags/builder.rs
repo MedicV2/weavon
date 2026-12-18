@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 // Blocks.
 
@@ -281,7 +282,7 @@ impl<'r> Builder<'r> {
                 {
                     let id = self.note_ids[i].1.as_str();
                     vec![Block::div(
-                        Attr::new(id, vec!["footnote".into()], Vec::new()),
+                        Attr::new(id, vec!["footnote".into_text()], Vec::new()),
                         blocks,
                     )]
                 } else {

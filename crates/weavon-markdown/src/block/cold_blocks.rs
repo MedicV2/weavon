@@ -3,6 +3,7 @@
 
 use super::*;
 use weavon_ast::MetaValue;
+use weavon_core::shared::{IntoText, text_from};
 
 mod raw_tex;
 
@@ -318,7 +319,7 @@ impl Cold<'_> {
                 }
                 let text = line.t().get(1..).unwrap_or("");
                 let text = text.strip_prefix(' ').unwrap_or(text);
-                entries.push(Text::new(text));
+                entries.push(text_from(text));
             } else if line.t().starts_with(' ') && !line.is_blank() && !entries.is_empty() {
                 if let Some(last) = entries.last_mut() {
                     last.push(' ');
@@ -376,12 +377,12 @@ impl Cold<'_> {
             match self.parse_attr(info) {
                 Some(attr) => attr,
                 None if !info.contains(char::is_whitespace) => {
-                    Attr::new("", vec![Text::new(info)], vec![])
+                    Attr::new("", vec![text_from(info)], vec![])
                 }
                 None => return Ok(None),
             }
         } else if !info.contains(char::is_whitespace) {
-            Attr::new("", vec![Text::new(info)], vec![])
+            Attr::new("", vec![text_from(info)], vec![])
         } else {
             return Ok(None);
         };
@@ -469,7 +470,7 @@ impl Cold<'_> {
             let rest = text.get(k + 7..)?;
             let name = rest.get(..rest.find('}')?)?;
             let marker = format!("\\end{{{name}}}");
-            (!name.is_empty() && !rest.contains(&marker)).then(|| (k, Text::new(name)))
+            (!name.is_empty() && !rest.contains(&marker)).then(|| (k, text_from(name)))
         })?;
         let after = text
             .get(at + "\\begin{}".len() + name.len()..)
@@ -515,9 +516,9 @@ impl Cold<'_> {
                 return None;
             }
             let classes = if track == '>' {
-                vec!["haskell".into(), "literate".into()]
+                vec!["haskell".into_text(), "literate".into_text()]
             } else {
-                vec!["haskell".into()]
+                vec!["haskell".into_text()]
             };
             out.push(Block::code_block(
                 Attr::new("", classes, vec![]),
@@ -546,10 +547,10 @@ impl Cold<'_> {
             .collect();
         body.push(last.get(..end)?);
         let body = body.join("\n");
-        let classes = vec!["haskell".into(), "literate".into()];
+        let classes = vec!["haskell".into_text(), "literate".into_text()];
         out.push(Block::code_block(
             Attr::new("", classes, vec![]),
-            Text::new(body.trim_end_matches('\n')),
+            text_from(body.trim_end_matches('\n')),
         ));
         Some(end_line + 1)
     }
@@ -560,7 +561,7 @@ impl Cold<'_> {
     fn marker_below(&mut self, lines: &[Ln], marker: &str) -> Option<(usize, usize)> {
         let last = lines.last()?;
         let end_key = (last.src_id(), last.text_start());
-        let key = |line: &Ln| (line.src_id(), line.text_start(), Text::new(marker));
+        let key = |line: &Ln| (line.src_id(), line.text_start(), text_from(marker));
         for (k, line) in lines.iter().enumerate().skip(1) {
             crate::step(1);
             if self.cold_state().no_marker_below.get(&key(line)) == Some(&end_key) {
@@ -610,7 +611,7 @@ impl Cold<'_> {
             let Some(rest) = line.t().strip_prefix('%') else {
                 break;
             };
-            let mut field = Text::new(rest.trim_matches(SPACE));
+            let mut field = text_from(rest.trim_matches(SPACE));
             i += 1;
             while let Some(next) = lines.get(i) {
                 if next.t().starts_with(' ') && !next.is_blank() {
@@ -682,7 +683,7 @@ impl Cold<'_> {
                 .filter(|c| !c.is_whitespace())
                 .flat_map(char::to_lowercase)
                 .collect();
-            fields.push((key, Text::new(value.trim_matches(SPACE))));
+            fields.push((key, text_from(value.trim_matches(SPACE))));
             i += 1;
         }
         if fields.is_empty() {

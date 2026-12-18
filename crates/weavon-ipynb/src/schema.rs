@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use weavon_core::shared::IntoText;
 
 use weavon_ast::sort::SortCold;
 use weavon_ast::{
@@ -59,7 +60,7 @@ impl<'a> IntoIterator for Object<'a> {
 }
 
 pub(crate) fn decoding(message: &str) -> Error {
-    Error::IpynbDecoding(message.into())
+    Error::IpynbDecoding(message.into_text())
 }
 
 pub(crate) fn invalid() -> Error {
@@ -173,11 +174,11 @@ pub(crate) fn metadata(root: JsonValue<'_>, budget: &mut usize) -> Result<MetaVa
                 }
                 JsonKind::String(text) => {
                     charge(budget, text.len())?;
-                    MetaValue::MetaString(text.into())
+                    MetaValue::MetaString(text.into_text())
                 }
                 JsonKind::Bool(flag) => MetaValue::MetaBool(flag),
                 JsonKind::Number(source) => {
-                    MetaValue::MetaString(number(source, NumberFormat::Meta, budget)?.into())
+                    MetaValue::MetaString(number(source, NumberFormat::Meta, budget)?.into_text())
                 }
                 JsonKind::Null => MetaValue::MetaString(Default::default()),
             };
@@ -196,7 +197,7 @@ pub(crate) fn metadata(root: JsonValue<'_>, budget: &mut usize) -> Result<MetaVa
         };
         match container {
             Container::Object(fields) => {
-                fields.insert(key.ok_or_else(invalid)?.into(), built);
+                fields.insert(key.ok_or_else(invalid)?.into_text(), built);
             }
             Container::Array(values) => values.push(built),
         }

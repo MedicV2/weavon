@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 struct DocxIdSet {
     used: HashSet<Text>,
@@ -15,7 +16,7 @@ impl DocxIdSet {
 
     fn unique(&mut self, base: &str) -> Text {
         let base = if base.is_empty() { "section" } else { base };
-        let key = Text::new(base);
+        let key = text_from(base);
         if self.used.insert(key.clone()) {
             return key;
         }
@@ -111,7 +112,7 @@ pub(in crate::convert) fn apply_identifiers_and_bookmarks(
         retarget_links(blocks, &retarget);
         fragments
             .iter()
-            .map(|frag| Text::from(retarget_chain_end(&retarget, frag)))
+            .map(|frag| text_from(retarget_chain_end(&retarget, frag)))
             .collect()
     };
     let pruned_any = if remaining_anchors > 0 {

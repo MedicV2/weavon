@@ -2,6 +2,7 @@
 
 use std::io::ErrorKind;
 use std::path::Path;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
 use weavon_core::error::io_error;
@@ -19,7 +20,8 @@ pub fn fetch_resource(
 ) -> Result<(Vec<u8>, Text)> {
     let max_bytes = max_bytes.min(context.limits.max_resource_size);
     let limit = usize::try_from(max_bytes).unwrap_or(usize::MAX);
-    let too_large = || Error::App(format!("{source}: the resource exceeds the size limit").into());
+    let too_large =
+        || Error::App(format!("{source}: the resource exceeds the size limit").into_text());
     if let Some(data) = data_payload(source) {
         let (header, payload) = data.split_once(',').unwrap_or((data, ""));
         let (mime, bytes) = if let Some(mime) = header.strip_suffix(";base64") {
@@ -27,7 +29,7 @@ pub fn fetch_resource(
         } else {
             (header, decode_percent_bytes(payload, limit))
         };
-        return Ok((bytes.ok_or_else(too_large)?, weavon_ast::Text::new(mime)));
+        return Ok((bytes.ok_or_else(too_large)?, text_from(mime)));
     }
     if let Some(item) = context.media.get(source) {
         if item.contents.len() > limit {
@@ -57,7 +59,7 @@ pub fn fetch_resource(
             .next()
             .unwrap_or(location)
             .replace(' ', "%20");
-        context.report(LogMessage::Fetching(url.clone().into()));
+        context.report(LogMessage::Fetching(url.clone().into_text()));
         let (bytes, mime) = context.host().fetch_url(&url, headers)?;
         if bytes.len() > limit {
             return Err(too_large());
@@ -70,18 +72,18 @@ pub fn fetch_resource(
         weavon_core::LocalResource::Path(path)
         | weavon_core::LocalResource::FileUri { path, .. } => path.as_str(),
         weavon_core::LocalResource::InvalidFileUri => {
-            return Err(Error::ResourceNotFound(source.into()));
+            return Err(Error::ResourceNotFound(source.into_text()));
         }
         weavon_core::LocalResource::InvalidScheme => {
             return Err(Error::Http {
-                url: source.into(),
-                message: weavon_core::invalid_scheme_message(source).into(),
+                url: source.into_text(),
+                message: weavon_core::invalid_scheme_message(source).into_text(),
             });
         }
     };
-    let missing = || Error::ResourceNotFound(path.into());
+    let missing = || Error::ResourceNotFound(path.into_text());
     let absolute = Path::new(path).is_absolute();
-    let path_text = Text::from(path);
+    let path_text = text_from(path);
     let candidates = if absolute || resource_path.is_empty() {
         std::slice::from_ref(&path_text)
     } else {
@@ -98,8 +100,8 @@ pub fn fetch_resource(
         match context.host().read_file_limited(&candidate, limit) {
             Ok(bytes) => {
                 context.report(LogMessage::LoadedResource(
-                    Text::new(path),
-                    Text::new(&candidate),
+                    text_from(path),
+                    text_from(&candidate),
                 ));
                 let mime_path = mime_src
                     .rsplit_once('.')
@@ -107,7 +109,9 @@ pub fn fetch_resource(
                     .map_or(mime_src, |(base, _)| base);
                 return Ok((
                     bytes,
-                    crate::mime::by_path(mime_path).unwrap_or_default().into(),
+                    crate::mime::by_path(mime_path)
+                        .unwrap_or_default()
+                        .into_text(),
                 ));
             }
             Err(error) if error.kind() == ErrorKind::FileTooLarge => return Err(too_large()),
@@ -130,12 +134,12 @@ fn data_payload(source: &str) -> Option<&str> {
 /// Returns the source, or a SHA-1 content key for a data URI.
 pub fn media_key(source: &str, mime: &str, contents: &[u8]) -> Text {
     if data_payload(source).is_none() {
-        return source.into();
+        return source.into_text();
     }
     let digest = sha1_hex(contents);
     match crate::mime::preferred_extension(mime) {
-        Some(extension) => format!("{digest}.{extension}").into(),
-        None => digest.into(),
+        Some(extension) => format!("{digest}.{extension}").into_text(),
+        None => digest.into_text(),
     }
 }
 

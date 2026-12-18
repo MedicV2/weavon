@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn reference_command(
@@ -12,7 +13,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 let url = self.argument_text()?;
                 let url = unescape(&self.expand_text(url)?, URL_ESCAPES);
                 out.push(Inline::link(
-                    Attr::new("", vec!["uri".into()], vec![]),
+                    Attr::new("", vec!["uri".into_text()], vec![]),
                     vec![Inline::Str(url.clone())],
                     Target::new(url, ""),
                 ));
@@ -76,7 +77,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     self.section_numbers.push((label.clone(), num));
                 }
                 out.push(Inline::span(
-                    Attr::new(label.clone(), vec![], vec![("label".into(), label)]),
+                    Attr::new(label.clone(), vec![], vec![("label".into_text(), label)]),
                     vec![],
                 ));
             }
@@ -104,8 +105,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                         "",
                         vec![],
                         vec![
-                            ("reference-type".into(), Text::new(kind)),
-                            ("reference".into(), label),
+                            ("reference-type".into_text(), text_from(kind)),
+                            ("reference".into_text(), label),
                         ],
                     ),
                     vec![Inline::Str(display)],
@@ -141,13 +142,13 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     }
                 }
                 let mut attr = Attr::default();
-                let mut alt = Text::from("image");
+                let mut alt = text_from("image");
                 for (key, value) in options.iter().flat_map(|text| key_value_options(text)) {
                     match key {
-                        "width" | "height" => attr
-                            .attributes
-                            .push((weavon_ast::Text::new(key), dimension(value))),
-                        "alt" => alt = weavon_ast::Text::new(value),
+                        "width" | "height" => {
+                            attr.attributes.push((text_from(key), dimension(value)))
+                        }
+                        "alt" => alt = text_from(value),
                         _ => {}
                     }
                 }
@@ -199,7 +200,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         style.push_str(property);
         style.push_str(": ");
         style.push_str(&value);
-        Ok(Attr::new("", vec![], vec![("style".into(), style)]))
+        Ok(Attr::new("", vec![], vec![("style".into_text(), style)]))
     }
 
     /// A citation command. With `star_not_in_raw`, a star is not part of
@@ -312,7 +313,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             global_suffix.filter(|s| !s.is_empty()),
             citations.last_mut(),
         ) {
-            last.suffix.push(Inline::Str(",".into()));
+            last.suffix.push(Inline::Str(",".into_text()));
             last.suffix.push(Inline::Space);
             last.suffix.extend(suffix);
         }
@@ -323,7 +324,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if name == "footcites" {
             out.push(Inline::Note(vec![Block::Para(vec![
                 cite,
-                Inline::Str(".".into()),
+                Inline::Str(".".into_text()),
             ])]));
         } else {
             out.push(cite);

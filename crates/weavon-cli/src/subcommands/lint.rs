@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use weavon::ast::SortCold as _;
+use weavon::shared::IntoText;
 
 use weavon::ast::{Meta, MetaValue};
 use weavon::lint::{
@@ -353,7 +354,7 @@ fn read_shared_keys(
         MetaValue::MetaList(
             files
                 .into_iter()
-                .map(|file| MetaValue::MetaString(file.into()))
+                .map(|file| MetaValue::MetaString(file.into_text()))
                 .collect(),
         ),
     );

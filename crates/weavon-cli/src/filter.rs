@@ -3,6 +3,7 @@
 
 use weavon::ast::Pandoc;
 use weavon::search_path::Platform;
+use weavon::shared::{IntoText, text_from};
 use weavon::{Context, Error, LogMessage, ReaderOptions, Result, Text, TrackChanges, Verbosity};
 
 use crate::convert::data_file;
@@ -236,11 +237,11 @@ pub(crate) fn run(
     context: &mut Context,
 ) -> Result<Pandoc> {
     let Some(found) = find(path, data_dir, context) else {
-        report_progress(context, LogMessage::RunningFilter(path.into()));
+        report_progress(context, LogMessage::RunningFilter(path.into_text()));
         return Err(failure(path, format!("Could not find executable {path}")));
     };
     let label = found.label.as_str();
-    report_progress(context, LogMessage::RunningFilter(label.into()));
+    report_progress(context, LogMessage::RunningFilter(label.into_text()));
     let started = std::time::Instant::now();
     let use_v1_22 = context.compat_mode().is_native() && filter_api.is_v1_22();
     let input = if use_v1_22 {
@@ -321,7 +322,7 @@ pub(crate) fn run(
     let milliseconds = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     report_progress(
         context,
-        LogMessage::FilterCompleted(label.into(), milliseconds),
+        LogMessage::FilterCompleted(label.into_text(), milliseconds),
     );
     if let Some(depfile) = depfile {
         depfile.record(&found.file);
@@ -669,7 +670,7 @@ fn start_script(
     context: &mut Context,
 ) -> std::io::Result<weavon::ProcessOutput> {
     context.check_program(&found.program)?;
-    let arguments: Vec<Text> = std::iter::once(Text::from(found.program.as_str()))
+    let arguments: Vec<Text> = std::iter::once(text_from(found.program.as_str()))
         .chain(args.iter().cloned())
         .collect();
     context.host().run_process(program, &arguments, input)
@@ -685,8 +686,8 @@ pub(crate) fn report_progress(context: &mut Context, message: LogMessage) {
 
 fn failure(label: &str, message: String) -> Error {
     Error::Filter {
-        filter: label.into(),
-        message: message.into(),
+        filter: label.into_text(),
+        message: message.into_text(),
     }
 }
 

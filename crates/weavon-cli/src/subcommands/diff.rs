@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::io::IsTerminal;
+use weavon::shared::IntoText;
 
 use weavon::ast::Text;
 use weavon::ast::diff::{DiffOptions, DiffStats, diff_documents, render_criticmarkup_diff};
@@ -81,8 +82,8 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         ))
                     })?);
                 }
-                "--author" => options.author = Some(args.value(&name, value)?.into()),
-                "--date" => options.date = Some(args.value(&name, value)?.into()),
+                "--author" => options.author = Some(args.value(&name, value)?.into_text()),
+                "--date" => options.date = Some(args.value(&name, value)?.into_text()),
                 "--no-word-level" => {
                     args.flag(&name, value)?;
                     options.word_level = false;
@@ -188,7 +189,7 @@ impl MediaNames {
         let name: Text = if self.hashed || self.bag.get(url).is_some() {
             hashed_media_path(url, &item.contents)
         } else {
-            url.into()
+            url.into_text()
         };
         self.bag.insert(name.clone(), item.clone());
         self.by_digest.insert(digest, name.clone());
@@ -277,7 +278,7 @@ fn write(
     context: &mut Context,
 ) -> Result<Output> {
     formats::writer_with_mode(name, CompatMode::Native)
-        .ok_or_else(|| Error::UnknownWriter(name.into()))?
+        .ok_or_else(|| Error::UnknownWriter(name.into_text()))?
         .write(doc, options, context)
 }
 

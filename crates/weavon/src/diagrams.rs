@@ -21,6 +21,7 @@
 //! text. The marker identifiers of a drawing start with the first eight
 //! digits of that key, so two drawings on one HTML page do not share one.
 
+use weavon_core::shared::IntoText;
 pub(crate) use weavon_core::shared::words_to_inlines as words;
 
 mod class;
@@ -690,7 +691,7 @@ fn diagram_block(
         },
         words(&alt),
         Target {
-            url: url.into(),
+            url: url.into_text(),
             title: Default::default(),
         },
     )])

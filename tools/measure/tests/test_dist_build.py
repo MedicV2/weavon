@@ -192,6 +192,17 @@ class PublishedBuildFlags(unittest.TestCase):
                     expected = resign if target == "aarch64-apple-darwin" else ""
                     self.assertEqual(self.published(run, target)[2], expected)
 
+    def test_merge_functions_only_on_measured_targets(self) -> None:
+        flag = "-Cllvm-args=-enable-global-merge-func"
+        for target in ("aarch64-apple-darwin", "x86_64-unknown-linux-gnu"):
+            with self.subTest(target=target):
+                self.assertIn(flag, measured_flags(target))
+                self.assertNotIn(flag, dist_build.rustflags(target, without="merge-functions"))
+        for target in ("x86_64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-unknown-linux-musl",
+                       "x86_64-pc-windows-msvc"):
+            with self.subTest(target=target):
+                self.assertNotIn(flag, measured_flags(target))
+
     def test_the_x86_64_linux_release_turns_on_the_machine_outliner(self) -> None:
         run, _ = build_step(".github/workflows/release.yml")
         for target in ("x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl"):

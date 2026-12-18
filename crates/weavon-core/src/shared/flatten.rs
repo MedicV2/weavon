@@ -1,6 +1,7 @@
 //! The inlines of a list of blocks, as Pandoc builds them where a format
 //! has room only for inline text, such as the caption of a pipe table.
 
+use crate::shared::IntoText;
 use weavon_ast::{Block, Inline};
 
 /// Converts `blocks` to inlines.
@@ -71,7 +72,7 @@ fn block_inlines(out: &mut Vec<Inline>, block: &Block, depth: usize) -> Option<(
         Block::DefinitionList(items) => {
             for (term, definitions) in items {
                 append(out, term.clone());
-                append(out, vec![Inline::Str(":".into()), Inline::Space]);
+                append(out, vec![Inline::Str(":".into_text()), Inline::Space]);
                 for definition in definitions {
                     append_part(out, definition, depth)?;
                 }

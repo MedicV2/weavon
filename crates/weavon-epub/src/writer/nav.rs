@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use weavon_ast::Block;
+use weavon_core::shared::IntoText;
 use weavon_core::{Context, WriterOptions};
 use weavon_html::{EpubVersion, write_epub_chapter};
 
@@ -78,7 +79,7 @@ pub(super) fn documents(
         entries.push((heading, label));
     }
     if native && entries.is_empty() {
-        entries.push((&book, title.clone().into()));
+        entries.push((&book, title.clone().into_text()));
     }
     let mut levels = Vec::new();
     for (index, (heading, label)) in entries.iter().enumerate() {

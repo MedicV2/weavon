@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// `\newif\ifNAME`, `\NAMEtrue` and `\NAMEfalse`. Returns false for
@@ -31,8 +32,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             Some((flag, value)) if self.flags.contains_key(flag) => {
                 let global = std::mem::take(&mut self.global);
                 let level = self.group_level;
-                self.flags
-                    .define(weavon_ast::Text::new(flag), value, level, global);
+                self.flags.define(text_from(flag), value, level, global);
                 self.bump();
                 self.skip_word_spaces();
                 true
@@ -260,7 +260,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     fn check_branch_depth(&mut self, name: &str, depth: u32) -> R<()> {
         if depth + 1 > MAX_EXPANSION_DEPTH {
             self.budget_spent.set(false);
-            return Err(Stop::Loop(weavon_ast::Text::new(name)));
+            return Err(Stop::Loop(text_from(name)));
         }
         Ok(())
     }

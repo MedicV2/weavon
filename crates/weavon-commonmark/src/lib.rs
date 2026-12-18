@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::text_from;
 mod attrs;
 mod blocks;
 mod builder;
@@ -126,7 +127,7 @@ impl Config {
     /// removes each closed comment from the text of each raw `html` element, in one pass.
     pub(crate) fn raw_text(&self, format: &str, text: &str) -> weavon_ast::Text {
         if !self.strip_comments || format != FormatId::Html {
-            return weavon_ast::Text::new(text);
+            return text_from(text);
         }
         let mut out = weavon_ast::Text::default();
         let mut rest = text;

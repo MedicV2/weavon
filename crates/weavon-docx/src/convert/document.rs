@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use weavon_core::shared::text_from;
 
 use weavon_ast::{Attr, Block, Inline, Meta, MetaValue, Pandoc, Table, Text};
 use weavon_core::shared::auto_identifier;
@@ -199,7 +200,7 @@ pub(super) fn drop_unmatched_comment_ends(doc: &mut Pandoc) {
                 && b.0.classes.as_slice() == ["comment-start"]
                 && let Some(id) = b.0.get("comment-id")
             {
-                self.0.insert(Text::new(id));
+                self.0.insert(text_from(id));
             }
         }
     }
@@ -316,7 +317,7 @@ fn is_anchor_span(inl: &Inline) -> Option<&str> {
 fn strip_anchors_recursive(inlines: &mut Vec<Inline>, out: &mut Vec<Text>) {
     inlines.retain_mut(|inl| {
         if let Some(id) = is_anchor_span(inl) {
-            out.push(Text::from(id));
+            out.push(text_from(id));
             return false;
         }
         match inl {
@@ -358,7 +359,7 @@ fn drop_heading_anchors(blocks: &mut [Block], retarget: &mut HashMap<Text, Text>
             if let Inline::Link(b) = inline
                 && let Some(frag) = b.2.url.strip_prefix('#')
             {
-                self.0.insert(Text::new(frag));
+                self.0.insert(text_from(frag));
             }
         }
     }
@@ -413,7 +414,7 @@ fn strip_unused_anchors(inlines: &mut Vec<Inline>, keep: &HashSet<Text>, out: &m
             if keep.contains(id) {
                 return true;
             }
-            out.push(Text::from(id));
+            out.push(text_from(id));
             return false;
         }
         match inl {
@@ -453,7 +454,7 @@ fn collapse_adjacent_anchors(
                 && let Some(frag) = b.2.url.strip_prefix('#')
                 && !self.fragments.contains(frag)
             {
-                self.fragments.insert(Text::new(frag));
+                self.fragments.insert(text_from(frag));
             }
         }
 
@@ -467,12 +468,12 @@ fn collapse_adjacent_anchors(
                     }
                     if let Some(keep) = &prev_anchor {
                         if self.record_retarget && id != keep.as_str() {
-                            self.retarget.insert(Text::from(id), keep.clone());
+                            self.retarget.insert(text_from(id), keep.clone());
                         }
                         self.removed_any = true;
                         return false;
                     }
-                    prev_anchor = Some(Text::from(id));
+                    prev_anchor = Some(text_from(id));
                     self.remaining_anchors += 1;
                     true
                 } else {

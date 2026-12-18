@@ -1,5 +1,6 @@
 //! `weavon audit`: the conversion loss and fidelity report of a document.
 
+use weavon::shared::IntoText;
 use weavon::{DiagnosticFormat, Error, Result, TrackChanges};
 
 use super::args::{Arg, Args};
@@ -9,7 +10,7 @@ use crate::settings::Settings;
 const KNOWN: &str = "to from format fail-on track-changes sandbox help";
 
 fn option_error(text: String) -> Error {
-    Error::Option(text.into())
+    Error::Option(text.into_text())
 }
 
 #[inline(never)]

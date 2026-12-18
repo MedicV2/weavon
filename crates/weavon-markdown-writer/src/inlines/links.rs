@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 /// The form in which two reference labels are equal: lower case, with each
 /// run of white space as one space, as Pandoc compares them (oracle: `A B`,
@@ -11,7 +12,7 @@ pub(crate) fn reference_key(label: &str) -> Text {
         .collect::<Vec<_>>()
         .join(" ")
         .to_lowercase()
-        .into()
+        .into_text()
 }
 
 /// Returns `true` when a text can be the label of a reference: it is not
@@ -177,7 +178,7 @@ impl W<'_> {
                 parts.push(format!("{key}: {value}"));
             }
         }
-        (!parts.is_empty()).then(|| format!("{{{}}}", parts.join(", ")).into())
+        (!parts.is_empty()).then(|| format!("{{{}}}", parts.join(", ")).into_text())
     }
 
     fn markua_link(&self, attr: &Attr, inner: Doc, target: &Target) -> Doc {
@@ -305,13 +306,13 @@ impl W<'_> {
             (0, find_target(self).map(Some))
         };
         let label: Text = match known {
-            Some(Some(0)) => Text::new(text),
-            Some(Some(number)) => format!("{text}{number}").into(),
+            Some(Some(0)) => text_from(text),
+            Some(Some(number)) => format!("{text}{number}").into_text(),
             Some(None) => {
                 let number = self.next_free_number();
                 self.ref_targets.push((normalized, key.clone(), number));
                 self.ref_target_index.push(target_hash);
-                number.to_string().into()
+                number.to_string().into_text()
             }
             None if text_label => {
                 self.ref_labels.push(normalized.clone());
@@ -324,7 +325,7 @@ impl W<'_> {
                 }
                 self.ref_targets.push((normalized, key.clone(), 0));
                 self.ref_target_index.push(target_hash);
-                Text::new(text)
+                text_from(text)
             }
             // Numbered labels stay out of `ref_labels`, but `ref_targets`
             // remembers the assigned number so a later block reuses `textN`.
@@ -332,7 +333,7 @@ impl W<'_> {
                 let number = self.next_free_number();
                 self.ref_targets.push((normalized, key.clone(), number));
                 self.ref_target_index.push(target_hash);
-                number.to_string().into()
+                number.to_string().into_text()
             }
         };
         self.refs.push(LinkRef {

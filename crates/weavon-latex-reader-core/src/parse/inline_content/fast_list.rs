@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a, 'c> Parser<'a, 'c> {
     pub(super) fn fast_list(&mut self, name: &str, blocks: &mut Vec<Block>) -> R<bool> {
@@ -115,7 +116,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 )
             }
         } else if items.is_empty() {
-            Block::div(Attr::new("", vec![Text::new(name)], vec![]), lead)
+            Block::div(Attr::new("", vec![text_from(name)], vec![]), lead)
         } else if name == "itemize" {
             Block::BulletList(items)
         } else {
@@ -326,7 +327,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 .get(scan + 1)
                 .is_some_and(|t| t.tag() == KindTag::Open)
         {
-            let def_name = Text::new(def_name);
+            let def_name = text_from(def_name);
             let body_start = scan + 2;
             let mut idx = body_start;
             let mut nesting = 0usize;
@@ -404,7 +405,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 }
             };
             if self.context.records_info() {
-                let raw = Text::new(&self.input[start..suffix_end]);
+                let raw = text_from(&self.input[start..suffix_end]);
                 let (line, column) = self.offset_line_column(next.span.byte_start());
                 self.context.report(LogMessage::SkippedContent(
                     raw,

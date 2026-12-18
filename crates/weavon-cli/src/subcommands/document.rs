@@ -8,6 +8,7 @@ use weavon::ast::Pandoc;
 use weavon::crossref::{CrossrefOptions, chapters_from_meta, resolve_crossrefs};
 use weavon::include::{IncludeOptions, expand_includes};
 use weavon::rag::{clean_ast_for_llm, resolve_relative_urls};
+use weavon::shared::IntoText;
 use weavon::{
     CompatMode, Context, Error, Extension, Extensions, FormatId, FormatSpec, Reader, ReaderOptions,
     Result, SniffedFormat, Source, SourceMap, Sources, formats,
@@ -119,8 +120,8 @@ pub(super) fn load_bytes(
         Reader::Text(reader) => {
             let content = decode(name, bytes, context)?;
             let sources = Sources(vec![Source {
-                name: name.into(),
-                text: content.as_str().into(),
+                name: name.into_text(),
+                text: content.as_str().into_text(),
             }]);
             text = Some(content);
             if context.source_map().is_empty() {

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn tabular_environment(&mut self, name: &str, blocks: &mut Vec<Block>) -> R<()> {
@@ -9,7 +10,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             self.skip_spaces();
             if !self.peek_raw().is_some_and(|tok| tok.kind() == Kind::Open) {
                 return Err(Stop::Unexpected(
-                    "Expected table column specification".into(),
+                    "Expected table column specification".into_text(),
                 ));
             }
         }
@@ -56,7 +57,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             ..Attr::default()
         };
         if let Some(placement) = placement {
-            attr.attributes.push(("latex-placement".into(), placement));
+            attr.attributes
+                .push(("latex-placement".into_text(), placement));
         }
         let caption = match float.caption {
             Some((short, long)) => Caption {
@@ -115,7 +117,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             *count += floats;
             let count = *count;
             self.section_numbers
-                .push((label.into(), theorem::numbered(chapter, count)));
+                .push((label.into_text(), theorem::numbered(chapter, count)));
         }
     }
 
@@ -203,7 +205,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     cells.push(Cell {
                         content: vec![Block::Para(vec![Inline::Math(
                             MathType::InlineMath,
-                            text.trim().into(),
+                            text.trim().into_text(),
                         )])],
                         ..Cell::default()
                     });
@@ -220,7 +222,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             rows.push(cells);
         }
         if rows.iter().any(|cells| cells.len() > columns) {
-            return Err(Stop::Unexpected(Text::from(
+            return Err(Stop::Unexpected(text_from(
                 "a row has more cells than the table has columns",
             )));
         }

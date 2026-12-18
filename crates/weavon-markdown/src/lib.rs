@@ -12,6 +12,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::IntoText;
 mod block;
 #[cfg(test)]
 mod cache_tests;
@@ -68,8 +69,8 @@ pub fn reader(format: &str) -> Option<Reader> {
         move |sources: &Sources, options: &ReaderOptions, context: &mut Context| {
             if deprecated {
                 context.report(LogMessage::Deprecated(
-                    "markdown_github".into(),
-                    "Use gfm instead.".into(),
+                    "markdown_github".into_text(),
+                    "Use gfm instead.".into_text(),
                 ));
             }
             read_sources(sources, options, context)

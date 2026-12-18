@@ -8,8 +8,9 @@
 
 use weavon::ast::Pandoc;
 use weavon::{Context, Output, ReaderOptions, Result, WriterOptions};
+
 #[cfg(feature = "lua")]
-use weavon::{Host, LogMessage, NativeHost};
+use weavon::{Host, LogMessage, NativeHost, shared::IntoText};
 
 use crate::settings::Settings;
 
@@ -38,12 +39,12 @@ fn request_headers(settings: &Settings) -> Vec<(weavon::ast::Text, weavon::ast::
         .request_headers
         .iter()
         .filter(|(name, _)| seen.insert(name.as_str()))
-        .map(|(name, value)| (name.as_str().into(), value.as_str().into()))
+        .map(|(name, value)| (name.as_str().into_text(), value.as_str().into_text()))
         .collect();
     if !seen.contains("User-Agent") {
         headers.push((
-            "User-Agent".into(),
-            weavon_data::concat2("pandoc/", weavon::PANDOC_VERSION).into(),
+            "User-Agent".into_text(),
+            weavon_data::concat2("pandoc/", weavon::PANDOC_VERSION).into_text(),
         ));
     }
     headers
@@ -114,31 +115,31 @@ fn environment(
     }
     // Standard input is the input file `-`.
     environment.input_files = if context.state.input_files.is_empty() {
-        vec!["-".into()]
+        vec!["-".into_text()]
     } else if native_sandbox {
         context
             .state
             .input_files
             .iter()
-            .map(|path| sandbox_basename(path).into())
+            .map(|path| sandbox_basename(path).into_text())
             .collect()
     } else {
         context.state.input_files.clone()
     };
     environment.output_file = settings.output_file.as_deref().map(|path| {
         if native_sandbox {
-            sandbox_basename(path).into()
+            sandbox_basename(path).into_text()
         } else {
-            path.into()
+            path.into_text()
         }
     });
     environment.resource_path = if native_sandbox {
-        vec![".".into()]
+        vec![".".into_text()]
     } else {
         settings
             .resource_path
             .iter()
-            .map(|s| s.as_str().into())
+            .map(|s| s.as_str().into_text())
             .collect()
     };
     // A user data folder that the command line does not name counts only
@@ -151,17 +152,17 @@ fn environment(
                 NativeHost.path_kind(data_dir, true),
                 Ok(weavon::PathKind::Directory)
             )
-            .then(|| data_dir.into())
+            .then(|| data_dir.into_text())
         })
     };
     environment.request_headers = request_headers(settings);
     environment.trace = settings.trace;
-    environment.verbosity = settings.verbosity.label().into();
+    environment.verbosity = settings.verbosity.label().into_text();
     environment.reader_options = options.reader.clone();
     environment.writer_options = options.writer.clone();
     if native_sandbox {
         if let Some(ref_doc) = environment.writer_options.reference_doc.take() {
-            environment.writer_options.reference_doc = Some(sandbox_basename(&ref_doc).into());
+            environment.writer_options.reference_doc = Some(sandbox_basename(&ref_doc).into_text());
         }
         if !settings.variables.iter().any(|(k, _)| k == "curdir") {
             environment.writer_options.variables.0.remove("curdir");
@@ -360,7 +361,10 @@ pub(crate) fn run(
             &context.state.data_dirs,
         ),
     };
-    crate::filter::report_progress(context, LogMessage::RunningFilter(label.as_str().into()));
+    crate::filter::report_progress(
+        context,
+        LogMessage::RunningFilter(label.as_str().into_text()),
+    );
     let started = std::time::Instant::now();
     let mut environment = environment(format, settings, data_dir, options, context);
     environment.loader_guard = trusted.as_ref().map(|(_, guard)| guard.clone());
@@ -374,8 +378,8 @@ pub(crate) fn run(
             InitFailure::Refused(message) => message,
         };
         weavon::Error::Filter {
-            filter: label.as_str().into(),
-            message: message.into(),
+            filter: label.as_str().into_text(),
+            message: message.into_text(),
         }
     })?;
     let sandboxed = environment.mode == weavon_lua::Mode::Sandboxed;
@@ -394,7 +398,7 @@ pub(crate) fn run(
     let milliseconds = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     crate::filter::report_progress(
         context,
-        LogMessage::FilterCompleted(label.into(), milliseconds),
+        LogMessage::FilterCompleted(label.into_text(), milliseconds),
     );
     Ok(())
 }
@@ -530,7 +534,7 @@ pub(crate) fn load_custom(
             InitFailure::Read(path, error) => {
                 weavon::error::io_error(&path, "withBinaryFile", &error)
             }
-            InitFailure::Refused(message) => weavon::Error::Lua(message.into()),
+            InitFailure::Refused(message) => weavon::Error::Lua(message.into_text()),
         })?;
     let sandboxed = environment.mode == weavon_lua::Mode::Sandboxed;
     let guarded = settings.native.guards(path);
@@ -657,7 +661,7 @@ pub(crate) fn interpreter(program: &str, args: &[String]) -> Result<()> {
         .map_err(|error| crate::io_err_fmt(format_args!("<stdin>: {error}")))?;
         if bytes.len() > max_bytes {
             return Err(weavon::Error::Lua(
-                format!("cannot read stdin: the file is larger than {max_bytes} bytes").into(),
+                format!("cannot read stdin: the file is larger than {max_bytes} bytes").into_text(),
             ));
         }
         Some(("stdin".to_owned(), bytes))
@@ -671,7 +675,7 @@ pub(crate) fn interpreter(program: &str, args: &[String]) -> Result<()> {
         .map(|(name, source)| weavon_lua::LuaFilter { path: name, source });
     let settings = Settings::default();
     let data_dir = crate::default_user_data_dir();
-    context.state.user_data_dir = Some(data_dir.as_str().into());
+    context.state.user_data_dir = Some(data_dir.as_str().into_text());
     context.state.data_dirs = crate::pandoc_data_dirs()
         .into_iter()
         .map(Into::into)

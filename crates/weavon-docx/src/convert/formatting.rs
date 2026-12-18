@@ -1,4 +1,5 @@
 use std::ops::Range;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::{Attr, Inline, Target, Text};
 
@@ -251,7 +252,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             wrap_with!(Inline::SmallCaps);
         }
         if props.is_on(RunFlag::Highlight) {
-            wrap_with!(|v| Inline::span(Attr::new("", vec!["mark".into()], vec![]), v));
+            wrap_with!(|v| Inline::span(Attr::new("", vec!["mark".into_text()], vec![]), v));
         }
         if props.is_on(RunFlag::Bold) {
             wrap_with!(Inline::Strong);
@@ -267,7 +268,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                 Attr::new(
                     "",
                     vec![],
-                    vec![("custom-style".into(), weavon_ast::Text::new(style_name))],
+                    vec![("custom-style".into_text(), text_from(style_name))],
                 ),
                 v,
             ));
@@ -354,7 +355,7 @@ fn finish_code_run(props: &RunProps, text: Text, trailing: Vec<Inline>, out: &mu
     }
     if highlight {
         res = vec![Inline::span(
-            Attr::new("", vec!["mark".into()], vec![]),
+            Attr::new("", vec!["mark".into_text()], vec![]),
             res,
         )];
     }
@@ -391,7 +392,7 @@ pub(super) fn tokenize_plain_inlines(text: &str) -> Vec<Inline> {
         if idx > 0 {
             out.push(Inline::Space);
         }
-        out.push(Inline::Str(weavon_ast::Text::new(word)));
+        out.push(Inline::Str(text_from(word)));
     }
     out
 }
@@ -435,7 +436,7 @@ pub(super) fn push_text_tokens(text: &str, out: &mut Vec<Inline>, floor: usize) 
                     prev.push_str(word);
                 }
             } else {
-                out.push(Inline::Str(Text::from(word)));
+                out.push(Inline::Str(text_from(word)));
             }
             // Fast path: single ASCII space between two non-whitespace words.
             if i + 1 < len && bytes[i] == b' ' && bytes[i + 1] > b' ' {
@@ -850,7 +851,7 @@ fn rewrap_formatted(tag: FmtTag, inner: Vec<Inline>) -> Inline {
         FmtTag::SmallCaps => Inline::SmallCaps(inner),
         FmtTag::Superscript => Inline::Superscript(inner),
         FmtTag::Subscript => Inline::Subscript(inner),
-        FmtTag::Mark => Inline::span(Attr::new("", vec!["mark".into()], vec![]), inner),
+        FmtTag::Mark => Inline::span(Attr::new("", vec!["mark".into_text()], vec![]), inner),
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// The kind of a list, for the separator between two adjacent lists.
 #[derive(PartialEq, Eq, Clone, Copy)]
@@ -52,7 +53,7 @@ fn to_roman(mut number: i64) -> Text {
     match number {
         0 => return Text::default(),
         1..4000 => {}
-        _ => return Text::from("?"),
+        _ => return text_from("?"),
     }
     for &(value, digits) in TABLE {
         while number >= value {
@@ -74,12 +75,12 @@ fn alpha_number(start: i64, number: i64) -> i64 {
 
 fn to_alpha(number: i64) -> Text {
     if number < 1 {
-        return Text::from("a");
+        return text_from("a");
     }
     // Pandoc counts from `z` back to `a`: 27 is `a` again.
     let index = (number - 1) % 26;
     let mut buf = [0u8; 4];
-    Text::new(char::from(b'a' + u8::try_from(index).unwrap_or(0)).encode_utf8(&mut buf))
+    text_from(char::from(b'a' + u8::try_from(index).unwrap_or(0)).encode_utf8(&mut buf))
 }
 
 impl W<'_> {

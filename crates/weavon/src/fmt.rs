@@ -10,6 +10,7 @@
 //! compares the document tree with the tree of the input. When the trees
 //! are not equivalent, it gives an error and no output.
 
+use weavon_core::shared::IntoText;
 mod tables;
 
 use weavon_ast::callout::{Callout, CalloutCollapse};
@@ -218,11 +219,14 @@ fn preserve_empty_spans(doc: &mut Pandoc) {
             for node in std::mem::take(inlines) {
                 match node {
                     Inline::Span(b) if b.0.is_empty() => {
-                        out.push(Inline::raw_inline(Format::new("markdown"), "<span>".into()));
+                        out.push(Inline::raw_inline(
+                            Format::new("markdown"),
+                            "<span>".into_text(),
+                        ));
                         out.extend(b.1);
                         out.push(Inline::raw_inline(
                             Format::new("markdown"),
-                            "</span>".into(),
+                            "</span>".into_text(),
                         ));
                     }
                     other => out.push(other),
@@ -251,7 +255,7 @@ fn restore_citation_spaces(doc: &mut Pandoc) {
                             out.push(Inline::Space);
                         }
                         if !part.is_empty() {
-                            out.push(Inline::Str(part.into()));
+                            out.push(Inline::Str(part.into_text()));
                         }
                     }
                 }
@@ -289,7 +293,7 @@ fn fence_plain_code_blocks(doc: &mut Pandoc) {
         } else {
             format!("{}\n{}\n{}", fence, body, fence)
         };
-        *block = Block::raw_block(Format::new("markdown"), fenced.into());
+        *block = Block::raw_block(Format::new("markdown"), fenced.into_text());
     });
 }
 
@@ -357,7 +361,7 @@ fn preserve_example_lists(
             }
         }
         let joined = rendered_items.join(if tight { "\n" } else { "\n\n" });
-        *block = Block::raw_block(Format::new("markdown"), joined.into());
+        *block = Block::raw_block(Format::new("markdown"), joined.into_text());
     });
     failure.map_or(Ok(()), Err)
 }
@@ -414,7 +418,7 @@ fn preserve_callouts(
                 }
             }
         }
-        *block = Block::raw_block(Format::new("markdown"), out.into());
+        *block = Block::raw_block(Format::new("markdown"), out.into_text());
     });
     failure.map_or(Ok(()), Err)
 }
@@ -428,7 +432,7 @@ fn separate_adjacent_raw_blocks(blocks: &mut [Block]) {
             Block::RawBlock(b) if next_is_tight && !b.1.ends_with('\n') => {
                 let mut text = b.1.to_string();
                 text.push('\n');
-                b.1 = text.into();
+                b.1 = text.into_text();
             }
             Block::BlockQuote(inner) => separate_adjacent_raw_blocks(inner),
             Block::Div(div) => separate_adjacent_raw_blocks(&mut div.1),
@@ -557,7 +561,7 @@ fn fence_raw_blocks(
                 }
                 let fence = "`".repeat(ticks);
                 let fenced = format!("{fence}{{={format}}}\n{text}\n{fence}");
-                *block = Block::raw_block(Format::new("markdown"), fenced.into());
+                *block = Block::raw_block(Format::new("markdown"), fenced.into_text());
             }
             Err(error) => *failure = Some(error),
         }

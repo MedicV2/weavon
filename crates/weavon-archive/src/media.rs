@@ -2,6 +2,7 @@
 //! MIME detection, image dimension sniffing, and Base64 encoding/decoding.
 
 use weavon_ast::Text;
+use weavon_core::shared::{IntoText, text_from};
 
 /// Computes the lowercase hexadecimal SHA-1 digest of `bytes` (FIPS 180-4).
 pub fn sha1_hex(bytes: &[u8]) -> String {
@@ -114,7 +115,7 @@ pub fn sanitize_media_path(path: &str, contents: &[u8]) -> Text {
 /// Returns the original safe path or a content hash with a filename extension.
 pub fn media_key(path: &str, mime: Option<&str>, contents: &[u8]) -> Text {
     if is_safe_media_path(path) && !path.contains('%') {
-        return Text::from(path);
+        return text_from(path);
     }
     let extension = safe_extension(path).or_else(|| mime.and_then(extension_for_mime));
     hash_with_extension(contents, extension)
@@ -128,8 +129,8 @@ pub fn hashed_media_path(path: &str, contents: &[u8]) -> Text {
 fn hash_with_extension(contents: &[u8], extension: Option<&str>) -> Text {
     let digest = sha1_hex(contents);
     match extension {
-        Some(ext) => format!("{digest}.{ext}").into(),
-        None => digest.into(),
+        Some(ext) => format!("{digest}.{ext}").into_text(),
+        None => digest.into_text(),
     }
 }
 

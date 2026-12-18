@@ -2,6 +2,7 @@
 //! and the inline clean-up.
 
 use weavon_ast::{Attr, Inline};
+use weavon_core::shared::IntoText;
 
 use super::content::TextRun;
 use super::encoding::pdf_doc;
@@ -303,7 +304,7 @@ fn styled(out: &mut Vec<Inline>, style: Style, text: &str) {
         out.push(Inline::Space);
     }
     if style.monospace {
-        let code = Inline::code(Attr::default(), core.into());
+        let code = Inline::code(Attr::default(), core.into_text());
         if style.superscript {
             out.push(Inline::Superscript(vec![code]));
         } else {

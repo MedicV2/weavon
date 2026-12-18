@@ -2,6 +2,7 @@
 //! writer, reads the document, changes it and writes it.
 
 use super::*;
+use weavon::shared::IntoText;
 
 mod read;
 mod transform;
@@ -402,7 +403,7 @@ fn resolve_formats<'a>(
     if mode.is_native() && settings.native.pdf_check.is_some() && !pdf_output {
         return Err(Error::Option(
             "--pdf-check requires either PDF output (-o FILE.pdf or -t pdf) or a single .pdf input file."
-                .into(),
+                .into_text(),
         ));
     }
     let default_embedded_pdf = pdf_output
@@ -464,7 +465,7 @@ fn resolve_formats<'a>(
     if context.state.source_url.is_none()
         && let Some(first_url) = inputs.first().filter(|p| is_http_url(p))
     {
-        context.state.source_url = Some(first_url.as_str().into());
+        context.state.source_url = Some(first_url.as_str().into_text());
     }
     let to = settings
         .to
@@ -499,7 +500,7 @@ fn resolve_formats<'a>(
                     " is not compatible with output format ",
                     &base,
                 )
-                .into(),
+                .into_text(),
             ));
         }
         (format_spec("latex")?, None)
@@ -591,7 +592,10 @@ fn prepare_writer(
             _ => None,
         };
         if let Some(message) = replacement {
-            context.report(LogMessage::Deprecated(to_spec.name.clone(), message.into()));
+            context.report(LogMessage::Deprecated(
+                to_spec.name.clone(),
+                message.into_text(),
+            ));
         }
         (
             OutputWriter::Builtin(writer),
@@ -742,7 +746,7 @@ fn configure_run(
     if mode.is_native()
         && let Some(fallback) = &settings.native.pdf_fallback
     {
-        context.set_trusted_pdf_fallback(Some(fallback.as_str().into()));
+        context.set_trusted_pdf_fallback(Some(fallback.as_str().into_text()));
     }
     if let Some(loss) = loss {
         // The readers record the source span of each node, so that each

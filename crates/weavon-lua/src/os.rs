@@ -12,6 +12,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::process::{Command, Stdio};
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::{SortCold as _, Text};
 use weavon_core::{ProcessOutput, ProcessRequest, StartGuard};
@@ -220,10 +221,11 @@ impl Os {
                     let value = variables
                         .iter()
                         .find(|(name, _)| is_path(name))
-                        .map(|(_, value)| Text::from(value.as_str()));
-                    (Text::from("PATH"), value)
+                        .map(|(_, value)| text_from(value.as_str()));
+                    (text_from("PATH"), value)
                 });
-                let arguments: Vec<Text> = arguments.iter().map(|a| a.as_str().into()).collect();
+                let arguments: Vec<Text> =
+                    arguments.iter().map(|a| a.as_str().into_text()).collect();
                 let request = ProcessRequest {
                     program,
                     arguments: &arguments,

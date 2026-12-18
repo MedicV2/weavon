@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl Inl<'_, '_> {
     pub fn code_closer(&mut self, after: usize, n: usize) -> Option<usize> {
@@ -312,7 +313,7 @@ impl Inl<'_, '_> {
             let body = if trimmed.contains('\n') {
                 Text::new(trimmed.replace('\n', " "))
             } else {
-                Text::new(trimmed)
+                text_from(trimmed)
             };
             self.i = k + n;
             let attr = self.trailing_attr(Extension::InlineCodeAttributes);

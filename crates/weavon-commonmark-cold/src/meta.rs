@@ -1,6 +1,7 @@
 //! Reads the YAML metadata block at the start of a document.
 
 use std::collections::BTreeMap;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::{Block, Inline, Meta, MetaValue};
 use weavon_yaml::{Entrance, Limits, Node, Value, YamlError};
@@ -112,7 +113,7 @@ fn map_value(
         if let Some(key) = key.scalar_text()
             && !key.ends_with('_')
         {
-            map.insert(weavon_ast::Text::new(key), meta_value(value, read, depth)?);
+            map.insert(text_from(key), meta_value(value, read, depth)?);
         }
     }
     Ok(map)
@@ -127,7 +128,7 @@ fn meta_value(node: &Node, read: ReadValue<'_>, depth: usize) -> weavon_core::Re
     Ok(
         match node
             .value()
-            .map_err(|e| weavon_core::Error::Parse(e.into()))?
+            .map_err(|e| weavon_core::Error::Parse(e.into_text()))?
         {
             Value::Null => MetaValue::MetaString(weavon_ast::Text::default()),
             Value::Bool(value) => MetaValue::MetaBool(value),
@@ -243,7 +244,7 @@ fn write_block(block: Block, depth: usize, out: &mut Vec<Inline>) {
         Block::DefinitionList(items) => {
             for (term, definitions) in items {
                 write_all(term, out);
-                push_join(out, Inline::Str(":".into()));
+                push_join(out, Inline::Str(":".into_text()));
                 push_join(out, Inline::Space);
                 for definition in definitions {
                     write_blocks(definition, depth, out);

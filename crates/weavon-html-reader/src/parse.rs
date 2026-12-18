@@ -9,6 +9,7 @@
 //! way, and a step budget stops input that needs more work than that.
 
 use std::collections::hash_map::Entry;
+use weavon_core::shared::text_from;
 
 use weavon_archive::mathml::mathml_to_tex;
 use weavon_archive::xml::{XmlBudget, XmlLimits, XmlOptions};
@@ -760,12 +761,12 @@ impl<'a> Parser<'a> {
         }
         self.pos = end;
         if self.has(Extension::RawHtml) {
-            Some(Text::new(&raw))
+            Some(text_from(&raw))
         } else {
             // Pandoc gives the position of the last token of the skipped part.
             let position = self.position(end.saturating_sub(1).max(start));
             self.logs
-                .push((start, LogMessage::SkippedContent(Text::new(&raw), position)));
+                .push((start, LogMessage::SkippedContent(text_from(&raw), position)));
             None
         }
     }

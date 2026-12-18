@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn measurement(&mut self, name: &str, out: &mut Inlines) -> R<()> {
@@ -405,9 +406,9 @@ fn append_measurement_unit(
         }
         let per = next(&mut tokens, "per");
         let power = if next(&mut tokens, "square") {
-            Some("2".into())
+            Some("2".into_text())
         } else if next(&mut tokens, "cubic") {
-            Some("3".into())
+            Some("3".into_text())
         } else if next(&mut tokens, "raisetothe") {
             Some(unit_power(&mut tokens, input, pool))
         } else {
@@ -441,9 +442,9 @@ fn append_measurement_unit(
         }
         let power = power.or_else(|| {
             if next(&mut tokens, "squared") {
-                Some("2".into())
+                Some("2".into_text())
             } else if next(&mut tokens, "cubed") {
-                Some("3".into())
+                Some("3".into_text())
             } else if next(&mut tokens, "tothe") {
                 Some(unit_power(&mut tokens, input, pool))
             } else {
@@ -457,7 +458,7 @@ fn append_measurement_unit(
         }
         out.push_str(&unit);
         let inverse = per && !first && !per_symbol;
-        if let Some(power) = power.or_else(|| inverse.then(|| Text::new("1"))) {
+        if let Some(power) = power.or_else(|| inverse.then(|| text_from("1"))) {
             let mut value =
                 Text::with_capacity(power.len() + usize::from(inverse) * '−'.len_utf8());
             if inverse {
@@ -480,7 +481,7 @@ fn unit_power<'a>(
     if tokens.next_if(|tok| tok.kind() == Kind::Open).is_none() {
         return tokens
             .next()
-            .map_or_else(Text::default, |tok| Text::new(tok.text(input, pool)));
+            .map_or_else(Text::default, |tok| text_from(tok.text(input, pool)));
     }
     let mut depth = 1usize;
     let mut power = Text::default();

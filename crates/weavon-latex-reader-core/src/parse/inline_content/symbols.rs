@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 pub fn letter_symbol(name: &str) -> Option<&'static str> {
     let bytes = name.as_bytes();
@@ -255,7 +256,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             }
         }
         text.truncate(text.trim_end().len().max(escaped_space_end));
-        Ok(weavon_ast::Text::new(text.trim_start()))
+        Ok(text_from(text.trim_start()))
     }
 
     pub fn accent(&mut self, accent: char, out: &mut Inlines) -> R<()> {

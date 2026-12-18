@@ -1,5 +1,6 @@
 //! Conversion errors and exit codes.
 
+use crate::shared::{IntoText, text_from};
 use std::fmt;
 
 use crate::FormatId;
@@ -12,7 +13,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 /// Returns the error of Pandoc for a failed file operation.
 pub fn io_error(path: &str, operation: &str, error: &std::io::Error) -> Error {
-    Error::Io(format!("{path}: {operation}: {}", io_detail(error)).into())
+    Error::Io(format!("{path}: {operation}: {}", io_detail(error)).into_text())
 }
 
 /// Returns the GHC text of an I/O error: the kind and the system message.
@@ -236,7 +237,7 @@ impl Error {
     /// GHC prints `pandoc: `, the message and the call stack of the
     /// exception, and exits with code 1.
     pub fn uncaught(message: &str, origin: Uncaught) -> Error {
-        Error::Fatal(weavon_data::concat3("pandoc: ", message, origin.call_stack()).into())
+        Error::Fatal(weavon_data::concat3("pandoc: ", message, origin.call_stack()).into_text())
     }
 
     /// Returns the error of a step in which Pandoc does not catch a failed
@@ -453,7 +454,7 @@ impl std::error::Error for Error {}
 #[cold]
 #[inline(never)]
 pub fn app_err(msg: &str) -> Error {
-    Error::App(Text::from(msg))
+    Error::App(text_from(msg))
 }
 
 /// Returns an [`Error::App`] with a formatted message.

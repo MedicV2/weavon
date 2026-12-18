@@ -30,7 +30,9 @@ impl Fonts {
         let css_len = self.css_stack(font).map_or(0, |pair| pair.css_len);
         let (stack, order) = self.stack_for(font, false);
         let mut chars: Vec<char> = run.chars().filter(|&c| is_han_run_char(c)).collect();
-        chars.sort_unstable();
+        if !chars.is_sorted() {
+            chars.sort_cold();
+        }
         chars.dedup();
         let mut default_pos: Option<usize> = None;
         let mut one_face = true;

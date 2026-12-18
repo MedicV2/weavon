@@ -4,6 +4,7 @@
 //! <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 
 use std::path::Path;
+use weavon::shared::IntoText;
 
 use weavon::{CompatMode, Error, did_you_mean, formats, supported_extensions_for_mode};
 
@@ -66,7 +67,7 @@ pub fn native_io_error(path: &str, error: &std::io::Error) -> Error {
         ErrorKind::IsADirectory => format!("error: cannot read {path}: is a directory"),
         _ => format!("error: cannot read {path}: {error}"),
     };
-    Error::Io(msg.into())
+    Error::Io(msg.into_text())
 }
 
 /// Formats an I/O error according to the active compatibility mode: native mode

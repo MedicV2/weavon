@@ -1,5 +1,6 @@
 //! `weavon help [COMMAND | --all]` in native mode.
 
+use weavon::shared::IntoText;
 use weavon::{Error, Result};
 
 use crate::cold_text::{LOCAL_CONVERT_HELP, local};
@@ -49,6 +50,6 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
         .map(|near| weavon_data::concat3("\nhint: did you mean 'weavon help ", near, "'?"))
         .unwrap_or_else(|| "\nhint: run 'weavon --help' to list available commands".to_owned());
     Err(Error::Option(
-        weavon_data::concat4("error: unknown command '", topic, "'", &hint).into(),
+        weavon_data::concat4("error: unknown command '", topic, "'", &hint).into_text(),
     ))
 }

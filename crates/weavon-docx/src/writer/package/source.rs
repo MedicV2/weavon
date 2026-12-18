@@ -3,13 +3,15 @@ use std::fmt::Write;
 use std::ops::Range;
 use std::sync::Arc;
 use weavon_ast::SortCold as _;
+use weavon_core::shared::IntoText;
 
+use crate::Result;
 use weavon_archive::media::is_safe_media_path;
 use weavon_archive::opc::{Relationship, parse_relationships, rels_part_for, resolve_target};
 use weavon_archive::xml::{QName, XmlDoc, XmlElement, XmlNode, decode_utf8, escape_xml_attr};
 use weavon_archive::zip::ArchiveWriter;
 use weavon_ast::Meta;
-use weavon_core::{Context, Error, OfficeShadow, Result, SourcePackage};
+use weavon_core::{Context, Error, OfficeShadow, SourcePackage};
 
 use super::{
     DECL, DOC, NUMBERING, Reference, Renderer, STYLES, TYPES, W, content_type, is_kind,
@@ -584,7 +586,7 @@ impl PackageUpdate<'_> {
                 .iter_mut()
                 .filter(|rel| is_kind(rel, "image") && !rel.external)
             {
-                rel.target = weavon_data::concat2("/word/", &(rel.target)).into();
+                rel.target = weavon_data::concat2("/word/", &(rel.target)).into_text();
             }
         }
         if additions.is_empty() {
@@ -640,9 +642,9 @@ impl PackageUpdate<'_> {
                         .max()
                         .map_or(1, |id| id.saturating_add(1));
                     let rel = Relationship {
-                        id: format!("rId{next_id}").into(),
-                        kind: CORE_REL_KIND.into(),
-                        target: core.to_owned().into(),
+                        id: format!("rId{next_id}").into_text(),
+                        kind: CORE_REL_KIND.into_text(),
+                        target: core.to_owned().into_text(),
                         external: false,
                     };
                     let xml = relationships(self.budget, [&rel], |_| false)?;
@@ -666,9 +668,9 @@ impl PackageUpdate<'_> {
         let (original, root) = match (self.package.get(TYPES), source_types) {
             (Some(original), Some(types)) => (original, types),
             _ => {
-                return Err(Error::Parse(
-                    "The DOCX content types part is missing.".into(),
-                ));
+                return Err(
+                    Error::Parse("The DOCX content types part is missing.".into_text()).into(),
+                );
             }
         };
         self.set(TYPES.into(), append_children(original, &root.root, &types)?);
@@ -716,7 +718,7 @@ fn update_core_properties(
             if desired.is_empty() {
                 Vec::new()
             } else {
-                vec![XmlNode::Text(desired.clone().into())]
+                vec![XmlNode::Text(desired.clone().into_text())]
             }
         };
         if let Some(existing) = core_child_mut(&mut doc.root, ns_uri, local) {
@@ -749,7 +751,7 @@ fn update_core_properties(
                 name: QName {
                     ns: Some(Arc::from(ns_uri)),
                     prefix,
-                    local: local.into(),
+                    local: local.into_text(),
                 },
                 attrs: Vec::new(),
                 ns_decls: child_ns_decls,
@@ -762,7 +764,7 @@ fn update_core_properties(
         return Ok(None);
     }
     if let Some(modified) = core_child_mut(&mut doc.root, DCTERMS_NS, "modified") {
-        modified.children = vec![XmlNode::Text(metadata::iso_time(stamp).into())];
+        modified.children = vec![XmlNode::Text(metadata::iso_time(stamp).into_text())];
     }
     let mut out = String::from(DECL);
     doc.root.write_to(&mut out);
@@ -818,9 +820,7 @@ pub(in crate::writer) fn write_source(
     if let Some(bytes) = &shadow.archive {
         context.check_deadline()?;
         if shadow.package.entries.len() > context.limits.max_archive_entries {
-            return Err(crate::writer::parse_err(
-                "DOCX archive entry limit exceeded.",
-            ));
+            return Err(crate::writer::parse_err("DOCX archive entry limit exceeded.").into());
         }
         let limit = to_usize(context.limits.max_archive_size);
         if bytes.len() > limit
@@ -855,9 +855,7 @@ fn write_package(
         .enumerate()
     {
         if index >= context.limits.max_archive_entries {
-            return Err(crate::writer::parse_err(
-                "DOCX archive entry limit exceeded.",
-            ));
+            return Err(crate::writer::parse_err("DOCX archive entry limit exceeded.").into());
         }
         writer
             .write_deflated_checked(name, bytes, Some(stamp), || context.check_deadline())?

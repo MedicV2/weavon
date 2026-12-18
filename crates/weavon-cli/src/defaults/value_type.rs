@@ -1,6 +1,7 @@
 //! The value types of the defaults keys and the decoder of a value by its type.
 
 use super::*;
+use weavon::shared::IntoText;
 
 /// An enumerated string value of a defaults key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -263,13 +264,13 @@ pub(super) fn meta_value(node: &Node) -> MetaValue {
         Kind::Mapping(entries) => {
             let mut map = std::collections::BTreeMap::new();
             for (k, v) in entries {
-                map.insert(key_text(k).into(), meta_value(v));
+                map.insert(key_text(k).into_text(), meta_value(v));
             }
             MetaValue::MetaMap(map)
         }
         Kind::Scalar { .. } => match node.as_bool() {
             Some(b) => MetaValue::MetaBool(b),
-            None => MetaValue::MetaString(node.text_form().unwrap_or_default().into()),
+            None => MetaValue::MetaString(node.text_form().unwrap_or_default().into_text()),
         },
     }
 }

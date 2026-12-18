@@ -1,6 +1,7 @@
 //! The dependency hash that tells if the output of a book or a batch is current.
 
 use super::*;
+use weavon::shared::IntoText;
 
 fn hash_dep_path(builder: CacheKeyBuilder, label: &str, path: &str) -> CacheKeyBuilder {
     let builder = builder.field_str(label, path);
@@ -151,7 +152,7 @@ pub(super) fn build_dep_hash_for_batch(settings: &Settings) -> String {
 
 fn hash_meta_value(builder: CacheKeyBuilder, v: &MetaValue) -> CacheKeyBuilder {
     let mut map = BTreeMap::new();
-    map.insert("_".into(), v.clone());
+    map.insert("_".into_text(), v.clone());
     builder.field_str(
         "meta_v",
         &weavon::ast::json::to_json(&Pandoc {

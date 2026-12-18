@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 mod closer_scan;
 
@@ -451,7 +452,7 @@ impl Cold<'_> {
     ) -> Option<(usize, usize)> {
         let first = lines.first()?;
         let name = scan.name;
-        let key = |line: &Ln| (line.src_id(), line.text_start(), Text::new(name));
+        let key = |line: &Ln| (line.src_id(), line.text_start(), text_from(name));
         let cached = self
             .cold_state()
             .html_close
@@ -498,7 +499,7 @@ impl Cold<'_> {
                     let k = (
                         opener.src_id(),
                         opener.off.get() + open_pos,
-                        Text::new(name),
+                        text_from(name),
                     );
                     cs.html_close.insert(k, (value, rest));
                 }

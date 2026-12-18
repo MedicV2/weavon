@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 #[inline(always)]
 fn next_accepted(
@@ -231,7 +232,7 @@ impl<'s> Inl<'_, 's> {
         tables
             .borrow_mut()
             .patterns
-            .insert(Text::new(pat), (from, result));
+            .insert(text_from(pat), (from, result));
         result
     }
 }

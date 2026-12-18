@@ -1,6 +1,7 @@
 //! Small builders and views of inlines and blocks that two or more crates need.
 
-use weavon_ast::{Block, Inline, Text};
+use crate::shared::text_from;
+use weavon_ast::{Block, Inline};
 
 /// Returns the words of `text` as `Str` inlines with one `Space` between two words.
 /// Each Unicode white space character separates two words.
@@ -20,7 +21,7 @@ fn words<'a>(words: impl Iterator<Item = &'a str>) -> Vec<Inline> {
         if !out.is_empty() {
             out.push(Inline::Space);
         }
-        out.push(Inline::Str(Text::from(word)));
+        out.push(Inline::Str(text_from(word)));
     }
     out
 }

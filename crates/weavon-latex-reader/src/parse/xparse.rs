@@ -1,6 +1,7 @@
 //! LaTeX document command and environment signatures.
 
 use super::*;
+use weavon_core::shared::text_from;
 
 const MAX_ARGUMENTS: usize = 9;
 
@@ -13,10 +14,8 @@ trait TokenPatternExt {
 impl TokenPatternExt for TokenPattern {
     fn from_tok(tok: &Tok, input: &str, pool: &TextPool) -> Self {
         match tok.kind() {
-            Kind::Word => Self::Word(weavon_ast::Text::new(
-                tok.word(input, pool).unwrap_or_default(),
-            )),
-            Kind::Letters => Self::Letters(weavon_ast::Text::new(tok.text(input, pool))),
+            Kind::Word => Self::Word(text_from(tok.word(input, pool).unwrap_or_default())),
+            Kind::Letters => Self::Letters(text_from(tok.text(input, pool))),
             other => Self::Kind(other),
         }
     }

@@ -8,6 +8,7 @@
 //! encryption flag, the central sizes and the fields of the end record.
 
 use flate2::{Decompress, FlushDecompress, Status};
+use weavon_core::shared::IntoText;
 
 use super::directory::{Entry, addressable_name};
 use super::{
@@ -174,7 +175,7 @@ fn deflate_len(data: &[u8], limits: &ArchiveLimits) -> Result<usize, ArchiveErro
             .map_err(|error| corrupt("", error.to_string()))?;
         if inflater.total_out() > cap {
             return Err(ArchiveError::EntryTooLarge {
-                name: "".into(),
+                name: "".into_text(),
                 limit: cap,
             });
         }

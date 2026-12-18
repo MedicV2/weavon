@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
+use weavon_core::shared::IntoText;
 
 use weavon_core::{
     Error, Host, NativeHost, ProcessOutput, ProcessRequest, Result, StartGuard, Text,
@@ -61,7 +62,7 @@ impl<'a> Staging<'a> {
                 .map_or_else(
                     || {
                         if cfg!(unix) {
-                            "/tmp".into()
+                            "/tmp".into_text()
                         } else {
                             cwd.clone()
                         }
@@ -99,7 +100,7 @@ impl<'a> Staging<'a> {
         Path::new(&self.root)
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| Error::Pdf("The staging directory has an invalid name.".into()))
+            .ok_or_else(|| Error::Pdf("The staging directory has an invalid name.".into_text()))
     }
 
     pub(crate) fn write(&mut self, relative: &str, bytes: &[u8]) -> Result<()> {
@@ -130,7 +131,7 @@ impl Drop for Staging<'_> {
 
 pub(crate) fn join(dir: &str, path: &str) -> Text {
     if dir.is_empty() || path.starts_with('/') || Path::new(path).is_absolute() {
-        return path.into();
+        return path.into_text();
     }
     let sep = if dir.contains('\\') && !dir.contains('/') {
         "\\"

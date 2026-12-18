@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use weavon_core::shared::IntoText;
 
 use weavon_ast::SortCold as _;
 
@@ -408,9 +409,9 @@ fn rewrite_native_link(url: &mut Text, file: &str, chapters: &BTreeMap<String, S
     };
     if let Some(id) = id {
         *url = if fragment.is_empty() {
-            format!("#{id}").into()
+            format!("#{id}").into_text()
         } else {
-            format!("#{id}_{fragment}").into()
+            format!("#{id}_{fragment}").into_text()
         };
     }
 }

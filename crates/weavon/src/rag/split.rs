@@ -1,6 +1,7 @@
 //! Splits a block that is over the token limit into smaller parts.
 
 use weavon_ast::{Attr, Block, Table};
+use weavon_core::shared::IntoText;
 use weavon_core::{Context, Error, Result};
 
 use super::tokens::{TokenCounter, estimate_tokens, grapheme_clusters, grapheme_offsets};
@@ -153,7 +154,10 @@ pub(super) fn split_code(
     context: &mut Context,
 ) -> Result<Vec<String>> {
     let render_code = |body: &str, context: &mut Context| {
-        render(vec![Block::code_block(attr.clone(), body.into())], context)
+        render(
+            vec![Block::code_block(attr.clone(), body.into_text())],
+            context,
+        )
     };
     let mut parts = Vec::new();
     let mut lines: Vec<&str> = Vec::new();
@@ -386,7 +390,7 @@ fn split_oversized_table_group(
         *total_bytes = total_bytes.saturating_add(part.len());
         if *total_bytes > byte_limit {
             return Err(Error::App(
-                format!("The chunks exceed the output limit of {byte_limit} bytes.").into(),
+                format!("The chunks exceed the output limit of {byte_limit} bytes.").into_text(),
             ));
         }
         parts.push(part);

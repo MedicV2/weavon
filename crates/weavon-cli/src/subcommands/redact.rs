@@ -2,6 +2,8 @@
 
 #![forbid(unsafe_code)]
 
+use crate::CliResult;
+use weavon::shared::IntoText;
 mod docx;
 mod markup;
 mod verify;
@@ -233,7 +235,7 @@ fn redacted_bytes(
     spec: &FormatSpec,
     scrubs_metadata: bool,
     context: &mut Context,
-) -> Result<Vec<u8>> {
+) -> CliResult<Vec<u8>> {
     let mode = CompatMode::Native;
     Ok(if spec.name == FormatId::Pdf {
         if scrubs_metadata {
@@ -325,7 +327,7 @@ impl StagedOutput {
         self.path.as_deref().unwrap_or_else(|| Path::new(""))
     }
 
-    fn publish(&mut self, dest: &str) -> Result<()> {
+    fn publish(&mut self, dest: &str) -> CliResult<()> {
         let Some(temp) = self.path.as_ref() else {
             return Ok(());
         };
@@ -343,7 +345,7 @@ impl Drop for StagedOutput {
     }
 }
 
-fn write_staged_temp_file(dest: &str, bytes: &[u8]) -> Result<StagedOutput> {
+fn write_staged_temp_file(dest: &str, bytes: &[u8]) -> CliResult<StagedOutput> {
     let dest_path = Path::new(dest);
     let parent = dest_path
         .parent()
@@ -376,12 +378,13 @@ fn write_staged_temp_file(dest: &str, bytes: &[u8]) -> Result<StagedOutput> {
                 return Ok(staged);
             }
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(err) => return Err(weavon::error::io_error(dest, "withFile", &err)),
+            Err(err) => return Err(weavon::error::io_error(dest, "withFile", &err).into()),
         }
     }
-    Err(crate::app_err(
-        "Could not create a unique temporary staging file for redact --verify.",
-    ))
+    Err(
+        crate::app_err("Could not create a unique temporary staging file for redact --verify.")
+            .into(),
+    )
 }
 
 fn write_metadata(
@@ -390,7 +393,7 @@ fn write_metadata(
     writer: &Writer,
     options: &WriterOptions,
     context: &mut Context,
-) -> Result<()> {
+) -> CliResult<()> {
     let blocks = match value {
         MetaValue::MetaMap(map) => {
             out.try_object(|out| {
@@ -465,7 +468,7 @@ fn load_images(doc: &mut Pandoc, input: &str, context: &mut Context) {
         if let Some(path) = url.strip_prefix("./")
             && context.media.get(path).is_some()
         {
-            *url = path.into();
+            *url = path.into_text();
             return;
         }
         if crate::convert::is_http_url(url) {
@@ -489,13 +492,13 @@ fn load_images(doc: &mut Pandoc, input: &str, context: &mut Context) {
                 index += 1;
                 let name = format!("media/redacted-{index}.{ext}");
                 if context.media.get(&name).is_none() {
-                    break name.into();
+                    break name.into_text();
                 }
             };
             context.media.insert(
                 key.clone(),
                 MediaItem {
-                    mime_type: mime.into(),
+                    mime_type: mime.into_text(),
                     contents,
                 },
             );
@@ -557,7 +560,7 @@ fn embed_images(doc: &mut Pandoc, context: &Context) {
                 item.mime_type,
                 base64_encode(&item.contents)
             )
-            .into();
+            .into_text();
         }
     });
 }

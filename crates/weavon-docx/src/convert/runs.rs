@@ -1,8 +1,10 @@
 use std::borrow::Cow;
 use std::ops::Range;
+use weavon_core::shared::{IntoText, text_from};
 
+use crate::Result;
 use weavon_ast::{Attr, Inline, MathType, Text};
-use weavon_core::{Error, Result, TrackChanges};
+use weavon_core::{Error, TrackChanges};
 
 use super::parts::{NoteKind, PartScope, choose_alternate_content};
 use super::{ChangeInfo, Converter, ParaExtra};
@@ -68,8 +70,9 @@ impl<'a, 'b> Converter<'a, 'b> {
                     "DOCX nesting exceeded limit of {} levels",
                     self.context.limits.max_nesting_depth
                 )
-                .into(),
-            ));
+                .into_text(),
+            )
+            .into());
         }
         if self.in_expanded_note_or_comment() {
             self.charge_expanded_node()?;
@@ -81,7 +84,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                 KnownTag::R => self.parse_run(el, scope, mode, out, extra)?,
                 KnownTag::Hyperlink => self.parse_hyperlink(el, scope, mode, out, extra)?,
                 KnownTag::FldSimple => {
-                    let instr = Text::new(ns.w_attr(el, "instr").unwrap_or(""));
+                    let instr = text_from(ns.w_attr(el, "instr").unwrap_or(""));
                     let is_hl = instr.trim().to_ascii_uppercase().starts_with("HYPERLINK ");
                     out.push(RawInline::FldBegin);
                     out.push(RawInline::FldInstr(instr));
@@ -103,7 +106,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                             self.has_anchors = true;
                             self.anchor_count += 1;
                             out.push(RawInline::Inline(Inline::span(
-                                Attr::new(name, vec!["anchor".into()], vec![]),
+                                Attr::new(name, vec!["anchor".into_text()], vec![]),
                                 Vec::new(),
                             )));
                         }
@@ -193,12 +196,12 @@ impl<'a, 'b> Converter<'a, 'b> {
         };
         let target = match (base_url, anchor) {
             (Some(u), Some(a)) if !a.is_empty() => {
-                let mut out = Text::new(u);
+                let mut out = text_from(u);
                 out.push('#');
                 out.push_str(a);
                 out
             }
-            (Some(u), _) => Text::new(u),
+            (Some(u), _) => text_from(u),
             // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> keeps a link with an empty target when
             // the relationship is missing, and ignores the anchor.
             (None, _) if !native && rid.is_some() => Text::default(),
@@ -210,7 +213,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             }
             _ => Text::default(),
         };
-        let title = Text::new(ns.w_attr(el, "tooltip").unwrap_or(""));
+        let title = text_from(ns.w_attr(el, "tooltip").unwrap_or(""));
         let mut inner = Vec::with_capacity(1);
         let mode = RunMode { link: true, ..mode };
         self.parse_inline_children(el, scope, mode, &mut inner, extra)?;
@@ -542,13 +545,13 @@ impl<'a, 'b> Converter<'a, 'b> {
             },
             KnownTag::InstrText => {
                 let text = self.run_text(child)?;
-                out.push(RawInline::FldInstr(Text::new(text.as_ref())));
+                out.push(RawInline::FldInstr(text_from(text.as_ref())));
             }
             KnownTag::DelInstrText
                 if mode.deleted && self.options.track_changes != TrackChanges::AcceptChanges =>
             {
                 let text = self.run_text(child)?;
-                out.push(RawInline::FldInstr(Text::new(text.as_ref())));
+                out.push(RawInline::FldInstr(text_from(text.as_ref())));
             }
             KnownTag::FootnoteReference => {
                 if let Some(id) = ns.w_attr(child, "id") {
@@ -671,7 +674,7 @@ fn decode_pua_text(text: Cow<'_, str>, font: Option<&str>) -> Text {
             .chars()
             .any(|c| (0xF000..=0xF0FF).contains(&u32::from(c)))
     {
-        return Text::new(text.as_ref());
+        return text_from(text.as_ref());
     }
     let mut out = Text::with_capacity(text.len());
     for ch in text.chars() {
@@ -694,18 +697,18 @@ fn decode_pua_text(text: Cow<'_, str>, font: Option<&str>) -> Text {
 
 pub(super) fn parse_change_info(el: ElemRef<'_>, ns: &DocxNs) -> ChangeInfo {
     ChangeInfo {
-        author: weavon_ast::Text::new(ns.w_attr(el, "author").unwrap_or("")),
-        date: weavon_ast::Text::new(ns.w_attr(el, "date").unwrap_or("")),
+        author: text_from(ns.w_attr(el, "author").unwrap_or("")),
+        date: text_from(ns.w_attr(el, "date").unwrap_or("")),
     }
 }
 
 pub(super) fn make_change_span(class: &str, info: &ChangeInfo, inner: Vec<Inline>) -> Inline {
     let mut kvs = Vec::new();
     if !info.author.is_empty() {
-        kvs.push(("author".into(), info.author.clone()));
+        kvs.push(("author".into_text(), info.author.clone()));
     }
     if !info.date.is_empty() {
-        kvs.push(("date".into(), info.date.clone()));
+        kvs.push(("date".into_text(), info.date.clone()));
     }
-    Inline::span(Attr::new("", vec![class.into()], kvs), inner)
+    Inline::span(Attr::new("", vec![class.into_text()], kvs), inner)
 }

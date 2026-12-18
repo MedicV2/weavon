@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
+use weavon_core::shared::text_from;
 
 use weavon_ast::{Alignment, Text};
 
@@ -262,10 +263,10 @@ impl StyleSheet {
                 v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on")
             });
             if is_default && kind == "paragraph" && sheet.default_para_style.is_none() {
-                sheet.default_para_style = Some(Text::from(id));
+                sheet.default_para_style = Some(text_from(id));
             }
             sheet.styles.insert(
-                Text::from(id),
+                text_from(id),
                 StyleDef {
                     name: Arc::from(name),
                     based_on,
@@ -347,7 +348,7 @@ impl StyleSheet {
             for (idx, (style_id, def)) in walked.into_iter().rev().enumerate() {
                 let resolved = extend_resolved(style_id, def, parent.as_ref());
                 if idx >= skip_caching && cache.index.len() < self.entry_budget {
-                    cache.insert_cached(Text::from(style_id), resolved.clone());
+                    cache.insert_cached(text_from(style_id), resolved.clone());
                     parent = Some(resolved);
                 } else {
                     last_built = Some(resolved);
@@ -384,7 +385,7 @@ impl StyleSheet {
         }
         let resolved = build_resolved_from_chain(id, &chain);
         if cache.index.len() < self.entry_budget {
-            cache.insert_cached(Text::from(id), resolved);
+            cache.insert_cached(text_from(id), resolved);
             None
         } else {
             Some(resolved)
@@ -431,7 +432,7 @@ impl StyleSheet {
                     )
                 } else {
                     let names = if style_id.is_some() {
-                        StyleNames::from_vec(vec![Text::from(id)])
+                        StyleNames::from_vec(vec![text_from(id)])
                     } else {
                         StyleNames::new()
                     };
@@ -472,7 +473,7 @@ impl StyleSheet {
                     )
                 } else {
                     let names = if direct_style_id.is_some() {
-                        StyleNames::from_vec(vec![Text::from(id)])
+                        StyleNames::from_vec(vec![text_from(id)])
                     } else {
                         StyleNames::new()
                     };
@@ -562,7 +563,7 @@ impl StyleSheet {
                     out.style = Some(Arc::new(RunStyle {
                         style_id: Some(Arc::clone(&sid)),
                         style_name: Some(sid),
-                        style_names: StyleNames::from_vec(vec![Text::from(style_id)]),
+                        style_names: StyleNames::from_vec(vec![text_from(style_id)]),
                         ..RunStyle::default()
                     }));
                 }

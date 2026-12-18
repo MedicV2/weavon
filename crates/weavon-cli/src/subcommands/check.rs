@@ -1,7 +1,9 @@
 //! The rules of this command are in ADR 0001 rule 17 (docs/adr/0001-commands.md).
 
+use crate::CliResult;
 use weavon::audit::{LossReport, LossSeverity};
 use weavon::lint::render_lint_sarif;
+use weavon::shared::IntoText;
 use weavon::shield::{
     ScanStages, ShieldFinding, ShieldInput, ShieldOptions, ShieldSeverity, scan_with_stages,
 };
@@ -56,7 +58,7 @@ impl FailOn {
     pub(super) const WARNING: FailOn = FailOn(ERROR | WARNING);
     pub(super) const DROPPED: FailOn = FailOn(DROPPED);
 
-    pub(super) fn parse(command: &str, value: &str) -> Result<FailOn> {
+    pub(super) fn parse(command: &str, value: &str) -> CliResult<FailOn> {
         let never_alone = value == "never" || value.split(',').all(|item| item != "never");
         bits(&FAIL_ON, value)
             .filter(|_| never_alone)
@@ -65,7 +67,7 @@ impl FailOn {
                 crate::opt_err_fmt(format_args!(
                     "weavon {command}: unknown --fail-on value '{value}'. Give a comma list of error, warning, dropped, degraded and any, or never alone."
                 ))
-            })
+            }).map_err(Into::into)
     }
 
     fn fails(self, report: &Report) -> bool {
@@ -122,7 +124,7 @@ impl Report {
 }
 
 fn option_error(text: String) -> Error {
-    Error::Option(text.into())
+    Error::Option(text.into_text())
 }
 
 fn bits(table: &[(&str, u8)], value: &str) -> Option<u8> {
@@ -134,12 +136,12 @@ fn bits(table: &[(&str, u8)], value: &str) -> Option<u8> {
     })
 }
 
-fn parse_checks(value: &str) -> Result<u8> {
+fn parse_checks(value: &str) -> CliResult<u8> {
     bits(&CHECKS, value).ok_or_else(|| {
         option_error(format!(
             "weavon check: unknown --checks value '{value}'. Give a comma list of lint, audit, fonts, pdf and injection."
         ))
-    })
+    }).map_err(Into::into)
 }
 
 #[inline(never)]
@@ -188,9 +190,10 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         .split_once('=')
                         .or_else(|| raw.split_once(':'))
                         .map_or((raw.as_str(), "true"), |(k, v)| (k, v));
-                    settings
-                        .metadata
-                        .push((k.to_owned(), weavon::ast::MetaValue::MetaString(v.into())));
+                    settings.metadata.push((
+                        k.to_owned(),
+                        weavon::ast::MetaValue::MetaString(v.into_text()),
+                    ));
                 }
                 _ => return Err(args.unknown(&name)),
             },
@@ -339,7 +342,7 @@ pub(super) struct Conversion {
     pub(super) loss: Option<LossReport>,
 }
 
-pub(super) fn convert(mut settings: Settings, input: String) -> Result<Conversion> {
+pub(super) fn convert(mut settings: Settings, input: String) -> CliResult<Conversion> {
     settings.native.mode = CompatMode::Native;
     settings.output_file = Some("-".to_owned());
     settings.verbosity = Verbosity::Error;
@@ -366,10 +369,17 @@ pub(super) fn convert(mut settings: Settings, input: String) -> Result<Conversio
                 loss: wants_loss.then(|| loss.unwrap_or_default()),
             })
         })
-        .map_err(|error| Error::ShouldNeverHappen(format!("The check thread: {error}").into()))?;
+        .map_err(|error| {
+            Error::ShouldNeverHappen(format!("The check thread: {error}").into_text())
+        })?;
     thread
         .join()
-        .unwrap_or_else(|_| Err(Error::ShouldNeverHappen("The check thread stopped.".into())))
+        .unwrap_or_else(|_| {
+            Err(Error::ShouldNeverHappen(
+                "The check thread stopped.".into_text(),
+            ))
+        })
+        .map_err(Into::into)
 }
 
 #[cfg(test)]

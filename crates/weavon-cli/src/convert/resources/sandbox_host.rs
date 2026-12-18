@@ -2,6 +2,7 @@
 //! that the caller names.
 
 use super::*;
+use weavon::shared::IntoText;
 
 /// The host of `--sandbox`: it reads only the local files and command-line
 /// input URLs that the command line or a defaults file names, and only when
@@ -278,8 +279,8 @@ impl weavon::Host for SandboxHost {
             weavon::Host::fetch_with_idle(&mut self.inner, request, idle_timeout)
         } else {
             Err(Error::Http {
-                url: request.url.into(),
-                message: "network access is not available in sandbox mode".into(),
+                url: request.url.into_text(),
+                message: "network access is not available in sandbox mode".into_text(),
             })
         }
     }

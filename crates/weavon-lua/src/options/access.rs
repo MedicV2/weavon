@@ -45,11 +45,11 @@ fn reader_parts(cx: &Cx, value: &Value) -> Peek<Parts<ReaderOptions>> {
         return Err(mismatch("ReaderOptions userdata or table", value));
     };
     let mut options = ReaderOptions::default();
-    options.abbreviations = LIBRARY_DEFAULT_ABBREVIATIONS
-        .iter()
-        .map(|s| weavon_core::shared::text_from(s))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into();
+    let mut abbreviations = std::collections::BTreeSet::new();
+    for word in LIBRARY_DEFAULT_ABBREVIATIONS {
+        abbreviations.insert(weavon_core::shared::text_from(word));
+    }
+    options.abbreviations = abbreviations.into();
     from_table(cx, table, (options, None), set_reader)
 }
 

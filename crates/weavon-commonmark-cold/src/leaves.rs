@@ -1,6 +1,7 @@
 //! Cold pipe-table, HTML-block, and trailing-attribute scanners split out of `weavon-commonmark`.
 
 use weavon_ast::Text;
+use weavon_core::shared::text_from;
 
 use crate::attrs;
 use crate::sourcepos::{Anchor, CellPos, Point};
@@ -322,7 +323,7 @@ fn make_cell(text: &str, offset: usize, mut escapes: Vec<usize>) -> ParsedCell {
     }
     ParsedCell {
         escapes,
-        text: Text::new(body.trim_end_matches([' ', '\t'])),
+        text: text_from(body.trim_end_matches([' ', '\t'])),
         offset: offset + leading,
     }
 }

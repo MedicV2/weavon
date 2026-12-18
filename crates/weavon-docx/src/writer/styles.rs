@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Write;
+use weavon_core::shared::IntoText;
 
+use crate::Result;
 use weavon_archive::xml::{XmlDoc, XmlElement, XmlNode};
-use weavon_core::{Error, HighlightMethod, Result, WriterOptions};
+use weavon_core::{Error, HighlightMethod, WriterOptions};
 use weavon_highlight::{Color, Registry, Style, TokenType};
 
 use super::language::{DefaultLanguage, Script, default_language};
@@ -570,7 +572,7 @@ fn set_default_language(root: &mut XmlElement, language: &DefaultLanguage) {
             name.local == language.script.attribute() && name.ns.as_deref() == Some(W)
         })
     {
-        *value = language.tag.as_str().into();
+        *value = language.tag.as_str().into_text();
     }
 }
 
@@ -630,11 +632,11 @@ pub(super) fn registry(options: &WriterOptions) -> Result<Cow<'static, Registry>
     let mut registry = Registry::embedded().clone();
     for definition in &options.syntax_definitions {
         let source = std::str::from_utf8(&definition.bytes).map_err(|error| {
-            Error::SyntaxMap(weavon_highlight::utf8_message(&definition.bytes, &error).into())
+            Error::SyntaxMap(weavon_highlight::utf8_message(&definition.bytes, &error).into_text())
         })?;
         registry
             .add_definition(&definition.path, source)
-            .map_err(|error| Error::SyntaxMap(error.into()))?;
+            .map_err(|error| Error::SyntaxMap(error.into_text()))?;
     }
     Ok(Cow::Owned(registry))
 }
@@ -645,10 +647,10 @@ fn highlight_theme(options: &WriterOptions) -> Result<Option<Style>> {
     }
     if let Some(file) = &options.highlight_theme {
         let source = std::str::from_utf8(&file.bytes)
-            .map_err(|error| Error::App(error.to_string().into()))?;
+            .map_err(|error| Error::App(error.to_string().into_text()))?;
         return Style::from_json(source)
             .map(Some)
-            .map_err(|error| Error::App(error.into()));
+            .map_err(|error| Error::App(error.into_text()).into());
     }
     Ok(options.highlight_style.as_deref().and_then(Style::builtin))
 }

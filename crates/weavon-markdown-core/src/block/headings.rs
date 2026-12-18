@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// Removes the closing hashes of an ATX heading and the spaces before them.
 fn strip_closing_hashes(text: &str) -> &str {
@@ -108,7 +109,7 @@ impl Parser {
                 let start = text_ptr - src_base;
                 HeaderRaw::Shared(Rc::clone(&first.src), start, start + text.len())
             } else {
-                HeaderRaw::Owned(Text::new(text))
+                HeaderRaw::Owned(text_from(text))
             };
         if self.has_spans {
             (self.cold.span_expect_slice)(self, text);
@@ -178,7 +179,7 @@ impl Parser {
             return (
                 Cow::Borrowed(before.trim_end_matches(SPACE)),
                 attr,
-                Some(Text::new(label)),
+                Some(text_from(label)),
             );
         }
         (Cow::Borrowed(content), Attr::default(), None)

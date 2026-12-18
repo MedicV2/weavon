@@ -3,9 +3,11 @@
 //! filters.
 
 use super::*;
+use crate::CliResult;
 use crate::convert::SandboxHost;
 use crate::native::trust::TrustedScripts;
 use crate::settings::Filter;
+use weavon::shared::IntoText;
 
 pub(super) struct BookFilters {
     settings: Settings,
@@ -106,7 +108,7 @@ impl BookFilters {
             &mut context.state.input_files,
             self.chapters
                 .iter()
-                .map(|path| path.as_str().into())
+                .map(|path| path.as_str().into_text())
                 .collect(),
         );
         let output_file = std::mem::replace(
@@ -123,7 +125,7 @@ impl BookFilters {
         let filtered = crate::convert::apply_filters(
             &settings,
             &self.data_dir,
-            &format.into(),
+            &format.into_text(),
             &self.citeproc_from,
             doc,
             &reader_options,
@@ -154,7 +156,7 @@ pub(super) fn expand_target_figures(
     canonical_project_root: &Path,
     persistent_cache: Option<&PersistentCache>,
     ctx: &mut Context,
-) -> Result<()> {
+) -> CliResult<()> {
     let Some(diag_out) = DiagramOutput::for_writer(format) else {
         return Ok(());
     };

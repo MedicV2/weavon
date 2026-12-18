@@ -1,6 +1,7 @@
 //! Path checks and the atomic file write of the batch.
 
 use super::*;
+use crate::CliResult;
 
 static ATOMIC_TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -132,7 +133,7 @@ pub(super) fn validate_book_input_paths(
     config: &ResolvedConfig,
     chapters: &[String],
     targets: &[TargetConfig],
-) -> Result<Vec<PathBuf>> {
+) -> CliResult<Vec<PathBuf>> {
     let mut canonical_inputs = Vec::new();
     if let Some(cfg_path) = &config.config_path
         && let Ok(real) = resolve_real_path(Path::new(cfg_path))

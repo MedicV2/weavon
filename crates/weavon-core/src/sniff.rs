@@ -6,6 +6,7 @@
 //! within fixed limits.
 
 use crate::encoding::decode_whole_chars;
+use crate::shared::{IntoText, text_from};
 use crate::{Error, Text};
 
 /// Returns `true` when raw non-UTF-8 input bytes start with a binary document
@@ -27,9 +28,9 @@ pub fn is_binary_input(bytes: &[u8]) -> bool {
 /// binary data from `name` (or standard input when `name` is empty).
 pub fn input_not_text_error(name: &str) -> Error {
     let source: Text = if name.is_empty() {
-        Text::from("stdin")
+        text_from("stdin")
     } else {
-        format!("file '{name}'").into()
+        format!("file '{name}'").into_text()
     };
     Error::InputNotText(source)
 }

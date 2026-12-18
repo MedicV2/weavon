@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 #[inline(always)]
 pub(super) fn is_plain_other_payload(
@@ -95,7 +96,7 @@ pub(super) fn try_fast_inline_cmd(
                 scan_plain_code_group(tokens, input, arg_start)?;
             let last_inline = if !text_slice.is_empty() {
                 out.0
-                    .push(Inline::code(Attr::default(), Text::new(text_slice)));
+                    .push(Inline::code(Attr::default(), text_from(text_slice)));
                 LastInline::Other
             } else {
                 LastInline::of(out)
@@ -104,9 +105,9 @@ pub(super) fn try_fast_inline_cmd(
         }
         b"url" => {
             let (close_pos, inner_extra, url_slice) = scan_plain_url_arg(tokens, input, arg_start)?;
-            let url = Text::new(url_slice);
+            let url = text_from(url_slice);
             out.0.push(Inline::link(
-                Attr::new("", vec!["uri".into()], vec![]),
+                Attr::new("", vec!["uri".into_text()], vec![]),
                 vec![Inline::Str(url.clone())],
                 weavon_ast::Target::new(url, ""),
             ));
@@ -125,16 +126,16 @@ pub(super) fn try_fast_inline_cmd(
             out.0.push(Inline::link(
                 Attr::default(),
                 text_inlines.0,
-                weavon_ast::Target::new(Text::new(url_slice), ""),
+                weavon_ast::Target::new(text_from(url_slice), ""),
             ));
             Some((text_close + 1, url_extra + text_extra, LastInline::Other))
         }
         b"label" if can_fast_label => {
             let (close_pos, inner_extra, label_slice) =
                 scan_plain_arg_text(tokens, input, arg_start)?;
-            let label = Text::new(label_slice);
+            let label = text_from(label_slice);
             out.0.push(Inline::span(
-                Attr::new(label.clone(), vec![], vec![("label".into(), label)]),
+                Attr::new(label.clone(), vec![], vec![("label".into_text(), label)]),
                 vec![],
             ));
             Some((close_pos + 1, inner_extra, LastInline::Other))
@@ -169,14 +170,14 @@ fn scan_plain_group_inlines(
                 if !vec.is_empty() {
                     vec.push(Inline::Space);
                 }
-                vec.push(Inline::Str(Text::new(&run[w_start..idx])));
+                vec.push(Inline::Str(text_from(&run[w_start..idx])));
                 w_start = idx + 1;
             }
         }
         if !vec.is_empty() {
             vec.push(Inline::Space);
         }
-        vec.push(Inline::Str(Text::new(&run[w_start..])));
+        vec.push(Inline::Str(text_from(&run[w_start..])));
         return Some((start_pos + 1, words * 2 - 2, Inlines(vec)));
     }
     let mut pos = start_pos;
@@ -235,11 +236,11 @@ fn scan_plain_group_inlines(
                             last.push_str(first);
                         }
                     } else {
-                        inner.0.push(Inline::Str(Text::new(first)));
+                        inner.0.push(Inline::Str(text_from(first)));
                     }
                     for word in iter {
                         inner.0.push(Inline::Space);
-                        inner.0.push(Inline::Str(Text::new(word)));
+                        inner.0.push(Inline::Str(text_from(word)));
                     }
                     last_inline = LastInline::NonEmptyStr;
                 }
@@ -262,7 +263,7 @@ fn scan_plain_group_inlines(
                         last.push_str(slice);
                     }
                 } else {
-                    inner.0.push(Inline::Str(Text::new(slice)));
+                    inner.0.push(Inline::Str(text_from(slice)));
                     last_inline = LastInline::NonEmptyStr;
                 }
             }
@@ -293,7 +294,7 @@ fn scan_plain_group_inlines(
                         last.push_str(slice);
                     }
                 } else {
-                    inner.0.push(Inline::Str(Text::new(slice)));
+                    inner.0.push(Inline::Str(text_from(slice)));
                     last_inline = LastInline::NonEmptyStr;
                 }
             }

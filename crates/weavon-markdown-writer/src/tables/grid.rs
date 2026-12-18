@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 pub(super) fn grid_span_lines(
     g: &Grid<'_>,
@@ -14,7 +15,7 @@ pub(super) fn grid_span_lines(
         return Ok(Vec::new());
     }
     if columns == 0 {
-        return Ok(vec![Text::from("|  |"); l.owner.len()]);
+        return Ok(vec![text_from("|  |"); l.owner.len()]);
     }
     let widths = span_column_widths(g, l, docs, line_columns, no_wrap);
     if widths
@@ -23,7 +24,7 @@ pub(super) fn grid_span_lines(
         .fold(1usize, |total, width| total.saturating_add(width + 3))
         > output_limit
     {
-        return Err(crate::table_size_error());
+        return Err(crate::table_size_error().into());
     }
     let texts: Vec<Vec<Text>> = l
         .cells
@@ -434,7 +435,7 @@ impl W<'_> {
         let columns = g.aligns.len();
         if columns == 0 {
             let count = usize::from(g.head.is_some()) + g.body.len();
-            return Ok(vec![Text::from("|  |"); count]);
+            return Ok(vec![text_from("|  |"); count]);
         }
         let docs = self.grid_cell_docs(g)?;
         let no_wrap = matches!(self.opts.wrap_text, weavon_core::WrapOption::WrapNone)
@@ -497,7 +498,7 @@ impl W<'_> {
         });
         let (head, body) = Self::rows_lines(&docs, Some(&widths), true);
         let border = |fill: char, aligns: bool| -> Text {
-            let mut out = Text::from("+");
+            let mut out = text_from("+");
             for (index, width) in widths.iter().enumerate() {
                 let align = g
                     .aligns
@@ -521,7 +522,7 @@ impl W<'_> {
             let height = cells.iter().map(Vec::len).max().unwrap_or(0).max(1);
             (0..height)
                 .map(|line| {
-                    let mut out = Text::from("|");
+                    let mut out = text_from("|");
                     for index in 0..columns {
                         let raw_width = widths.get(index).copied().unwrap_or(1);
                         let non_empty = row_docs.get(index).is_some_and(|doc| !doc.is_empty());

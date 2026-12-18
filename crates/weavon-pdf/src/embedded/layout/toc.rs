@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 impl<'d> Layout<'d, '_> {
     pub(super) fn toc_block(&mut self, doc: &'d weavon_ast::Pandoc, info: &DocInfo) -> Result<()> {
@@ -361,7 +362,7 @@ impl<'d> Layout<'d, '_> {
     /// matches with its `toc-link` class. Returns `None` when no rule applies,
     /// and `render_index_list` then keeps its fixed ellipsis and page number.
     pub(super) fn toc_link_leader(&self) -> Option<LeaderKind> {
-        let attr = Attr::new("", vec!["toc-link".into()], vec![]);
+        let attr = Attr::new("", vec!["toc-link".into_text()], vec![]);
         self.s
             .sheet
             .link_pseudo

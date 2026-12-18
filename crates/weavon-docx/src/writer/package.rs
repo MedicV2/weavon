@@ -1,15 +1,17 @@
+use weavon_core::shared::IntoText;
 mod source;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write;
 use weavon_ast::SortCold as _;
 
+use crate::Result;
 use weavon_archive::media::{is_safe_media_path, mime_from_extension};
 use weavon_archive::opc::{Relationship, parse_relationships, rels_part_for, resolve_target};
 use weavon_archive::xml::{self, XmlBudget, XmlDoc, XmlElement, XmlLimits, XmlNode, XmlOptions};
 use weavon_archive::zip::{Archive, ArchiveError, ArchiveLimits, ArchiveWriter};
 use weavon_ast::Meta;
-use weavon_core::{CompatMode, Context, Error, Result, SourcePackage, WriterOptions};
+use weavon_core::{CompatMode, Context, Error, SourcePackage, WriterOptions};
 
 pub(super) use source::{IdKind, for_each_word_id, write_source};
 
@@ -120,7 +122,8 @@ impl Reference {
             Some(if is_web_url(path) {
                 path.to_owned()
             } else {
-                resource_path(path, context).ok_or_else(|| Error::ResourceNotFound(path.into()))?
+                resource_path(path, context)
+                    .ok_or_else(|| Error::ResourceNotFound(path.into_text()))?
             })
         } else {
             data_dirs
@@ -173,7 +176,7 @@ impl Reference {
                 .collect::<Vec<_>>();
             reference.read_parts(
                 context,
-                &mut |name, _| archive.read(name).map_err(zip_error),
+                &mut |name, _| archive.read(name).map_err(|err| zip_error(err).into()),
                 names,
             )?;
         } else if !data_dirs.is_empty() {
@@ -187,7 +190,10 @@ impl Reference {
                                 .limits
                                 .max_resource_size
                                 .min(context.limits.max_archive_size);
-                            return context.read_file_limited(&path, to_usize(limit)).map(Some);
+                            return context
+                                .read_file_limited(&path, to_usize(limit))
+                                .map(Some)
+                                .map_err(Into::into);
                         }
                     }
                     Ok(None)
@@ -383,9 +389,7 @@ impl Reference {
 
     fn copy(&mut self, name: String, bytes: Vec<u8>, context: &Context) -> Result<()> {
         if self.parts.len() >= context.limits.max_archive_entries {
-            return Err(crate::writer::parse_err(
-                "DOCX archive entry limit exceeded.",
-            ));
+            return Err(crate::writer::parse_err("DOCX archive entry limit exceeded.").into());
         }
         self.used = self
             .used
@@ -529,6 +533,7 @@ fn checked_target(owner: &str, target: &str) -> Result<String> {
         .filter(|path| is_safe_media_path(path))
         .ok_or_else(|| {
             crate::writer::parse_err_fmt(format_args!("Invalid DOCX relationship target: {target}"))
+                .into()
         })
 }
 
@@ -563,13 +568,14 @@ fn parse_part(bytes: &[u8], name: &str, context: &Context) -> Result<XmlDoc> {
 /// [`XmlBudget::for_document`], so native mode refuses an external entity.
 fn parse_part_with(bytes: &[u8], name: &str, budget: &XmlBudget) -> Result<XmlDoc> {
     let error = |message| Error::Xml {
-        file: weavon_data::concat3("'", &*name, "'").into(),
+        file: weavon_data::concat3("'", &*name, "'").into_text(),
         message,
     };
     let source = xml::decode_utf8(bytes).map_err(|err| error(err.format_pandoc()))?;
     budget.parse(source, XmlOptions::default()).map_err(|err| {
         err.native_refusal("DOCX reference")
             .unwrap_or_else(|| error(err.format_pandoc()))
+            .into()
     })
 }
 
@@ -587,9 +593,9 @@ fn is_kind(relation: &Relationship, kind: &str) -> bool {
 
 pub(super) fn relationship(id: u64, kind: &str, target: &str, external: bool) -> Relationship {
     Relationship {
-        id: format!("rId{id}").into(),
-        kind: weavon_data::concat3(R, "/", kind).into(),
-        target: target.into(),
+        id: format!("rId{id}").into_text(),
+        kind: weavon_data::concat3(R, "/", kind).into_text(),
+        target: target.into_text(),
         external,
     }
 }
@@ -703,7 +709,7 @@ impl Renderer<'_> {
             relationship(1, "officeDocument", DOC, false),
             relationship(4, "extended-properties", "docProps/app.xml", false),
             Relationship {
-                kind: "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties".into(),
+                kind: "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties".into_text(),
                 ..relationship(3, "core-properties", "docProps/core.xml", false)
             },
             relationship(5, "custom-properties", "docProps/custom.xml", false),
@@ -721,9 +727,7 @@ impl Renderer<'_> {
             .saturating_add(media.len())
             > max_entries
         {
-            return Err(crate::writer::parse_err(
-                "DOCX archive entry limit exceeded.",
-            ));
+            return Err(crate::writer::parse_err("DOCX archive entry limit exceeded.").into());
         }
         let mut archive = ArchiveWriter::with_input_limit(total);
         let mut write = |name: &str, bytes: &[u8]| {

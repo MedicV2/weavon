@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a> Parser<'a> {
     /// Reads blocks to the end of the input.
@@ -228,7 +229,7 @@ impl<'a> Parser<'a> {
         raw.push_str("</iframe>");
         let position = self.position(end.min(self.tokens.tokens.len() - 1));
         self.logs
-            .push((start, LogMessage::SkippedContent(Text::new(&raw), position)));
+            .push((start, LogMessage::SkippedContent(text_from(&raw), position)));
         self.pos = (end + 1).min(self.tokens.tokens.len());
     }
 
@@ -381,9 +382,10 @@ impl<'a> Parser<'a> {
             return self.endnotes(name, attr, out);
         }
         match name {
-            "section" | "header" | "aside" => attr.classes.insert(0, weavon_ast::Text::new(name)),
+            "section" | "header" | "aside" => attr.classes.insert(0, text_from(name)),
             "main" if attr.get("role").is_none() => {
-                attr.attributes.insert(0, ("role".into(), "main".into()));
+                attr.attributes
+                    .insert(0, ("role".into_text(), "main".into_text()));
             }
             _ => {}
         }
@@ -405,7 +407,7 @@ impl<'a> Parser<'a> {
         let Some(CompactTokenView::Open(name, attr_range)) = self.peek() else {
             return Err(Stop::Fail);
         };
-        let id = Text::new(attribute(&self.clean_attrs(attr_range), "id").unwrap_or_default());
+        let id = text_from(attribute(&self.clean_attrs(attr_range), "id").unwrap_or_default());
         let first = self.heading_ends.len();
         let refs_before = self.note_refs;
         let content = self.blocks_in(name)?;
@@ -509,7 +511,7 @@ impl<'a> Parser<'a> {
                 let headings = parser.heading_ends.len();
                 match token {
                     CompactTokenView::Open("li", attr_range) => {
-                        let id = Text::new(
+                        let id = text_from(
                             attribute(&parser.clean_attrs(attr_range), "id").unwrap_or_default(),
                         );
                         let refs_before = parser.note_refs;
@@ -591,9 +593,8 @@ impl<'a> Parser<'a> {
             .get(key)
             .and_then(|index| self.meta.get_mut(*index));
         let Some(entry) = known else {
-            self.meta_index
-                .insert(weavon_ast::Text::new(key), self.meta.len());
-            self.meta.push((weavon_ast::Text::new(key), value));
+            self.meta_index.insert(text_from(key), self.meta.len());
+            self.meta.push((text_from(key), value));
             return;
         };
         if replace {

@@ -2,6 +2,7 @@
 //! (DOCX, PPTX, XLSX).
 
 use weavon_ast::Text;
+use weavon_core::shared::text_from;
 
 use crate::media::sanitize_media_path;
 use crate::xml::XmlDoc;
@@ -104,9 +105,9 @@ pub fn parse_relationships(doc: &XmlDoc) -> Vec<Relationship> {
             .attr_local("TargetMode")
             .is_some_and(|m| m.eq_ignore_ascii_case("External"));
         out.push(Relationship {
-            id: Text::from(id),
-            kind: Text::from(kind),
-            target: Text::from(target),
+            id: text_from(id),
+            kind: text_from(kind),
+            target: text_from(target),
             external,
         });
     }

@@ -11,6 +11,7 @@
 
 use std::collections::HashMap;
 use std::fmt::Write;
+use weavon_core::shared::text_from;
 
 use weavon_ast::json::{JsonKind, JsonValue, JsonWriter, parse_value, parse_value_prefix};
 use weavon_ast::{Citation, CitationMode, Meta, MetaValue, Pandoc, Text};
@@ -145,7 +146,7 @@ fn item(value: JsonValue<'_>, max_depth: usize, rules: Rules) -> Option<Item> {
         Some(_) => return None,
     };
     let id = match value.lookup("id").map(|id| id.kind()) {
-        Some(JsonKind::String(text)) => Text::new(text),
+        Some(JsonKind::String(text)) => text_from(text),
         Some(JsonKind::Number(number)) => number_text(number, rules)?,
         _ if rules == Rules::Native => item_data
             .as_deref()
@@ -153,7 +154,7 @@ fn item(value: JsonValue<'_>, max_depth: usize, rules: Rules) -> Option<Item> {
                 let tape = parse_value(json, max_depth).ok()?;
                 let id = tape.root().lookup("id")?;
                 match id.kind() {
-                    JsonKind::String(text) => Some(Text::new(text)),
+                    JsonKind::String(text) => Some(text_from(text)),
                     JsonKind::Number(number) => number_text(number, rules),
                     _ => None,
                 }

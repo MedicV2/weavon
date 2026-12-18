@@ -14,7 +14,7 @@ use crate::WeavonResult as Result;
 use super::fail;
 
 #[cfg(feature = "format-office")]
-use weavon_core::shared::parse_a1_range;
+use weavon_core::shared::{IntoText, parse_a1_range};
 
 #[cfg(feature = "format-office")]
 use crate::util::stringify_blocks;
@@ -123,7 +123,7 @@ pub(super) fn parse_delimited(
         let (delimiter, quote) = match format {
             DataFormat::Csv => (b',', Some(b'"')),
             DataFormat::Tsv => (b'\t', None),
-            _ => return Err(Error::UnknownReader("tabular".into()).into()),
+            _ => return Err(Error::UnknownReader("tabular".into_text()).into()),
         };
         let has_header = parse_bool_attr(spec.header, true, path, "header", context)?;
         let limit = parse_usize_attr(spec.limit, path, "limit", context)?;
@@ -166,7 +166,7 @@ pub(super) fn parse_delimited(
                         Ok(sel) => sel,
                         Err((msg, help)) => {
                             diag_err = Some(("E_INCLUDE_DIRECTIVE", msg, help));
-                            return Err(Error::App(String::new().into()));
+                            return Err(Error::App(String::new().into_text()));
                         }
                     };
                     if let Err(msg) = check_cell_limit_raw(next_rows, sel.len(), max_cells, path) {
@@ -175,7 +175,7 @@ pub(super) fn parse_delimited(
                             msg,
                             "use `limit`, `columns`, or `range` to include a smaller slice",
                         ));
-                        return Err(Error::App(String::new().into()));
+                        return Err(Error::App(String::new().into_text()));
                     }
                     let cells = sel
                         .iter()
@@ -199,7 +199,7 @@ pub(super) fn parse_delimited(
                             msg,
                             "use `limit`, `columns`, or `range` to include a smaller slice",
                         ));
-                        return Err(Error::App(String::new().into()));
+                        return Err(Error::App(String::new().into_text()));
                     }
                     let cells = fields
                         .iter()
@@ -217,7 +217,7 @@ pub(super) fn parse_delimited(
                         msg,
                         "use `limit`, `columns`, or `range` to include a smaller slice",
                     ));
-                    return Err(Error::App(String::new().into()));
+                    return Err(Error::App(String::new().into_text()));
                 }
                 let cells = sel
                     .iter()
@@ -240,7 +240,7 @@ pub(super) fn parse_delimited(
                         msg,
                         "use `limit`, `columns`, or `range` to include a smaller slice",
                     ));
-                    return Err(Error::App(String::new().into()));
+                    return Err(Error::App(String::new().into_text()));
                 }
                 let cells = fields
                     .iter()
@@ -345,7 +345,7 @@ pub(super) fn parse_xlsx(
                     Ok(selected) => Ok(selected),
                     Err((msg, help)) => {
                         col_err = Some((msg, help));
-                        Err(Error::App(String::new().into()))
+                        Err(Error::App(String::new().into_text()))
                     }
                 }
             },

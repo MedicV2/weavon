@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// Matches `<w:lvlOverride w:ilvl="N"><w:startOverride w:val="M" /></w:lvlOverride>`
 /// (with `/>` or ` />`). Returns `Some((ilvl_slice, start_slice, next_pos))`.
@@ -302,7 +303,7 @@ fn parse_lvl_body(
                 b"w:numFmt" if num_fmt.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    num_fmt = val.map(|(s, e)| Text::from(&source[s..e]));
+                    num_fmt = val.map(|(s, e)| text_from(&source[s..e]));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -322,7 +323,7 @@ fn parse_lvl_body(
                 b"w:pStyle" if p_style.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    p_style = val.map(|(s, e)| Text::from(&source[s..e]));
+                    p_style = val.map(|(s, e)| text_from(&source[s..e]));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -364,7 +365,7 @@ fn parse_lvl_body(
             LevelDef {
                 start: start.unwrap_or(1),
                 num_fmt,
-                lvl_text: Text::from(lvl_text.unwrap_or("")),
+                lvl_text: text_from(lvl_text.unwrap_or("")),
                 font,
                 p_style,
                 indent,
@@ -411,7 +412,7 @@ fn parse_rpr_font(
                 true
             })?;
             if let Some((s, e)) = ascii.or(ascii_u).or(hansi).or(hansi_u).or(cs).or(cs_u) {
-                *font_out = Some(Text::from(&source[s..e]));
+                *font_out = Some(text_from(&source[s..e]));
             }
             pos = if is_empty {
                 after_open

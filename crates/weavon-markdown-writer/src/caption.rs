@@ -2,9 +2,10 @@
 //! figure caption as one list of inlines, with a line break between the
 //! lines that the blocks give.
 
+use crate::Result;
 use weavon_ast::{Block, Inline, Row};
+use weavon_core::LogMessage;
 use weavon_core::shared::stringify;
-use weavon_core::{LogMessage, Result};
 use weavon_layout::{Doc, empty, literal};
 
 use crate::W;

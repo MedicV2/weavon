@@ -11,6 +11,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use weavon_core::shared::text_from;
 
 use weavon_archive::media::decode_percent_bytes;
 use weavon_ast::{Inline, Text};
@@ -836,7 +837,7 @@ fn plain_text_inlines(text: &str) -> Vec<Inline> {
         if !inlines.is_empty() {
             inlines.push(Inline::Space);
         }
-        inlines.push(Inline::Str(Text::from(word)));
+        inlines.push(Inline::Str(text_from(word)));
     }
     inlines
 }
@@ -858,7 +859,7 @@ fn clean_element_attrs(
                 .filter(|cls| !is_gdocs_noise_class(cls))
                 .collect();
             if !kept.is_empty() {
-                out.push((Text::from("class"), Text::from(kept.join(" "))));
+                out.push((text_from("class"), Text::from(kept.join(" "))));
             }
             continue;
         }
@@ -868,7 +869,7 @@ fn clean_element_attrs(
             {
                 continue;
             }
-            out.push((Text::from("id"), Text::from(v.as_ref())));
+            out.push((text_from("id"), text_from(v.as_ref())));
             continue;
         }
         if key_lower == "href" && tag_lower == "a" {
@@ -880,10 +881,10 @@ fn clean_element_attrs(
             } else {
                 unwrapped
             };
-            out.push((Text::from("href"), Text::from(final_href.as_ref())));
+            out.push((text_from("href"), text_from(final_href.as_ref())));
             continue;
         }
-        out.push((Text::from(k.as_ref()), Text::from(v.as_ref())));
+        out.push((text_from(k.as_ref()), text_from(v.as_ref())));
     }
     out
 }

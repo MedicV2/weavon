@@ -2,6 +2,7 @@
 
 use weavon_ast::callout::Callout;
 use weavon_ast::{Attr, Block, Inline, Pandoc, Table, Target};
+use weavon_core::shared::IntoText;
 
 use crate::util::{child_block_lists_mut, has_scheme, normalize_url_path, stringify};
 
@@ -36,7 +37,7 @@ pub fn clean_ast_for_llm(doc: &mut Pandoc, base_url: Option<&str>) {
 pub fn resolve_relative_urls(doc: &mut Pandoc, base_url: &str) {
     weavon_ast::walk::walk_inlines_mut(doc, |inline| {
         if let Inline::Link(b) | Inline::Image(b) = inline {
-            b.2.url = resolve_url(base_url, &b.2.url).into();
+            b.2.url = resolve_url(base_url, &b.2.url).into_text();
         }
     });
 }
@@ -265,7 +266,7 @@ fn clean_inlines(inlines: &mut Vec<Inline>, base_url: Option<&str>) {
 
 fn resolve_target(mut target: Target, base_url: Option<&str>) -> Target {
     if let Some(base) = base_url {
-        target.url = resolve_url(base, &target.url).into();
+        target.url = resolve_url(base, &target.url).into_text();
     }
     target
 }

@@ -1,7 +1,9 @@
 //! Inline elements.
 
+use crate::Result;
 use weavon_ast::{Attr, Citation, CitationMode, Format, Inline, MathType, QuoteType, Target, Text};
-use weavon_core::{Extension, FormatId, LogMessage, Result, WrapOption};
+use weavon_core::shared::{IntoText, text_from};
+use weavon_core::{Extension, FormatId, LogMessage, WrapOption};
 use weavon_layout::{Doc, blankline, cr, empty, literal, space};
 
 use crate::escape::is_interrupting_marker;
@@ -117,7 +119,7 @@ impl W<'_> {
 
     /// Returns the attributes in the brace form `{#id .class key="value"}`.
     pub(crate) fn attr_text(&self, attr: &Attr) -> Text {
-        format!("{{{}}}", self.attr_parts(attr).join(" ")).into()
+        format!("{{{}}}", self.attr_parts(attr).join(" ")).into_text()
     }
 
     /// The brace form of attributes, with a line break permitted between parts.
@@ -289,7 +291,7 @@ impl W<'_> {
             && escaped.ends_with('!')
         {
             let prefix = &escaped[..escaped.len() - 1];
-            escaped = format!("{prefix}\\!").into();
+            escaped = format!("{prefix}\\!").into_text();
         }
         literal(escaped)
     }
@@ -303,7 +305,7 @@ impl W<'_> {
         } else {
             self.messages
                 .push(LogMessage::InlineNotRendered(weavon_native::show_inline(
-                    &Inline::raw_inline(Format::new("html"), "<!-- -->".into()),
+                    &Inline::raw_inline(Format::new("html"), "<!-- -->".into_text()),
                     self.max_depth,
                 )));
             doc
@@ -459,7 +461,7 @@ impl W<'_> {
             // The copy of a deeper tree could overflow the stack.
             let room = self.max_depth.saturating_sub(self.depth);
             if crate::deeper_than(blocks, room) {
-                return Err(crate::depth_error());
+                return Err(crate::depth_error().into());
             }
             #[cfg(test)]
             {
@@ -509,7 +511,7 @@ impl W<'_> {
             return std::borrow::Cow::Borrowed(attr);
         }
         let mut out = attr.clone();
-        out.id = format!("{}{}", self.opts.identifier_prefix, attr.id).into();
+        out.id = format!("{}{}", self.opts.identifier_prefix, attr.id).into_text();
         std::borrow::Cow::Owned(out)
     }
 
@@ -600,11 +602,13 @@ impl W<'_> {
             Ok(inlines) => inlines,
             Err(error) => {
                 self.messages.push(LogMessage::CouldNotConvertTexMath(
-                    Text::from(tex),
-                    error.detail(tex).into(),
+                    text_from(tex),
+                    error.detail(tex).into_text(),
                 ));
                 let delimiter = if display { "$$" } else { "$" };
-                vec![Inline::Str(format!("{delimiter}{tex}{delimiter}").into())]
+                vec![Inline::Str(
+                    format!("{delimiter}{tex}{delimiter}").into_text(),
+                )]
             }
         };
         let outer_math = std::mem::replace(&mut self.in_math, !display);
@@ -737,7 +741,7 @@ impl W<'_> {
         };
         match form {
             SpanForm::Span(class) => {
-                let attr = Attr::new("", vec![class.into()], Vec::new());
+                let attr = Attr::new("", vec![class.into_text()], Vec::new());
                 self.span(&attr, content)
             }
             SpanForm::Delimited(open, close) => {

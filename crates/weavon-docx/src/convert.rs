@@ -1,5 +1,6 @@
 //! Main DOCX-to-Pandoc AST conversion pipeline.
 
+use weavon_core::shared::{IntoText, text_from};
 mod blocks;
 mod body_stream;
 mod document;
@@ -16,12 +17,13 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::Result;
 use weavon_archive::opc::resolve_target;
 use weavon_archive::xml::{XmlBudget, XmlError, XmlParseError};
 use weavon_archive::zip::{Archive, ArchiveError, ArchiveLimits, ArchiveOpenError};
 use weavon_ast::{Attr, Block, Inline, MathType, MetaValue, Pandoc, Table, Target, Text};
 use weavon_core::{
-    Context, Error, Extension, OfficeFamily, OfficeShadow, ReaderOptions, Result, SourcePackage,
+    Context, Error, Extension, OfficeFamily, OfficeShadow, ReaderOptions, SourcePackage,
     TrackChanges,
 };
 use weavon_scene::tree::PandocCell;
@@ -73,7 +75,7 @@ pub(crate) fn read_docx(
     bytes: &[u8],
     options: &ReaderOptions,
     context: &mut Context,
-) -> Result<Pandoc> {
+) -> weavon_core::Result<Pandoc> {
     if bytes.len() as u64 > context.limits.max_input_size {
         return Err(Error::Parse(
             format!(
@@ -81,7 +83,7 @@ pub(crate) fn read_docx(
                 bytes.len(),
                 context.limits.max_input_size
             )
-            .into(),
+            .into_text(),
         ));
     }
 
@@ -108,7 +110,7 @@ pub(crate) fn read_docx(
     let main_bytes = archive
         .read(&main_part)
         .map_err(map_read_error)?
-        .ok_or_else(|| Error::Some(DOC_ERROR.into()))?;
+        .ok_or_else(|| Error::Some(DOC_ERROR.into_text()))?;
 
     let native_features = native || options.native_features;
     // Accept and reject modes must regenerate revision-bearing documents.
@@ -166,7 +168,7 @@ pub(crate) fn read_docx(
     )
     .map_err(|err| match err {
         StreamError::Xml(xml_err) => map_xml_error(xml_err),
-        StreamError::App(app_err) => app_err,
+        StreamError::App(app_err) => app_err.into(),
     })?;
     let BodyStream {
         mut raw_items,
@@ -177,7 +179,7 @@ pub(crate) fn read_docx(
         ..
     } = stream;
     if !found_body {
-        return Err(Error::Some(DOC_ERROR.into()));
+        return Err(Error::Some(DOC_ERROR.into_text()));
     }
     drop(doc_rels);
     let mut provenance = collect.then(Vec::new);
@@ -282,7 +284,7 @@ fn strip_caption_separator(inlines: &mut Vec<Inline>) {
             inlines.remove(start);
         }
     } else {
-        *text = rest.into();
+        *text = rest.into_text();
     }
 }
 
@@ -660,8 +662,9 @@ impl<'a, 'b> Converter<'a, 'b> {
                     "DOCX nesting exceeded limit of {} levels",
                     self.context.limits.max_nesting_depth
                 )
-                .into(),
-            ));
+                .into_text(),
+            )
+            .into());
         }
         if self.in_expanded_note_or_comment() {
             self.charge_expanded_node()?;
@@ -770,7 +773,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             && let Some((nid, ilvl)) = self.numbering.by_style_id(sid)
         {
             props.num_pr = Some(crate::styles::NumPr {
-                num_id: Text::from(nid),
+                num_id: text_from(nid),
                 ilvl,
             });
         }

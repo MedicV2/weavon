@@ -16,6 +16,7 @@
 //! [`MAX_CACHED_TOTAL_BYTES`] bytes, and the entry tables have fixed
 //! limits. After a limit, the cache reads each new file version each time.
 
+use weavon_core::shared::IntoText;
 mod cached_host;
 pub use cached_host::CachedHost;
 
@@ -822,10 +823,10 @@ fn compile_template(
     load: &mut dyn FnMut(&str) -> Result<String>,
 ) -> Result<Template> {
     Template::compile(name, text, max_depth, load).map_err(|error| match error {
-        CompileError::Syntax(text) => Error::Template(format!("'{text}'").into()),
+        CompileError::Syntax(text) => Error::Template(format!("'{text}'").into_text()),
         CompileError::Partial(error) => error,
         CompileError::TooDeep => {
-            Error::Template(format!("'{name}': the template is nested too deeply").into())
+            Error::Template(format!("'{name}': the template is nested too deeply").into_text())
         }
     })
 }

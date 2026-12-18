@@ -1,3 +1,4 @@
+use weavon_core::shared::IntoText;
 use weavon_core::{Result, Text};
 
 use crate::data_uri::data_uri;
@@ -13,15 +14,15 @@ pub(crate) enum Base {
 impl Base {
     fn resolve(&self, url: &str) -> Text {
         if url.starts_with('#') || scheme_parts(url).is_some() {
-            return url.into();
+            return url.into_text();
         }
         match self {
             Self::Url(base) => resolve_http(base, url),
-            _ if url.starts_with('/') => url.into(),
-            Self::Document => url.into(),
+            _ if url.starts_with('/') => url.into_text(),
+            Self::Document => url.into_text(),
             Self::Path(dir) | Self::MediaBag(dir) if url.is_empty() => dir.clone(),
             Self::Path(dir) | Self::MediaBag(dir) => {
-                format!("{}/{url}", dir.trim_end_matches('/')).into()
+                format!("{}/{url}", dir.trim_end_matches('/')).into_text()
             }
         }
     }
@@ -29,18 +30,18 @@ impl Base {
 
 fn resolve_http(base: &str, relative: &str) -> Text {
     let Some((origin, rest)) = http_parts(base) else {
-        return relative.into();
+        return relative.into_text();
     };
     if relative.starts_with("//") {
         let scheme = scheme_parts(origin).map_or("http", |(scheme, _)| scheme);
-        return format!("{scheme}:{relative}").into();
+        return format!("{scheme}:{relative}").into_text();
     }
     let path = path_part(relative);
     if path.is_empty() {
         return if relative.is_empty() {
-            base.into()
+            base.into_text()
         } else {
-            format!("{origin}{}{relative}", path_part(rest)).into()
+            format!("{origin}{}{relative}", path_part(rest)).into_text()
         };
     }
     let directory = path_part(rest).rsplit_once('/').map_or("", |(dir, _)| dir);
@@ -66,7 +67,7 @@ fn resolve_http(base: &str, relative: &str) -> Text {
             segments.push("");
         }
     }
-    format!("{origin}/{}{}", segments.join("/"), &relative[path.len()..]).into()
+    format!("{origin}/{}{}", segments.join("/"), &relative[path.len()..]).into_text()
 }
 
 pub(crate) fn process(

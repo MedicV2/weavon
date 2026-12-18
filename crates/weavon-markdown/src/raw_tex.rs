@@ -1,7 +1,8 @@
 //! Markdown restrictions on Beamer overlays in raw TeX commands.
 
 use std::borrow::Cow;
-use weavon_ast::{Text, ucd};
+use weavon_ast::ucd;
+use weavon_core::shared::text_from;
 use weavon_latex_reader::RawTex;
 
 fn valid_overlay(body: &str) -> bool {
@@ -43,7 +44,7 @@ fn parse_command(text: &str) -> Option<RawTex> {
     let input = overlay_input(text);
     let mut raw = weavon_latex_reader::raw_tex_inline(&input)?;
     if matches!(input, Cow::Owned(_)) {
-        raw.text = Text::new(text.get(..raw.len)?);
+        raw.text = text_from(text.get(..raw.len)?);
     }
     Some(raw)
 }

@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::native::{Embed, critic_span, is_tag_char, is_tag_name, tag_span};
+use weavon_core::shared::text_from;
 
 impl ColdInl<'_, '_, '_> {
     /// Parses an Obsidian embed `![[target#heading|alias]]` at the current
@@ -56,7 +57,7 @@ impl ColdInl<'_, '_, '_> {
         if !is_tag_name(name_str) {
             return false;
         }
-        let name = Text::new(name_str);
+        let name = text_from(name_str);
         self.i = end;
         out.push(tag_span(name));
         true

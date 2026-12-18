@@ -1,4 +1,5 @@
 use std::{collections::HashSet, path::Path};
+use weavon_core::shared::IntoText;
 
 use weavon_archive::media::{base64_encode, decode_data_uri, mime_from_extension};
 use weavon_ast::sort::SortCold;
@@ -152,7 +153,7 @@ pub(crate) fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context
     };
     output.write_notebook(&notebook)?;
     output.push('\n')?;
-    Ok(output.out.into())
+    Ok(output.out.into_text())
 }
 
 // Writes one-space-indented notebook JSON within a strict byte limit.
@@ -846,12 +847,12 @@ impl NotebookWriter<'_> {
                 weavon_core::LocalResource::Path(name)
                 | weavon_core::LocalResource::FileUri { path: name, .. } => name.as_str(),
                 weavon_core::LocalResource::InvalidFileUri => {
-                    return Err(Error::ResourceNotFound(url.into()));
+                    return Err(Error::ResourceNotFound(url.into_text()));
                 }
                 weavon_core::LocalResource::InvalidScheme => {
                     return Err(Error::Http {
-                        url: url.into(),
-                        message: weavon_core::invalid_scheme_message(url).into(),
+                        url: url.into_text(),
+                        message: weavon_core::invalid_scheme_message(url).into_text(),
                     });
                 }
             };
@@ -880,7 +881,7 @@ impl NotebookWriter<'_> {
                     }
                 }
             }
-            let contents = contents.ok_or_else(|| Error::ResourceNotFound(path.into()))?;
+            let contents = contents.ok_or_else(|| Error::ResourceNotFound(path.into_text()))?;
             (guess_mime(resource.mime_source(url, mode)).into(), contents)
         };
         if contents.len() as u64 > limit {
@@ -955,7 +956,7 @@ fn meta_json(value: &MetaValue, depth: usize, max_depth: usize) -> Result<Json> 
 }
 
 fn depth_error() -> Error {
-    Error::App("Notebook exceeds the nesting limit".into())
+    Error::App("Notebook exceeds the nesting limit".into_text())
 }
 
 fn check_depth(doc: &Pandoc, limit: usize) -> Result<()> {

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 pub fn fence_open(s: &str) -> Option<(char, usize, usize, &str)> {
     let ind = indent(s);
@@ -127,7 +128,7 @@ impl Parser {
             && body_lines.iter().all(|l| l.raw.is_none())
             && let Some((src, start, end)) = contiguous_lines_span(body_lines)
         {
-            Text::new(src.get(start..end).unwrap_or(""))
+            text_from(src.get(start..end).unwrap_or(""))
         } else {
             let mut text = Text::with_capacity(total_len);
             for (idx, line) in body_lines.iter().enumerate() {
@@ -163,7 +164,7 @@ impl Parser {
             && name
                 .chars()
                 .all(|c| c.is_alphanumeric() || c == '_' || c == '-'))
-        .then(|| Text::new(name))
+        .then(|| text_from(name))
     }
 
     pub fn indented_code(&mut self, lines: &[Ln], out: &mut Vec<Block>) -> usize {
@@ -203,10 +204,10 @@ pub fn language_id(word: &str) -> Text {
         .bytes()
         .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
     {
-        return Text::new(word);
+        return text_from(word);
     }
     let lower: Text = if word.is_ascii() {
-        Text::new(word).to_ascii_lowercase()
+        text_from(word).to_ascii_lowercase()
     } else {
         word.chars().flat_map(char::to_lowercase).collect()
     };

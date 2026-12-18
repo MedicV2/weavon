@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// Handles a command that makes a block. Returns false for other commands.
@@ -73,7 +74,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let title = self.argument_inlines_untrimmed()?;
             self.heading(6, None, title, blocks)?;
             if let Some(Block::Header(b)) = blocks.last_mut() {
-                b.1.classes.push("unlisted".into());
+                b.1.classes.push("unlisted".into_text());
             }
             return Ok(true);
         }
@@ -276,20 +277,20 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if names.is_empty() {
             self.meta
                 .0
-                .entry("bibliography".into())
+                .entry("bibliography".into_text())
                 .or_insert_with(|| MetaValue::MetaList(Vec::new()));
         } else {
             for entry in names.trim_end_matches(',').split(',').map(str::trim) {
                 let filename = if entry.is_empty() {
-                    Text::new(".bib")
+                    text_from(".bib")
                 } else {
                     let path = std::path::Path::new(entry).with_extension("bib");
-                    Text::new(path.to_string_lossy().as_ref())
+                    text_from(path.to_string_lossy().as_ref())
                 };
                 let value = MetaValue::MetaInlines(vec![Inline::Str(filename)]);
                 self.meta
                     .0
-                    .entry("bibliography".into())
+                    .entry("bibliography".into_text())
                     .and_modify(|entries| {
                         if let MetaValue::MetaList(entries) = entries {
                             entries.push(value.clone());
@@ -306,7 +307,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let mut content = self.argument_blocks()?;
         content.extend(self.argument_blocks()?);
         blocks.push(Block::div(
-            Attr::new("", vec![name.into()], vec![]),
+            Attr::new("", vec![name.into_text()], vec![]),
             content,
         ));
         Ok(true)
@@ -412,7 +413,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if attr.classes.is_empty()
             && let Some(class) = listing_extension(&path)
         {
-            attr.classes.push(class.into());
+            attr.classes.push(class.into_text());
         }
         let limit = usize::try_from(self.context.limits.max_input_size).unwrap_or(usize::MAX);
         let text = self.file_contents.get(&path).cloned().or_else(|| {
@@ -424,7 +425,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if let Some(text) = text {
             blocks.push(Block::code_block(
                 attr,
-                text.trim_end_matches(['\r', '\n']).into(),
+                text.trim_end_matches(['\r', '\n']).into_text(),
             ));
         } else {
             let pos = self.position_of_next();
@@ -712,7 +713,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
     pub(super) fn append_meta(&mut self, name: &str, value: MetaValue) {
         use std::collections::btree_map::Entry;
-        match self.meta.0.entry(name.into()) {
+        match self.meta.0.entry(name.into_text()) {
             Entry::Vacant(entry) => {
                 entry.insert(value);
             }
@@ -738,7 +739,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     ) -> R<()> {
         let mut attr = Attr::default();
         if section.is_none_or(|section| section.star) {
-            attr.classes.push("unnumbered".into());
+            attr.classes.push("unnumbered".into_text());
         }
         let number = section.and_then(|section| self.sections.count(section));
         self.skip_blank();
@@ -793,9 +794,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let name = argument.trim();
         let pos = self.position_of_next();
         let path = if std::path::Path::new(name).extension().is_some() {
-            Text::new(name)
+            text_from(name)
         } else {
-            let mut p = Text::new(name);
+            let mut p = text_from(name);
             p.push_str(".tex");
             p
         };
@@ -890,7 +891,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 pub(super) fn trim_number(value: f64) -> Text {
     let text = format!("{value:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
-    weavon_ast::Text::new(text)
+    text_from(text)
 }
 
 impl Cold<'_, '_, '_> {

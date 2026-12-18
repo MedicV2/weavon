@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// The format name of a placeholder inline that indexes `Parser::pending_inlines`.
 pub const PLACEHOLDER: &str = "\u{0}markdown";
@@ -17,7 +18,7 @@ pub fn encode_placeholder_index(mut idx: usize) -> Text {
             break;
         }
     }
-    Text::new(std::str::from_utf8(&buf[start..]).unwrap_or("0"))
+    text_from(std::str::from_utf8(&buf[start..]).unwrap_or("0"))
 }
 
 /// Decodes a phase-1 placeholder inline into its `Parser::pending_inlines` index.
@@ -74,7 +75,7 @@ impl Parser {
     fn push_pending(&mut self, text: PendingText, skip_plain: bool) -> Inline {
         let directory = if self.ext(Extension::RebaseRelativePaths) {
             let dir = self.source_directory();
-            (!dir.is_empty()).then(|| Text::new(dir))
+            (!dir.is_empty()).then(|| text_from(dir))
         } else {
             None
         };
@@ -92,7 +93,7 @@ impl Parser {
 
     /// Makes a placeholder inline for raw Markdown text.
     pub fn placeholder(&mut self, text: &str) -> Inline {
-        self.push_pending(PendingText::Owned(Text::new(text)), false)
+        self.push_pending(PendingText::Owned(text_from(text)), false)
     }
 
     /// Makes a placeholder inline from an already-owned `Text`, avoiding a copy.
@@ -200,7 +201,7 @@ impl Parser {
     /// Like [`Parser::placeholder`], marking the text as already known not to
     /// be plain ASCII so phase 2 skips `try_parse_plain_inlines`.
     pub fn placeholder_non_plain(&mut self, text: &str) -> Inline {
-        self.push_pending(PendingText::Owned(Text::new(text)), true)
+        self.push_pending(PendingText::Owned(text_from(text)), true)
     }
 
     pub fn rebase_inline_target(&self, target: Text) -> Text {

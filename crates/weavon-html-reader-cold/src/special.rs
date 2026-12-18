@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use weavon_core::shared::text_from;
 
 use weavon_ast::{Format, Inline, MathType, QuoteType, Text};
 use weavon_core::shared::is_haskell_alphanum;
@@ -494,9 +495,7 @@ impl Special {
         depth: usize,
     ) -> Option<(Inline, usize)> {
         let at = |offset: usize| chars.get(index + offset).copied();
-        let text = |text: &str, length: usize| {
-            Some((Inline::Str(weavon_ast::Text::new(text)), index + length))
-        };
+        let text = |text: &str, length: usize| Some((Inline::Str(text_from(text)), index + length));
         match at(0)? {
             '-' if at(1) == Some('-') && at(2) == Some('-') => text("\u{2014}", 3),
             '-' if at(1) == Some('-') => text("\u{2013}", 2),
@@ -564,7 +563,7 @@ impl Special {
             ('"', false) => "\u{201d}",
             _ => "\u{2019}",
         };
-        Some((Inline::Str(weavon_ast::Text::new(mark)), index + 1))
+        Some((Inline::Str(text_from(mark)), index + 1))
     }
 }
 
@@ -720,7 +719,7 @@ pub fn escape_uri_cold(url: &str) -> Text {
             )
     };
     if !url.bytes().any(needs_escape) {
-        return Text::new(url);
+        return text_from(url);
     }
     let mut out = Text::with_capacity(url.len());
     for c in url.chars() {
@@ -751,7 +750,7 @@ pub fn is_haskell_space(c: char) -> bool {
 pub fn style_property(style: &str, property: &str) -> Option<Text> {
     style.split(';').find_map(|declaration| {
         let (name, value) = declaration.split_once(':')?;
-        (name.trim().eq_ignore_ascii_case(property)).then(|| Text::new(value.trim()))
+        (name.trim().eq_ignore_ascii_case(property)).then(|| text_from(value.trim()))
     })
 }
 

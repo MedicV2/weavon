@@ -1,8 +1,9 @@
 use std::fmt::Write;
 
+use crate::Result;
 use weavon_ast::{Alignment, Attr, Block, Caption, ColWidth, Inline, Row, Table, Target};
 use weavon_core::shared::stringify_blocks;
-use weavon_core::{CaptionPosition, Error, Extension, Result, Term};
+use weavon_core::{CaptionPosition, Error, Extension, Term};
 
 use super::Renderer;
 use super::blocks::{Flow, Justifications};

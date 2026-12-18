@@ -67,8 +67,11 @@ def apple_icf() -> tuple[str, ...]:
     return apple_link_flags(linker, alternatives)
 
 
-# The x86_64 step has a measured saving only for the Linux targets.
+MERGE_FUNCTIONS = ("-Cllvm-args=-enable-global-merge-func",)
+
 SIZE_STEPS = (
+    SizeStep("merge-functions", "aarch64-apple-darwin", MERGE_FUNCTIONS),
+    SizeStep("merge-functions", "x86_64-unknown-linux-gnu", MERGE_FUNCTIONS),
     SizeStep("apple-silicon-icf", "aarch64-apple-darwin", apple_icf),
     SizeStep("aarch64-outliner", "aarch64-", ("-Cllvm-args=-homogeneous-prolog-epilog", "-Cllvm-args=-machine-outliner-reruns=1")),
     SizeStep("x86-64-linux-outliner", "x86_64-unknown-linux-", ("-Cllvm-args=-enable-machine-outliner",)),

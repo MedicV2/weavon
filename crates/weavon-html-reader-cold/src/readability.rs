@@ -13,6 +13,7 @@
 //!    subtrees, as an HTML fragment for the normal reader.
 
 use weavon_core::Result;
+use weavon_core::shared::IntoText;
 use weavon_tagsoup::{
     BorrowedAttr, BorrowedToken, BorrowedTokenKind, BorrowedTokens, escape_into, render_close,
     render_open, render_open_borrowed,
@@ -415,7 +416,7 @@ impl<'a> Tree<'a> {
                 out.push_str("</title>");
             }
             if let Some(href) = base {
-                render_open("base", &[("href".into(), href.into())], &mut out);
+                render_open("base", &[("href".into_text(), href.into_text())], &mut out);
             }
             out.push_str("</head>");
         }

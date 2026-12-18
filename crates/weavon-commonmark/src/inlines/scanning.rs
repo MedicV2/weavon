@@ -1,4 +1,5 @@
 use weavon_ast::{Attr, Format, Inline, Target, Text};
+use weavon_core::shared::{IntoText, text_from};
 
 use super::links::{CharClass, classify};
 use super::{Kind, Node, Parser, Run, delim_spec, is_word_char};
@@ -324,7 +325,7 @@ impl<'a, 'e> Parser<'a, 'e> {
                 self.append_inline(Inline::code(Attr::default(), code));
             }
             None => {
-                let ticks = Text::new(self.slice(start, self.pos));
+                let ticks = text_from(self.slice(start, self.pos));
                 self.append(Kind::Token(ticks));
             }
         }
@@ -334,7 +335,7 @@ impl<'a, 'e> Parser<'a, 'e> {
         let start = self.pos;
         if let Some(end) = scan_uri_autolink(self.s, start + 1) {
             let url = self.slice(start + 1, end);
-            let url_text = Text::new(url);
+            let url_text = text_from(url);
             let target = Target::new(url_text.clone(), "");
             self.pos = end + 1;
             self.append_inline(Inline::link(
@@ -346,7 +347,7 @@ impl<'a, 'e> Parser<'a, 'e> {
         }
         if let Some(end) = scan_email_autolink(self.s, start + 1) {
             let email = self.slice(start + 1, end);
-            let email_text = Text::new(email);
+            let email_text = text_from(email);
             let mut url = Text::with_capacity(7 + email.len());
             url.push_str("mailto:");
             url.push_str(email);
@@ -438,7 +439,7 @@ impl<'a, 'e> Parser<'a, 'e> {
             Attr::new(
                 "",
                 vec!["emoji".into()],
-                vec![("data-emoji".into(), alias.into())],
+                vec![("data-emoji".into(), alias.into_text())],
             ),
             crate::builder::text(emoji),
         ));
@@ -459,7 +460,7 @@ fn normalize_code(raw: &str) -> weavon_ast::Text {
         } else {
             raw
         };
-        return weavon_ast::Text::new(trimmed);
+        return text_from(trimmed);
     }
     let mut text = weavon_ast::Text::default();
     for c in raw.chars() {
@@ -470,7 +471,7 @@ fn normalize_code(raw: &str) -> weavon_ast::Text {
         && text.ends_with(' ')
         && !text.bytes().all(|b| b == b' ')
     {
-        weavon_ast::Text::new(text.get(1..text.len() - 1).unwrap_or(""))
+        text_from(text.get(1..text.len() - 1).unwrap_or(""))
     } else {
         text
     }

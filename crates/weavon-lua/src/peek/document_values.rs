@@ -3,6 +3,7 @@ use weavon_ast::{
     Alignment, Attr, CitationMode, ColSpec, ColWidth, Format, ListAttributes, ListNumberDelim,
     ListNumberStyle, MathType, Meta, MetaValue, Pandoc, QuoteType, Text,
 };
+use weavon_core::shared::IntoText;
 
 use super::{
     Cx, Peek, PeekError, all_choices, depth_message, haskell_type_name, is_none_or_nil,
@@ -54,7 +55,7 @@ impl Cx<'_> {
         if let Some((_, class)) = pairs.iter().find(|(key, _)| key == "class") {
             for class in class.split_whitespace() {
                 self.charge(1, class.len())?;
-                attr.classes.push(class.into());
+                attr.classes.push(class.into_text());
             }
         }
         attr.attributes = pairs
@@ -364,12 +365,12 @@ impl Cx<'_> {
             Value::Integer(number) => {
                 let text = number.to_string();
                 self.charge(1, text.len())?;
-                Ok(SMetaValue::MetaString(text.into()))
+                Ok(SMetaValue::MetaString(text.into_text()))
             }
             Value::Number(number) => {
                 let text = weavon_ast::json::show_double(*number);
                 self.charge(1, text.len())?;
-                Ok(SMetaValue::MetaString(text.into()))
+                Ok(SMetaValue::MetaString(text.into_text()))
             }
             Value::UserData(_) => or_else(
                 self.sinline(value)

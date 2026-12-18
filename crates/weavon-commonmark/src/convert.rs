@@ -4,6 +4,7 @@ use weavon_ast::{
     Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, Format, Inline, ListAttributes,
     ListNumberDelim, ListNumberStyle, Row, Table, TableBody, TableFoot, TableHead, Text,
 };
+use weavon_core::shared::{IntoText, text_from};
 
 use crate::attrs;
 use crate::blocks::{
@@ -192,7 +193,7 @@ impl Converter<'_> {
                 node.id().to_owned()
             };
             if self.config.implicit_refs {
-                let label = Text::from(crate::scan::normalize_label_cow(content.trim()).as_ref());
+                let label = text_from(crate::scan::normalize_label_cow(content.trim()).as_ref());
                 if !label.is_empty() {
                     pending_implicit.push((label, id));
                 }
@@ -344,7 +345,7 @@ impl Converter<'_> {
                     let rendered = source.render();
                     if let Block::Header(b) = block {
                         b.1.attributes
-                            .push(("data-pos".into(), weavon_ast::Text::new(&rendered)));
+                            .push(("data-pos".into(), text_from(&rendered)));
                     } else {
                         add_block_attrs(&vec![("data-pos".to_owned(), rendered)], block);
                     }
@@ -483,7 +484,7 @@ impl Converter<'_> {
             .take()
             .map_or_else(Attr::default, |b| *b);
         if let Some(id) = self.heading_ids.get(&index) {
-            attr.id = weavon_ast::Text::new(id);
+            attr.id = text_from(id);
         }
         Block::header(level, attr, inlines)
     }
@@ -500,7 +501,7 @@ impl Converter<'_> {
         Some(if code.fenced {
             self.fenced_code(&code.info, text)
         } else {
-            Block::code_block(Attr::default(), weavon_ast::Text::new(text))
+            Block::code_block(Attr::default(), text_from(text))
         })
     }
 
@@ -678,9 +679,9 @@ impl Converter<'_> {
                     crate::scan::unescape(info.get(..lang_end).unwrap_or("").trim().as_bytes());
                 let mut attr = Attr::default();
                 if !lang.is_empty() {
-                    attr.classes.push(weavon_ast::Text::new(&lang));
+                    attr.classes.push(text_from(&lang));
                 }
-                return Block::code_block(attrs::merge(pairs, attr), weavon_ast::Text::new(text));
+                return Block::code_block(attrs::merge(pairs, attr), text_from(text));
             }
         }
         let info = crate::scan::unescape_str(info);
@@ -689,25 +690,22 @@ impl Converter<'_> {
         let classes = if lang.is_empty() {
             Vec::new()
         } else {
-            vec![weavon_ast::Text::new(lang)]
+            vec![text_from(lang)]
         };
         if self.config.math_gfm && classes.first().is_some_and(|c| c == "math") {
             return Block::Para(vec![Inline::Math(
                 weavon_ast::MathType::DisplayMath,
-                weavon_ast::Text::new(text),
+                text_from(text),
             )]);
         }
-        Block::code_block(
-            Attr::new("", classes, Vec::new()),
-            weavon_ast::Text::new(text),
-        )
+        Block::code_block(Attr::new("", classes, Vec::new()), text_from(text))
     }
 
     fn alert(&mut self, marker: &str, children: &[usize], depth: usize) -> Option<Block> {
         let title = crate::blocks::alert_title(marker)?;
         let mut blocks = vec![Block::div(
             Attr::new("", vec!["title".into()], Vec::new()),
-            vec![Block::Para(vec![Inline::Str(title.into())])],
+            vec![Block::Para(vec![Inline::Str(title.into_text())])],
         )];
         blocks.extend(self.blocks(children, depth + 1));
         Some(Block::div(

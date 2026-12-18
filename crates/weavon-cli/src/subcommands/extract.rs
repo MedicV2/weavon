@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use std::time::{Duration, Instant};
+use weavon::shared::IntoText;
 
 use weavon::ast::json::{JsonWriter, value_to_json};
 use weavon::ast::{Block, Inline, Pandoc, Row, Text, walk};
@@ -300,18 +301,21 @@ impl PdfPageFallback for Ocr<'_> {
         };
         self.pages_left -= 1;
         let environment = [
-            ("WEAVON_OCR_PAGE".into(), Some(number.to_string().into())),
             (
-                "WEAVON_OCR_WIDTH_PT".into(),
-                Some(page.width_pt.to_string().into()),
+                "WEAVON_OCR_PAGE".into_text(),
+                Some(number.to_string().into_text()),
             ),
             (
-                "WEAVON_OCR_HEIGHT_PT".into(),
-                Some(page.height_pt.to_string().into()),
+                "WEAVON_OCR_WIDTH_PT".into_text(),
+                Some(page.width_pt.to_string().into_text()),
             ),
             (
-                "WEAVON_OCR_IMAGE_COUNT".into(),
-                Some(page.image_count.to_string().into()),
+                "WEAVON_OCR_HEIGHT_PT".into_text(),
+                Some(page.height_pt.to_string().into_text()),
+            ),
+            (
+                "WEAVON_OCR_IMAGE_COUNT".into_text(),
+                Some(page.image_count.to_string().into_text()),
             ),
         ];
         let request = ProcessRequest {
@@ -364,13 +368,13 @@ fn ocr_blocks(text: &str, context: &mut Context) -> Result<Vec<Block>> {
     let mode = CompatMode::Native;
     let mut read = |format: &str| {
         let reader = formats::text_reader_with_mode(format, mode)
-            .ok_or_else(|| Error::UnknownReader(format.into()))?;
+            .ok_or_else(|| Error::UnknownReader(format.into_text()))?;
         let mut options = ReaderOptions::default();
         options.extensions =
             formats::format_spec_with_mode(format, mode).extensions_with_mode(mode)?;
         let sources = Sources(vec![Source {
             name: Text::default(),
-            text: text.as_str().into(),
+            text: text.as_str().into_text(),
         }]);
         reader.read(&sources, &options, context)
     };
@@ -384,7 +388,7 @@ fn ocr_blocks(text: &str, context: &mut Context) -> Result<Vec<Block>> {
 
 fn command_words(command: &str) -> Result<Vec<Text>> {
     if std::path::Path::new(command).is_file() {
-        return Ok(vec![command.into()]);
+        return Ok(vec![command.into_text()]);
     }
     let mut words = Vec::new();
     let mut word = String::new();
@@ -399,7 +403,7 @@ fn command_words(command: &str) -> Result<Vec<Text>> {
             (_, Some(end)) if ch == end => quote = None,
             (_, None) if ch.is_whitespace() => {
                 if started {
-                    words.push(std::mem::take(&mut word).into());
+                    words.push(std::mem::take(&mut word).into_text());
                     started = false;
                 }
                 continue;
@@ -409,7 +413,7 @@ fn command_words(command: &str) -> Result<Vec<Text>> {
         started = true;
     }
     if started {
-        words.push(word.into());
+        words.push(word.into_text());
     }
     if quote.is_some() || words.first().is_none_or(Text::is_empty) {
         return Err(invalid());
@@ -428,7 +432,7 @@ fn markdown(doc: &Pandoc, writer_name: &str, clean: bool, context: &mut Context)
     };
     let mode = CompatMode::Native;
     let writer = formats::writer_with_mode(writer_name, mode)
-        .ok_or_else(|| Error::UnknownWriter(writer_name.into()))?;
+        .ok_or_else(|| Error::UnknownWriter(writer_name.into_text()))?;
     let mut options = WriterOptions::default();
     options.extensions =
         formats::format_spec_with_mode(writer_name, mode).extensions_with_mode(mode)?;

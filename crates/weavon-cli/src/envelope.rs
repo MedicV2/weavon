@@ -1,4 +1,5 @@
 use std::fmt::Write as _;
+use weavon::shared::IntoText;
 
 use weavon::revision::Sha256Digest;
 use weavon::shield::{EnvelopeMeta, UntrustedEnvelope};
@@ -22,7 +23,7 @@ fn random_boundary_token() -> Result<String> {
             format!(
                 "weavon: --envelope needs random bytes, and the operating system gave none ({error})."
             )
-            .into(),
+            .into_text(),
         )
     })?;
     let mut token = String::with_capacity(16);

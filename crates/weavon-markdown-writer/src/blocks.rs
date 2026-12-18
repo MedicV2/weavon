@@ -1,5 +1,6 @@
 //! Block elements.
 
+use weavon_core::shared::{IntoText, text_from};
 mod code;
 mod lists;
 #[cfg(test)]
@@ -8,11 +9,12 @@ mod tests;
 use code::CodeForm;
 use lists::list_kind;
 
+use crate::Result;
 use weavon_ast::callout::{CALLOUT_CLASS, Callout};
 use weavon_ast::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelim, ListNumberStyle, Text,
 };
-use weavon_core::{Extension, FormatId, LogMessage, Result};
+use weavon_core::{Extension, FormatId, LogMessage};
 use weavon_layout::{
     Doc, Parts, blankline, blanklines, chomp, cr, empty, hang, literal, nest, nowrap, prefixed,
     space, vcat,
@@ -196,7 +198,7 @@ impl W<'_> {
                 // Pandoc adds a line end to a raw block before another
                 // block, and the message about a dropped block shows it.
                 let with_nl = format!("{text}\n");
-                let shown = Block::raw_block(format.clone(), with_nl.clone().into());
+                let shown = Block::raw_block(format.clone(), with_nl.clone().into_text());
                 self.raw_block(&shown, &format.as_str().to_lowercase(), &with_nl, false)
             }
             _ => self.block(block)?,
@@ -497,7 +499,7 @@ impl W<'_> {
         let show_id = !attr.id.is_empty() && (!bare || auto.as_deref() != Some(attr.id.as_str()));
         let mut shown = attr.clone();
         if show_id {
-            shown.id = format!("{}{}", self.opts.identifier_prefix, attr.id).into();
+            shown.id = format!("{}{}", self.opts.identifier_prefix, attr.id).into_text();
         } else {
             shown.id.clear();
         }
@@ -656,7 +658,7 @@ impl W<'_> {
         let Some(caption) = caption else {
             return self.block_list(blocks);
         };
-        let cap_attr = Attr::new("", vec!["caption".into()], Vec::new());
+        let cap_attr = Attr::new("", vec!["caption".into_text()], Vec::new());
         // Pass a placeholder Div as the trailing block so block_with_spacing
         // matches Pandoc's spacing between `blocks` and the caption Div
         // without cloning `blocks`.
@@ -712,7 +714,7 @@ impl W<'_> {
     fn figure_div(&mut self, attr: &Attr, caption: &Caption, blocks: &[Block]) -> Result<Doc> {
         let mut attr = attr.clone();
         attr.classes.retain(|c| c != "figure");
-        attr.classes.insert(0, "figure".into());
+        attr.classes.insert(0, "figure".into_text());
         let caption = (!caption.long.is_empty()).then_some(caption.long.as_slice());
         self.div(&attr, blocks, caption)
     }
@@ -737,7 +739,7 @@ impl W<'_> {
         }
         let mut target = target.clone();
         if let Some(title) = target.title.strip_prefix("fig:") {
-            target.title = Text::from(title);
+            target.title = text_from(title);
         }
         let target = &target;
         new_attr.id = attr.id.clone();
@@ -750,7 +752,7 @@ impl W<'_> {
         if !has_alt && !alt.is_empty() && alt_text != self.caption_text(&caption.long)? {
             new_attr
                 .attributes
-                .insert(0, (Text::from("alt"), alt_text.clone()));
+                .insert(0, (text_from("alt"), alt_text.clone()));
         }
         if !new_attr.is_empty() && !self.link_attributes() && self.has(Extension::RawHtml) {
             // The alternative text needs an attribute: Pandoc writes the

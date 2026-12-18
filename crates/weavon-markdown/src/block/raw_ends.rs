@@ -9,6 +9,7 @@
 
 use super::*;
 use std::collections::BTreeMap;
+use weavon_core::shared::text_from;
 
 mod tex_index;
 
@@ -208,7 +209,7 @@ impl RawEnds {
     /// early gives no end past it.
     pub(super) fn end(&mut self, lines: &[Ln], open: Pos, body: Pos, name: &str) -> Option<Pos> {
         let line = lines.get(open.0)?;
-        let key = (line.src_id(), line.off.get() + open.1, Text::new(name));
+        let key = (line.src_id(), line.off.get() + open.1, text_from(name));
         let known = match self.ends.get(&key) {
             Some(RawEnd::At(distance, src, position)) => {
                 let index = open.0 + distance;
@@ -346,7 +347,7 @@ impl RawEnds {
             .get(open.1 + "\\begin{}".len() + name.len()..)
             .unwrap_or("");
         let checked = checks_nesting(name, after);
-        let mut tag = Text::new("\\");
+        let mut tag = text_from("\\");
         tag.push_str(name);
         if checked {
             tag.push('\\');
@@ -467,7 +468,7 @@ impl RawEnds {
         let body = open_line.off.get() + open.1 + "\\begin{}".len() + name.len();
         let open_comment = index.comment_after(open.0 + shift, body);
         // The open environments, innermost last, with their memo keys.
-        let mut stack: Vec<(Pos, Text, Text)> = vec![(open, Text::new(name), tag.clone())];
+        let mut stack: Vec<(Pos, Text, Text)> = vec![(open, text_from(name), tag.clone())];
         let mut k = index.first_mark(open.0 + shift, body);
         // How the search ends: `Ok` with the end, or `Err` with whether no
         // longer slice of lines can give an end.
@@ -490,7 +491,7 @@ impl RawEnds {
                     .and_then(|l| l.t().get(at.1 + "\\begin{}".len() + m.name.len()..))
                     .unwrap_or("");
                 if checks_nesting(&m.name, after) {
-                    let mut inner = Text::new("\\");
+                    let mut inner = text_from("\\");
                     inner.push_str(&m.name);
                     inner.push('\\');
                     stack.push((at, m.name.clone(), inner));

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 mod classify;
 mod glue;
@@ -44,12 +45,17 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             "textsuperscript" => self.wrapped_command(Inline::Superscript, true, out),
             "textsubscript" => self.wrapped_command(Inline::Subscript, true, out),
             "textsf" => self.wrapped_command(
-                |content| Inline::span(Attr::new("", vec!["sans-serif".into()], vec![]), content),
+                |content| {
+                    Inline::span(
+                        Attr::new("", vec!["sans-serif".into_text()], vec![]),
+                        content,
+                    )
+                },
                 true,
                 out,
             ),
             "textrm" => self.wrapped_command(
-                |content| Inline::span(Attr::new("", vec!["roman".into()], vec![]), content),
+                |content| Inline::span(Attr::new("", vec!["roman".into_text()], vec![]), content),
                 true,
                 out,
             ),
@@ -91,7 +97,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 let text = self.argument_inlines_untrimmed()?;
                 let class = if name == "hl" { "mark" } else { name };
                 out.push(Inline::span(
-                    Attr::new("", vec![class.into()], vec![]),
+                    Attr::new("", vec![class.into_text()], vec![]),
                     text,
                 ));
                 Ok(())
@@ -101,7 +107,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 let initial = self.argument_inlines_untrimmed()?;
                 let text = self.argument_inlines_untrimmed()?;
                 out.push(Inline::span(
-                    Attr::new("", vec!["lettrine".into()], vec![]),
+                    Attr::new("", vec!["lettrine".into_text()], vec![]),
                     initial,
                 ));
                 out.push(Inline::SmallCaps(text));
@@ -228,7 +234,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 };
                 let content = self.argument_inlines_untrimmed()?;
                 out.push(Inline::span(
-                    Attr::new("", vec![class.into()], vec![]),
+                    Attr::new("", vec![class.into_text()], vec![]),
                     content,
                 ));
             }
@@ -267,7 +273,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 self.require_text_argument()?;
                 let mut content = self.argument_inlines_untrimmed()?;
                 walk_inlines_mut(&mut content, |inline| match inline {
-                    Inline::Space | Inline::SoftBreak => *inline = Inline::Str(NBSP.into()),
+                    Inline::Space | Inline::SoftBreak => *inline = Inline::Str(NBSP.into_text()),
                     Inline::LineBreak => *inline = Inline::Str(Text::default()),
                     _ => {}
                 });
@@ -330,8 +336,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     "",
                     vec![],
                     vec![
-                        ("acronym-label".into(), label),
-                        ("acronym-form".into(), form.into()),
+                        ("acronym-label".into_text(), label),
+                        ("acronym-form".into_text(), form.into_text()),
                     ],
                 );
                 out.push(Inline::span(attr, vec![Inline::Str(display)]));
@@ -385,7 +391,11 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     out.append(Inlines(content));
                 } else {
                     out.push(Inline::span(
-                        Attr::new("", vec![], vec![(CASE_PROTECTION.into(), Text::default())]),
+                        Attr::new(
+                            "",
+                            vec![],
+                            vec![(CASE_PROTECTION.into_text(), Text::default())],
+                        ),
                         content,
                     ));
                 }
@@ -394,7 +404,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             | "qtyrange" | "numlist" | "numrange" => self.measurement(name, out)?,
             "ensuremath" => {
                 let text = self.argument_text()?;
-                out.push(Inline::Math(MathType::InlineMath, text.trim().into()));
+                out.push(Inline::Math(MathType::InlineMath, text.trim().into_text()));
             }
             _ => return Err(self.stuck("has no semantic command handler")),
         }
@@ -591,7 +601,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         };
         inlines.append(cite);
         self.meta
-            .insert(Text::from("nocite"), MetaValue::MetaInlines(inlines.0));
+            .insert(text_from("nocite"), MetaValue::MetaInlines(inlines.0));
         Ok(())
     }
 
@@ -616,7 +626,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
     fn ifdim_command(&mut self, source: &str, out: &mut Inlines) -> R<()> {
         self.skip_word_spaces();
-        let mut raw = Text::from(source);
+        let mut raw = text_from(source);
         let mut rounds = Rounds::default();
         loop {
             self.round(&mut rounds)?;

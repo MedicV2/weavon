@@ -1,6 +1,7 @@
 //! The DOCTYPE declaration and its internal subset of entity declarations.
 
 use std::ops::Range;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
 use weavon_core::shared::xml_scan;
@@ -112,7 +113,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             ENTITY_BYTES + name.len().saturating_add(system_id.map_or(0, str::len)),
         )?;
         self.parameter_entities
-            .insert(Text::from(name), system_id.map(Text::from));
+            .insert(text_from(name), system_id.map(Text::from));
         Ok(())
     }
 
@@ -130,7 +131,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 return Err(XmlError::UnknownEntity {
                     start: XmlPos::at(self.root_input, span.start),
                     end: XmlPos::at(self.root_input, span.end),
-                    name: format!("%{name}").into(),
+                    name: format!("%{name}").into_text(),
                 });
             }
         }
@@ -154,7 +155,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         } else {
             &mut self.entities
         };
-        table.insert(Text::from(name), Text::from(value));
+        table.insert(text_from(name), text_from(value));
         Ok(())
     }
 }

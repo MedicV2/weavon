@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 fn intern_slice(tokens: &mut [Tok], input: &str, pool: &mut TextPool) -> Result<(), SpanLimit> {
     for tok in tokens {
@@ -568,7 +569,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     /// macro.
     pub(super) fn budget_spent(&self, name: &str) -> Stop {
         self.budget_spent.set(true);
-        Stop::Loop(name.into())
+        Stop::Loop(name.into_text())
     }
 
     fn push_expansion(
@@ -588,7 +589,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if depth + 1 > MAX_EXPANSION_DEPTH {
             // This stop is not a budget stop, so the flag follows the last stop.
             self.budget_spent.set(false);
-            return Err(Stop::Loop(weavon_ast::Text::new(name)));
+            return Err(Stop::Loop(text_from(name)));
         }
         let cost = token_cost(&out);
         if cost > self.expansion_limit() {

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a, 'c> Parser<'a, 'c> {
     /// True when the group that the next token opens holds one group and
@@ -388,7 +389,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 self.position = close_idx + 1;
                 self.bumps += consumed;
                 self.expansion_call = None;
-                return Ok(weavon_ast::Text::new(&self.input[start_byte..end_byte]));
+                return Ok(text_from(&self.input[start_byte..end_byte]));
             }
         }
         self.argument_text_with(false, |_| true)
@@ -815,7 +816,7 @@ pub fn name_in<'a>(
     input: &str,
     pool: &TextPool,
 ) -> Option<Text> {
-    name_in_cow(tokens, input, pool).map(|name| Text::new(&name))
+    name_in_cow(tokens, input, pool).map(|name| text_from(&name))
 }
 
 pub fn without_comments() -> impl FnMut(&Tok) -> bool {

@@ -8,6 +8,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::text_from;
 mod gdocs;
 mod iframe;
 #[cfg(test)]
@@ -141,19 +142,13 @@ fn read_document(
             },
         )
     };
-    let mut parser = Parser::new(
-        input,
-        &tokens,
-        extensions,
-        weavon_ast::Text::new(source),
-        &limits,
-    );
+    let mut parser = Parser::new(input, &tokens, extensions, text_from(source), &limits);
     parser.read_iframe = Some(&mut read_iframe);
     parser.spans = track.then(weavon_core::SpanRecorder::new);
     parser.preserve_dir = preserve_dir;
     let mut blocks = parser.document().map_err(|stop| {
         Error::Parse(match stop {
-            Stop::TooDeep => Text::new("the document is nested too deeply"),
+            Stop::TooDeep => text_from("the document is nested too deeply"),
             Stop::TooLarge => {
                 use std::fmt::Write as _;
                 let mut msg = Text::default();
@@ -164,7 +159,7 @@ fn read_document(
                 );
                 msg
             }
-            Stop::Fail | Stop::Budget => Text::new("the document needs too much backtracking"),
+            Stop::Fail | Stop::Budget => text_from("the document needs too much backtracking"),
             Stop::Fatal(index) => {
                 if index < tokens.tokens.len() {
                     Text::new(weavon_tagsoup::show_compact_token(input, &tokens, index))
@@ -424,10 +419,7 @@ fn replace_note_refs_in_inlines(
                         let index = index.parse::<usize>().unwrap_or(0);
                         missing.push((
                             index,
-                            LogMessage::ReferenceNotFound(
-                                weavon_ast::Text::new(id),
-                                position(index),
-                            ),
+                            LogMessage::ReferenceNotFound(text_from(id), position(index)),
                         ));
                         Vec::new()
                     }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::tables::GRID_MARK;
+use weavon_core::shared::{IntoText, text_from};
 
 mod mmd;
 mod resolve;
@@ -225,7 +226,7 @@ impl Parser {
                 )
         });
         let url = if url_fast {
-            Text::new(url_str)
+            text_from(url_str)
         } else {
             let unescaped_url = crate::inline::unescape_cow(url_str);
             let decoded_url = crate::inline::decode_entities_cow(&unescaped_url);
@@ -444,7 +445,7 @@ impl Parser {
         if self.notes.contains_key(&key) {
             let pos = self.pos(first.n);
             self.warn(LogMessage::DuplicateNoteReference(
-                Text::new(key.as_ref()),
+                text_from(key.as_ref()),
                 pos,
             ));
         }
@@ -462,7 +463,7 @@ pub fn words(text: &str) -> Vec<Inline> {
             out.push(Inline::Space);
         }
         if !word.is_empty() {
-            out.push(Inline::Str(word.into()));
+            out.push(Inline::Str(word.into_text()));
         }
     }
     out
@@ -563,7 +564,7 @@ fn title_of_cow(s: &str) -> Option<(Cow<'_, str>, &str)> {
 /// Parses a link title at the start of `s` and returns it with the text after it.
 pub fn title_of(s: &str) -> Option<(Text, &str)> {
     let (title, rest) = title_of_cow(s)?;
-    Some((Text::new(title.as_ref()), rest))
+    Some((text_from(title.as_ref()), rest))
 }
 
 /// Normalizes a reference label into `out`: lowercase, with runs of white space as one space.
@@ -655,7 +656,7 @@ pub fn escape_uri(url: &str) -> Text {
         c.is_whitespace() || matches!(c, '<' | '>' | '|' | '"' | '{' | '}' | '[' | ']' | '^' | '`')
     });
     if !needs_escape {
-        return Text::new(url);
+        return text_from(url);
     }
     let mut out = Text::with_capacity(url.len() + 8);
     for c in url.chars() {

@@ -2,6 +2,7 @@
 
 use super::markup::walk_xml_elements;
 use super::*;
+use weavon::shared::IntoText;
 
 const WML_NS: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -328,7 +329,8 @@ fn scrub_wml_element_tree(root: &mut XmlElement) {
         if frame.next_child < frame.elem.children.len() {
             let idx = frame.next_child;
             frame.next_child += 1;
-            let node = std::mem::replace(&mut frame.elem.children[idx], XmlNode::Text("".into()));
+            let node =
+                std::mem::replace(&mut frame.elem.children[idx], XmlNode::Text("".into_text()));
             match node {
                 XmlNode::Text(t) => frame.out_children.push(XmlNode::Text(t)),
                 XmlNode::Element(mut child) => {

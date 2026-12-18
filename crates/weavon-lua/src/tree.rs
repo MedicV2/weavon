@@ -498,6 +498,14 @@ pub(crate) enum SMetaValue {
     MetaBlocks(Vec<SBlock>),
 }
 
+fn meta_map_to_ast(map: &BTreeMap<Text, SMetaValue>) -> BTreeMap<Text, MetaValue> {
+    let mut out = BTreeMap::new();
+    for (key, value) in map {
+        out.insert(key.clone(), value.to_ast());
+    }
+    out
+}
+
 impl SMetaValue {
     pub(crate) fn from_ast(lua: &Lua, value: &MetaValue) -> mlua::Result<Self> {
         crate::bridge::ensure_stack(0)?;
@@ -525,9 +533,7 @@ impl SMetaValue {
 
     pub(crate) fn to_ast(&self) -> MetaValue {
         match self {
-            SMetaValue::MetaMap(map) => {
-                MetaValue::MetaMap(map.iter().map(|(k, v)| (k.clone(), v.to_ast())).collect())
-            }
+            SMetaValue::MetaMap(map) => MetaValue::MetaMap(meta_map_to_ast(map)),
             SMetaValue::MetaList(items) => {
                 MetaValue::MetaList(items.iter().map(Self::to_ast).collect())
             }
@@ -612,12 +618,7 @@ impl SMeta {
     }
 
     pub(crate) fn to_ast(&self) -> Meta {
-        Meta(
-            self.0
-                .iter()
-                .map(|(k, v)| (k.clone(), v.to_ast()))
-                .collect(),
-        )
+        Meta(meta_map_to_ast(&self.0))
     }
 
     pub(crate) fn stats(&self) -> (u32, usize, usize, usize) {

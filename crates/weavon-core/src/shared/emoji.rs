@@ -1,6 +1,7 @@
 //! Emoji and their aliases, from the `emojis` package 0.1.5 (BSD-3-Clause),
 //! with data from GitHub `gemoji` (MIT).
 
+use crate::shared::text_from;
 use std::sync::OnceLock;
 use weavon_ast::SortCold as _;
 
@@ -157,7 +158,7 @@ pub fn alias_from_emoji(emoji: &str) -> Option<&'static str> {
 pub fn replace_emoji_with_aliases(text: &str) -> Text {
     if text.is_ascii() {
         // Each emoji has a character that is not ASCII.
-        return Text::new(text);
+        return text_from(text);
     }
     let mut out = Text::with_capacity(text.len());
     let mut rest = text;

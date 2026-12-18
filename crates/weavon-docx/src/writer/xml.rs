@@ -2,8 +2,8 @@ use std::cell::Cell;
 use std::fmt::{self, Write};
 use std::rc::Rc;
 
+use crate::Result;
 use weavon_archive::xml::{QName, XmlElement, XmlNode, escape_xml_text_apos};
-use weavon_core::{Error, Result};
 
 pub(super) const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 pub(super) const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -21,8 +21,8 @@ pub(super) const WORD_NAMESPACES: &str = concat!(
     r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing""#,
 );
 
-pub(super) fn size_error() -> Error {
-    crate::writer::parse_err("DOCX output exceeds the byte limit.")
+pub(super) fn size_error() -> weavon_core::error::BoxError {
+    crate::writer::parse_err("DOCX output exceeds the byte limit.").into()
 }
 
 #[derive(Clone)]

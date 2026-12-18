@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     fn blocks_of(&mut self, tokens: Vec<Tok>) -> R<Vec<Block>> {
@@ -209,9 +210,9 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         }
         let tok_text = self.tok_first_text(tok);
         let mut shown = match tok.kind() {
-            Kind::Newline | Kind::Par => Text::from("\n"),
-            Kind::Comment => tok_text.trim_end_matches('\n').into(),
-            _ => weavon_ast::Text::new(tok_text),
+            Kind::Newline | Kind::Par => text_from("\n"),
+            Kind::Comment => tok_text.trim_end_matches('\n').into_text(),
+            _ => text_from(tok_text),
         };
         if kind(tok) == Kind::Word
             && let Some(space) = tokens.next().filter(|next| next.kind() == Kind::Space)
@@ -258,9 +259,9 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         }
         let tok_text = self.tok_first_text(tok);
         let mut shown = match tok.kind() {
-            Kind::Newline | Kind::Par => Text::from("\n"),
-            Kind::Comment => tok_text.trim_end_matches('\n').into(),
-            _ => weavon_ast::Text::new(tok_text),
+            Kind::Newline | Kind::Par => text_from("\n"),
+            Kind::Comment => tok_text.trim_end_matches('\n').into_text(),
+            _ => text_from(tok_text),
         };
         if tok.kind() == Kind::Word
             && let Some(space) = tokens.next().filter(|next| next.kind() == Kind::Space)

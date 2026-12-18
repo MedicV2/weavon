@@ -9,7 +9,7 @@ pub(crate) use weavon_markdown_core::inline::*;
 
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
-use weavon_ast::{Inline, Text};
+use weavon_ast::Inline;
 
 /// Mutable wrapper around `weavon_markdown_core::inline::Inl` for cold methods
 /// in `weavon-markdown`.

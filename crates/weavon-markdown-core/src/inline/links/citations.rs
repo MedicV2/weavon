@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 /// Splits the text of a bracketed citation at each `;` that does not end an
 /// HTML character reference.
@@ -35,7 +36,7 @@ pub fn cite_key(s: &str) -> Option<(Text, usize)> {
         if key.is_empty() || key.contains(char::is_whitespace) {
             return None;
         }
-        return Some((Text::new(key), close + 3));
+        return Some((text_from(key), close + 3));
     }
     let bytes = rest.as_bytes();
     let &b0 = bytes.first()?;
@@ -88,7 +89,7 @@ pub fn cite_key(s: &str) -> Option<(Text, usize)> {
                 break;
             }
         }
-        return Some((rest.get(..len)?.into(), len + 1));
+        return Some((rest.get(..len)?.into_text(), len + 1));
     }
     cite_key_unicode(rest)
 }
@@ -116,7 +117,7 @@ fn cite_key_unicode(rest: &str) -> Option<(Text, usize)> {
             break;
         }
     }
-    Some((rest.get(..len)?.into(), len + 1))
+    Some((rest.get(..len)?.into_text(), len + 1))
 }
 
 /// Tells whether `text` has a `[` that no later `]` closes, outside escapes.

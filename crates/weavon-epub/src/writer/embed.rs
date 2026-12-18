@@ -8,6 +8,7 @@
 
 use weavon_ast::walk::{walk_blocks_mut, walk_inlines_mut};
 use weavon_ast::{Attr, Block, Format, Inline, MathType, Pandoc, Target, Text};
+use weavon_core::shared::IntoText;
 use weavon_core::{Context, FormatId, HtmlMathMethod};
 use weavon_html::EpubVersion;
 use weavon_html::shared::url_encode;
@@ -49,13 +50,13 @@ fn embed_inline(
 ) -> Result<()> {
     match inline {
         Inline::Image(image) => {
-            image.2.url = resources.embed(&image.2.url, context)?.into();
+            image.2.url = resources.embed(&image.2.url, context)?.into_text();
             // Pandoc leaves the poster of a video as it is. A native book
             // moves the poster file into the package too.
             if context.compat_mode().is_native() {
                 for (key, value) in &mut image.0.attributes {
                     if key == "poster" && !value.is_empty() {
-                        *value = resources.embed(value, context)?.into();
+                        *value = resources.embed(value, context)?.into_text();
                     }
                 }
             }
@@ -78,7 +79,7 @@ fn embed_inline(
                 Target::new(url, ""),
             );
             *inline = Inline::span(
-                Attr::new("", vec!["math".into(), class.into()], Vec::new()),
+                Attr::new("", vec!["math".into_text(), class.into_text()], Vec::new()),
                 vec![image],
             );
         }
@@ -123,13 +124,13 @@ fn raw_html(text: &str, resources: &mut Resources, context: &mut Context) -> Res
             attributes.retain(|(name, _)| !same(name));
             if !source.is_empty() {
                 let url = resources.embed(&source, context)?;
-                attributes.push(((*key).into(), url.into()));
+                attributes.push(((*key).into_text(), url.into_text()));
             }
         }
     }
     let mut out = String::with_capacity(text.len());
     render(&tokens, &PANDOC, &mut out);
-    Ok(out.into())
+    Ok(out.into_text())
 }
 
 fn media_attributes(name: &str, native: bool) -> &'static [&'static str] {

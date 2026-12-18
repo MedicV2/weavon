@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 /// The commands that define macros for `latex_macros`.
 const DEFINITIONS: &[&str] = &[
@@ -131,7 +132,7 @@ pub(in super::super) fn raw_tex_commands(
     crate::step(parsed.len());
     let (end, raw_len) = crate::raw_tex::block_commands(&parsed)?;
     // The raw TeX is a part of the text; it keeps the line breaks.
-    let raw = Text::new(joined.get(..raw_len)?);
+    let raw = text_from(joined.get(..raw_len)?);
     let before = joined.get(..end)?;
     let line = before.matches('\n').count();
     let col = end - before.rfind('\n').map_or(0, |k| k + 1);
@@ -539,9 +540,9 @@ impl Cold<'_> {
         };
         let line_text = |k: usize| lines.get(k).map_or("", Ln::t);
         let raw = if j == 0 {
-            Text::new(first.t().get(open..close_at).unwrap_or(""))
+            text_from(first.t().get(open..close_at).unwrap_or(""))
         } else {
-            let mut raw = Text::new(first.t().get(open..).unwrap_or(""));
+            let mut raw = text_from(first.t().get(open..).unwrap_or(""));
             for k in 1..j {
                 crate::step(1);
                 raw.push('\n');
@@ -569,7 +570,7 @@ impl Cold<'_> {
         let macros = block && self.ext(Extension::LatexMacros);
         let texts = &mut self.cold_state_mut().graphicspath_texts;
         if raw.contains("graphicspath") || (macros && !texts.is_empty()) {
-            texts.push(raw.into());
+            texts.push(raw.into_text());
         }
     }
 
@@ -588,7 +589,7 @@ impl Cold<'_> {
     /// Expands the macros of the raw TeX read so far.
     pub(crate) fn expand_math(&mut self, math: &str) -> Text {
         if !self.ext(Extension::LatexMacros) {
-            return Text::new(math);
+            return text_from(math);
         }
         self.cold_state_mut().macros.expand_math(math)
     }
@@ -598,7 +599,7 @@ impl Cold<'_> {
         if self.ext(Extension::LatexMacros) {
             self.cold_state_mut().macros.expand_inline(text)
         } else {
-            text.into()
+            text.into_text()
         }
     }
 

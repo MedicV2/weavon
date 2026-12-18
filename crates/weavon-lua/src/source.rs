@@ -1,6 +1,7 @@
 //! Named text sources for the Lua interface.
 
 use std::cell::Cell;
+use weavon_core::shared::IntoText;
 
 use mlua::{Lua, Table, UserData, UserDataFields, Value};
 use weavon_core::{Source, Sources};
@@ -69,7 +70,7 @@ fn source(cx: &Cx, value: &Value) -> Peek<Source> {
         + "\n";
     Ok(Source {
         name,
-        text: text.into(),
+        text: text.into_text(),
     })
 }
 

@@ -5,6 +5,7 @@
 use std::collections::HashSet;
 use std::path::{Path, is_separator};
 use std::sync::{Mutex, PoisonError};
+use weavon::shared::IntoText;
 
 use weavon::ast::Pandoc;
 use weavon::cache::{DepDigest, PersistentCache};
@@ -240,31 +241,31 @@ pub(super) fn apply_native_metadata(doc: &mut Pandoc, native: &NativeSettings) {
     if let Some(preset) = &native.pdf_preset {
         doc.meta.insert(
             "pdf-preset",
-            weavon::ast::MetaValue::MetaString(preset.as_str().into()),
+            weavon::ast::MetaValue::MetaString(preset.as_str().into_text()),
         );
     }
     if let Some(standard) = &native.pdf_standard {
         doc.meta.insert(
             "pdf-standard",
-            weavon::ast::MetaValue::MetaString(standard.as_str().into()),
+            weavon::ast::MetaValue::MetaString(standard.as_str().into_text()),
         );
     }
     if let Some(fallback) = &native.pdf_fallback {
         doc.meta.insert(
             "pdf-fallback",
-            weavon::ast::MetaValue::MetaString(fallback.as_str().into()),
+            weavon::ast::MetaValue::MetaString(fallback.as_str().into_text()),
         );
     }
     if let Some(watermark) = &native.pdf_watermark {
         doc.meta.insert(
             "pdf-watermark",
-            weavon::ast::MetaValue::MetaString(watermark.as_str().into()),
+            weavon::ast::MetaValue::MetaString(watermark.as_str().into_text()),
         );
     }
     if let Some(bates) = &native.pdf_bates {
         doc.meta.insert(
             "pdf-bates",
-            weavon::ast::MetaValue::MetaString(bates.as_str().into()),
+            weavon::ast::MetaValue::MetaString(bates.as_str().into_text()),
         );
     }
 }

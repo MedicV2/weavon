@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 pub(super) fn snapshot_package(
     zip: &mut Archive<'_>,
@@ -26,15 +27,15 @@ pub(super) fn main_part_path(
     let root_rels_bytes = archive
         .read("_rels/.rels")
         .map_err(map_read_error)?
-        .ok_or_else(|| Error::Some(DOC_ERROR.into()))?;
+        .ok_or_else(|| Error::Some(DOC_ERROR.into_text()))?;
     let root_rels_doc = parse_xml_strict(root_rels_bytes, xml_budget)?;
     let root_rels = parse_relationships(&root_rels_doc);
     let main_target = root_rels
         .iter()
         .find(|r| !r.external && r.kind.ends_with("/officeDocument"))
         .map(|r| r.target.as_str())
-        .ok_or_else(|| Error::Some(DOC_ERROR.into()))?;
-    resolve_target("", main_target).ok_or_else(|| Error::Some(DOC_ERROR.into()))
+        .ok_or_else(|| Error::Some(DOC_ERROR.into_text()))?;
+    resolve_target("", main_target).ok_or_else(|| Error::Some(DOC_ERROR.into_text()).into())
 }
 
 pub(super) fn record_shadow(
@@ -151,8 +152,8 @@ pub(super) fn map_open_error(err: ArchiveOpenError) -> Error {
             | ArchiveError::EntryTooLarge { .. }
             | ArchiveError::TotalTooLarge { .. }
             | ArchiveError::CompressionRatioExceeded { .. },
-        ) => Error::Parse(err.to_string().into()),
-        _ => Error::Some(format!("couldn't unpack docx container: {err}").into()),
+        ) => Error::Parse(err.to_string().into_text()),
+        _ => Error::Some(format!("couldn't unpack docx container: {err}").into_text()),
     }
 }
 
@@ -160,8 +161,10 @@ pub(super) fn map_read_error(err: ArchiveError) -> Error {
     match err {
         ArchiveError::EntryTooLarge { .. }
         | ArchiveError::TotalTooLarge { .. }
-        | ArchiveError::CompressionRatioExceeded { .. } => Error::Parse(err.to_string().into()),
-        _ => Error::Some(DOC_ERROR.into()),
+        | ArchiveError::CompressionRatioExceeded { .. } => {
+            Error::Parse(err.to_string().into_text())
+        }
+        _ => Error::Some(DOC_ERROR.into_text()),
     }
 }
 
@@ -174,19 +177,19 @@ pub(super) fn map_xml_error(err: XmlParseError) -> Error {
             format!(
                 "Cannot decode byte '\\x{byte:02x}': Data.Text.Internal.Encoding: Invalid UTF-8 stream"
             )
-            .into(),
+            .into_text(),
         ),
         XmlError::Depth(limit) => {
-            Error::Parse(format!("DOCX XML nesting exceeded limit of {limit} levels").into())
+            Error::Parse(format!("DOCX XML nesting exceeded limit of {limit} levels").into_text())
         }
-        XmlError::EntityBudget => Error::Parse("DOCX XML entity expansion exceeded limit".into()),
-        XmlError::DomBudget => Error::Parse("DOCX XML DOM allocation exceeded limit".into()),
-        _ => Error::Some(DOC_ERROR.into()),
+        XmlError::EntityBudget => Error::Parse("DOCX XML entity expansion exceeded limit".into_text()),
+        XmlError::DomBudget => Error::Parse("DOCX XML DOM allocation exceeded limit".into_text()),
+        _ => Error::Some(DOC_ERROR.into_text()),
     }
 }
 
 fn parse_xml_strict(bytes: Vec<u8>, limits: &XmlBudget) -> Result<CompactDoc> {
-    CompactDoc::parse_bytes(bytes, limits).map_err(map_xml_error)
+    CompactDoc::parse_bytes(bytes, limits).map_err(|err| map_xml_error(err).into())
 }
 
 /// Returns the result of parsing an optional part. A syntax error drops the
@@ -201,7 +204,7 @@ pub(super) fn optional_part<T>(parsed: std::result::Result<T, XmlParseError>) ->
                 XmlError::Depth(_) | XmlError::EntityBudget | XmlError::DomBudget,
             )
             | XmlParseError::ExternalEntity { .. }),
-        ) => Err(map_xml_error(err)),
+        ) => Err(map_xml_error(err).into()),
         Err(_) => Ok(None),
     }
 }

@@ -4,11 +4,13 @@
 //! `weavon::ast::json`, `weavon-yaml`, `weavon-office`) and enforce strict
 //! row, cell, nesting, and file-size budgets.
 
+use crate::CliResult;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
+use weavon::shared::IntoText;
 
 use weavon::ast::json::{JsonKind, JsonTape, JsonValue};
-use weavon::{Context, Error, Result};
+use weavon::{Context, Error};
 use weavon_office::SheetValue;
 use weavon_yaml::{
     Entrance, Limits as YamlLimits, Node as YamlNode, ResolveOptions, Value as YamlValue,
@@ -47,7 +49,7 @@ pub(super) enum DataFormat {
 
 impl DataFormat {
     /// Parses an explicit `--data-format` value.
-    pub(super) fn parse(name: &str) -> Result<Self> {
+    pub(super) fn parse(name: &str) -> CliResult<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "csv" => Ok(Self::Csv),
             "tsv" => Ok(Self::Tsv),
@@ -56,12 +58,13 @@ impl DataFormat {
             "xlsx" => Ok(Self::Xlsx),
             other => Err(crate::opt_err_fmt(format_args!(
                 "weavon merge: unsupported data format '{other}'. Use csv, tsv, json, yaml or xlsx."
-            ))),
+            ))
+            .into()),
         }
     }
 
     /// Detects the dataset format from an explicit option or file extension.
-    pub(super) fn detect(path: &str, explicit: Option<&str>) -> Result<Self> {
+    pub(super) fn detect(path: &str, explicit: Option<&str>) -> CliResult<Self> {
         if let Some(name) = explicit {
             return Self::parse(name);
         }
@@ -78,10 +81,10 @@ impl DataFormat {
             "xlsx" => Ok(Self::Xlsx),
             "" => Err(crate::opt_err_fmt(format_args!(
                 "weavon merge: cannot infer data format from '{path}'. Specify --data-format csv|tsv|json|yaml|xlsx."
-            ))),
+            )).into()),
             other => Err(crate::opt_err_fmt(format_args!(
                 "weavon merge: unsupported data file extension '.{other}' for '{path}'. Use .csv, .tsv, .json, .yaml, .yml or .xlsx (or pass --data-format)."
-            ))),
+            )).into()),
         }
     }
 }
@@ -252,17 +255,19 @@ pub(super) fn load_dataset(
     path: &str,
     options: &DataLoadOptions<'_>,
     context: &mut Context,
-) -> Result<MergeDataset> {
+) -> CliResult<MergeDataset> {
     let format = DataFormat::detect(path, options.format)?;
     if format != DataFormat::Xlsx && (options.sheet.is_some() || options.range.is_some()) {
         return Err(crate::opt_err(
             "weavon merge: --sheet and --range can only be used with XLSX data files.",
-        ));
+        )
+        .into());
     }
     if bytes.is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' is empty."
-        )));
+        ))
+        .into());
     }
     let dataset = match format {
         DataFormat::Csv => MergeDataset {
@@ -283,25 +288,29 @@ pub(super) fn load_dataset(
     if dataset.rows.is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' contains no data rows."
-        )));
+        ))
+        .into());
     }
     Ok(dataset)
 }
 
 /// Decodes text bytes for CSV/TSV/YAML, stripping a UTF-8 BOM and rejecting
 /// embedded NUL bytes or non-UTF-8 binary data cleanly.
-fn decode_utf8_text<'a>(bytes: &'a [u8], path: &str) -> Result<&'a str> {
+fn decode_utf8_text<'a>(bytes: &'a [u8], path: &str) -> CliResult<&'a str> {
     let rest = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     if rest.contains(&0) {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' contains NUL bytes and is not valid text."
-        )));
-    }
-    std::str::from_utf8(rest).map_err(|err| {
-        crate::parse_err_fmt(format_args!(
-            "weavon merge: data file '{path}' is not valid UTF-8: {err}"
         ))
-    })
+        .into());
+    }
+    std::str::from_utf8(rest)
+        .map_err(|err| {
+            crate::parse_err_fmt(format_args!(
+                "weavon merge: data file '{path}' is not valid UTF-8: {err}"
+            ))
+        })
+        .map_err(Into::into)
 }
 
 /// Converts a plain spreadsheet / CSV cell string into a `MergeValue`.
@@ -328,11 +337,12 @@ fn next_fallback_col_name(start: usize, used: &mut HashSet<String>) -> String {
 
 /// Normalizes header column names from a tabular dataset without allowing
 /// generated `col_N` placeholders to collide with explicit named headers.
-fn normalize_headers(raw_headers: &[String], path: &str) -> Result<Vec<String>> {
+fn normalize_headers(raw_headers: &[String], path: &str) -> CliResult<Vec<String>> {
     if raw_headers.is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' has an empty header row."
-        )));
+        ))
+        .into());
     }
     let mut used: HashSet<String> = raw_headers
         .iter()
@@ -343,7 +353,8 @@ fn normalize_headers(raw_headers: &[String], path: &str) -> Result<Vec<String>> 
     if used.is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' has no non-empty column headers."
-        )));
+        ))
+        .into());
     }
     let mut headers = Vec::with_capacity(raw_headers.len());
     for (idx, raw) in raw_headers.iter().enumerate() {
@@ -363,12 +374,13 @@ fn load_delimited(
     delimiter: u8,
     quote: Option<u8>,
     path: &str,
-) -> Result<Vec<MergeRow>> {
+) -> CliResult<Vec<MergeRow>> {
     let text = decode_utf8_text(bytes, path)?;
     if text.trim().is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' is empty."
-        )));
+        ))
+        .into());
     }
     let options = weavon_tabular::CsvOptions {
         delimiter,
@@ -436,7 +448,7 @@ fn load_delimited(
 const WRAPPER_KEYS: &[&str] = &["rows", "records", "items", "data"];
 
 /// Loads records from a JSON array of objects or a wrapper JSON object.
-fn load_json(bytes: &[u8], path: &str) -> Result<MergeDataset> {
+fn load_json(bytes: &[u8], path: &str) -> CliResult<MergeDataset> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
     let tape = JsonTape::parse_with_max_values(bytes, MAX_JSON_VALUES).map_err(|err| {
         crate::parse_err_fmt(format_args!(
@@ -453,7 +465,7 @@ fn load_json(bytes: &[u8], path: &str) -> Result<MergeDataset> {
                 if rows.len() >= MAX_MERGE_ROWS {
                     return Err(crate::app_err_fmt(format_args!(
                         "weavon merge: data file '{path}' exceeds the maximum of {MAX_MERGE_ROWS} rows."
-                    )));
+                    )).into());
                 }
                 rows.push(json_object_to_row(item, path, idx, &mut node_budget)?);
             }
@@ -478,7 +490,7 @@ fn load_json(bytes: &[u8], path: &str) -> Result<MergeDataset> {
                 if rows.len() >= MAX_MERGE_ROWS {
                     return Err(crate::app_err_fmt(format_args!(
                         "weavon merge: data file '{path}' exceeds the maximum of {MAX_MERGE_ROWS} rows."
-                    )));
+                    )).into());
                 }
                 rows.push(json_object_to_row(item, path, idx, &mut node_budget)?);
             }
@@ -490,11 +502,11 @@ fn load_json(bytes: &[u8], path: &str) -> Result<MergeDataset> {
         _ => Err(crate::parse_err_fmt(format_args!(
             "weavon merge: '{path}' must be a JSON array of objects or an object containing a record array, found {}.",
             root.type_name()
-        ))),
+        )).into()),
     }
 }
 
-fn select_json_wrapper_key<'t>(root: JsonValue<'t>, path: &str) -> Result<&'t str> {
+fn select_json_wrapper_key<'t>(root: JsonValue<'t>, path: &str) -> CliResult<&'t str> {
     for &key in WRAPPER_KEYS {
         if let Some(val) = root.lookup(key) {
             if val.is_array() {
@@ -503,7 +515,8 @@ fn select_json_wrapper_key<'t>(root: JsonValue<'t>, path: &str) -> Result<&'t st
             return Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: '{path}': field '{key}' must be an array of objects, found {}.",
                 val.type_name()
-            )));
+            ))
+            .into());
         }
     }
     let mut array_keys = Vec::new();
@@ -517,7 +530,7 @@ fn select_json_wrapper_key<'t>(root: JsonValue<'t>, path: &str) -> Result<&'t st
     }
     Err(crate::parse_err_fmt(format_args!(
         "weavon merge: '{path}': expected a JSON array of objects or a top-level object with a 'rows' / 'records' array."
-    )))
+    )).into())
 }
 
 fn json_object_to_row(
@@ -525,13 +538,14 @@ fn json_object_to_row(
     path: &str,
     row_index: usize,
     budget: &mut usize,
-) -> Result<MergeRow> {
+) -> CliResult<MergeRow> {
     if !val.is_object() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: '{path}': row {} must be a JSON object, found {}.",
             row_index + 1,
             val.type_name()
-        )));
+        ))
+        .into());
     }
     let mut row = MergeRow::new();
     for (k, v) in val.entries() {
@@ -545,11 +559,12 @@ fn json_to_value(
     path: &str,
     depth: usize,
     budget: &mut usize,
-) -> Result<MergeValue> {
+) -> CliResult<MergeValue> {
     if depth > MAX_VALUE_DEPTH {
         return Err(crate::app_err_fmt(format_args!(
             "weavon merge: '{path}' exceeds maximum nesting depth of {MAX_VALUE_DEPTH}."
-        )));
+        ))
+        .into());
     }
     *budget = budget.checked_sub(1).ok_or_else(|| {
         crate::app_err_fmt(format_args!(
@@ -579,19 +594,24 @@ fn json_to_value(
 }
 
 /// Loads records from a YAML sequence of mappings or wrapper mapping.
-fn load_yaml(bytes: &[u8], path: &str) -> Result<MergeDataset> {
+fn load_yaml(bytes: &[u8], path: &str) -> CliResult<MergeDataset> {
     let text = decode_utf8_text(bytes, path)?;
     if text.trim().is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: data file '{path}' is empty."
-        )));
+        ))
+        .into());
     }
     let limits = YamlLimits {
         max_depth: MAX_VALUE_DEPTH,
         alias_budget: 100_000,
     };
-    let root = weavon_yaml::parse(text, limits)
-        .map_err(|err| Error::Parse(err.report(Entrance::MetadataFile { name: path }).into()))?;
+    let root = weavon_yaml::parse(text, limits).map_err(|err| {
+        Error::Parse(
+            err.report(Entrance::MetadataFile { name: path })
+                .into_text(),
+        )
+    })?;
     let mut node_budget = MAX_MERGE_CELLS;
 
     match root.resolve() {
@@ -601,7 +621,7 @@ fn load_yaml(bytes: &[u8], path: &str) -> Result<MergeDataset> {
                 if rows.len() >= MAX_MERGE_ROWS {
                     return Err(crate::app_err_fmt(format_args!(
                         "weavon merge: data file '{path}' exceeds the maximum of {MAX_MERGE_ROWS} rows."
-                    )));
+                    )).into());
                 }
                 rows.push(yaml_mapping_to_row(item, path, idx, &mut node_budget)?);
             }
@@ -624,7 +644,7 @@ fn load_yaml(bytes: &[u8], path: &str) -> Result<MergeDataset> {
                 if rows.len() >= MAX_MERGE_ROWS {
                     return Err(crate::app_err_fmt(format_args!(
                         "weavon merge: data file '{path}' exceeds the maximum of {MAX_MERGE_ROWS} rows."
-                    )));
+                    )).into());
                 }
                 rows.push(yaml_mapping_to_row(item, path, idx, &mut node_budget)?);
             }
@@ -635,7 +655,7 @@ fn load_yaml(bytes: &[u8], path: &str) -> Result<MergeDataset> {
         }
         _ => Err(crate::parse_err_fmt(format_args!(
             "weavon merge: '{path}' must be a YAML sequence of mappings or a mapping containing a record sequence."
-        ))),
+        )).into()),
     }
 }
 
@@ -649,7 +669,7 @@ fn yaml_key_name(node: &YamlNode) -> String {
 fn select_yaml_wrapper_sequence<'a>(
     entries: &'a [(YamlNode, YamlNode)],
     path: &str,
-) -> Result<(String, &'a [YamlNode])> {
+) -> CliResult<(String, &'a [YamlNode])> {
     for &wanted in WRAPPER_KEYS {
         for (k, v) in entries {
             let key = yaml_key_name(k);
@@ -658,7 +678,7 @@ fn select_yaml_wrapper_sequence<'a>(
                     YamlValue::Sequence(items) => Ok((key, items)),
                     _ => Err(crate::parse_err_fmt(format_args!(
                         "weavon merge: '{path}': field '{wanted}' must be a YAML sequence of mappings."
-                    ))),
+                    )).into()),
                 };
             }
         }
@@ -676,7 +696,7 @@ fn select_yaml_wrapper_sequence<'a>(
     }
     Err(crate::parse_err_fmt(format_args!(
         "weavon merge: '{path}': expected a YAML sequence of mappings or a mapping with a 'rows' / 'records' sequence."
-    )))
+    )).into())
 }
 
 fn yaml_mapping_to_row(
@@ -684,12 +704,13 @@ fn yaml_mapping_to_row(
     path: &str,
     row_index: usize,
     budget: &mut usize,
-) -> Result<MergeRow> {
+) -> CliResult<MergeRow> {
     let YamlValue::Mapping(entries) = node.resolve() else {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: '{path}': row {} must be a YAML mapping.",
             row_index + 1
-        )));
+        ))
+        .into());
     };
     let mut row = MergeRow::new();
     for (k, v) in entries {
@@ -703,11 +724,12 @@ fn yaml_to_value(
     path: &str,
     depth: usize,
     budget: &mut usize,
-) -> Result<MergeValue> {
+) -> CliResult<MergeValue> {
     if depth > MAX_VALUE_DEPTH {
         return Err(crate::app_err_fmt(format_args!(
             "weavon merge: '{path}' exceeds maximum nesting depth of {MAX_VALUE_DEPTH}."
-        )));
+        ))
+        .into());
     }
     *budget = budget.checked_sub(1).ok_or_else(|| {
         crate::app_err_fmt(format_args!(
@@ -748,7 +770,7 @@ fn load_xlsx(
     sheet: Option<&str>,
     range: Option<&str>,
     context: &mut Context,
-) -> Result<Vec<MergeRow>> {
+) -> CliResult<Vec<MergeRow>> {
     load_xlsx_with_max_rows(bytes, path, sheet, range, MAX_MERGE_ROWS, context)
 }
 
@@ -777,7 +799,7 @@ fn load_xlsx_with_max_rows(
     range: Option<&str>,
     max_rows: usize,
     context: &mut Context,
-) -> Result<Vec<MergeRow>> {
+) -> CliResult<Vec<MergeRow>> {
     let parsed_range = match range {
         Some(raw) => Some(parse_a1_range(raw).ok_or_else(|| {
             crate::opt_err_fmt(format_args!(
@@ -807,7 +829,8 @@ fn load_xlsx_with_max_rows(
     if table.truncated {
         return Err(crate::app_err_fmt(format_args!(
             "weavon merge: data file '{path}' exceeds the maximum of {max_rows} rows."
-        )));
+        ))
+        .into());
     }
     let Some((header_row, data_rows)) = table.rows.split_first() else {
         return Ok(Vec::new());
@@ -815,7 +838,8 @@ fn load_xlsx_with_max_rows(
     if data_rows.len() > max_rows {
         return Err(crate::app_err_fmt(format_args!(
             "weavon merge: data file '{path}' exceeds the maximum of {max_rows} rows."
-        )));
+        ))
+        .into());
     }
     let raw_headers: Vec<String> = header_row.iter().map(sheet_value_to_header).collect();
     let headers = normalize_headers(&raw_headers, path)?;

@@ -2,6 +2,7 @@ use super::tables::{is_label_span, remove_label_spans};
 use super::{Cold, End, R, TheoremDefinition as Definition, TheoremStyle as Style};
 use weavon_ast::walk::walk_blocks_mut;
 use weavon_ast::{Attr, Block, Inline, Text};
+use weavon_core::shared::IntoText;
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
     pub(super) fn theorem_definition(&mut self, command: &str) -> R<()> {
@@ -73,12 +74,12 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             if let Some(Inline::Str(first)) = subtitle.0.first_mut() {
                 first.insert(0, '(');
             } else {
-                subtitle.0.insert(0, Inline::Str("(".into()));
+                subtitle.0.insert(0, Inline::Str("(".into_text()));
             }
             subtitle.push_str(").");
             heading.extend(subtitle.0);
         } else {
-            heading.push(Inline::Str(".".into()));
+            heading.push(Inline::Str(".".into_text()));
         }
         if matches!(definition.style, Style::Plain) {
             walk_blocks_mut(&mut body, |block| {
@@ -96,7 +97,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             body.insert(0, Block::Para(heading));
         }
         blocks.push(Block::div(
-            Attr::new(label, vec![name.into()], vec![]),
+            Attr::new(label, vec![name.into_text()], vec![]),
             body,
         ));
         self.close_environment(name)

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::Path;
+use weavon_core::shared::IntoText;
 
 use mlua::{Lua, Value};
 use weavon_archive::{fetch, media, mime};
@@ -92,7 +93,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
             .unwrap_or_else(|| {
                 mime::by_path(&path)
                     .unwrap_or("application/octet-stream")
-                    .into()
+                    .into_text()
             });
             let raw = call.required(2, "contents", |v| bytes(cx, v))?;
             let byte_len = raw.as_bytes().len();

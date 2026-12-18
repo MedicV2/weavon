@@ -1,12 +1,14 @@
 //! Tables: simple, pipe, multiline and grid tables, and the HTML form.
 
+use weavon_core::shared::{IntoText, text_from};
 mod grid;
 
 use grid::grid_span_lines;
 use weavon_ast::SortCold as _;
 
+use crate::Result;
 use weavon_ast::{Alignment, Attr, Block, Cell, ColWidth, Inline, Row, Table, Text};
-use weavon_core::{Extension, LogMessage, Result};
+use weavon_core::{Extension, LogMessage};
 use weavon_layout::{
     Doc, blankline, cblock, chomp, cr, empty, lblock, literal, nest, nowrap, rblock, real_length,
     vfill,
@@ -263,8 +265,8 @@ pub fn render_grid_table<'t>(
     header_rule: bool,
     max_table_cells: usize,
     output_limit: usize,
-    mut render_cell: impl FnMut(&'t Cell) -> Result<Doc>,
-) -> Result<Text> {
+    mut render_cell: impl FnMut(&'t Cell) -> weavon_core::Result<Doc>,
+) -> weavon_core::Result<Text> {
     let column_count = table.col_specs.len();
     if column_count == 0 {
         return Ok(Text::default());
@@ -293,7 +295,8 @@ pub fn render_grid_table<'t>(
         header_rule,
         output_limit,
     )
-    .map(|lines| lines.join("\n").into())
+    .map(|lines| lines.join("\n").into_text())
+    .map_err(Into::into)
 }
 
 /// The plain-text table forms.
@@ -431,7 +434,7 @@ impl W<'_> {
                 .sum::<usize>()
             + table.foot.rows.len();
         if rows.saturating_mul(columns) > self.max_table_cells {
-            return Err(crate::table_size_error());
+            return Err(crate::table_size_error().into());
         }
         let placed = layout(table, columns);
         let many_heads = table.head.rows.len() > 1;
@@ -607,7 +610,7 @@ impl W<'_> {
     fn table_placeholder(&mut self, block: &Block, caption_doc: Doc) -> Doc {
         let depth = self.max_depth.saturating_sub(self.depth);
         let message = if crate::deeper_than(std::slice::from_ref(block), depth) {
-            "...".into()
+            "...".into_text()
         } else {
             weavon_native::show_block(block, depth)
         };
@@ -907,7 +910,7 @@ impl W<'_> {
         };
         let make_row = |cells: &[Doc]| -> Text {
             if columns == 0 {
-                return Text::from("||");
+                return text_from("||");
             }
             let mut row = literal("|");
             for index in 0..columns {
@@ -929,12 +932,12 @@ impl W<'_> {
                 }
                 row += literal("|");
             }
-            row.render(None).into()
+            row.render(None).into_text()
         };
         let mut sep = if columns == 0 {
-            Text::from("||")
+            text_from("||")
         } else {
-            Text::from("|")
+            text_from("|")
         };
         for (index, width) in sep_widths.iter().enumerate() {
             let cell = match align_of(index) {
@@ -965,7 +968,7 @@ fn pad_text(align: Alignment, width: usize, text: &str) -> Text {
             format!("{}{text}{}", " ".repeat(left), " ".repeat(gap - left)).into()
         }
         Alignment::AlignLeft | Alignment::AlignDefault => {
-            format!("{text}{}", " ".repeat(gap)).into()
+            format!("{text}{}", " ".repeat(gap)).into_text()
         }
     }
 }

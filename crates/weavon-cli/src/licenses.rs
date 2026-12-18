@@ -1,6 +1,7 @@
 //! `weavon help licenses`, from the rows of `licenses.tsv` that `build.rs` packs.
 
 use weavon::ast::json::JsonWriter;
+use weavon::shared::IntoText;
 use weavon::{Error, Result};
 use weavon_data::fonts::{FONT_PACKS, OFFICE_GROUP, OFFICE_PACK_LICENSE};
 
@@ -26,11 +27,11 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
     let json = match arguments {
         [] => false,
         [flag] if flag == "--json" => true,
-        _ => return Err(Error::Option(USAGE.into())),
+        _ => return Err(Error::Option(USAGE.into_text())),
     };
     let table = weavon::decompress_bwt(TABLE)
         .and_then(|bytes| String::from_utf8(bytes).ok())
-        .ok_or_else(|| Error::ShouldNeverHappen("the licence table does not decode".into()))?;
+        .ok_or_else(|| Error::ShouldNeverHappen("the licence table does not decode".into_text()))?;
     let report = report(&table, texts_place());
     let out = if json {
         json_text(&report)

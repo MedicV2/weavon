@@ -9,6 +9,7 @@ use weavon_ast::{
     Attr, Block, Caption, Cell, Citation, Inline, Meta, MetaValue, Pandoc, Row, Table, TableBody,
     TableFoot, TableHead,
 };
+use weavon_core::shared::IntoText;
 use weavon_native::{show_block, show_inline};
 
 use crate::object::Node;
@@ -23,7 +24,7 @@ fn between(text: &str, prefix: &str, suffix: &str) -> String {
 
 pub(crate) fn show_text(text: &str, max_depth: usize) -> String {
     between(
-        &show_inline(&Inline::Str(text.to_string().into()), max_depth),
+        &show_inline(&Inline::Str(text.to_string().into_text()), max_depth),
         "Str ",
         "",
     )

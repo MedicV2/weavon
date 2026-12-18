@@ -1,6 +1,7 @@
 //! ZIP archive operations for Lua.
 
 use std::path::{Component, Path};
+use weavon_core::shared::text_from;
 
 use mlua::{AnyUserData, Lua, Table, UserData, UserDataFields, Value};
 use weavon_archive::{
@@ -414,7 +415,7 @@ fn read_paths(host: &Host, call: &Call) -> Peek<Value> {
                     } else {
                         format!("{}{sep}{child}", path.trim_end_matches(['/', '\\']))
                     };
-                    weavon_ast::Text::new(&joined)
+                    text_from(&joined)
                 }));
             }
             files.push(file);

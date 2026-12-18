@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 pub(super) struct BodyStream<'c, 'a, 'b> {
     pub(super) conv: &'c mut Converter<'a, 'b>,
@@ -14,12 +15,12 @@ pub(super) struct BodyStream<'c, 'a, 'b> {
 }
 
 impl BodySink for BodyStream<'_, '_, '_> {
-    type Error = Error;
+    type Error = weavon_core::error::BoxError;
 
     fn root(&mut self, root: ElemRef<'_>, arena: &Arena) -> Result<SymId> {
         let main_ns = DocxNs::from_arena(arena);
         if main_ns.w_uri == 0 || !main_ns.is_w(root, "document") || root.prefix() != Some("w") {
-            return Err(Error::Some(DOC_ERROR.into()));
+            return Err(Error::Some(DOC_ERROR.into_text()).into());
         }
         self.ns = main_ns;
         Ok(main_ns.w_uri)

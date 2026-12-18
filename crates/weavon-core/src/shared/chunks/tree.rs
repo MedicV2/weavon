@@ -1,3 +1,4 @@
+use crate::shared::IntoText;
 use weavon_ast::{Attr, Block, Inline, MetaValue, Row, Table};
 
 use crate::{Error, Result};
@@ -21,7 +22,9 @@ pub fn inspect_tree<'a>(
     pending.extend(meta.map(|m| (1, M(m))));
     while let Some((depth, node)) = pending.pop() {
         if depth > max_depth {
-            return Err(Error::Parse("the document is nested too deeply".into()));
+            return Err(Error::Parse(
+                "the document is nested too deeply".into_text(),
+            ));
         }
         let child = depth + 1;
         let mut add_inlines = |items: &'a [Inline]| {

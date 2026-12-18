@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a> CloserScan<'a> {
     #[inline(always)]
@@ -204,7 +205,7 @@ impl<'a> CloserScan<'a> {
                 let res = cdata_end(line.lines, from, enclosing);
                 st.cdata = Some(CdataSearch {
                     from,
-                    enclosing: Text::new(enclosing),
+                    enclosing: text_from(enclosing),
                     answer: res,
                 });
                 res

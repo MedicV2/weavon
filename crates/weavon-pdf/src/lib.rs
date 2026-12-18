@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::IntoText;
 pub mod compliance;
 mod driver;
 mod embedded;
@@ -105,7 +106,7 @@ pub fn make_pdf(
 ) -> Result<Vec<u8>> {
     if host.is_sandboxed() {
         return Err(Error::Pdf(
-            "The sandbox does not permit PDF engine execution.".into(),
+            "The sandbox does not permit PDF engine execution.".into_text(),
         ));
     }
 

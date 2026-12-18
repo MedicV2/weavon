@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// Makes a line from `rest`, the end of `lines[at]`, that shares its text
 /// when it can: a cache keyed by the shared text then knows the line.
@@ -137,7 +138,7 @@ fn closing_tag_text(
     match html::closing_tag_end_in(lines, (close_line, close_pos), name_len, lines.len()) {
         Some((end_line, end_byte)) => {
             let closer_text = if end_line == close_line {
-                Text::new(
+                text_from(
                     lines
                         .get(close_line)
                         .and_then(|l| l.t().get(close_pos..end_byte))
@@ -168,7 +169,7 @@ fn closing_tag_text(
                 .get(close_line)
                 .and_then(|l| l.t().get(close_pos..))
                 .unwrap_or("");
-            (close_line, Some((Text::new(close_text), "")))
+            (close_line, Some((text_from(close_text), "")))
         }
     }
 }
@@ -309,7 +310,7 @@ impl Cold<'_> {
             return Ok(None);
         }
         if closing {
-            out.push(Block::raw_block(Format::new("html"), Text::new(tag)));
+            out.push(Block::raw_block(Format::new("html"), text_from(tag)));
             return Ok(Some(self.rest_after(
                 lines,
                 t.tag_lines,
@@ -387,7 +388,7 @@ impl Cold<'_> {
             out.push(Block::div(attr, blocks));
         } else {
             let start = if tag.ends_with("/>") {
-                Text::new(tag)
+                text_from(tag)
             } else {
                 render_start_tag(tag)
             };
@@ -440,7 +441,7 @@ impl Cold<'_> {
             end
         };
         let Some((end_line, end_byte)) = end else {
-            out.push(Block::raw_block(Format::new("html"), Text::new(tag)));
+            out.push(Block::raw_block(Format::new("html"), text_from(tag)));
             return Ok(Some(self.rest_after(
                 lines,
                 tag_lines,
@@ -560,7 +561,7 @@ impl Cold<'_> {
             }
             out.extend(blocks);
         } else {
-            out.push(Block::raw_block(Format::new("html"), Text::new(tag)));
+            out.push(Block::raw_block(Format::new("html"), text_from(tag)));
             out.extend(blocks);
         }
         Ok(Some(lines.len()))

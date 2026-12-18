@@ -1,6 +1,7 @@
 //! RFC 3986 URI parsing and relative reference resolution.
 
 use weavon_ast::Text;
+use weavon_core::shared::text_from;
 
 /// The parts of a URI reference (RFC 3986, section 3).
 pub struct UriParts<'a> {
@@ -220,7 +221,7 @@ impl BaseUri {
         BaseUri {
             scheme: parts.scheme.map(Text::new),
             authority: parts.authority.map(Text::new),
-            path: Text::new(parts.path),
+            path: text_from(parts.path),
             query: parts.query.map(Text::new),
         }
     }

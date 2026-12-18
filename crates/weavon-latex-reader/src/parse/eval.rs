@@ -1,6 +1,7 @@
 //! Arithmetic in LaTeX evaluator commands.
 
 use weavon_ast::Text;
+use weavon_core::shared::IntoText;
 
 pub(super) fn evaluate(input: &str, integer: bool) -> Option<Text> {
     let mut expr = Expression {
@@ -12,7 +13,7 @@ pub(super) fn evaluate(input: &str, integer: bool) -> Option<Text> {
         return None;
     }
     if value == 0.0 {
-        return Some("0".into());
+        return Some("0".into_text());
     }
     if integer {
         let mut out = Text::default();

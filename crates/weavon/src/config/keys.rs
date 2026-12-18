@@ -1,5 +1,6 @@
 //! Reads the values of the keys of a project file.
 
+use weavon_core::shared::IntoText;
 use weavon_core::{Error, did_you_mean};
 use weavon_yaml::{Kind, Node, Value};
 
@@ -41,7 +42,7 @@ pub(super) fn type_error(path: &str, key: &str, node: &Node, expected: &str) -> 
             "{path}: line {}: `{key}` must be {expected}",
             node.mark.line
         )
-        .into(),
+        .into_text(),
     )))
 }
 
@@ -491,7 +492,7 @@ fn pdf_fallback(path: &str, key: &str, node: &Node) -> Result<PdfFallback> {
                 "{path}: line {}: unknown `pdf-fallback` value '{value}'. The values are off, fragment and document.",
                 node.mark.line
             )
-            .into(),
+            .into_text(),
         )))
     })
 }
@@ -505,7 +506,7 @@ fn filter_api(path: &str, key: &str, node: &Node) -> Result<String> {
                 "{path}: line {}: unknown `filter-api` value '{value}'. The values are 1.22 and 1.23.",
                 node.mark.line
             )
-            .into(),
+            .into_text(),
         )
         .into());
     }
@@ -516,7 +517,7 @@ fn compat_error(path: &str, node: &Node) -> BoxError {
     Error::Option(format!(
         "{path}: line {}: `compat` is not permitted in a project file. The program selects the mode before it reads the file, so use --compat or WEAVON_COMPAT.",
         node.mark.line
-    ).into()).into()
+    ).into_text()).into()
 }
 
 fn max_image_width(path: &str, key: &str, node: &Node) -> Result<u32> {

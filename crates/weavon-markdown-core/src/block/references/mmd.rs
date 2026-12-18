@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// Returns the length of the MultiMarkdown attribute key at the start of
 /// `s` when an `=` follows it: a letter, then letters, digits and `-_:.`.
@@ -88,10 +89,10 @@ pub(super) fn mmd_pairs(first: &str, next: &[Ln]) -> Option<(Vec<(Text, Text)>, 
             _ => {
                 let len = rest.find(SPACE).unwrap_or(rest.len());
                 pos += len;
-                Text::new(rest.get(..len)?)
+                text_from(rest.get(..len)?)
             }
         };
-        pairs.push((Text::new(key), value));
+        pairs.push((text_from(key), value));
     }
 }
 

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 /// The math delimiter kinds: `$`, `$$`, then `(` and `[` with one and with two
 /// backslashes.
@@ -54,7 +55,7 @@ fn trim_math(body: &str) -> Text {
         }
         end -= c.len_utf8();
     }
-    Text::new(&body[..end])
+    text_from(&body[..end])
 }
 
 impl Special {

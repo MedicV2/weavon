@@ -1,11 +1,13 @@
 use std::cell::RefCell;
 use std::fmt::Write;
+use weavon_core::shared::{IntoText, text_from};
 
+use crate::Result;
 use weavon_ast::{Block, Inline, Meta, MetaValue, Pandoc};
 use weavon_core::shared::civil_date;
 use weavon_core::shared::meta_context::meta_to_context;
 use weavon_core::shared::stringify_meta;
-use weavon_core::{Error, Result, Term};
+use weavon_core::{Error, Term};
 use weavon_layout::literal;
 use weavon_templates::{Context as TemplateContext, Template, Val};
 
@@ -168,7 +170,7 @@ impl Renderer<'_> {
             let value = doc.meta.0.get("toc-title");
             let default_title = [Inline::Str(match value {
                 Some(MetaValue::MetaString(text)) => text.clone(),
-                _ => weavon_ast::Text::new(gallery),
+                _ => text_from(gallery),
             })];
             let title = match value {
                 Some(MetaValue::MetaString(text)) if text.is_empty() => &[][..],
@@ -212,7 +214,7 @@ impl Renderer<'_> {
                     .as_ref()
                     .and_then(|translations| translations.get(term))
                     .cloned()
-                    .unwrap_or_else(|| weavon_ast::Text::new(gallery));
+                    .unwrap_or_else(|| text_from(gallery));
                 let instruction = format!(r#"TOC \h \z \t "{style}" \c"#);
                 fields.insert(
                     field,
@@ -231,13 +233,13 @@ impl Renderer<'_> {
             template
         } else {
             let source = weavon_data::default_template("docx")
-                .ok_or_else(|| Error::Template("The DOCX template is missing.".into()))?;
+                .ok_or_else(|| Error::Template("The DOCX template is missing.".into_text()))?;
             fallback = Template::compile("default.openxml", source, 128, &mut |path| {
                 Err::<String, _>(Error::Template(
-                    format!("The template partial {path} is missing.").into(),
+                    format!("The template partial {path} is missing.").into_text(),
                 ))
             })
-            .map_err(|error| Error::Template(error.to_string().into()))?;
+            .map_err(|error| Error::Template(error.to_string().into_text()))?;
             &fallback
         };
         let limit = self

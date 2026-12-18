@@ -4,9 +4,10 @@
 //! front matter, fenced code blocks, and the callout syntax of its site
 //! generator.
 
+use crate::Result;
 use weavon_ast::callout::{Callout, CalloutCollapse, CalloutKind};
 use weavon_ast::{Block, Pandoc, Text};
-use weavon_core::{Context, Extension, Extensions, FormatId, Result, WriterOptions};
+use weavon_core::{Context, Extension, Extensions, FormatId, WriterOptions};
 use weavon_layout::{Doc, blankline, chomp, cr, literal, nest};
 
 use crate::inlines::longest_run;
@@ -116,7 +117,7 @@ pub fn write_ssg_markdown(
     dialect: SsgDialect,
     options: &WriterOptions,
     context: &mut Context,
-) -> Result<Text> {
+) -> weavon_core::Result<Text> {
     let mut options = options.clone();
     options.extensions = dialect.extensions();
     crate::write_dialect(

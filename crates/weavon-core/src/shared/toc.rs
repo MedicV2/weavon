@@ -1,5 +1,6 @@
 //! Table of contents entries and lists for sectioned documents.
 
+use crate::shared::IntoText;
 use weavon_ast::{Attr, Block, Citation, Inline, Target, Text};
 
 use crate::{Error, Result};
@@ -113,7 +114,7 @@ fn list_items(entries: &[TocEntry], options: TocOptions) -> Vec<Vec<Block>> {
                 && let Some(number) = entry.number.as_ref().filter(|number| !number.is_empty())
             {
                 text.push(Inline::span(
-                    Attr::new("", vec!["toc-section-number".into()], Vec::new()),
+                    Attr::new("", vec!["toc-section-number".into_text()], Vec::new()),
                     vec![Inline::Str(number.clone())],
                 ));
                 text.push(Inline::Space);
@@ -140,7 +141,7 @@ fn list_items(entries: &[TocEntry], options: TocOptions) -> Vec<Vec<Block>> {
 }
 
 fn depth_error() -> Error {
-    Error::App("The table of contents is nested too deeply.".into())
+    Error::App("The table of contents is nested too deeply.".into_text())
 }
 
 fn strip(inline: &Inline, out: &mut Vec<Inline>, depth: usize) -> Result<()> {

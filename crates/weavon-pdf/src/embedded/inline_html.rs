@@ -11,6 +11,7 @@
 
 use weavon_ast::{Attr, Text};
 use weavon_core::FormatId;
+use weavon_core::shared::IntoText;
 use weavon_tagsoup::{TokenKind, tokenize};
 
 /// Returns `true` for a raw format that is HTML.
@@ -55,7 +56,7 @@ pub(super) enum Event {
 }
 
 fn classify(name: &str, attrs: &[(Text, Text)]) -> Option<Tag> {
-    let class = |name: &str| Tag::Span(Attr::new("", vec![name.into()], vec![]));
+    let class = |name: &str| Tag::Span(Attr::new("", vec![name.into_text()], vec![]));
     Some(match name {
         "sup" => Tag::Sup,
         "sub" => Tag::Sub,
@@ -77,7 +78,7 @@ fn classify(name: &str, attrs: &[(Text, Text)]) -> Option<Tag> {
                     "class" => attr
                         .classes
                         .extend(value.split_whitespace().map(Text::from)),
-                    "style" => attr.attributes.push(("style".into(), value.clone())),
+                    "style" => attr.attributes.push(("style".into_text(), value.clone())),
                     _ => {}
                 }
             }

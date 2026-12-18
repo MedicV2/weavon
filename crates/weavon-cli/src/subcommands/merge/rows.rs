@@ -1,6 +1,7 @@
 //! The plan of each row of the dataset and the summary of the results.
 
 use super::*;
+use crate::CliResult;
 
 /// Pre-validated execution plan for one dataset row.
 pub(super) struct RowPlan {
@@ -61,7 +62,7 @@ pub(super) fn dry_run_results(
     defaults: Option<&MergeRow>,
     compiled_doc: &CompiledTemplate,
     cli: &MergeCli,
-) -> Result<Vec<RowResult>> {
+) -> CliResult<Vec<RowResult>> {
     let mut dry_results = Vec::with_capacity(planned_rows.len());
     for planned in planned_rows {
         match planned {
@@ -98,7 +99,7 @@ pub(super) fn handle_missing_placeholders(
     row_index: usize,
     missing: &[String],
     strict: bool,
-) -> Result<()> {
+) -> CliResult<()> {
     if missing.is_empty() {
         return Ok(());
     }
@@ -107,7 +108,8 @@ pub(super) fn handle_missing_placeholders(
         return Err(crate::opt_err_fmt(format_args!(
             "weavon merge: row {}: undefined placeholder(s): {joined}.",
             row_index + 1
-        )));
+        ))
+        .into());
     }
     note(&format!(
         "[WARNING] weavon merge: row {}: undefined placeholder(s): {joined}",
@@ -135,7 +137,7 @@ pub(super) fn plan_rows(
     sandbox: bool,
     strict: bool,
     keep_going: bool,
-) -> Result<Vec<PlannedRow>> {
+) -> CliResult<Vec<PlannedRow>> {
     let mut plans = Vec::with_capacity(rows.len());
     let mut seen_real: HashMap<String, usize> = HashMap::with_capacity(rows.len());
     let mut seen_files: HashMap<String, usize> = HashMap::with_capacity(rows.len());
@@ -236,7 +238,7 @@ pub(super) fn plan_rows(
                 bytes: 0,
                 error: Some(err.to_string()),
             })),
-            Err(err) => return Err(err),
+            Err(err) => return Err(err.into()),
         }
     }
 
@@ -250,7 +252,7 @@ pub(super) fn emit_summary(
     dry_run: bool,
     json: bool,
     started: Instant,
-) -> Result<i32> {
+) -> CliResult<i32> {
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let total = total_planned;
     let rendered = results.iter().filter(|r| r.error.is_none()).count();

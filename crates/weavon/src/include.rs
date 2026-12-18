@@ -37,6 +37,7 @@
 //! total size of the included text have a budget (`E_INCLUDE_BUDGET`), and
 //! each file selection is read and parsed one time only.
 
+use weavon_core::shared::IntoText;
 pub(crate) mod data;
 mod expand;
 
@@ -442,7 +443,7 @@ pub(crate) fn is_within(path: &str, root: &str) -> bool {
 #[inline(never)]
 fn fail(context: &mut Context, code: &str, message: String, help: &str) -> BoxError {
     context.emit_diagnostic(Diagnostic::error(code, message.clone()).with_help(help));
-    BoxError(Box::new(Error::App(message.into())))
+    BoxError(Box::new(Error::App(message.into_text())))
 }
 
 fn decode_file(bytes: Vec<u8>, path: &str, context: &mut Context) -> Result<String, BoxError> {

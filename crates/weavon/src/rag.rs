@@ -7,6 +7,7 @@
 //! - [`chunks_to_jsonl`] writes the chunks as JSON Lines.
 //! - [`render_llms_txt`] writes `llms.txt` and `llms-full.txt` for a site.
 
+use weavon_core::shared::IntoText;
 mod clean;
 mod split;
 mod tokens;
@@ -338,7 +339,7 @@ impl Builder {
                     "The chunks exceed the output limit of {} bytes.",
                     self.limit
                 )
-                .into(),
+                .into_text(),
             ));
         }
         let block_start = pieces.first().map_or(0, |piece| piece.top);

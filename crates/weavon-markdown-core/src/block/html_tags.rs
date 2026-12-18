@@ -3,6 +3,7 @@
 //! `weavon-markdown`.
 
 use weavon_ast::Text;
+use weavon_core::shared::text_from;
 
 /// Block-level HTML tag names, grouped by role.
 pub const BLOCK_TAGS: &[&str] = &[
@@ -222,9 +223,9 @@ fn html_tag_name_inner(s: &str) -> Option<(Text, bool)> {
         None | Some(b' ' | b'>' | b'/' | b'\n') => {
             let raw = &t[..len];
             let lower = if raw.bytes().all(|b| !b.is_ascii_uppercase()) {
-                Text::new(raw)
+                text_from(raw)
             } else {
-                Text::new(raw).to_ascii_lowercase()
+                text_from(raw).to_ascii_lowercase()
             };
             Some((lower, closing))
         }

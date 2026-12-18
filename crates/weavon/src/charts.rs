@@ -9,6 +9,7 @@
 //! Malformed specifications, unsupported chart types, or blocked external
 //! sources emit a `W_CHART_UNSUPPORTED` warning and leave the code block intact.
 
+use weavon_core::shared::IntoText;
 mod data;
 mod parse;
 mod render;
@@ -266,14 +267,14 @@ fn chart_block(
 ) -> Block {
     let url = match output {
         DiagramOutput::InlineSvg => {
-            let raw = Block::raw_block(Format("html".into()), svg.into());
+            let raw = Block::raw_block(Format("html".into_text()), svg.into_text());
             if attr.id.is_empty() {
                 return raw;
             }
             return Block::div(
                 Attr {
                     id: attr.id.clone(),
-                    classes: vec!["chart".into()],
+                    classes: vec!["chart".into_text()],
                     attributes: Vec::new(),
                 },
                 vec![raw],
@@ -287,7 +288,7 @@ fn chart_block(
             context.media.insert(
                 path.clone(),
                 MediaItem {
-                    mime_type: "image/svg+xml".into(),
+                    mime_type: "image/svg+xml".into_text(),
                     contents: svg.into_bytes(),
                 },
             );
@@ -307,7 +308,7 @@ fn chart_block(
         },
         words(&alt),
         Target {
-            url: url.into(),
+            url: url.into_text(),
             title: Default::default(),
         },
     )])

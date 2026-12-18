@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::{IntoText, text_from};
 
 impl<'s> Inl<'_, 's> {
     /// Returns the exclusive end index from `from` up to the next `>` (included),
@@ -591,19 +592,19 @@ impl<'s> Inl<'_, 's> {
             };
             self.i += len;
             if self.in_link {
-                out.push(Inline::Str(Text::new(raw)));
+                out.push(Inline::Str(text_from(raw)));
                 return true;
             }
             let Some(body) = raw.get(1..len - 1) else {
                 return false;
             };
             let inner = if body.as_bytes().contains(&b'&') {
-                Text::new(decode_entities_cow(body).as_ref())
+                text_from(decode_entities_cow(body).as_ref())
             } else {
-                Text::new(body)
+                text_from(body)
             };
             let (class, url) = if !email {
-                ("uri", Text::new(escape_uri_cow(&inner).as_ref()))
+                ("uri", text_from(escape_uri_cow(&inner).as_ref()))
             } else {
                 let esc = escape_uri_cow(&inner);
                 let mut u = Text::with_capacity(7 + esc.len());
@@ -611,7 +612,7 @@ impl<'s> Inl<'_, 's> {
                 u.push_str(&esc);
                 ("email", u)
             };
-            let mut attr = Attr::new("", vec![class.into()], vec![]);
+            let mut attr = Attr::new("", vec![class.into_text()], vec![]);
             if let Some(extra) = self.trailing_attr(Extension::LinkAttributes) {
                 attr = extra;
             }
@@ -666,7 +667,7 @@ impl<'s> Inl<'_, 's> {
         self.i += len;
         out.push(Inline::raw_inline(
             Format::new("html"),
-            Text::new(tag_slice),
+            text_from(tag_slice),
         ));
         true
     }

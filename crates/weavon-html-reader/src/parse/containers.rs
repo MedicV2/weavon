@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::text_from;
 
 impl<'a> Parser<'a> {
     /// A `div` with the class `line-block`: lines that `br` elements separate.
@@ -73,7 +74,7 @@ impl<'a> Parser<'a> {
         let mut attr = to_attr(&clean);
         for class in &mut attr.classes {
             if let Some(language) = class.strip_prefix("language-") {
-                *class = weavon_ast::Text::new(language);
+                *class = text_from(language);
             }
         }
         let end = self.element_end("pre");
@@ -185,7 +186,7 @@ impl<'a> Parser<'a> {
         if attr_range.is_empty() {
             return Ok(content);
         }
-        let id = Text::new(attribute(&self.clean_attrs(attr_range), "id").unwrap_or_default());
+        let id = text_from(attribute(&self.clean_attrs(attr_range), "id").unwrap_or_default());
         if id.is_empty() {
             return Ok(content);
         }

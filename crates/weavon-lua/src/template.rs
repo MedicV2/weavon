@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use weavon_core::shared::IntoText;
 
 use mlua::{Lua, Table, UserData, UserDataFields, Value};
 use weavon_ast::{Inline, MetaValue};
@@ -289,8 +290,9 @@ fn data_template(host: &mut Context, name: &str, limit: usize) -> Peek<String> {
             return Ok(text);
         }
     }
-    let text = builtin_template(name)
-        .ok_or_else(|| PeekError::throw(Error::CouldNotFindDataFile(path.into()).to_string()))?;
+    let text = builtin_template(name).ok_or_else(|| {
+        PeekError::throw(Error::CouldNotFindDataFile(path.into_text()).to_string())
+    })?;
     if text.len() > limit {
         return Err(PeekError::throw(
             "template source exceeded size limit".into(),

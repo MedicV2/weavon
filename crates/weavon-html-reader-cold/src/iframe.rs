@@ -1,6 +1,7 @@
 //! Resource loading for empty iframe elements.
 
 use std::fmt::Write as _;
+use weavon_core::shared::{IntoText, text_from};
 
 use weavon_archive::media::decode_data_uri;
 use weavon_ast::{Attr, Block, Inline, Pandoc, Target, Text};
@@ -58,7 +59,7 @@ impl<'a> Iframes<'a> {
             Err(error) => {
                 let mut msg = Text::default();
                 let _ = write!(msg, "{error}");
-                logs.push(LogMessage::CouldNotFetchResource(Text::new(src), msg));
+                logs.push(LogMessage::CouldNotFetchResource(text_from(src), msg));
                 None
             }
         };
@@ -75,28 +76,30 @@ impl<'a> Iframes<'a> {
         logs: &mut Vec<LogMessage>,
     ) -> Result<Block> {
         if self.context.host().is_sandboxed() {
-            return Err(Error::ResourceNotFound(src.into()));
+            return Err(Error::ResourceNotFound(src.into_text()));
         }
         if depth == 0 || self.active.len() >= MAX_IFRAME_DEPTH {
-            return Err(Error::Parse("the document is nested too deeply".into()));
+            return Err(Error::Parse(
+                "the document is nested too deeply".into_text(),
+            ));
         }
         if self.active.iter().any(|url| url == src) {
-            return Err(Error::Parse("the iframe includes itself".into()));
+            return Err(Error::Parse("the iframe includes itself".into_text()));
         }
         let mut limits = self.context.conversion_limits();
         let limit = limits.limits.max_resource_size.min(self.remaining_bytes);
         let (bytes, mime) = if let Some(data) = src.strip_prefix("data:") {
             if data.contains(',') {
                 let (mime, bytes) = decode_data_uri(src, limit).ok_or_else(|| {
-                    logs.push(LogMessage::Fetching(src.into()));
+                    logs.push(LogMessage::Fetching(src.into_text()));
                     invalid_url(src, "Invalid URL")
                 })?;
-                (bytes, Some(Text::new(&mime)))
+                (bytes, Some(text_from(&mime)))
             } else {
                 (Vec::new(), None)
             }
         } else {
-            logs.push(LogMessage::Fetching(src.into()));
+            logs.push(LogMessage::Fetching(src.into_text()));
             if !src.starts_with("http://") && !src.starts_with("https://") {
                 let reason = if src.split_once(':').is_some_and(|(scheme, _)| {
                     scheme.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -121,7 +124,7 @@ impl<'a> Iframes<'a> {
         }
         self.remaining_bytes -= bytes.len() as u64;
 
-        let mut attr = Attr::new("", vec!["iframe".into()], Vec::new());
+        let mut attr = Attr::new("", vec!["iframe".into_text()], Vec::new());
         let mime = mime
             .as_deref()
             .unwrap_or_default()
@@ -135,7 +138,7 @@ impl<'a> Iframes<'a> {
                 input.push('\n');
             }
             limits.limits.max_nesting_depth = depth;
-            self.active.push(src.into());
+            self.active.push(src.into_text());
             // The spans of a frame document are not offsets of the input.
             let parsed = read_doc(&input, source_name, options, limits, self);
             self.active.pop();
@@ -149,7 +152,7 @@ impl<'a> Iframes<'a> {
                 Target::new(src, ""),
             )])]
         } else {
-            attr.attributes.push(("src".into(), src.into()));
+            attr.attributes.push(("src".into_text(), src.into_text()));
             Vec::new()
         };
         Ok(Block::div(attr, blocks))
@@ -164,7 +167,7 @@ fn invalid_url(src: &str, reason: &str) -> Error {
         src.trim_start()
     );
     Error::Http {
-        url: Text::new(src),
+        url: text_from(src),
         message,
     }
 }

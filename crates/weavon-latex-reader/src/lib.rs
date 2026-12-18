@@ -8,6 +8,7 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_core::shared::{IntoText, text_from};
 mod parse;
 mod raw;
 #[cfg(test)]
@@ -20,7 +21,7 @@ use weavon_latex_reader_core::{inlines, tokens};
 
 use std::sync::Arc;
 
-use weavon_ast::{Inline, Pandoc, Text};
+use weavon_ast::{Inline, Pandoc};
 use weavon_core::{
     Context, Diagnostic, Error, Extension, Extensions, FormatId, Limits, Reader, ReaderOptions,
     Result, Sources,
@@ -70,7 +71,7 @@ pub fn parse_field_inlines(
 ) -> Result<Vec<Inline>> {
     if text.len() as u64 > limits.max_input_size {
         return Err(Error::Parse(
-            "the bibliography field exceeds the input size limit".into(),
+            "the bibliography field exceeds the input size limit".into_text(),
         ));
     }
     let mut context = Context::pure();
@@ -101,10 +102,10 @@ fn report_macro_limit(context: &mut Context) {
 
 fn parse_error(stop: Stop) -> Error {
     match stop {
-        Stop::NestedDocument => Error::Parse(Text::from("unexpected nested document")),
-        Stop::TableLimit => Error::Parse(Text::from("the table has too many cells")),
-        Stop::TooDeep => Error::Parse(Text::from("the document is nested too deeply")),
-        Stop::InputLimit => Error::Parse(Text::from("the input exceeds the size limit")),
+        Stop::NestedDocument => Error::Parse(text_from("unexpected nested document")),
+        Stop::TableLimit => Error::Parse(text_from("the table has too many cells")),
+        Stop::TooDeep => Error::Parse(text_from("the document is nested too deeply")),
+        Stop::InputLimit => Error::Parse(text_from("the input exceeds the size limit")),
         Stop::Loop(name) => Error::MacroLoop(name),
         Stop::Unexpected(message) => Error::Parse(message),
         Stop::Stuck(message) => Error::ShouldNeverHappen(message),

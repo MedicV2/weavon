@@ -7,7 +7,9 @@ pub(super) fn cjk_runs(text: &str) -> Vec<String> {
     let mut runs: Vec<String> = Vec::new();
     let mut run: Vec<char> = Vec::new();
     let mut flush = |run: &mut Vec<char>| {
-        run.sort_unstable();
+        if !run.is_sorted() {
+            run.sort_cold();
+        }
         run.dedup();
         if run.len() > 1 {
             runs.push(run.iter().collect());

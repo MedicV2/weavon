@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText;
 
 pub(in super::super) fn babel_language(name: &str, native: bool) -> Option<&'static str> {
     match name {
@@ -58,11 +59,11 @@ pub(super) fn language_command(name: &str, native: bool) -> Option<&'static str>
 }
 
 pub(in super::super) fn language_attr(language: &str) -> Attr {
-    Attr::new("", vec![], vec![("lang".into(), language.into())])
+    Attr::new("", vec![], vec![("lang".into_text(), language.into_text())])
 }
 
 pub(in super::super) fn dir_attr(dir: &str) -> Attr {
-    Attr::new("", vec![], vec![("dir".into(), dir.into())])
+    Attr::new("", vec![], vec![("dir".into_text(), dir.into_text())])
 }
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {

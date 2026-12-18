@@ -1,3 +1,4 @@
+use crate::shared::text_from;
 use weavon_ast::{Inline, Text};
 
 use super::fx_hash::FastHashMap;
@@ -30,7 +31,7 @@ impl FastIdentifierSet {
         if self.used.contains_key(id) {
             return false;
         }
-        self.used.insert(Text::new(id), 1);
+        self.used.insert(text_from(id), 1);
         true
     }
 
@@ -43,7 +44,7 @@ impl FastIdentifierSet {
         use std::fmt::Write as _;
         let base = if base.is_empty() { "section" } else { base };
         let Some(next_slot) = self.used.get_mut(base) else {
-            let text = Text::new(base);
+            let text = text_from(base);
             self.used.insert(text.clone(), 1);
             return text;
         };

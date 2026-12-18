@@ -1,6 +1,6 @@
 //! The tokenizer of merge templates, with the rules for standalone tag lines.
 
-use super::*;
+use crate::CliResult;
 
 #[derive(Debug)]
 pub(super) struct Token {
@@ -38,7 +38,7 @@ impl TokenKind {
 
 /// Tokenizes `source` into text and mustache tags, applying Mustache
 /// standalone block-tag line stripping.
-pub(super) fn tokenize(source: &str, name: &str) -> Result<Vec<Token>> {
+pub(super) fn tokenize(source: &str, name: &str) -> CliResult<Vec<Token>> {
     let mut tokens: Vec<Token> = Vec::new();
     let bytes = source.as_bytes();
     let mut pos = 0usize;
@@ -77,7 +77,8 @@ pub(super) fn tokenize(source: &str, name: &str) -> Result<Vec<Token>> {
         let Some(rel_end) = source[search_start..].find(close_pat) else {
             return Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: template '{name}' line {tag_line}: unclosed '{{{{' tag."
-            )));
+            ))
+            .into());
         };
         let inner_raw = &source[search_start..search_start + rel_end];
         let after_tag = search_start + rel_end + close_pat.len();
@@ -144,11 +145,12 @@ pub(super) fn tokenize(source: &str, name: &str) -> Result<Vec<Token>> {
     Ok(tokens)
 }
 
-fn classify_tag(inner: &str, line: usize, name: &str) -> Result<TokenKind> {
+fn classify_tag(inner: &str, line: usize, name: &str) -> CliResult<TokenKind> {
     if inner.is_empty() {
         return Err(crate::parse_err_fmt(format_args!(
             "weavon merge: template '{name}' line {line}: empty '{{{{}}}}' tag."
-        )));
+        ))
+        .into());
     }
     if inner.starts_with('!') {
         return Ok(TokenKind::Comment);
@@ -165,7 +167,7 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> Result<TokenKind> {
                 if arg.is_empty() {
                     return Err(crate::parse_err_fmt(format_args!(
                         "weavon merge: template '{name}' line {line}: '#if' requires an expression."
-                    )));
+                    )).into());
                 }
                 Ok(TokenKind::OpenIf(arg.to_owned()))
             }
@@ -173,7 +175,7 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> Result<TokenKind> {
                 if arg.is_empty() {
                     return Err(crate::parse_err_fmt(format_args!(
                         "weavon merge: template '{name}' line {line}: '#unless' requires an expression."
-                    )));
+                    )).into());
                 }
                 Ok(TokenKind::OpenUnless(arg.to_owned()))
             }
@@ -181,13 +183,13 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> Result<TokenKind> {
                 if arg.is_empty() {
                     return Err(crate::parse_err_fmt(format_args!(
                         "weavon merge: template '{name}' line {line}: '#each' requires a collection expression."
-                    )));
+                    )).into());
                 }
                 Ok(TokenKind::OpenEach(arg.to_owned()))
             }
             other => Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: template '{name}' line {line}: unknown block helper '#{other}'. Supported: #if, #unless, #each."
-            ))),
+            )).into()),
         };
     }
     if let Some(rest) = inner.strip_prefix('/') {
@@ -195,7 +197,8 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> Result<TokenKind> {
         if !matches!(kw, "if" | "unless" | "each") {
             return Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: template '{name}' line {line}: unknown closing tag '/{kw}'."
-            )));
+            ))
+            .into());
         }
         return Ok(TokenKind::Close(kw.to_owned()));
     }

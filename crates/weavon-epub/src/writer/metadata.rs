@@ -1,5 +1,6 @@
 use weavon_archive::xml::{self, XmlElement, XmlLimits, XmlNode, XmlOptions};
 use weavon_ast::{Inline, Meta, MetaValue, sort::SortCold};
+use weavon_core::shared::IntoText;
 use weavon_core::{
     Context, Error, Result, WriterOptions,
     shared::{civil_date, meta_context::normalize_date, stringify, stringify_meta},
@@ -78,7 +79,7 @@ impl Metadata {
                 });
             }
             if stringify(&title_inlines).trim().is_empty() {
-                title_inlines = vec![Inline::Str(title.as_str().into())];
+                title_inlines = vec![Inline::Str(title.as_str().into_text())];
             }
         }
         let language = extra("language")

@@ -1,7 +1,8 @@
 use std::fmt::Write;
 
+use crate::Result;
 use weavon_ast::{Attr, Block, Inline, ListAttributes, MathType};
-use weavon_core::{Extension, Result};
+use weavon_core::Extension;
 
 use super::inlines::Run;
 use super::numbering::Marker;
