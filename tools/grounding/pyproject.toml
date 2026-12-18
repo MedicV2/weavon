@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "weavon-grounding"
+version = "0.1.0"
+description = "Inspect citations and export document chunks from Weavon."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+
+[project.scripts]
+weavon-grounding = "weavon_grounding.cli:main"
+
+[tool.setuptools]
+packages = ["weavon_grounding"]

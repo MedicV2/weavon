@@ -129,6 +129,7 @@ first.
 | `tools/math-parity/` | Writers of the golden files for the math parity tests |
 | `tools/recipes/` | The scripts, Lua filters, and defaults files of the [recipes](recipes/README.md), the tests of each recipe (`tests/`), and the runner `run_recipes.py` that the `recipes` gate profile and `.github/workflows/recipes.yml` run |
 | `tools/evals/` | The Office edit gate, the PDF edit gate, and the agent benchmark, which measure an editor and an agent ([`README.md`](../tools/evals/README.md)) |
+| `tools/grounding/` | Citation previews, labelled PDFs, review queues, and chunk and table exports ([`README.md`](../tools/grounding/README.md)) |
 | `tools/same_behaviour/` | The kit that `scripts/same-behaviour.sh` runs to prove that a commit keeps the behaviour of Weavon ([`README.md`](../tools/same_behaviour/README.md)) |
 | `tools/mime-table/` | Writes the MIME table of `weavon-archive` (`crates/weavon-archive/data/mime.tsv`) from runs of the Pandoc oracle |
 | `tools/web/` | [Local document toolkit](../tools/web/README.md) for the HTTP server and WebAssembly |
