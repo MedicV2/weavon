@@ -77,27 +77,30 @@ impl<'a, 'b> Converter<'a, 'b> {
             } else {
                 None
             };
-            if has_any_text_prop(props) || custom_style.is_some() {
+            let language = style_name
+                .filter(|_| self.context.compat_mode().is_native())
+                .and_then(|name| self.styles.latin_language(name, self.max_depth))
+                .filter(|_| has_only_latin_text(el))
+                .map(weavon_core::shared::text_from);
+            if has_any_text_prop(props) || custom_style.is_some() || language.is_some() {
                 let inner = self.convert_inlines(el, depth + 1)?;
                 let styled = if has_any_text_prop(props) {
                     apply_text_props(inner, props)
                 } else {
                     inner
                 };
+                let mut attr = Attr::default();
                 if let Some(custom) = custom_style {
-                    out.push(Inline::span(
-                        Attr::new(
-                            "",
-                            Vec::new(),
-                            vec![(
-                                weavon_core::shared::text_from("custom-style"),
-                                weavon_core::shared::text_owned(custom),
-                            )],
-                        ),
-                        styled,
-                    ));
-                } else {
+                    attr.attributes
+                        .push(("custom-style".into(), text_owned(custom)));
+                }
+                if let Some(lang) = language {
+                    attr.attributes.push(("lang".into(), lang));
+                }
+                if attr.attributes.is_empty() {
                     out.extend(styled);
+                } else {
+                    out.push(Inline::span(attr, styled));
                 }
             } else {
                 self.convert_inline_children(el, depth + 1, out)?;
@@ -513,6 +516,25 @@ impl<'a, 'b> Converter<'a, 'b> {
             },
         )))
     }
+}
+
+// ODF 1.3 Table 22. Leave mixed or nested spans unlabelled rather than assigning
+// the Latin style property to Asian or complex-script text.
+fn has_only_latin_text(el: &XmlElement) -> bool {
+    !el.children.is_empty()
+        && el.children.iter().all(|node| match node {
+            XmlNode::Text(text) => text.chars().all(|ch| {
+                ch.is_whitespace()
+                    || matches!(
+                        ch as u32,
+                        0x0003..=0x001f | 0x0021..=0x009f | 0x00a1..=0x04ff
+                        | 0x0530..=0x058f | 0x10a0..=0x10ff | 0x13a0..=0x16ff
+                        | 0x1e00..=0x1fff | 0x2c60..=0x2c7f | 0x2c80..=0x2ce3
+                        | 0xa720..=0xa7ff
+                    )
+            }),
+            XmlNode::Element(_) => false,
+        })
 }
 
 fn has_any_text_prop(props: TextProps) -> bool {

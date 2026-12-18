@@ -47,6 +47,7 @@ pub(super) struct StyleDef {
     pub is_list_paragraph: bool,
     /// Direct text properties declared on this style.
     pub text: TextProps,
+    latin_language: Option<String>,
     /// Left margin in millimeters, if explicitly specified on this style.
     pub margin_left_mm: Option<f64>,
     /// Whether `fo:margin-left` was a percentage value (treated as blockquote when > 0%).
@@ -167,6 +168,18 @@ impl StyleTable {
         self.style_def(name).map(|s| s.text).unwrap_or_default()
     }
 
+    pub(super) fn latin_language(&self, name: &str, max_depth: usize) -> Option<&str> {
+        let mut current = name;
+        for _ in 0..=max_depth {
+            let style = self.style_def(current)?;
+            if let Some(tag) = style.latin_language.as_deref() {
+                return (!tag.is_empty()).then_some(tag);
+            }
+            current = style.parent.as_deref()?;
+        }
+        None
+    }
+
     /// Returns `true` if `name` is an inline code style (`Source_20_Text` or `Source_Text`).
     pub(super) fn is_inline_code(&self, name: &str) -> bool {
         matches!(name, "Source_20_Text" | "Source_Text")
@@ -277,6 +290,7 @@ fn parse_style_def(el: &XmlElement) -> StyleDef {
             .attr(STYLE, "list-style-name")
             .is_some_and(|name| !name.is_empty()),
         text: TextProps::default(),
+        latin_language: None,
         margin_left_mm: None,
         margin_left_pct: None,
     };
@@ -284,6 +298,7 @@ fn parse_style_def(el: &XmlElement) -> StyleDef {
     for child in el.elements() {
         if is_el(child, STYLE, "text-properties") {
             parse_text_props(child, &mut def.text);
+            def.latin_language = parse_latin_language(child);
         } else if is_el(child, STYLE, "paragraph-properties")
             && let Some(ml) = child.attr(FO, "margin-left")
         {
@@ -299,6 +314,31 @@ fn parse_style_def(el: &XmlElement) -> StyleDef {
         }
     }
     def
+}
+
+fn parse_latin_language(el: &XmlElement) -> Option<String> {
+    if matches!(el.attr(STYLE, "script-type"), Some("asian" | "complex")) {
+        return Some(String::new());
+    }
+    if let Some(tag) = el.attr(STYLE, "rfc-language-tag") {
+        return Some(tag.to_owned());
+    }
+    let script = el.attr(FO, "script");
+    let country = el.attr(FO, "country");
+    let Some(language) = el.attr(FO, "language") else {
+        return (script.is_some() || country.is_some()).then(String::new);
+    };
+    if language.is_empty() || language == "none" {
+        return Some(String::new());
+    }
+    let mut tag = language.to_ascii_lowercase();
+    for part in [script, country].into_iter().flatten() {
+        if !part.is_empty() && part != "none" {
+            tag.push('-');
+            tag.push_str(part);
+        }
+    }
+    Some(tag)
 }
 
 fn parse_text_props(el: &XmlElement, props: &mut TextProps) {

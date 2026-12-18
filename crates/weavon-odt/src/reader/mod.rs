@@ -366,6 +366,50 @@ mod tests {
     }
 
     #[test]
+    fn native_text_spans_keep_their_declared_language() -> Result<()> {
+        let styles = r#"<style:style style:name="FrenchCanada" style:family="text">
+             <style:text-properties xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+                fo:language="fr" fo:country="CA"/>
+           </style:style>
+           <style:style style:name="BoldFrench" style:family="text" style:parent-style-name="FrenchCanada">
+             <style:text-properties xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+                fo:font-weight="bold"/>
+           </style:style>
+           <style:style style:name="German" style:family="text">
+             <style:text-properties style:rfc-language-tag="de-AT-1901"/>
+           </style:style>"#;
+        let mut context = Context::pure();
+        context.set_compat_mode(weavon_core::CompatMode::Native);
+        for (style, text, lang) in [
+            ("FrenchCanada", "Très bien", Some("fr-CA")),
+            ("BoldFrench", "Au revoir", Some("fr-CA")),
+            ("German", "Guten Morgen", Some("de-AT-1901")),
+            ("FrenchCanada", "Bonjour 東京", None),
+            ("Missing", "goodbye", None),
+        ] {
+            let body = format!(
+                "<text:p><text:span text:style-name=\"{style}\">{text}</text:span></text:p>"
+            );
+            let doc = flat(styles, &body, &mut context)?;
+            let [Block::Para(inlines)] = doc.blocks.as_slice() else {
+                return Err(Error::App("Expected one paragraph.".into()).into());
+            };
+            assert_eq!(weavon_core::shared::stringify(inlines), text);
+            let actual = match inlines.as_slice() {
+                [Inline::Span(span)] => span.0.get("lang"),
+                _ => None,
+            };
+            assert_eq!(actual, lang, "{style}: {text}");
+            if style == "BoldFrench" {
+                assert!(
+                    matches!(inlines.as_slice(), [Inline::Span(span)] if matches!(span.1.as_slice(), [Inline::Strong(_)]))
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn paragraph_styles_keep_hidden_text_and_inherit_quote_and_code() -> Result<()> {
         let styles = r#"
 <style:style style:name="Hidden" style:family="paragraph"><style:text-properties text:display="none"/></style:style>
