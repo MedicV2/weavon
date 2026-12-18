@@ -116,19 +116,17 @@ pub(crate) fn detect_verified_image(bytes: &[u8]) -> Option<VerifiedImage> {
     }
 }
 
-/// Optimizes raw image bytes.
-///
-/// Returns `Some((output_bytes, output_ext, mime_type, was_resized_or_shrunk))`
-/// for verified image bytes, or `None` for unrecognized/non-image inputs.
-pub(crate) fn optimize_image_bytes(
-    bytes: &[u8],
+pub(super) fn optimize_image_bytes(
+    original: Cow<'_, [u8]>,
     max_width: u32,
-) -> Option<(Vec<u8>, &'static str, &'static str, bool)> {
+    image: VerifiedImage,
+) -> (Vec<u8>, &'static str, &'static str, bool) {
+    let bytes = original.as_ref();
     let VerifiedImage {
         dims,
         mime,
         ext: canonical_ext,
-    } = detect_verified_image(bytes)?;
+    } = image;
 
     // PNG path: downscale when wider than `max_width`, or recompress large PNGs at level 9.
     // Animated PNGs (`acTL`) are rejected by `decode_png_rgba8` so they stay byte-exact.
@@ -142,7 +140,7 @@ pub(crate) fn optimize_image_bytes(
             let target_h = ((u64::from(h) * u64::from(max_width)) / u64::from(w)).max(1) as u32;
             let resized = downscale_rgba(&img, max_width, target_h);
             if let Some(encoded) = encode_png_best(&resized) {
-                return Some((encoded, "png", "image/png", true));
+                return (encoded, "png", "image/png", true);
             }
         }
         if bytes.len() > PNG_RECOMPRESS_THRESHOLD
@@ -150,9 +148,9 @@ pub(crate) fn optimize_image_bytes(
             && let Some(encoded) = encode_png_best(&img)
             && encoded.len() < bytes.len()
         {
-            return Some((encoded, "png", "image/png", true));
+            return (encoded, "png", "image/png", true);
         }
-        return Some((bytes.to_vec(), "png", "image/png", false));
+        return (original.into_owned(), "png", "image/png", false);
     }
 
     // Uncompressed BMP path: convert/downscale to compressed PNG.
@@ -169,12 +167,12 @@ pub(crate) fn optimize_image_bytes(
         if let Some(encoded) = encode_png_best(&out_img)
             && (out_img.width < dims.map_or(u32::MAX, |(w, _)| w) || encoded.len() < bytes.len())
         {
-            return Some((encoded, "png", "image/png", true));
+            return (encoded, "png", "image/png", true);
         }
     }
 
     // Other verified image formats (JPEG, SVG, GIF, WebP, TIFF): preserve byte-exact.
-    Some((bytes.to_vec(), canonical_ext, mime, false))
+    (original.into_owned(), canonical_ext, mime, false)
 }
 
 /// Decodes a non-interlaced PNG image into straight 8-bit RGBA pixels.

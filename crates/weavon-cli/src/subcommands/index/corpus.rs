@@ -158,7 +158,7 @@ pub(super) fn document_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
     context.set_deadline(Instant::now().checked_add(DOCUMENT_TIME));
     let format = formats::native_input_format(name, bytes)?;
     if FormatId::from_name(format) == Some(FormatId::Pdf) {
-        return pdf_text(name, bytes);
+        return pdf_text(bytes, &context);
     }
     let loaded = load_bytes(bytes, name, &LoadOptions::default(), &mut context)?;
     Ok(with_fallback_title(DocumentText {
@@ -168,32 +168,18 @@ pub(super) fn document_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
     }))
 }
 
-fn pdf_text(name: &str, bytes: &[u8]) -> Result<DocumentText> {
-    let pages = weavon_pdf::pdf_page_count(bytes)?;
+fn pdf_text(bytes: &[u8], context: &weavon::Context) -> Result<DocumentText> {
     let mut text = DocumentText {
         format: FormatId::Pdf.as_str().to_owned(),
         ..DocumentText::default()
     };
-    let from = LoadOptions {
-        from: Some(text.format.clone()),
-        ..LoadOptions::default()
-    };
-    for number in 1..=pages {
-        let Some(page) = u32::try_from(number).ok().and_then(PageNo::new) else {
+    for result in weavon_pdf::extract_pdf_pages(bytes, context)?.into_page_blocks() {
+        let (number, blocks) = result?;
+        let Some(page) = PageNo::new(number.get()) else {
             break;
         };
-        let mut context = native_context();
-        context.set_deadline(Instant::now().checked_add(DOCUMENT_TIME));
-        let one = weavon::copy_pdf_page(bytes, number, &context)?;
-        let loaded = load_bytes(&one, name, &from, &mut context)?;
-        if text.title.is_empty() {
-            text.title = title(&loaded.doc);
-        }
         text.blocks
-            .extend(located(&loaded.doc.blocks, |block| Part::Block {
-                page,
-                block,
-            }));
+            .extend(located(&blocks, |block| Part::Block { page, block }));
     }
     Ok(with_fallback_title(text))
 }
@@ -398,5 +384,50 @@ mod tests {
         let found = blocks("| Item | Price |\n|---|---|\n| Tea | 4 |\n| Cake | 6 |\n\n: Prices\n");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].2, "Item\tPrice\nTea\t4\nCake\t6\nPrices\t");
+    }
+
+    #[test]
+    fn pdf_blocks_match_individual_pages_including_blank_pages_and_shared_fonts() {
+        let mut pdf = String::from("%PDF-1.7\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n");
+        let kids = (4..=11).map(|id| format!("{id} 0 R ")).collect::<String>();
+        pdf.push_str(&format!(
+            "2 0 obj <</Type/Pages/Count 8/Kids[{kids}]/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>>> endobj\n"
+        ));
+        pdf.push_str("3 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj\n");
+        for id in 4..=11 {
+            let stream = id + 8;
+            let body = if id == 5 {
+                String::new()
+            } else {
+                format!("BT /F1 12 Tf 72 760 Td (Header) Tj 0 -80 Td (Text {id}) Tj ET")
+            };
+            pdf.push_str(&format!(
+                "{id} 0 obj <</Type/Page/Parent 2 0 R/Contents {stream} 0 R>> endobj\n\
+                 {stream} 0 obj <</Length {}>>\nstream\n{body}\nendstream\nendobj\n",
+                body.len()
+            ));
+        }
+        pdf.push_str("trailer <</Root 1 0 R/Info <</Title (File title)>>>>\n%%EOF\n");
+        let mut expected = DocumentText {
+            format: "pdf".into(),
+            ..Default::default()
+        };
+        for number in 1..=8 {
+            let mut context = native_context();
+            let copy = weavon::copy_pdf_page(pdf.as_bytes(), number, &context).unwrap();
+            let loaded =
+                load_bytes(&copy, "one.pdf", &LoadOptions::default(), &mut context).unwrap();
+            let page = PageNo::new(number as u32).unwrap();
+            expected
+                .blocks
+                .extend(located(&loaded.doc.blocks, |block| Part::Block {
+                    page,
+                    block,
+                }));
+        }
+        let actual = document_text("book.pdf", pdf.as_bytes()).unwrap();
+        assert_eq!(actual, with_fallback_title(expected));
+        assert_eq!(actual.title, "Header");
+        assert_eq!(actual.blocks.last().unwrap().locator.as_str(), "p8/b2");
     }
 }

@@ -475,4 +475,10 @@ fn pdf_decrypt_refuses_to_copy_a_stream_that_does_not_decrypt() {
     let bytes = fixture("aes-128-bad-padding.pdf");
     let copy = copy_pdf_page(&bytes, 1, &Context::pure());
     assert!(matches!(copy, Err(Error::Parse(_))), "{copy:?}");
+    let context = Context::pure();
+    let pages = extract_pdf_pages(&bytes, &context).unwrap();
+    assert_eq!(
+        pages.into_page_blocks().next().unwrap().unwrap_err(),
+        copy.unwrap_err()
+    );
 }

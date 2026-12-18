@@ -162,10 +162,15 @@ struct Job {
     relative: String,
 }
 
-/// The result of one file.
-struct Done {
-    error: Option<String>,
-    llms: Option<LlmsEntry>,
+#[derive(Debug)]
+struct BookHashes {
+    output: String,
+    search: Option<String>,
+}
+
+fn write_and_hash(path: &Path, bytes: &[u8]) -> Result<String> {
+    write_bytes_atomic(path, bytes)?;
+    Ok(weavon::shared::sha256_hex(bytes))
 }
 
 /// Resolved destination paths for one book target, pre-validated for
@@ -464,7 +469,7 @@ fn run_multi_target_book(
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
     let keep_going = cli.keep_going || config.keep_going.unwrap_or(false);
-    let results: Vec<Mutex<Option<std::result::Result<String, String>>>> =
+    let results: Vec<Mutex<Option<CliResult<()>>>> =
         plans.iter().map(|_| Mutex::new(None)).collect();
     let progress = book_progress_status(cli, plans.len())
         .and_then(|status| crate::terminal::Progress::start(crate::terminal::Kind::Steps, status));
@@ -503,13 +508,12 @@ fn run_multi_target_book(
                 &emitted_asset_urls,
                 persistent_cache.as_deref(),
             )
-            .map_err(|err| err.to_string());
-            if outcome.is_ok() {
-                journal.written(&plan.output_path, None);
+            .map(|hashes| {
+                journal.written(&plan.output_path, None, Some(hashes.output));
                 if let Some(search_path) = &plan.search_path {
-                    journal.written(search_path, None);
+                    journal.written(search_path, None, hashes.search);
                 }
-            }
+            });
             if outcome.is_err() && !keep_going {
                 stop.store(true, Ordering::Relaxed);
             }
@@ -525,14 +529,11 @@ fn run_multi_target_book(
     run_workers(threads, &worker);
     drop(progress);
 
-    let (built, failed, written_book_outputs) = tally_book_targets(&plans, results);
+    let (built, failed) = tally_book_targets(&plans, results);
     if built > 0 {
         mark_weavon_output_dir(&approved_output_root, Some(&canonical_project_root));
     }
-    for path in &written_book_outputs {
-        record.record_written(path, None);
-    }
-    record.finish();
+    journal.finish(&mut record);
     if let Some(summary) = asset_summary {
         note(&summary);
     }
@@ -650,39 +651,28 @@ fn optimize_book_assets(
     ))
 }
 
-/// Counts the built and the failed targets, writes a note for each
-/// failure, and gives the outputs that the targets wrote.
 fn tally_book_targets(
     plans: &[TargetPlan],
-    results: Vec<Mutex<Option<std::result::Result<String, String>>>>,
-) -> (usize, usize, Vec<PathBuf>) {
+    results: Vec<Mutex<Option<CliResult<()>>>>,
+) -> (usize, usize) {
     let mut built = 0usize;
     let mut failed = 0usize;
-    let mut written_book_outputs = Vec::new();
     for (plan, slot) in plans.iter().zip(results) {
         match slot.into_inner().ok().flatten() {
-            Some(Ok(_out_path)) => {
-                built += 1;
-                written_book_outputs.push(plan.output_path.clone());
-                if let Some(search_path) = &plan.search_path
-                    && search_path.is_file()
-                {
-                    written_book_outputs.push(search_path.clone());
-                }
-            }
+            Some(Ok(())) => built += 1,
             Some(Err(err)) => {
                 failed += 1;
                 note(&weavon::ast::join_text!(
                     "target ",
                     plan.target.format,
                     ": ",
-                    err.trim_end()
+                    err.to_string().trim_end()
                 ));
             }
             None => {}
         }
     }
-    (built, failed, written_book_outputs)
+    (built, failed)
 }
 
 /// The status line of a run of `total` steps. The label is `verb`, then
@@ -799,7 +789,7 @@ fn emit_book_target(
     book_media: &weavon::MediaBag,
     emitted_asset_urls: &HashSet<String>,
     persistent_cache: Option<&PersistentCache>,
-) -> CliResult<String> {
+) -> CliResult<BookHashes> {
     let target = &plan.target;
     let out_path = &plan.output_path;
     let mut ctx = book_context(
@@ -841,7 +831,7 @@ fn emit_book_target(
 
     let syntax_definitions = load_book_syntax_definitions(target, config, &mut ctx)?;
 
-    match FormatId::from_name(format) {
+    let bytes = match FormatId::from_name(format) {
         Some(FormatId::Pdf) => {
             let mut opts = WriterOptions::default();
             opts.native_features = true;
@@ -893,7 +883,7 @@ fn emit_book_target(
             }
             let bytes = weavon_pdf::write_embedded_pdf_from_writer_options(&doc, &opts, &mut ctx)?;
             note_diagnostics(&ctx);
-            write_bytes_atomic(out_path, &bytes)?;
+            bytes
         }
         Some(FormatId::Html | FormatId::Html5 | FormatId::Html4) => {
             rewrite_book_markdown_links(&mut doc, chapter_anchors);
@@ -910,7 +900,7 @@ fn emit_book_target(
                     reservations,
                 )?;
             }
-            render_html_book(&mut doc, config, plan, cache, syntax_definitions, &mut ctx)?;
+            return render_html_book(&mut doc, config, plan, cache, syntax_definitions, &mut ctx);
         }
         Some(FormatId::Epub | FormatId::Epub3 | FormatId::Epub2) => {
             let epub2 = format == FormatId::Epub2;
@@ -934,8 +924,7 @@ fn emit_book_target(
                 ctx.limits.max_nesting_depth,
             )?);
             apply_writer_css(&mut opts, target, config);
-            let bytes = writer.write(&doc, &opts, &mut ctx)?.into_bytes();
-            write_bytes_atomic(out_path, &bytes)?;
+            writer.write(&doc, &opts, &mut ctx)?.into_bytes()
         }
         _ => {
             let writer = formats::writer_with_mode(format, CompatMode::Native)
@@ -963,11 +952,13 @@ fn emit_book_target(
                 )?);
             }
             apply_writer_css(&mut opts, target, config);
-            let bytes = writer.write(&doc, &opts, &mut ctx)?.into_bytes();
-            write_bytes_atomic(out_path, &bytes)?;
+            writer.write(&doc, &opts, &mut ctx)?.into_bytes()
         }
-    }
-    Ok(out_path.to_string_lossy().into_owned())
+    };
+    Ok(BookHashes {
+        output: write_and_hash(out_path, &bytes)?,
+        search: None,
+    })
 }
 
 fn resolve_book_dir(meta: &weavon::ast::Meta, lang: &str) -> Option<String> {

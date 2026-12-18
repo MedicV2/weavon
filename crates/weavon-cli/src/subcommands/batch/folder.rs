@@ -101,7 +101,7 @@ pub(super) fn run_conversion_batch_inner(
     let reservations = Mutex::new(planner);
     let next = AtomicUsize::new(0);
     let stop = AtomicBool::new(false);
-    let results: Vec<Mutex<Option<Done>>> = jobs.iter().map(|_| Mutex::new(None)).collect();
+    let results: Vec<_> = jobs.iter().map(|_| Mutex::new(None)).collect();
     let progress = crate::terminal::progress(
         &settings,
         crate::terminal::Kind::Steps,
@@ -134,16 +134,17 @@ pub(super) fn run_conversion_batch_inner(
                 optimizer.as_deref(),
                 persistent_cache.as_ref(),
                 build_dep_hash.as_deref(),
-            );
-            if done.error.is_none() {
+            )
+            .map(|(hash, llms)| {
                 stop_for_test("WEAVON_TEST_STOP_BEFORE_HASH_LINE");
-                journal.written(planned_outputs.at(index), Some(Path::new(&job.input)));
-            }
-            if done.error.is_some() && !settings.native.keep_going {
+                journal.written(planned_outputs.at(index), Some(Path::new(&job.input)), hash);
+                llms
+            });
+            if done.is_err() && !settings.native.keep_going {
                 stop.store(true, Ordering::Relaxed);
             }
             if let Some(progress) = &progress {
-                progress.step(done.error.is_none());
+                progress.step(done.is_ok());
             }
             if let Ok(mut slot) = results.at(index).lock() {
                 *slot = Some(done);
@@ -155,38 +156,31 @@ pub(super) fn run_conversion_batch_inner(
     let mut converted = 0;
     let mut failed = 0;
     let mut entries = Vec::new();
-    let mut written_outputs = Vec::new();
-    for ((job, slot), planned_out) in jobs.iter().zip(results).zip(&planned_outputs) {
+    for (job, slot) in jobs.iter().zip(results) {
         match slot.into_inner().ok().flatten() {
-            Some(Done { error: None, llms }) => {
+            Some(Ok(llms)) => {
                 converted += 1;
                 entries.extend(llms);
-                written_outputs.push((planned_out.clone(), Some(PathBuf::from(&job.input))));
             }
-            Some(Done {
-                error: Some(error), ..
-            }) => {
+            Some(Err(error)) => {
                 failed += 1;
-                note(&weavon_data::concat3(&(job.input), ": ", error.trim_end()));
+                note(&weavon_data::concat3(
+                    &job.input,
+                    ": ",
+                    error.to_string().trim_end(),
+                ));
             }
             None => {}
         }
     }
     if settings.native.emit_llms_txt {
-        write_llms_txt(&output_dir, &entries)?;
-        journal.written(&approved_output_root.join("llms.txt"), None);
-        journal.written(&approved_output_root.join("llms-full.txt"), None);
-        written_outputs.push((approved_output_root.join("llms.txt"), None));
-        written_outputs.push((approved_output_root.join("llms-full.txt"), None));
+        write_llms_txt(&output_dir, &entries, &journal)?;
     }
     if converted > 0 {
         mark_weavon_output_dir(&approved_output_root, None);
     }
-    for (path, source) in &written_outputs {
-        record.record_written(path, source.as_deref());
-    }
     stop_for_test("WEAVON_TEST_STOP_BEFORE_RECORD");
-    record.finish();
+    journal.finish(&mut record);
     if let Some(summary) = optimizer.as_deref().and_then(|o| o.stats().summary_line()) {
         note(&summary);
     }
@@ -342,7 +336,7 @@ fn convert_one(
     optimizer: Option<&AssetOptimizer>,
     persistent_cache: Option<&Arc<PersistentCache>>,
     build_dep_hash: Option<&str>,
-) -> Done {
+) -> CliResult<(Option<String>, Option<LlmsEntry>)> {
     let mut file_settings = settings.clone();
     file_settings.input_files = None;
     file_settings.output_file = Some(output.to_owned());
@@ -405,30 +399,14 @@ fn convert_one(
         persistent_cache: persistent_cache.cloned(),
         build_dep_hash: build_dep_hash.map(str::to_owned),
     };
-    let converted = crate::convert::run_with(file_settings, vec![job.input.clone()], hooks)
-        .and_then(|()| match bytes {
-            Some(bytes) => write_bytes_atomic(Path::new(output), &bytes),
-            None => Ok(()),
-        });
-    if let Err(error) = converted {
-        return Done {
-            error: Some(error.to_string()),
-            llms: None,
-        };
-    }
-    let llms = match document {
-        Some(document) => match llms_entry(settings, job, output, document) {
-            Ok(entry) => Some(entry),
-            Err(error) => {
-                return Done {
-                    error: Some(error.to_string()),
-                    llms: None,
-                };
-            }
-        },
-        None => None,
-    };
-    Done { error: None, llms }
+    crate::convert::run_with(file_settings, vec![job.input.clone()], hooks)?;
+    let hash = bytes
+        .map(|bytes| write_and_hash(Path::new(output), &bytes))
+        .transpose()?;
+    let llms = document
+        .map(|doc| llms_entry(settings, job, output, doc))
+        .transpose()?;
+    Ok((hash, llms))
 }
 
 /// Writes the document of the conversion again as clean Markdown for
@@ -475,7 +453,11 @@ fn llms_entry(
     })
 }
 
-fn write_llms_txt(output_dir: &str, entries: &[LlmsEntry]) -> CliResult<()> {
+fn write_llms_txt(
+    output_dir: &str,
+    entries: &[LlmsEntry],
+    journal: &crate::subcommands::output_record::Journal,
+) -> CliResult<()> {
     let site = Path::new(output_dir).file_name().map_or_else(
         || "Documentation".to_owned(),
         |name| name.to_string_lossy().into_owned(),
@@ -483,7 +465,8 @@ fn write_llms_txt(output_dir: &str, entries: &[LlmsEntry]) -> CliResult<()> {
     let (index, full) = render_llms_txt(&site, None, entries);
     for (name, text) in [("llms.txt", index), ("llms-full.txt", full)] {
         let path = Path::new(output_dir).join(name);
-        write_bytes_atomic(&path, text.as_bytes())?;
+        let hash = write_and_hash(&path, text.as_bytes())?;
+        journal.written(&path, None, Some(hash));
     }
     Ok(())
 }

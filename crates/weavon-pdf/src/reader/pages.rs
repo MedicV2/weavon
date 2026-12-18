@@ -1,5 +1,6 @@
 use std::iter::FusedIterator;
 
+use weavon_ast::Block;
 use weavon_core::byte_source::ByteSource;
 use weavon_core::{Context, Diagnostic, Error, Password, Result};
 use weavon_pages::{
@@ -113,7 +114,7 @@ pub struct PdfPages<'a> {
     next: usize,
     cache: ResourceCache,
     budget: Budget,
-    max_output: usize,
+    context: &'a Context,
     summary: DocumentSummaryBuilder,
     diagnostics: Vec<Diagnostic>,
     done: bool,
@@ -132,7 +133,7 @@ impl<'a> PdfPages<'a> {
             next: 0,
             cache: ResourceCache::default(),
             budget: Budget::new(context),
-            max_output: usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX),
+            context,
             summary: DocumentSummaryBuilder::default(),
             diagnostics: Vec::new(),
             done: false,
@@ -164,6 +165,55 @@ impl<'a> PdfPages<'a> {
         Ok(())
     }
 
+    /// Reads the remaining pages as independent blocks in selection order.
+    /// Each page uses its own body font size and keeps repeated headers.
+    /// Document metadata and structure tags do not affect the blocks.
+    /// The iterator stops after the first error.
+    pub fn into_page_blocks(
+        mut self,
+    ) -> impl Iterator<Item = Result<(PageNumber, Vec<Block>)>> + 'a {
+        let mut checked = std::collections::HashSet::new();
+        std::iter::from_fn(move || {
+            let number = self.next_number()?;
+            let result = self.read_blocks(number, &mut checked);
+            self.done = result.is_err();
+            Some(result.map(|blocks| (number, blocks)).map_err(Into::into))
+        })
+    }
+
+    fn read_blocks(
+        &mut self,
+        number: PageNumber,
+        checked: &mut std::collections::HashSet<u32>,
+    ) -> PdfResult<Vec<Block>> {
+        self.document.check_deadline()?;
+        let index = number.get() as usize - 1;
+        let page = self.document.page(&self.nodes[index])?;
+        if self.document.is_encrypted() {
+            super::page_copy::check_streams(&mut self.document, &page, checked)?;
+        }
+        let content = content::interpret(
+            &mut self.document,
+            &mut self.cache,
+            &mut Budget::new(self.context),
+            &page,
+        )?;
+        self.document.trim_cache();
+        if super::scanned_page(index, &page, &content).is_some() {
+            return Ok(Vec::new());
+        }
+        let body = super::layout::body_size(std::slice::from_ref(&content));
+        let mut cells = self.context.limits.max_table_cells;
+        super::layout::page_blocks_content(
+            &content,
+            page.media_box,
+            None,
+            body,
+            &mut cells,
+            self.context,
+        )
+    }
+
     /// The facts of the pages that the iterator gave so far, in
     /// [`weavon_pages::AnalysisMode::PageLocalStream`].
     pub fn summary(&self) -> DocumentSummary {
@@ -191,6 +241,15 @@ impl<'a> PdfPages<'a> {
         Ok(self.summary.finish())
     }
 
+    fn next_number(&mut self) -> Option<PageNumber> {
+        let Some(&number) = self.order.get(self.next).filter(|_| !self.done) else {
+            self.done = true;
+            return None;
+        };
+        self.next += 1;
+        Some(number)
+    }
+
     fn read(&mut self, number: PageNumber) -> PdfResult<Page> {
         self.document.check_deadline()?;
         let index = number.get() as usize - 1;
@@ -216,7 +275,7 @@ impl<'a> PdfPages<'a> {
             &page,
             page_to_display,
             visible,
-            self.max_output,
+            usize::try_from(self.context.limits.max_output_size).unwrap_or(usize::MAX),
         )?;
         if content.skipped_streams > 0 {
             self.diagnostics.push(super::skipped_streams_warning(
@@ -243,11 +302,7 @@ impl Iterator for PdfPages<'_> {
     type Item = Result<Page>;
 
     fn next(&mut self) -> Option<Result<Page>> {
-        let Some(&number) = self.order.get(self.next).filter(|_| !self.done) else {
-            self.done = true;
-            return None;
-        };
-        self.next += 1;
+        let number = self.next_number()?;
         let page = self.read(number).map_err(Into::into);
         match &page {
             Ok(page) => self.summary.observe(page),

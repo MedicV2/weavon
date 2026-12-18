@@ -352,29 +352,8 @@ impl OutputRecord {
             })?;
         Ok(Journal {
             root: self.root.clone(),
-            file: Mutex::new(file),
+            writes: Mutex::new((file, Vec::new())),
         })
-    }
-
-    /// Records a file that this build wrote.
-    pub(super) fn record_written(&mut self, path: &Path, source: Option<&Path>) {
-        let Some(rel) = self.relative(path) else {
-            return;
-        };
-        let Some(hash) = hash_output(path) else {
-            return;
-        };
-        let source = source_field(&self.root, source);
-        self.interrupted.remove(&lookup_key(&rel));
-        self.entries.insert(
-            lookup_key(&rel),
-            Entry {
-                path: rel,
-                hash,
-                source,
-            },
-        );
-        self.dirty = true;
     }
 
     /// Writes the record and then removes the pending file. When the record
@@ -457,26 +436,55 @@ impl OutputRecord {
 /// writes, while the build runs.
 pub(super) struct Journal {
     root: PathBuf,
-    file: Mutex<std::fs::File>,
+    writes: Mutex<(std::fs::File, Vec<Entry>)>,
 }
 
 impl Journal {
     /// Records the hash of `path` directly after its write. The line is
     /// synced before the build continues.
-    pub(super) fn written(&self, path: &Path, source: Option<&Path>) {
+    pub(super) fn written(&self, path: &Path, source: Option<&Path>, hash: Option<String>) {
+        if hash.is_some() && !std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file()) {
+            return;
+        }
         let Some(rel) = relative_in(&self.root, path) else {
             return;
         };
-        let Some(hash) = hash_output(path) else {
+        let Some(hash) = hash.or_else(|| hash_output(path)) else {
             return;
         };
-        let source = source_field(&self.root, source).unwrap_or_default();
-        let line = format!("{hash}\t{}\t{}\n", escape(&rel), escape(&source));
-        if let Ok(mut file) = self.file.lock() {
-            let _ = file
-                .write_all(line.as_bytes())
-                .and_then(|()| file.sync_data());
+        let source = source_field(&self.root, source);
+        let line = format!(
+            "{hash}\t{}\t{}\n",
+            escape(&rel),
+            escape(source.as_deref().unwrap_or_default())
+        );
+        let mut writes = self
+            .writes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (file, entries) = &mut *writes;
+        let _ = file
+            .write_all(line.as_bytes())
+            .and_then(|()| file.sync_data());
+        entries.push(Entry {
+            path: rel,
+            hash,
+            source,
+        });
+    }
+
+    pub(super) fn finish(self, record: &mut OutputRecord) {
+        let (_, entries) = self
+            .writes
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for entry in entries {
+            let key = lookup_key(&entry.path);
+            record.interrupted.remove(&key);
+            record.entries.insert(key, entry);
+            record.dirty = true;
         }
+        record.finish();
     }
 }
 
@@ -707,6 +715,40 @@ fn unescape(text: &str) -> Option<String> {
 mod tests {
     use super::{escape, is_plain_relative, parse_line, relative_from, unescape};
     use std::path::Path;
+
+    #[test]
+    fn changes_after_the_write_never_become_the_recorded_bytes() {
+        use super::{Existing, OutputRecord, PENDING_FILE, RECORD_FILE};
+        let root = std::env::temp_dir()
+            .canonicalize()
+            .unwrap()
+            .join(format!("weavon-write-hash-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("page.html");
+        let mut record = OutputRecord::load(&root);
+        let journal = record.begin(std::slice::from_ref(&path)).unwrap();
+        let bytes = b"output";
+        let hash = weavon::shared::sha256_hex(bytes);
+        let line = format!("{hash}\tpage.html\t\n");
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::write(&path, b"edit before journal").unwrap();
+        journal.written(&path, None, Some(hash));
+        assert_eq!(
+            std::fs::read_to_string(root.join(PENDING_FILE)).unwrap(),
+            format!("page.html\n{line}")
+        );
+        std::fs::write(&path, b"edit before record").unwrap();
+        journal.finish(&mut record);
+        assert_eq!(
+            std::fs::read_to_string(root.join(RECORD_FILE)).unwrap(),
+            line
+        );
+        assert_eq!(
+            OutputRecord::load(&root).state_of(&path).unwrap(),
+            Existing::Changed
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn record_paths_stay_inside_the_output_folder() {

@@ -243,6 +243,7 @@ fn a_stream_with_a_wrong_length_ends_at_the_same_place_from_a_source() {
 struct Recording<'a> {
     bytes: &'a [u8],
     largest: AtomicUsize,
+    reads: AtomicUsize,
 }
 
 impl ByteSource for Recording<'_> {
@@ -251,6 +252,7 @@ impl ByteSource for Recording<'_> {
     }
 
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+        self.reads.fetch_add(1, Ordering::Relaxed);
         let read = SliceSource(self.bytes).read_at(offset, buf)?;
         self.largest.fetch_max(read, Ordering::Relaxed);
         Ok(read)
@@ -263,6 +265,7 @@ fn the_reader_takes_the_file_in_windows_that_are_small_parts_of_it() {
     let source = Recording {
         bytes: &bytes,
         largest: AtomicUsize::new(0),
+        reads: AtomicUsize::new(0),
     };
     let context = Context::pure();
     let pages = stream_pdf_pages(&source, &context).expect("open the file");
@@ -295,4 +298,33 @@ fn a_source_that_does_not_read_is_a_parse_error() {
         panic!("{error:?}");
     };
     assert!(message.contains("the disk is gone"), "{message}");
+}
+
+#[test]
+fn page_blocks_read_the_source_in_linear_work() {
+    let reads = |count| {
+        let bytes = numbered_pages(count);
+        let source = Recording {
+            bytes: &bytes,
+            largest: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+        };
+        let context = Context::pure();
+        let pages = stream_pdf_pages(&source, &context).unwrap();
+        let mut seen = 0;
+        for page in pages.into_page_blocks() {
+            let (number, blocks) = page.unwrap();
+            seen += 1;
+            assert_eq!(number.get() as usize, seen);
+            assert_eq!(
+                weavon_core::shared::stringify_blocks(&blocks),
+                format!("Page {seen}")
+            );
+        }
+        assert_eq!(seen, count);
+        source.reads.load(Ordering::Relaxed)
+    };
+    let small = reads(100);
+    let large = reads(400);
+    assert!(large <= 5 * small, "{small} reads grew to {large}");
 }
