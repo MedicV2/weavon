@@ -677,7 +677,15 @@ impl Html<'_> {
         depth: usize,
     ) -> Result<()> {
         self.out.cr();
-        let is_th = column < row_heads;
+        let is_th = column < row_heads
+            || self.native
+                && self.html5()
+                && attr.attributes.iter().any(|(key, value)| {
+                    key == "scope"
+                        && ["row", "rowgroup", "col", "colgroup"]
+                            .iter()
+                            .any(|scope| value.eq_ignore_ascii_case(scope))
+                });
         let name = if is_th { "th" } else { "td" };
         let align = match cell_align {
             Alignment::AlignDefault => col_specs

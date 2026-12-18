@@ -814,6 +814,48 @@ fn render_native(blocks: Vec<Block>) -> Text {
     render_mode(blocks, weavon_core::CompatMode::Native)
 }
 
+#[test]
+fn native_html_keeps_explicit_scope_on_table_headers() {
+    let cell = |text, scope: Option<&str>| weavon_ast::Cell {
+        attr: Attr::new(
+            "",
+            vec![],
+            scope
+                .into_iter()
+                .map(|value| ("scope".into(), value.into()))
+                .collect(),
+        ),
+        content: vec![Block::Plain(vec![Inline::Str(Text::new(text))])],
+        ..Default::default()
+    };
+    let table = Block::Table(Box::new(weavon_ast::Table {
+        col_specs: vec![weavon_ast::ColSpec::default(); 3],
+        bodies: vec![weavon_ast::TableBody {
+            body: vec![weavon_ast::Row {
+                cells: vec![
+                    cell("EU", None),
+                    cell("Germany", Some("ROW")),
+                    cell("Berlin", None),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }));
+    let native = render_native(vec![table.clone()]);
+    assert!(
+        native.contains(r#"<th scope="ROW">Germany</th>"#),
+        "{native}"
+    );
+    assert!(native.contains("<td>Berlin</td>"), "{native}");
+    let compat = render_mode(vec![table], weavon_core::CompatMode::Pandoc3_14);
+    assert!(
+        compat.contains(r#"<td scope="ROW">Germany</td>"#),
+        "{compat}"
+    );
+}
+
 fn callout_div(pairs: &[(&str, &str)], body: Vec<Block>) -> Block {
     Block::div(
         Attr::new(
