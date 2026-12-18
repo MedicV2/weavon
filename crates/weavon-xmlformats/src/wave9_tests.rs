@@ -129,6 +129,47 @@ fn docbook_emphasis_preserves_edge_spaces() {
 }
 
 #[test]
+fn native_jats_boxed_text_keeps_its_reference_target() {
+    let source = r#"<article article-type="research-article" dtd-version="1.4">
+      <front><article-meta>
+        <title-group><article-title>Field measurement practice</article-title></title-group>
+      </article-meta></front>
+      <body>
+        <p>Follow the <xref rid="box-calibration" ref-type="boxed-text">calibration procedure</xref>.</p>
+        <boxed-text id="box-calibration">
+          <caption><title>Calibration procedure</title></caption>
+          <p>Zero the scale.</p>
+        </boxed-text>
+        <boxed-text><p>Record the temperature.</p></boxed-text>
+      </body>
+    </article>"#;
+    let Reader::Text(reader) = crate::reader("jats").unwrap() else {
+        unreachable!();
+    };
+    let mut context = Context::pure();
+    context.set_compat_mode(weavon_core::CompatMode::Native);
+    let native = reader
+        .read(
+            &Sources::from_text(source),
+            &ReaderOptions::default(),
+            &mut context,
+        )
+        .unwrap();
+    let compat = read("jats", source);
+    assert_eq!(
+        native.blocks,
+        [
+            compat.blocks[0].clone(),
+            Block::div(
+                Attr::new("box-calibration", vec!["boxed-text".into()], vec![]),
+                compat.blocks[1..3].to_vec()
+            ),
+            compat.blocks[3].clone()
+        ]
+    );
+}
+
+#[test]
 fn jats_italic_preserves_edge_spaces() {
     let parsed = read("jats", "<p>\n<italic> Ready  </italic>now\n</p>");
     assert_eq!(

@@ -176,6 +176,13 @@ impl<'a> Read<'a, '_> {
             "table-wrap" | "caption" | "note" | "tip" | "caution" | "warning" | "important" => {
                 Self::captioned_div
             }
+            "boxed-text"
+                if self.dialect.jats()
+                    && self.context.compat_mode().is_native()
+                    && !attr(el, "id").is_empty() =>
+            {
+                Self::captioned_div
+            }
             "example" | "informalexample" | "formalpara" | "sidebar" if docbook => Self::titled_div,
             "question" | "answer" if docbook => return self.question_answer(el, level, depth, out),
             _ => {
