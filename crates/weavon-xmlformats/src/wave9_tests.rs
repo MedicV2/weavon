@@ -223,6 +223,41 @@ fn docbook_image_title_from_object_info() {
 }
 
 #[test]
+fn native_jats_keeps_group_author_names() {
+    let source = r#"<article-meta><contrib-group>
+<contrib contrib-type="author"><name><surname>Chen</surname><given-names>Maya</given-names></name></contrib>
+<contrib contrib-type="author"><collab-name>Coastal Survey Working Group</collab-name></contrib>
+<contrib contrib-type="author"><collab-wrap><collab-name>Estuary Data Consortium</collab-name>
+<contrib-group><contrib contrib-type="author"><name><surname>Patel</surname></name></contrib></contrib-group>
+</collab-wrap></contrib></contrib-group></article-meta>"#;
+    let Reader::Text(reader) = crate::reader("jats").unwrap() else {
+        unreachable!();
+    };
+    let parsed = reader
+        .read(
+            &Sources::from_text(source),
+            &ReaderOptions::default(),
+            &mut Context::pure().with_compat(weavon_core::CompatMode::Native),
+        )
+        .unwrap();
+    let Some(MetaValue::MetaList(authors)) = parsed.meta.get("author") else {
+        panic!("expected authors");
+    };
+    let names = authors
+        .iter()
+        .map(weavon_core::shared::stringify_meta)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        names,
+        [
+            "Maya Chen",
+            "Coastal Survey Working Group",
+            "Estuary Data Consortium"
+        ]
+    );
+}
+
+#[test]
 fn jats_article_meta_root_reads_permissions() {
     let parsed = read(
         "jats",

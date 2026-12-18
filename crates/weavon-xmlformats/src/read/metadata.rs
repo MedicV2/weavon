@@ -112,12 +112,23 @@ impl<'a> Read<'a, '_> {
                         .child_local("name-alternatives")?
                         .child_local("name")
                 });
-                let value = person
-                    .map(|person| {
-                        name_parts(person, &["prefix", "given-names", "surname", "suffix"])
+                let inlines = if let Some(person) = person {
+                    words(&name_parts(
+                        person,
+                        &["prefix", "given-names", "surname", "suffix"],
+                    ))
+                } else if self.context.compat_mode().is_native()
+                    && let Some(group) = contrib.child_local("collab-name").or_else(|| {
+                        contrib
+                            .child_local("collab-wrap")?
+                            .child_local("collab-name")
                     })
-                    .unwrap_or_default();
-                authors.push(MetaValue::MetaInlines(words(&value)));
+                {
+                    self.inlines(&group.children, depth)?
+                } else {
+                    Vec::new()
+                };
+                authors.push(MetaValue::MetaInlines(inlines));
             }
         }
         for aff in el.children_local("aff").chain(
