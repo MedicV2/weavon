@@ -61,12 +61,7 @@
       }
     },
     "local-paths": {},
-    "doc-paths": {
-      "tools/compat/README.md": {
-        "count": 1,
-        "reason": "I-DOCS-01: the README names the scorecard folder spec/proof, which does not exist yet"
-      }
-    }
+    "doc-paths": {}
   },
   "counts": {
     "file-lines": {
