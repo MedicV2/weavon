@@ -131,6 +131,7 @@ first.
 | `tools/evals/` | The Office edit gate, the PDF edit gate, and the agent benchmark, which measure an editor and an agent ([`README.md`](../tools/evals/README.md)) |
 | `tools/same_behaviour/` | The kit that `scripts/same-behaviour.sh` runs to prove that a commit keeps the behaviour of Weavon ([`README.md`](../tools/same_behaviour/README.md)) |
 | `tools/mime-table/` | Writes the MIME table of `weavon-archive` (`crates/weavon-archive/data/mime.tsv`) from runs of the Pandoc oracle |
+| `tools/web/` | [Local document toolkit](../tools/web/README.md) for the HTTP server and WebAssembly |
 | `tools/site/` | Site generator (`build_site.py`, with `--check` for CI), the dashboard data check (`check_dashboard.py`), and the IndexNow notifier |
 | `tools/fetch-csl-locales.sh` | Installs the optional upstream CSL style and locale files into a data directory |
 | `tools/icc_gen.py` | Writes the small sRGB ICC profile that the PDF writer embeds |

@@ -288,7 +288,8 @@ fn server_dispatch<'a>(
             // A bad `--compat` value is an error of the conversion.
             let (mode, rest) = native::resolve_mode(arguments, variable, program).ok()?;
             let (command, rest) = rest.split_first()?;
-            (command == "server").then(|| ServerDispatch::Http(mode, rest.to_vec()))
+            (command == "server" || (mode.is_native() && command == "serve"))
+                .then(|| ServerDispatch::Http(mode, rest.to_vec()))
         }
     }
 }

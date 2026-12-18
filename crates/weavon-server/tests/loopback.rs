@@ -227,3 +227,5 @@ mod lua;
 mod native;
 #[path = "loopback/pandoc_routes.rs"]
 mod pandoc_routes;
+#[path = "loopback/ui.rs"]
+mod ui;

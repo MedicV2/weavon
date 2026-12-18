@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Document toolkit · Weavon</title>
+  <link rel="icon" href="weavon-mark.svg">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="bridge.js"></script>
+  <script defer src="motion.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="weavon-mark.svg" width="30" height="30" alt="">Weavon</div>
+    <div class="engine">
+      <span id="connection" role="status">Connecting</span>
+      <select id="mode" aria-label="Conversion engine">
+        <option value="server">Server</option>
+        <option value="offline">WebAssembly</option>
+      </select>
+    </div>
+    <button id="theme" aria-label="Toggle dark mode" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17Z" fill="currentColor"/></svg>
+    </button>
+  </header>
+  <main>
+    <div class="mast">
+      <h1>Document toolkit</h1>
+      <div class="art" aria-hidden="true">
+        <div class="weave"></div>
+        <div class="deck">
+          <div class="sheet"></div><div class="sheet"></div><div class="sheet"><b id="stamp">HTML</b></div>
+        </div>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to use the toolkit.</noscript>
+    <p id="notice" role="alert" hidden></p>
+    <div class="bar">
+      <div id="tools" role="radiogroup" aria-label="Document tool">
+        <span id="pill" aria-hidden="true"></span>
+        <button role="radio" aria-checked="true" value="convert">Convert</button>
+        <button role="radio" aria-checked="false" value="diff" tabindex="-1">Compare</button>
+        <button role="radio" aria-checked="false" value="lint" tabindex="-1">Check</button>
+        <button role="radio" aria-checked="false" value="format" tabindex="-1">Format</button>
+        <button role="radio" aria-checked="false" value="chunk" tabindex="-1">Inspect</button>
+      </div>
+      <label class="auto"><input type="checkbox" id="live" checked> Live</label>
+      <button id="run" disabled aria-keyshortcuts="Control+Enter Meta+Enter">
+        <span id="action">Convert</span>
+        <svg viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="workspace">
+      <div class="panes">
+        <section class="pane">
+          <div class="row">
+            <label for="from">Input</label>
+            <select id="from">
+              <option value="markdown">Markdown</option><option value="html">HTML</option>
+              <option value="gfm">GitHub Markdown</option><option value="json">Pandoc JSON</option>
+              <option value="latex" data-feature="latex">LaTeX</option>
+              <option value="docx" data-feature="office">Word</option>
+              <option value="pdf" data-feature="pdf">PDF</option>
+            </select>
+            <input type="file" id="file" hidden>
+            <button id="open"><svg viewBox="0 0 24 24"><path d="M4 15v5h16v-5M12 16V4m-5 5 5-5 5 5"/></svg>Open</button>
+            <button id="clear">Clear</button>
+          </div>
+          <div id="editors">
+            <label for="input" id="original" class="sr">Document</label>
+            <textarea id="input" spellcheck="false" placeholder="Type text or drop a document here."># Field notes
+
+At first light, the **Arctic terns** return to the coast.
+
+## Observations
+
+- Two pairs near the water
+- A nest in the tall grass
+- Fresh tracks along the shore
+
+> Listen for the calls above the dunes.</textarea>
+            <label for="revision" id="revised" hidden>Revision</label>
+            <textarea id="revision" spellcheck="false" placeholder="Paste the revised text." hidden></textarea>
+          </div>
+          <div class="foot"><span id="fileName">Untitled</span><span id="count"></span></div>
+        </section>
+        <section class="pane">
+          <div class="row">
+            <label for="to" id="resultTitle">Output</label>
+            <select id="to">
+              <option value="html">HTML</option><option value="markdown">Markdown</option>
+              <option value="plain">Plain text</option><option value="gfm">GitHub Markdown</option>
+              <option value="json">Pandoc JSON</option><option value="latex" data-feature="latex">LaTeX</option>
+              <option value="pdf" data-feature="pdf">PDF</option><option value="docx" data-feature="office">Word</option>
+            </select>
+            <select id="inspect" aria-label="Inspection view" hidden>
+              <option value="chunks">Chunks</option><option value="tree">Tree</option>
+            </select>
+            <label id="budget" hidden>Tokens <input type="number" id="tokens" min="1" max="32768" value="512"></label>
+            <button id="view" hidden>Source</button>
+            <button id="copy" disabled>Copy</button>
+            <button id="save" aria-label="Download result" title="Download result" disabled>
+              <svg viewBox="0 0 24 24"><path d="M4 16v4h16v-4M12 4v12m-5-5 5 5 5-5"/></svg>
+            </button>
+          </div>
+          <div id="output" tabindex="0" role="region" aria-label="Result"></div>
+          <div class="foot"><span id="status" role="status"></span><span id="size"></span></div>
+        </section>
+      </div>
+    </div>
+    <footer>
+      <span id="hint">Drop a file into the editor or type to convert.</span>
+      <span id="shortcut"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run</span>
+    </footer>
+  </main>
+</body>
+</html>

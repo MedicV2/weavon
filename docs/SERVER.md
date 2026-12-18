@@ -26,9 +26,26 @@ Native mode listens on `127.0.0.1`, so only the local computer can connect. Nati
 | `-p NUMBER`, `--port=NUMBER` | `3030` | TCP port. Passing `0` picks an ephemeral port. |
 | `-t NUMBER`, `--timeout=NUMBER` | `2` | Per-request conversion deadline in seconds. |
 | `--host=ADDR`, `--bind=ADDR` | `127.0.0.1` | Native mode only. Local address to listen on. Use `--host 0.0.0.0` in a container or to accept connections from the network. |
+| `--ui DIR` | off | Native mode only. Serve the static web interface from an existing directory. |
 | `--cors-allow-origin=ORIGIN` | off | Native mode only. Allow cross-origin browser requests from `ORIGIN` (`http://` or `https://` origin, repeatable or comma-separated, or `*`). Matching origins receive `Access-Control-Allow-Origin`. With an exact origin in the list, each response has `Vary: Origin`. |
 | `-h`, `--help` | | Print usage text and exit. |
 | `-v`, `--version` | | Print version text and exit. |
+
+## Web interface
+
+Run `weavon serve --ui tools/web` from the repository root.
+Open `http://127.0.0.1:3030/`. In native mode, `serve` is an alias for `server`.
+Use a trusted directory that contains only public files.
+
+With `--ui DIR`, `GET /` and `GET /ui/` return `DIR/index.html`.
+A request for `/ui/assets/main.js` reads `DIR/assets/main.js`.
+You can also request a top-level file directly, for example `/styles.css`.
+The server accepts same-origin HTTP requests without a CORS header.
+The rules for other origins stay the same.
+
+Without `--ui`, `GET /` returns 405. In both cases, `POST /`, `POST /batch`,
+`GET /version`, and the native routes keep their API behaviour.
+Compat mode rejects `--ui`.
 
 ## Endpoints
 

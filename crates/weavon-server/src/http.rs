@@ -358,6 +358,7 @@ impl Write for Socket<'_> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum ReadError {
     BadRequest,
+    NullTarget,
     HeaderLimit,
     LuaHeaderLimit,
     BodyLimit,
@@ -375,7 +376,7 @@ pub(crate) fn timeout_status(native: bool) -> u16 {
 impl ReadError {
     pub(crate) fn status(&self, native: bool) -> Option<u16> {
         Some(match self {
-            Self::BadRequest | Self::LuaHeaderLimit => 400,
+            Self::BadRequest | Self::NullTarget | Self::LuaHeaderLimit => 400,
             Self::HeaderLimit => 431,
             Self::BodyLimit => 413,
             Self::Expectation => 417,
@@ -509,7 +510,13 @@ fn read_head(reader: &mut impl BufRead, allow_inline_lua: bool) -> ReadResult<Re
     if !is_token(method.as_bytes()) {
         return Err(ReadError::BadRequest);
     }
-    let target = request_target(method, target).ok_or(ReadError::BadRequest)?;
+    let target = request_target(method, target).ok_or_else(|| {
+        if target.contains('\0') {
+            ReadError::NullTarget
+        } else {
+            ReadError::BadRequest
+        }
+    })?;
     let lua_header = allow_inline_lua && method == "POST" && crate::v1::is_convert_target(&target);
     // Reserve space for Base64 expansion while keeping the regular header limit.
     let mut total_remaining = remaining + if lua_header { LUA_HEADER_BYTES } else { 0 };

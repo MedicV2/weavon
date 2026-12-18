@@ -9,6 +9,8 @@ use crate::params::Params;
 use crate::{ServerConfig, ServerLimits};
 use weavon_core::shared::{Quotes, escape_html};
 
+pub(crate) mod ui;
+
 const JSON: &str = "application/json;charset=utf-8";
 const PLAIN: &str = "text/plain;charset=utf-8";
 const RAW: &str = "application/octet-stream";

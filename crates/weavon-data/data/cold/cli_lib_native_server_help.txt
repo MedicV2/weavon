@@ -9,6 +9,7 @@ Options:
   -t, --timeout NUMBER     Request timeout in seconds (default: 2).
       --max-memory MIB     Memory limit of one conversion in MiB (default: 512).
                            Each conversion runs in a worker process.
+      --ui DIR             Serve the web interface at / and its files under /ui/.
       --cors-allow-origin ORIGIN
                            Allow cross-origin browser requests from ORIGIN
                            (repeatable, or *; off by default).

@@ -54,6 +54,8 @@ pub struct ServerConfig {
     pub timeout_secs: u64,
     /// The local address on which to listen.
     pub bind_addr: String,
+    /// Directory for the optional native web interface.
+    pub ui: Option<std::path::PathBuf>,
     /// The server mode. [`CompatMode::Pandoc3_14`], the default, serves only
     /// the <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> routes. [`CompatMode::Native`] also serves `/healthz`,
     /// `/metrics` and the `/v1/` routes.
@@ -119,6 +121,7 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             port: 3030,
+            ui: None,
             timeout_secs: 2,
             bind_addr: "0.0.0.0".into(),
             compat: CompatMode::Pandoc3_14,

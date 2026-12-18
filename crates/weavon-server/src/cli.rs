@@ -42,6 +42,7 @@ enum OptionValue<'a> {
     Port(&'a str),
     Timeout(&'a str),
     Host(&'a str),
+    Ui(&'a str),
     MaxMemory(&'a str),
     CorsAllowOrigin(&'a str),
     Help,
@@ -55,6 +56,7 @@ fn long_option(name: &str, native: bool) -> Option<&'static str> {
         "timeout",
         "host",
         "bind",
+        "ui",
         "max-memory",
         "cors-allow-origin",
         "help",
@@ -79,10 +81,12 @@ fn push_option<'a>(
     errors: &mut String,
 ) {
     let value = match name {
-        "port" | "timeout" | "host" | "bind" | "max-memory" | "cors-allow-origin" => {
+        "port" | "timeout" | "host" | "bind" | "ui" | "max-memory" | "cors-allow-origin" => {
             let Some(value) = attached.or_else(|| args.next()) else {
                 let argument = if matches!(name, "host" | "bind") {
                     "ADDR"
+                } else if name == "ui" {
+                    "DIR"
                 } else if name == "max-memory" {
                     "MIB"
                 } else if name == "cors-allow-origin" {
@@ -96,6 +100,7 @@ fn push_option<'a>(
                 return;
             };
             match name {
+                "ui" => OptionValue::Ui(value),
                 "port" => OptionValue::Port(value),
                 "timeout" => OptionValue::Timeout(value),
                 "max-memory" => OptionValue::MaxMemory(value),
@@ -244,6 +249,14 @@ fn parse(args: &[String], native: bool) -> Result<ServerCliAction, ServerArgErro
                 let limit = weavon::memory::MemoryLimit::parse_mib(value)
                     .map_err(|message| ServerArgError(format!("{message}\n")))?;
                 config.max_memory = Some(limit);
+            }
+            OptionValue::Ui(value) => {
+                let Some(dir) = std::fs::canonicalize(value).ok().filter(|dir| dir.is_dir()) else {
+                    return Err(ServerArgError(
+                        "The --ui option requires an existing directory.\n".into(),
+                    ));
+                };
+                config.ui = Some(dir);
             }
             OptionValue::Host(value) => {
                 let value = value.trim();

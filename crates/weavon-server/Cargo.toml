@@ -24,7 +24,7 @@ weavon-lua = { workspace = true, optional = true }
 weavon-pdf = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", default-features = false }
+nix = { version = "0.31", default-features = false, features = ["fs"] }
 
 [dev-dependencies]
 flate2 = { workspace = true }

@@ -175,6 +175,7 @@ struct Shared {
     limits: ServerLimits,
     compat: CompatMode,
     allow_inline_lua: bool,
+    ui: Option<routes::ui::Directory>,
     cors_allow_origins: Vec<String>,
     /// Set when the server listens on a loopback address.
     loopback: bool,
@@ -195,9 +196,15 @@ impl Shared {
         config: &ServerConfig,
         pool: Option<Arc<Pool>>,
         loopback: bool,
-    ) -> Self {
-        Self {
+    ) -> io::Result<Self> {
+        Ok(Self {
             limits,
+            ui: config
+                .ui
+                .as_deref()
+                .filter(|_| config.compat.is_native())
+                .map(routes::ui::Directory::open)
+                .transpose()?,
             compat: config.compat,
             allow_inline_lua: config.compat.is_native() && config.allow_inline_lua_filters,
             cors_allow_origins: config.cors_allow_origins.clone(),
@@ -208,7 +215,7 @@ impl Shared {
             active: AtomicUsize::new(0),
             keep_alive: AtomicUsize::new(0),
             pool,
-        }
+        })
     }
 
     fn cors(&self, request: &Request) -> Cors<'_> {
@@ -221,7 +228,10 @@ impl Shared {
         if !self.compat.is_native() {
             return None;
         }
-        crate::http::refusal(request, &self.cors_allow_origins, self.loopback)
+        match crate::http::refusal(request, &self.cors_allow_origins, self.loopback) {
+            Some(Refusal::Origin) if self.ui.is_some() && routes::ui::same_origin(request) => None,
+            refusal => refusal,
+        }
     }
 
     fn timeout_status(&self) -> u16 {
@@ -289,7 +299,7 @@ impl Service {
                 Some(Arc::new(pool))
             }
         };
-        let shared = Arc::new(Shared::new(limits, config, pool.clone(), loopback));
+        let shared = Arc::new(Shared::new(limits, config, pool.clone(), loopback)?);
         let is_native = config.compat.is_native();
         let timed_out = http::timeout_status(is_native);
         let (conversions, preparation) = match pool {
@@ -954,7 +964,8 @@ mod tests {
             &ServerConfig::default(),
             None,
             false,
-        );
+        )
+        .unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         client
@@ -985,7 +996,8 @@ mod tests {
             &ServerConfig::default(),
             None,
             false,
-        );
+        )
+        .unwrap();
         let places: Vec<_> = (0..MAX_KEEP_ALIVE)
             .map(|_| shared.reserve_keep_alive())
             .collect();
@@ -1014,7 +1026,8 @@ mod tests {
             &ServerConfig::default(),
             None,
             false,
-        );
+        )
+        .unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         client
@@ -1082,7 +1095,8 @@ mod tests {
             &ServerConfig::default().with_compat(CompatMode::Native),
             None,
             false,
-        );
+        )
+        .unwrap();
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         client

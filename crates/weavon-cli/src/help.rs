@@ -35,7 +35,7 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
         return Ok(0);
     }
     #[cfg(feature = "server")]
-    if topic == "server" {
+    if matches!(topic, "server" | "serve") {
         write_stdout_text(&native_server_help("weavon"))?;
         return Ok(0);
     }

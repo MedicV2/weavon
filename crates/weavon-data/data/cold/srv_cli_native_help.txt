@@ -4,6 +4,7 @@ Usage: weavon server [OPTION...]
              --host=ADDR       local address to listen on (default 127.0.0.1)
              --bind=ADDR       same as --host
              --max-memory=MIB  memory limit of one conversion (default 512)
+             --ui=DIR          serve the web interface at /
              --cors-allow-origin=ORIGIN
                                allow cross-origin browser requests from ORIGIN
                                (repeatable, or *; off by default)
