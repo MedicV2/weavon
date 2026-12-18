@@ -51,6 +51,14 @@ pub(super) struct StyleDef {
     pub margin_left_mm: Option<f64>,
     /// Whether `fo:margin-left` was a percentage value (treated as blockquote when > 0%).
     pub margin_left_pct: Option<f64>,
+    writing_mode: Option<WritingMode>,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum WritingMode {
+    Ltr,
+    Rtl,
+    Other,
 }
 
 /// One level of a `<text:list-style>`.
@@ -102,6 +110,7 @@ const BLOCKQUOTE_MARGIN_MM: f64 = 5.5;
 pub(super) struct ParagraphFlags {
     pub preformatted: bool,
     pub blockquote: bool,
+    pub direction: Option<&'static str>,
 }
 
 impl StyleTable {
@@ -207,13 +216,14 @@ impl StyleTable {
             .map(|&(_, flags)| flags)
             .unwrap_or_else(|| ParagraphFlags {
                 preformatted: is_preformatted(name),
-                blockquote: false,
+                ..ParagraphFlags::default()
             })
     }
 
     fn resolve_paragraph_flags(&self, name: &str, max_depth: usize) -> ParagraphFlags {
         let mut flags = ParagraphFlags::default();
         let mut blockquote = None;
+        let mut writing_mode = None;
         let mut seen = Vec::new();
         let mut current = name;
         for _ in 0..=max_depth {
@@ -225,6 +235,7 @@ impl StyleTable {
             let Some(style) = self.style_def(current) else {
                 break;
             };
+            writing_mode = writing_mode.or(style.writing_mode);
             if blockquote.is_none() {
                 blockquote = if style.is_list_paragraph {
                     Some(false)
@@ -240,6 +251,11 @@ impl StyleTable {
             current = parent;
         }
         flags.blockquote = blockquote.unwrap_or(false);
+        flags.direction = match writing_mode {
+            Some(WritingMode::Ltr) => Some("ltr"),
+            Some(WritingMode::Rtl) => Some("rtl"),
+            Some(WritingMode::Other) | None => None,
+        };
         flags
     }
 
@@ -279,6 +295,7 @@ fn parse_style_def(el: &XmlElement) -> StyleDef {
         text: TextProps::default(),
         margin_left_mm: None,
         margin_left_pct: None,
+        writing_mode: None,
     };
 
     for child in el.elements() {
@@ -296,6 +313,13 @@ fn parse_style_def(el: &XmlElement) -> StyleDef {
             } else if let Some(mm) = parse_length_mm(ml) {
                 def.margin_left_mm = Some(mm);
             }
+        }
+        if is_el(child, STYLE, "paragraph-properties") {
+            def.writing_mode = child.attr(STYLE, "writing-mode").map(|mode| match mode {
+                "lr-tb" | "lr" => WritingMode::Ltr,
+                "rl-tb" | "rl" => WritingMode::Rtl,
+                _ => WritingMode::Other,
+            });
         }
     }
     def

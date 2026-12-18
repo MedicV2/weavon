@@ -347,6 +347,46 @@ mod tests {
     }
 
     #[test]
+    fn native_paragraphs_preserve_horizontal_writing_direction() -> Result<()> {
+        let styles = r#"<style:style style:name="ArabicDirections" style:family="paragraph">
+            <style:paragraph-properties style:writing-mode="rl-tb"/>
+          </style:style>
+          <style:style style:name="EnglishDirections" style:family="paragraph" style:parent-style-name="ArabicDirections">
+            <style:paragraph-properties style:writing-mode="lr-tb"/>
+          </style:style>
+          <style:style style:name="InheritedDirections" style:family="paragraph" style:parent-style-name="ArabicDirections"/>
+          <style:style style:name="PageDirections" style:family="paragraph" style:parent-style-name="ArabicDirections">
+            <style:paragraph-properties style:writing-mode="page"/>
+          </style:style>"#;
+        let body = r#"<text:p text:style-name="ArabicDirections">القياس (A-12): صفر.</text:p>
+          <text:p text:style-name="EnglishDirections">Instructions (B-18).</text:p>
+          <text:p text:style-name="InheritedDirections">القياس (C-23): صفر.</text:p>
+          <text:p text:style-name="PageDirections">Follow the page.</text:p>
+          <text:p>Plain paragraph.</text:p>"#;
+        let mut context = Context::pure();
+        let compat = flat(styles, body, &mut context)?;
+        context.set_compat_mode(weavon_core::CompatMode::Native);
+        let native = flat(styles, body, &mut context)?;
+        let directional = |index: usize, direction| {
+            Block::div(
+                weavon_ast::Attr::new("", vec![], vec![("dir".into(), direction)]),
+                vec![compat.blocks[index].clone()],
+            )
+        };
+        assert_eq!(
+            native.blocks,
+            [
+                directional(0, "rtl".into()),
+                directional(1, "ltr".into()),
+                directional(2, "rtl".into()),
+                compat.blocks[3].clone(),
+                compat.blocks[4].clone(),
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn ruby_keeps_the_base_word_separate_from_its_reading() -> Result<()> {
         let body = "<text:p><text:ruby><text:ruby-base>東京</text:ruby-base>\
                     <text:ruby-text>とうきょう</text:ruby-text></text:ruby>駅</text:p>";

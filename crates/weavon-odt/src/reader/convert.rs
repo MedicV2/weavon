@@ -310,26 +310,28 @@ impl<'a, 'b> Converter<'a, 'b> {
             out.push(RawBlock::CaptionCandidate(inlines, non_empty));
         } else {
             let para = Block::Para(inlines);
-            let block = if self
+            let mut attributes = Vec::new();
+            if self.context.compat_mode().is_native()
+                && let Some(direction) = flags.direction
+            {
+                attributes.push(("dir".into(), direction.into()));
+            }
+            if self
                 .options
                 .extensions
                 .contains(weavon_core::Extension::Styles)
                 && let Some(custom) =
                     style_name.and_then(|sn| self.styles.custom_style_name(sn, self.max_depth))
             {
-                Block::div(
-                    Attr::new(
-                        "",
-                        Vec::new(),
-                        vec![(
-                            weavon_core::shared::text_from("custom-style"),
-                            weavon_core::shared::text_owned(custom),
-                        )],
-                    ),
-                    vec![para],
-                )
-            } else {
+                attributes.push((
+                    "custom-style".into(),
+                    weavon_core::shared::text_owned(custom),
+                ));
+            }
+            let block = if attributes.is_empty() {
                 para
+            } else {
+                Block::div(Attr::new("", Vec::new(), attributes), vec![para])
             };
             out.push(RawBlock::Block(block));
         }
