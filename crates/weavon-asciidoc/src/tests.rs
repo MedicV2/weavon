@@ -515,6 +515,34 @@ fn writer_on_two_mib_stack() -> std::io::Result<()> {
 }
 
 #[test]
+fn psv_table_uses_the_configured_separator() -> weavon_core::Result<()> {
+    let source = r#"[cols="1,1",options="header",separator=";"]
+|===
+;Part ;Notes
+;A-12 ;Use A | B when testing.
+;B-18 ;Use ordinary mode.
+|==="#;
+    let doc = read(source, &mut Context::pure())?;
+    let [Block::Table(table)] = doc.blocks.as_slice() else {
+        panic!("Missing table");
+    };
+    let cell_text = |cell: &weavon_ast::Cell| match cell.content.as_slice() {
+        [Block::Plain(inlines) | Block::Para(inlines)] => weavon_core::shared::stringify(inlines),
+        _ => panic!("Expected a text cell"),
+    };
+    let headers = &table.head.rows[0].cells;
+    assert_eq!(cell_text(&headers[0]), "Part");
+    assert_eq!(cell_text(&headers[1]), "Notes");
+    let rows = &table.bodies[0].body;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(cell_text(&rows[0].cells[0]), "A-12");
+    assert_eq!(cell_text(&rows[0].cells[1]), "Use A | B when testing.");
+    assert_eq!(cell_text(&rows[1].cells[0]), "B-18");
+    assert_eq!(cell_text(&rows[1].cells[1]), "Use ordinary mode.");
+    Ok(())
+}
+
+#[test]
 fn caption_and_table_occupancy() -> weavon_core::Result<()> {
     let doc = read(
         ".Caption\n[cols=\"2,>1\",%header]\n|===\n|Left |Right\n.2+|Both rows |First\n|Second\n|===",

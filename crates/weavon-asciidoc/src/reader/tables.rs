@@ -327,21 +327,24 @@ fn cell_entries<'a>(
     cap: usize,
     generated: usize,
 ) -> Result<(Vec<Entry<'a>>, usize)> {
-    let separator = fence.as_bytes().first().copied().unwrap_or(0) as char;
-    let format = attributes.attr.get("format").unwrap_or(match separator {
-        ',' => "csv",
-        ':' => "dsv",
-        _ => "psv",
-    });
+    let default_prefix = fence.as_bytes().first().copied().unwrap_or(0) as char;
+    let format = attributes
+        .attr
+        .get("format")
+        .unwrap_or(match default_prefix {
+            ',' => "csv",
+            ':' => "dsv",
+            _ => "psv",
+        });
     let mut entries = Vec::new();
     let mut first_columns = 0_usize;
     let mut inferred_extra = 0_usize;
+    let custom_separator = attributes
+        .attr
+        .get("separator")
+        .and_then(|value| value.chars().next());
     if matches!(format, "csv" | "dsv") {
-        let separator = attributes
-            .attr
-            .get("separator")
-            .and_then(|value| value.chars().next())
-            .unwrap_or(if format == "csv" { ',' } else { ':' });
+        let separator = custom_separator.unwrap_or(if format == "csv" { ',' } else { ':' });
         for (index, line) in lines
             .iter()
             .filter(|line| !line.trim().is_empty())
@@ -367,6 +370,7 @@ fn cell_entries<'a>(
             }
         }
     } else {
+        let separator = custom_separator.unwrap_or(default_prefix);
         let mut previous: Option<(usize, &str)> = None;
         let mut first_line = None;
         let mut line = 0;
