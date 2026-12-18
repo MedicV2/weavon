@@ -19,7 +19,7 @@
 //! Compat mode skips each native step, so its result is the result of the
 //! plain reader and writer.
 
-use weavon_ast::{Pandoc, drop_deep};
+use weavon_ast::{Block, Pandoc, drop_deep};
 use weavon_core::{
     CompatMode, Context, Error, Extension, FormatId, FormatSpec, Output, ProgressEvent, Reader,
     ReaderOptions, Result, Source, SourceMap, Sources, Stage, WriterOptions,
@@ -267,7 +267,7 @@ fn convert_with_formats(
             }
         }
         if let Some(read_blocks) = &read_blocks {
-            context.span_table_mut().follow(read_blocks, &doc.blocks);
+            follow_spans(read_blocks, &doc.blocks, context)?;
         }
         context.report_progress(&ProgressEvent::new(Stage::Write));
         context.check_deadline()?;
@@ -359,8 +359,14 @@ pub fn read_bytes(
             (document, Some(text))
         }
     };
-    let read_blocks = (!context.span_table().is_empty()).then(|| document.blocks.clone());
-    if options.extensions.contains(Extension::XCrossref) {
+    context.check_deadline()?;
+    let crossref = options.extensions.contains(Extension::XCrossref);
+    let read_blocks = if (crossref || clean) && !context.span_table().is_empty() {
+        Some(copy_blocks(&document.blocks, context)?)
+    } else {
+        None
+    };
+    if crossref {
         let crossref = CrossrefOptions {
             chapters: chapters_from_meta(&document.meta),
             ..CrossrefOptions::default()
@@ -371,11 +377,31 @@ pub fn read_bytes(
         clean_ast_for_llm(&mut document, None);
     }
     if let Some(read_blocks) = read_blocks {
-        context
-            .span_table_mut()
-            .follow(&read_blocks, &document.blocks);
+        follow_spans(&read_blocks, &document.blocks, context)?;
     }
     Ok(ReadDocument { document, text })
+}
+
+const CHECK_INTERVAL: usize = 256;
+
+fn copy_blocks(blocks: &[Block], context: &Context) -> Result<Vec<Block>> {
+    let mut copy = Vec::with_capacity(blocks.len());
+    for part in blocks.chunks(CHECK_INTERVAL) {
+        context.check_deadline()?;
+        copy.extend_from_slice(part);
+    }
+    Ok(copy)
+}
+
+fn follow_spans(old: &[Block], new: &[Block], context: &mut Context) -> Result<()> {
+    let mut spans = std::mem::take(context.span_table_mut());
+    let mut stop = Ok(());
+    spans.follow_with_check(old, new, &mut || {
+        stop = context.check_deadline();
+        stop.is_ok()
+    });
+    *context.span_table_mut() = spans;
+    stop
 }
 
 /// Decodes UTF-8 input. A byte order mark at the start is removed, and

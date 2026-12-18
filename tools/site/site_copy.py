@@ -1004,7 +1004,7 @@ pypandoc.convert_file("report.md", "pdf", outputfile="report.pdf")</code></pre>
 </section>
 <section id="node" aria-labelledby="node-title">
 <h2 id="node-title">Node.js with WebAssembly, optional N-API, and Vite</h2>
-<p class="prose">The npm package bundles WebAssembly (Markdown, HTML, JSON, plain text, and PDF) for Node.js 22 or later. Use the CLI or optional N-API addon for all formats and mid-flight cancellation.</p>
+<p class="prose">The npm package bundles WebAssembly (Markdown, HTML, JSON, plain text, and PDF) for Node.js 22 or later, and a cancel stops an async call in its worker thread. Use the CLI or optional N-API addon for all formats.</p>
 <pre><code>import {{ loadWeavon, walk, strong }} from "weavon";
 
 const weavon = await loadWeavon();
@@ -1046,7 +1046,7 @@ export default {{ plugins: [weavonPlugin()] }};</code></pre>
     "faqs": [
         ("How does Weavon replace pypandoc?", "`weavon.compat` provides `convert_text`, `convert_file`, `get_pandoc_version`, `get_pandoc_formats`, and `get_pandoc_path` with no `pandoc` binary. `extra_args` accepts `-s`/`--standalone` (HTML and binary outputs), `--toc`, `--mathml`, `--mathjax`, `--katex`, `--math-svg`, and `--pdf-engine=embedded`."),
         ("How do the Python native bindings work?", "The PyPI package ships `libweavon_c` via `ctypes`. When you build the optional PyO3 extension from source (`bindings/python/native`), Weavon loads it automatically with zero-copy AST traversal."),
-        ("How do the Node.js bindings work?", "The npm package bundles WebAssembly (Markdown, HTML, JSON, plain text, and PDF) for Node.js 22+ with TypeScript types. A Worker can terminate a WebAssembly job, while the optional Node-API addon (`bindings/node/native`) supplies all formats and in-flight cancellation."),
+        ("How do the Node.js bindings work?", "The npm package bundles WebAssembly (Markdown, HTML, JSON, plain text, and PDF) for Node.js 22+ with TypeScript types, and a cancel stops an async call in its `worker_threads` worker. The optional Node-API addon (`bindings/node/native`) supplies all formats."),
         ("Can I write Pandoc AST filters in Python or TypeScript?", "Yes. Both bindings provide `parse`, bottom-up `walk`, node constructors, and `render` inside your host process."),
     ],
 }

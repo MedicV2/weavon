@@ -5,7 +5,7 @@ use std::time::Instant;
 use weavon::WEAVON_VERSION;
 use weavon::document_tools::{AddressedDocument, ExtractError};
 use weavon::formats;
-use weavon::lint::{LintOptions, lint_document};
+use weavon::lint::{LintOptions, lint_document, try_lint_document};
 use weavon::pipeline::{PipelineOptions, PipelineResult, ReadDocument, convert_bytes, read_bytes};
 use weavon::rag::{
     ChunkOptions, chunk_document, chunks_to_jsonl, clean_ast_for_llm, resolve_relative_urls,
@@ -462,12 +462,13 @@ pub(super) fn run_tool(request: &DocumentRequest<'_>, tool: Tool<'_>) -> Result<
                 ExtractError::Write(error) => map_convert_error(error, &context),
             })?,
         Tool::Check => {
-            let diagnostics = lint_document(
+            let diagnostics = try_lint_document(
                 document.document(),
                 document.text(),
                 &LintOptions::default(),
                 &mut context,
-            );
+            )
+            .map_err(|error| map_convert_error(error, &context))?;
             document.check(&diagnostics, context.source_map())
         }
     };

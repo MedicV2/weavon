@@ -39,16 +39,25 @@ mod sealed {
         fn detach(&mut self, work: &mut Work);
     }
 
-    /// The work list of `drop_deep`: nodes that still have nested containers.
+    /// The work list of `drop_deep`.
     #[derive(Default)]
     pub struct Work {
-        pub(super) blocks: Vec<crate::Block>,
-        pub(super) inlines: Vec<crate::Inline>,
+        pub(super) lists: Vec<super::List>,
         pub(super) metas: Vec<crate::MetaValue>,
     }
 }
 
 use sealed::{Detach, Work};
+
+enum List {
+    Blocks(std::vec::IntoIter<Block>),
+    Inlines(std::vec::IntoIter<Inline>),
+}
+
+enum Node {
+    Block(Block),
+    Inline(Inline),
+}
 
 /// Frees `value` with a work list on the heap instead of the call stack.
 ///
@@ -64,31 +73,36 @@ pub fn drop_deep<T: DropDeep>(mut value: T) {
 impl Work {
     fn drain(&mut self) {
         loop {
-            if let Some(mut block) = self.blocks.pop() {
-                block.detach(self);
-            } else if let Some(mut inline) = self.inlines.pop() {
-                inline.detach(self);
-            } else if let Some(mut meta) = self.metas.pop() {
-                meta.detach(self);
-            } else {
-                return;
+            let node = match self.lists.last_mut() {
+                Some(List::Blocks(blocks)) => blocks.next().map(Node::Block),
+                Some(List::Inlines(inlines)) => inlines.next().map(Node::Inline),
+                None => match self.metas.pop() {
+                    Some(mut meta) => {
+                        meta.detach(self);
+                        continue;
+                    }
+                    None => return,
+                },
+            };
+            match node {
+                Some(Node::Block(mut block)) => block.detach(self),
+                Some(Node::Inline(mut inline)) => inline.detach(self),
+                None => {
+                    self.lists.pop();
+                }
             }
         }
     }
 
     fn blocks(&mut self, blocks: &mut Vec<Block>) {
-        for block in take(blocks) {
-            if block_has_containers(&block) {
-                self.blocks.push(block);
-            }
+        if blocks.iter().any(block_has_containers) {
+            self.lists.push(List::Blocks(take(blocks).into_iter()));
         }
     }
 
     fn inlines(&mut self, inlines: &mut Vec<Inline>) {
-        for inline in take(inlines) {
-            if inline_has_containers(&inline) {
-                self.inlines.push(inline);
-            }
+        if inlines.iter().any(inline_has_containers) {
+            self.lists.push(List::Inlines(take(inlines).into_iter()));
         }
     }
 
@@ -346,7 +360,6 @@ mod tests {
         let mut para = Block::Para(vec![Inline::Str("a".into()), Inline::Space]);
         let mut work = Work::default();
         para.detach(&mut work);
-        assert_eq!(para, Block::Para(vec![]));
-        assert!(work.blocks.capacity() == 0 && work.inlines.capacity() == 0);
+        assert_eq!(work.lists.capacity(), 0);
     }
 }

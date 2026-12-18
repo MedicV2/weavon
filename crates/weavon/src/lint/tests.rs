@@ -632,3 +632,28 @@ fn findings_on_one_long_line_get_the_columns_of_their_characters() {
         assert_eq!(columns, (at(col), at(col + chars(image))), "image {index}");
     }
 }
+
+#[test]
+fn a_cancel_while_the_lint_runs_stops_try_lint_document() {
+    let text = "![](a.png)\n\n".repeat(300);
+    let cancel_at_lint = |context: &mut Context| {
+        let token = weavon_core::CancelToken::new();
+        context.set_cancel_token(Some(token.clone()));
+        context.set_progress_sink(Some(std::sync::Arc::new(move |event: &ProgressEvent| {
+            if event.stage == Stage::Lint {
+                token.cancel();
+            }
+        })));
+    };
+    let mut context = native(&[]);
+    let doc = read(&text, &mut context);
+    cancel_at_lint(&mut context);
+    let found = try_lint_document(&doc, Some(&text), &LintOptions::default(), &mut context);
+    assert_eq!(found.unwrap_err(), weavon_core::Error::Cancelled);
+
+    let mut context = native(&[]);
+    let doc = read(&text, &mut context);
+    cancel_at_lint(&mut context);
+    let diagnostics = lint_document(&doc, Some(&text), &LintOptions::default(), &mut context);
+    assert_eq!(diagnostics.len(), 300);
+}

@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import copy as _copy
 import json as _json
-from typing import TYPE_CHECKING as _TYPE_CHECKING
+from typing import TYPE_CHECKING
 
-if _TYPE_CHECKING:
+if TYPE_CHECKING:
+    from ctypes import CDLL
     from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 from . import ast, compat
@@ -133,7 +134,19 @@ def backend() -> str:
     return "native" if _native_mod is not None else "ctypes"
 
 
-CancelToken: Any = _native_mod.CancelToken if _native_mod is not None else _CtypesCancelToken
+if TYPE_CHECKING or _native_mod is None:
+    CancelToken = _CtypesCancelToken
+else:
+    class CancelToken(_native_mod.CancelToken):
+        def __init__(self) -> None:
+            self._ctypes = _CtypesCancelToken()
+
+        def cancel(self) -> None:
+            super().cancel()
+            self._ctypes.cancel()
+
+        def _c_handle(self, lib: CDLL) -> Optional[int]:
+            return self._ctypes._c_handle(lib)
 
 
 def _check_not_cancelled(cancel_token: Any) -> None:
@@ -932,4 +945,4 @@ def render(doc: Document, to_format: str, *, mode: CompatMode = CompatMode.NATIV
     return _decode_text(render_bytes(doc, to_format, mode=mode), to_format, "render_bytes")
 
 
-del annotations, _TYPE_CHECKING
+del annotations, TYPE_CHECKING

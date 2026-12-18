@@ -212,14 +212,13 @@ impl Linter<'_> {
         if !self.enabled("W004") {
             return;
         }
-        let mut seen: Vec<(&str, &str)> = Vec::new();
+        let mut seen: HashMap<&str, &str> = HashMap::new();
         for (id, kind, exact) in &facts.ids {
             if *kind == "link" || *kind == "image" || *kind == "code" {
                 continue;
             }
-            match seen.binary_search_by(|(k, _)| (*k).cmp(id.as_str())) {
-                Ok(i) => {
-                    let first = seen[i].1;
+            match seen.get(id.as_str()) {
+                Some(&first) => {
                     let diagnostic = Diagnostic::warning(
                         "W004",
                         format!(
@@ -231,7 +230,9 @@ impl Linter<'_> {
                     let span = exact.or_else(|| self.find(&format!("#{}", id)));
                     self.emit(diagnostic, span);
                 }
-                Err(i) => seen.insert(i, (id, kind)),
+                None => {
+                    seen.insert(id, kind);
+                }
             }
         }
     }

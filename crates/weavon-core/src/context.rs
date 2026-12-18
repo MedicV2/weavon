@@ -693,14 +693,18 @@ impl Context {
     }
 
     /// Matches the records of a recorder to the finished blocks and puts
-    /// the result in the span table. `None` does nothing.
+    /// the result in the span table. `None` does nothing. When the cancel
+    /// token or the deadline stops the match, the span table is empty and
+    /// the next call to [`Context::check_deadline`] returns the error.
     pub fn store_spans(
         &mut self,
         recorder: Option<crate::SpanRecorder>,
         blocks: &[weavon_ast::Block],
     ) {
         if let Some(recorder) = recorder {
-            self.inner.span_table = recorder.finish(blocks);
+            self.inner.span_table = recorder
+                .finish_with_check(blocks, &mut || self.check_deadline().is_ok())
+                .unwrap_or_default();
         }
     }
 

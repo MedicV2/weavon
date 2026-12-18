@@ -882,9 +882,18 @@ pub fn convert_direct(
         }
     }
     let PipelineResult {
-        output, document, ..
+        mut output,
+        document,
+        ..
     } = convert_bytes(input, None, &pipeline, context)?;
     drop_deep(document);
+    if let Output::Text(text) = &mut output
+        && !opts.standalone
+        && !text.is_empty()
+        && !text.ends_with('\n')
+    {
+        text.push('\n');
+    }
     match &output {
         Output::Binary(bytes) => check_output_size(bytes)?,
         Output::Text(text) => check_output_size(text.as_bytes())?,

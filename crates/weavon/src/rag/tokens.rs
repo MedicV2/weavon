@@ -1,5 +1,7 @@
 //! Estimates the token count of a text from its grapheme clusters.
 
+use std::convert::Infallible;
+
 /// Returns `true` if `ch` extends the preceding grapheme cluster (UAX #29
 /// `Extend` / `SpacingMark`), including combining marks for Latin, Cyrillic,
 /// Hebrew, Arabic, Indic scripts, Thai, Lao, Tibetan, Myanmar, Khmer, Kana,
@@ -487,9 +489,20 @@ impl TokenCounter {
 /// each other ASCII character that is not whitespace, plus the bytes after
 /// the first byte of each non-ASCII character that is not whitespace.
 pub fn upper_token_estimate(text: &str) -> usize {
+    let Ok(tokens) = upper_token_estimate_with_check(text, &mut || Ok::<_, Infallible>(()));
+    tokens
+}
+
+pub(crate) fn upper_token_estimate_with_check<E>(
+    text: &str,
+    check: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<usize, E> {
     let mut words_and_marks = 0;
     let mut in_word = false;
-    for c in text.chars() {
+    for (index, c) in text.chars().enumerate() {
+        if index.is_multiple_of(CHECK_INTERVAL) {
+            check()?;
+        }
         let word = c.is_ascii_alphanumeric();
         words_and_marks += match c {
             _ if word => usize::from(!in_word),
@@ -499,10 +512,11 @@ pub fn upper_token_estimate(text: &str) -> usize {
         };
         in_word = word;
     }
-    text.len()
+    Ok(text
+        .len()
         .div_ceil(4)
         .max(words_and_marks)
-        .max(estimate_tokens(text))
+        .max(estimate_tokens_with_check(text, check)?))
 }
 
 /// Returns a deterministic token estimate for a text.
@@ -514,9 +528,22 @@ pub fn upper_token_estimate(text: &str) -> usize {
 /// are counted per grapheme cluster at ~1.25 tokens per unit so chunk budgets
 /// match real tokenizers. An empty text gives 0.
 pub fn estimate_tokens(text: &str) -> usize {
+    let Ok(tokens) = estimate_tokens_with_check(text, &mut || Ok::<_, Infallible>(()));
+    tokens
+}
+
+const CHECK_INTERVAL: usize = 1 << 16;
+
+fn estimate_tokens_with_check<E>(
+    text: &str,
+    check: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<usize, E> {
     let mut counter = TokenCounter::default();
-    for cluster in grapheme_clusters(text) {
+    for (index, cluster) in grapheme_clusters(text).enumerate() {
+        if index.is_multiple_of(CHECK_INTERVAL) {
+            check()?;
+        }
         counter.push(cluster);
     }
-    counter.tokens()
+    Ok(counter.tokens())
 }

@@ -373,6 +373,51 @@ fn follow_drops_the_entries_of_a_node_that_it_cannot_pair() {
 }
 
 #[test]
+fn a_check_that_turns_false_stops_the_follow() {
+    let blocks: Vec<Block> = (0..600)
+        .map(|index| Block::Para(vec![str_(&index.to_string())]))
+        .collect();
+    let mut map = SourceMap::new();
+    for index in 0..600 {
+        map.insert(path(&[index]), NodeKind::Para, span(index, index + 1));
+    }
+    let mut kept = map.clone();
+    assert!(kept.follow_with_check(&blocks, &blocks, &mut || true));
+    assert_eq!(kept, map);
+
+    let mut calls = 0;
+    let mut check = || {
+        calls += 1;
+        calls == 1
+    };
+    assert!(!map.follow_with_check(&blocks, &blocks, &mut check));
+    assert!(map.is_empty());
+}
+
+#[test]
+fn a_check_that_turns_false_stops_the_match_of_the_records() {
+    let blocks: Vec<Block> = (0..600)
+        .map(|index| Block::Para(vec![str_(&index.to_string())]))
+        .collect();
+    let recorder = || {
+        let mut recorder = SpanRecorder::new();
+        for index in 0..600 {
+            recorder.record(NodeKind::Para, span(index * 2, index * 2 + 1));
+        }
+        recorder
+    };
+    let map = recorder().finish_with_check(&blocks, &mut || true).unwrap();
+    assert_eq!(map.iter().count(), 600);
+
+    let mut calls = 0;
+    let mut check = || {
+        calls += 1;
+        calls == 1
+    };
+    assert_eq!(recorder().finish_with_check(&blocks, &mut check), None);
+}
+
+#[test]
 fn invalid_spans_finds_spans_outside_the_text() {
     let mut map = SourceMap::new();
     map.insert(path(&[0]), NodeKind::Para, span(0, 2));

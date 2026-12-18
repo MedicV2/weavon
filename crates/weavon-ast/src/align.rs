@@ -90,6 +90,15 @@ impl<'c> Budget<'c> {
         }
     }
 
+    /// Calls the check now, unless the budget is stopped. Returns `false`
+    /// when the budget is stopped.
+    pub fn poll(&mut self) -> bool {
+        if !self.stopped && !(self.check)() {
+            self.stopped = true;
+        }
+        !self.stopped
+    }
+
     /// `true` after the check returned `false`.
     pub fn stopped(&self) -> bool {
         self.stopped

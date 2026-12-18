@@ -1,4 +1,4 @@
-use super::{NodeKind, NodePath, NodeRef, SourceMap, SourceSpan};
+use super::{NodeKind, NodePath, NodeRef, Poll, SourceMap, SourceSpan};
 use crate::{Block, Inline, Pandoc};
 
 /// One record of a [`SpanRecorder`].
@@ -143,11 +143,23 @@ impl SpanRecorder {
     /// Matches the records to the nodes of a finished tree and returns the
     /// spans by node path.
     pub fn finish(self, blocks: &[Block]) -> SourceMap {
+        self.finish_with_check(blocks, &mut || true)
+            .unwrap_or_default()
+    }
+
+    /// Matches the records like [`SpanRecorder::finish`] and calls `check`
+    /// while it works. Returns `None` when `check` returns `false`.
+    pub fn finish_with_check(
+        self,
+        blocks: &[Block],
+        check: &mut dyn FnMut() -> bool,
+    ) -> Option<SourceMap> {
         let mut map = SourceMap::new();
         let nodes: Vec<NodeRef<'_>> = blocks.iter().map(NodeRef::Block).collect();
         let mut path = NodePath::root();
-        align(&self.roots, &nodes, &mut path, &mut map);
-        map
+        let mut poll = Poll::new(usize::MAX, check);
+        align(&self.roots, &nodes, &mut path, &mut map, &mut poll);
+        (!poll.budget.stopped()).then_some(map)
     }
 
     /// Matches the records to a finished document.
@@ -293,7 +305,13 @@ impl PartKinds {
     }
 }
 
-fn align(records: &[Record], nodes: &[NodeRef<'_>], path: &mut NodePath, map: &mut SourceMap) {
+fn align(
+    records: &[Record],
+    nodes: &[NodeRef<'_>],
+    path: &mut NodePath,
+    map: &mut SourceMap,
+    poll: &mut Poll<'_>,
+) {
     if records.is_empty() || nodes.is_empty() {
         return;
     }
@@ -304,6 +322,9 @@ fn align(records: &[Record], nodes: &[NodeRef<'_>], path: &mut NodePath, map: &m
     let records = flatten_records(records, &|kind| node_parts.has(kind));
     let mut cursor = 0;
     for record in records {
+        if !poll.keep_going() {
+            return;
+        }
         // Inline records are sparse (a reader can record only links and
         // code), so they look at each later inline of the parent.
         let window = if record.kind.is_inline() {
@@ -324,7 +345,7 @@ fn align(records: &[Record], nodes: &[NodeRef<'_>], path: &mut NodePath, map: &m
         let depth = path.0.len();
         path.0.extend_from_slice(&target.steps);
         map.insert(path.clone(), target.node.kind(), record.span);
-        align(&record.children, &target.node.children(), path, map);
+        align(&record.children, &target.node.children(), path, map, poll);
         path.0.truncate(depth);
     }
 }

@@ -25,6 +25,7 @@ use crate::WEAVON_VERSION;
 use crate::formats;
 use crate::pipeline::read_bytes;
 pub use crate::rag::upper_token_estimate;
+use crate::rag::upper_token_estimate_with_check;
 use crate::shield::{EnvelopeMeta, UntrustedEnvelope};
 
 /// The source name of an input that has no name.
@@ -300,8 +301,11 @@ impl AddressedDocument {
                 None => (markdown(&self.doc, cx)?, Some(source.to_owned())),
             },
         };
-        let Capped { text, truncated } = cap_tokens(&text, tokens);
-        let estimate = upper_token_estimate(text);
+        let Capped {
+            text,
+            truncated,
+            estimate,
+        } = cap_tokens(&text, tokens, &mut || cx.check_deadline())?;
         let text = if envelope {
             let mut meta = EnvelopeMeta::unscanned(&[]);
             meta.source_sha256 = self.revision.digest;
@@ -455,14 +459,23 @@ fn plain(inlines: &Vec<Inline>) -> String {
 struct Capped<'t> {
     text: &'t str,
     truncated: bool,
+    estimate: usize,
 }
 
-fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
-    if upper_token_estimate(text) <= cap {
-        return Capped {
-            text,
-            truncated: false,
-        };
+fn cap_tokens<'t, E>(
+    text: &'t str,
+    cap: usize,
+    check: &mut dyn FnMut() -> Result<(), E>,
+) -> Result<Capped<'t>, E> {
+    if text.len().div_ceil(4) <= cap {
+        let estimate = upper_token_estimate_with_check(text, check)?;
+        if estimate <= cap {
+            return Ok(Capped {
+                text,
+                truncated: false,
+                estimate,
+            });
+        }
     }
     let start = |end: usize| {
         let end = (0..=end)
@@ -477,7 +490,7 @@ fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
     );
     while over - fits > 1 {
         let middle = fits + (over - fits) / 2;
-        if upper_token_estimate(start(middle)) <= cap {
+        if upper_token_estimate_with_check(start(middle), check)? <= cap {
             fits = middle;
         } else {
             over = middle;
@@ -488,21 +501,31 @@ fn cap_tokens(text: &str, cap: usize) -> Capped<'_> {
         Some(end) if !start[..end].trim_end().is_empty() => &start[..end],
         _ => start,
     };
-    Capped {
-        text: cut.trim_end(),
+    let text = cut.trim_end();
+    Ok(Capped {
+        text,
         truncated: true,
-    }
+        estimate: upper_token_estimate_with_check(text, check)?,
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
+
     use super::*;
+
+    fn capped(text: &str, cap: usize) -> Capped<'_> {
+        let Ok(capped) = cap_tokens(text, cap, &mut || Ok::<_, Infallible>(()));
+        capped
+    }
 
     #[test]
     fn cap_tokens_keeps_a_start_of_the_text_within_the_cap() {
         let cut = |text| Capped {
             text,
             truncated: true,
+            estimate: upper_token_estimate(text),
         };
         let texts = [
             String::new(),
@@ -520,8 +543,10 @@ mod tests {
                 let Capped {
                     text: start,
                     truncated,
-                } = cap_tokens(text, cap);
+                    estimate,
+                } = capped(text, cap);
                 assert!(text.starts_with(start), "{cap}");
+                assert_eq!(estimate, upper_token_estimate(start), "{cap}");
                 assert_eq!(truncated, upper_token_estimate(text) > cap, "{cap}");
                 if truncated {
                     assert!(upper_token_estimate(start) <= cap, "{cap}: {start}");
@@ -531,15 +556,41 @@ mod tests {
                 }
             }
         }
-        assert_eq!(cap_tokens("one two three four", 3), cut("one two"));
-        assert_eq!(cap_tokens("one\r\ntwo\r\nthree four", 3), cut("one\r\ntwo"));
-        assert_eq!(cap_tokens("🙂a", 3), cut("🙂"));
-        assert_eq!(cap_tokens("東aa", 2), cut("東"));
+        assert_eq!(capped("one two three four", 3), cut("one two"));
+        assert_eq!(capped("one\r\ntwo\r\nthree four", 3), cut("one\r\ntwo"));
+        assert_eq!(capped("🙂a", 3), cut("🙂"));
+        assert_eq!(capped("東aa", 2), cut("東"));
         let spaced = format!(" {}", "x".repeat(50));
-        assert_eq!(cap_tokens(&spaced, 5), cut(&spaced[..20]));
+        assert_eq!(capped(&spaced, 5), cut(&spaced[..20]));
         for (text, at_least) in [("東京都", 3), ("🙂🙂", 4), ("привет мир", 3)] {
             assert!(upper_token_estimate(text) >= at_least, "{text}");
         }
+    }
+
+    #[test]
+    fn a_check_that_fails_in_a_long_text_stops_cap_tokens() {
+        let text = "word ".repeat(200_000);
+        let mut calls = 0;
+        let mut check = || {
+            calls += 1;
+            if calls < 5 { Ok(()) } else { Err("stop") }
+        };
+        assert_eq!(cap_tokens(&text, usize::MAX, &mut check), Err("stop"));
+    }
+
+    #[test]
+    fn a_cancel_stops_extract() {
+        let mut cx = Context::pure();
+        let document =
+            AddressedDocument::read(b"Text.\n", None, None, false, false, &mut cx).unwrap();
+        let token = weavon_core::CancelToken::new();
+        token.cancel();
+        cx.set_cancel_token(Some(token));
+        let extracted = document.extract(None, usize::MAX, false, &mut cx);
+        assert!(matches!(
+            extracted,
+            Err(ExtractError::Write(Error::Cancelled))
+        ));
     }
 
     #[test]

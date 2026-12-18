@@ -113,7 +113,7 @@ impl Drop for DocCheckout {
 }
 
 /// Cooperative cancellation token for in-flight Weavon conversions.
-#[pyclass]
+#[pyclass(subclass)]
 #[derive(Clone)]
 pub struct CancelToken {
     inner: weavon_core::CancelToken,

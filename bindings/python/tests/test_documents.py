@@ -198,6 +198,22 @@ class CancelTest(unittest.TestCase):
         ),
     }
 
+    def test_one_token_cancels_document_and_chunk_calls(self) -> None:
+        token = weavon.CancelToken()
+        client = WeavonClient()
+        client.inspect(DOC, "markdown", cancel_token=token)
+        handle = client._cancel_handle(token)
+        self.assertIsNotNone(handle)
+        self.assertFalse(client._lib.weavon_cancel_token_is_cancelled(handle))
+
+        token.cancel()
+        self.assertTrue(token.is_cancelled())
+        self.assertTrue(client._lib.weavon_cancel_token_is_cancelled(handle))
+        with self.assertRaises(WeavonCancelledError):
+            client.inspect(DOC, "markdown", cancel_token=token)
+        with self.assertRaises(WeavonCancelledError):
+            weavon.chunk(DOC, "markdown", cancel_token=token)
+
     def test_a_cancelled_token_stops_each_call(self) -> None:
         token = weavon.CancelToken()
         token.cancel()

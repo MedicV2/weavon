@@ -350,8 +350,10 @@ fn format_markdown_propagates_cancel_token_and_deadline() {
     assert_eq!(err, Error::Cancelled);
 
     let mut expired = native();
+    let now = std::time::Instant::now();
     expired.set_deadline(Some(
-        std::time::Instant::now() - std::time::Duration::from_secs(1),
+        now.checked_sub(std::time::Duration::from_secs(1))
+            .unwrap_or(now),
     ));
     let err = format_markdown(
         "# Title\n\nSome text.\n",
