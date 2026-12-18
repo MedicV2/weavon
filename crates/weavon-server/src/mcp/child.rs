@@ -110,7 +110,7 @@ pub(crate) struct ChildJob(McpServer);
 const RESULT_HEAD: usize = 2 * size_of::<u64>();
 
 impl ChildJob {
-    pub(crate) fn new(settings: &[u8]) -> io::Result<Self> {
+    pub(crate) fn new(settings: &[u8], scan: super::InjectionScan) -> io::Result<Self> {
         let mut settings = Decoder(settings);
         let has_root = settings.flag()?;
         let root = settings.str()?;
@@ -124,7 +124,7 @@ impl ChildJob {
             max_memory: None,
             isolation: Isolation::InProcess,
         };
-        McpServer::new(config).map(Self)
+        McpServer::with_scan(config, scan).map(Self)
     }
 
     fn settings(config: &McpConfig, root: Option<&str>) -> Vec<u8> {
@@ -205,7 +205,11 @@ mod tests {
             max_input: 64 << 10,
             ..McpConfig::default()
         };
-        let mut job = ChildJob::new(&ChildJob::settings(&config, None)).unwrap();
+        let mut job = ChildJob::new(
+            &ChildJob::settings(&config, None),
+            crate::mcp::scan_injection,
+        )
+        .unwrap();
         let input = "[a](#x)\n\n".repeat(7000);
         let params = serde_json::json!({"name": "lint", "arguments": {"input": input}}).to_string();
         let head = ChildJob::job_head(Duration::from_secs(30), ProtocolVersion::LATEST, &params);

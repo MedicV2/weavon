@@ -189,6 +189,7 @@ impl Agent {
         let text = result["content"][0]["text"].as_str().unwrap();
         assert_eq!(serde_json::from_str::<Value>(text).unwrap(), root);
         assert_eq!(root["untrusted"], true, "{tool}: {root}");
+        assert_eq!(result["_meta"]["untrusted"], true, "{tool}: {result}");
         (result["isError"] == true, root)
     }
 
@@ -204,8 +205,19 @@ fn session<T>(server: &McpServer, steps: impl FnOnce(&mut Agent) -> T) -> T {
     let (replies, output) = std::io::pipe().unwrap();
     std::thread::scope(|scope| {
         let serving = scope.spawn(move || {
-            let mut output = output;
-            serve_stream(server, &mut BufReader::new(input), &mut output)
+            if let Some(program) = std::env::var_os("WEAVON_BIN") {
+                let status = std::process::Command::new(program)
+                    .args(["mcp", "--allow-write", "--root"])
+                    .arg(server.config().root.as_ref().unwrap())
+                    .stdin(input)
+                    .stdout(output)
+                    .status()?;
+                assert!(status.success(), "{status}");
+                Ok(())
+            } else {
+                let mut output = output;
+                serve_stream(server, &mut BufReader::new(input), &mut output)
+            }
         });
         let mut agent = Agent {
             requests,
@@ -367,4 +379,92 @@ fn report(exchanges: &[Exchange]) {
         response,
         (request + response).div_ceil(4)
     );
+}
+
+#[test]
+fn edit_clause_4_2_in_300_mixed_contracts() {
+    let root = temp_root("mixed");
+    let folder = root.join("contracts");
+    std::fs::create_dir_all(&folder).unwrap();
+    let target = "contracts/supply-298.md";
+    let clause = "4.2 Payment terms. Northwind pays each invoice within 30 days of receipt.";
+    let changed = "4.2 Payment terms. Northwind pays each invoice within 45 days of receipt.";
+    let mut originals = Vec::new();
+    for number in 0..300 {
+        let buyer = format!("Buyer {number:03} GmbH");
+        let stem = format!("contracts/supply-{number:03}");
+        let (name, bytes) = if number % 2 == 1 {
+            (
+                format!("{stem}.docx"),
+                contract_with_more_paragraphs_than_blocks(&buyer),
+            )
+        } else {
+            let name = format!("{stem}.md");
+            let payment = if name == target {
+                clause.to_owned()
+            } else {
+                format!("4.2 Payment terms. {buyer} pays each invoice within 30 days of receipt.")
+            };
+            let text = format!(
+                "# Supply agreement {number}\r\n\r\n4.1 Delivery is due within 30 days.\r\n\r\n{payment}\r\n\r\n4.3 Either party can give 30 days of notice.\r\n"
+            );
+            (name, text.into_bytes())
+        };
+        std::fs::write(root.join(&name), &bytes).unwrap();
+        originals.push((name, bytes));
+    }
+    let exchanges = session(&server(&root), |agent| {
+        let found = agent.ok(
+            "find",
+            json!({"path":"contracts","query":"4.2 Payment terms. Northwind"}),
+        );
+        assert_eq!(found["truncated"], false);
+        let hits = found["matches"].as_array().unwrap();
+        assert_eq!(hits.len(), 1);
+        let hit = &hits[0];
+        assert_eq!(hit["path"], target);
+        assert_eq!(hit["text"], clause);
+        let address = &hit["address"];
+        let inspected = agent.ok("inspect", json!({"address":address}));
+        assert_eq!(inspected["parts"].as_array().unwrap().len(), 1);
+        assert_eq!(inspected["parts"][0]["address"], *address);
+        assert_eq!(inspected["parts"][0]["location"]["start_line"], 5);
+        let read = agent.ok("read", json!({"address":address}));
+        assert_eq!(read["text"], clause);
+        assert_eq!(read["revision"], inspected["revision"]);
+        let revision = &read["revision"];
+        let mut edit = json!({"path":hit["path"],"address":address,"expect_sha256":revision["source_sha256"],
+            "analysis_id":revision["analysis_id"], "old":"30 days", "new":"45 days"});
+        let receipt = agent.ok("edit", edit.clone());
+        assert_eq!(receipt["in_place"], false);
+        assert_eq!(receipt["old_sha256"], sha256(&originals[298].1));
+        assert_eq!(receipt["changes"], json!([{"line":5,"address":address}]));
+        assert_eq!(receipt["output_path"], "contracts/supply-298.edited.md");
+        let copy = agent.ok(
+            "read",
+            json!({"path":receipt["output_path"],"address":"b3"}),
+        );
+        assert_eq!(copy["text"], changed);
+        assert_eq!(receipt["new_sha256"], copy["revision"]["source_sha256"]);
+        edit["path"] = receipt["output_path"].clone();
+        edit["address"] = copy["address"].clone();
+        let (failed, stale) = agent.call("edit", edit);
+        assert!(failed, "{stale}");
+        assert_eq!(stale["diagnostics"][0]["code"], "E_ADDRESS_STALE");
+        std::mem::take(&mut agent.exchanges)
+    });
+    report(&exchanges);
+    assert!(exchanges.len() <= 6, "{} calls", exchanges.len());
+    let expected = std::str::from_utf8(&originals[298].1)
+        .unwrap()
+        .replace(clause, changed);
+    assert_eq!(
+        std::fs::read(folder.join("supply-298.edited.md")).unwrap(),
+        expected.as_bytes()
+    );
+    for (name, bytes) in originals {
+        assert_eq!(std::fs::read(root.join(&name)).unwrap(), bytes, "{name}");
+    }
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 301);
+    std::fs::remove_dir_all(root).unwrap();
 }

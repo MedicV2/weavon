@@ -37,7 +37,7 @@ use({ "weavon/weavon", rtp = "plugins/weavon.nvim", config = function() require(
 | `:WeavonDiff {other_file} [format] [output]` | Compares the older file with the buffer and writes an HTML redline. The format can also be `docx`, `pdf` or `criticmarkup`. |
 | `:WeavonCheck` | Runs `weavon check --checks injection`, shows each finding as a diagnostic with its code, its rule and its place, and opens the quickfix list. |
 | `:WeavonBuild [options]` | Runs `weavon build` in the current folder, which builds each target of `weavon.yaml`. The options go to `weavon build`, for example `--target pdf`. |
-| `:WeavonOpen {address} [sha256]` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. The file opens at its start. |
+| `:WeavonOpen {address} [sha256]` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. For a text file, the cursor moves to the start of the block. If the server gives no location, the cursor moves to the start of the file. |
 
 The output goes next to the source file, for example `notes.md` gives `notes.html`. A buffer with unsaved changes works too, because the plugin sends the text of the buffer to `weavon`.
 

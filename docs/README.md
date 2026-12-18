@@ -12,6 +12,7 @@ first.
 | [Native features guide](NATIVE_FEATURES.md) | User manual and examples for `x_charts`, `x_include`, `x_criticmarkup`, CSS Paged Media, Notion and Confluence importers, `weavon.yaml`, and native subcommands |
 | [Citations](CITATIONS.md) | Built-in citation data, style and locale selection, and optional upstream CSL files |
 | [HTTP and CGI server](SERVER.md) | `weavon server` and `pandoc-server` routes, limits, and production panic profiles |
+| [MCP tools](MCP.md) | How to check a document and edit a block by address |
 | [Integrations](INTEGRATIONS.md) | How to use Weavon with GitHub Actions, Homebrew, Scoop, Docker, pre-commit, editors, Quarto, Python, and Node.js |
 | [Recipes](recipes/README.md) | Tested ways to do one job with `weavon`: a hot folder, device profiles, code tangle, an RSS digest, a finance workbook, writing tools, clipboard and calendar tools, printed sheets, and redacted disclosures |
 | [Changelog](../CHANGELOG.md) | Changes by release |

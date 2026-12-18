@@ -5,7 +5,7 @@ title: Field notes
 # Field notes
 
 The survey covers three sites. Read [the method](#method) and
-[the summary](#sumary) first.
+[the counts](#L17-L18) first.
 
 ## Method
 

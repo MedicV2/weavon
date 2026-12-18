@@ -57,6 +57,16 @@ class Mcp:
         content = result["structuredContent"]
         if result.get("isError"):
             raise RuntimeError(f"{name} {arguments}: {content}")
+        if content.get("untrusted") is not True or result["_meta"].get("untrusted") is not True:
+            raise RuntimeError(f"{name} did not mark the document as untrusted")
+        if name == "inspect":
+            for item in content["parts"] + content["outline"]:
+                item.pop("location", None)
+        if name == "check":
+            for finding in content["findings"]:
+                if finding.pop("untrusted") is not True or finding.pop("revision") != content["revision"]:
+                    raise RuntimeError("A finding has no trust marker or names another revision")
+                finding.pop("help")
         return {key: value for key, value in content.items() if key not in ENVELOPE_KEYS}
 
     def close(self) -> None:
@@ -99,7 +109,7 @@ def record(weavon: str) -> dict[str, str]:
                 "inspect": mcp.tool("inspect", {"path": fixture}),
                 "extract": mcp.tool("read", {"path": fixture}),
                 "extract_address": mcp.tool("read", {"path": fixture, "address": address}),
-                "check": mcp.tool("check", {"path": fixture}),
+                "check": mcp.tool("check", {"path": fixture, "checks": "lint"}),
                 "chunks": chunks(weavon, fixture),
             }
             text = json.dumps(without_version(expected), indent=2, ensure_ascii=False) + "\n"

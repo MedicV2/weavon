@@ -29,7 +29,7 @@ Open the Command Palette and type Weavon to see the commands.
 | `Weavon: Semantic Diff Against File...` | Compares an older file with the open document and writes an HTML, Word, PDF or CriticMarkup redline. |
 | `Weavon: Check for Prompt Injection` | Runs `weavon check --checks injection` and shows each finding in the Problems panel, with its code, its rule and its place. |
 | `Weavon: Build Project` | Runs `weavon build` in the workspace folder, which builds each target of `weavon.yaml`. The Cancel button of its notification stops the build. |
-| `Weavon: Open Address...` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. The file opens at its start. |
+| `Weavon: Open Address...` | Opens the file of an address such as `notes.md#b12`, `report.pdf#p3` or `book.xlsx#Sales/A1:F40`. For a text file, the cursor moves to the start of the block. If the server gives no location, the cursor moves to the start of the file. |
 
 Weavon is also a Markdown formatter. Pick it with Format Document With, or set it as the default formatter for Markdown.
 

@@ -91,7 +91,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         .unwrap_or_else(|| "none (--sandbox)".to_owned());
     let has_token = config.token.is_some();
     let auth_label = if has_token { "bearer" } else { "off" };
-    let server = McpServer::new(config).map_err(fail)?;
+    let server = McpServer::with_scan(config, super::check::Report::injection).map_err(fail)?;
     let Some(addr) = http else {
         run_mcp_stdio(&server).map_err(fail)?;
         return Ok(0);

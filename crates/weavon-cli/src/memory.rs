@@ -205,8 +205,13 @@ pub(crate) fn serve_child(arguments: &[String]) -> i32 {
         let _ = crate::stderr::text("weavon: the limit of a worker is not a number\n");
         return 2;
     };
-    let served = Watcher::start(MemoryLimit::from_bytes(limit), OnStop::Mark)
-        .and_then(|watcher| weavon_server::worker::serve_child(kind, &watcher));
+    let served = Watcher::start(MemoryLimit::from_bytes(limit), OnStop::Mark).and_then(|watcher| {
+        weavon_server::worker::serve_child_with_scan(
+            kind,
+            &watcher,
+            crate::subcommands::check::Report::injection,
+        )
+    });
     match served {
         Ok(()) => 0,
         Err(error) => {

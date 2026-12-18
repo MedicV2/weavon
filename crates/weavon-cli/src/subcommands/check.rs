@@ -93,7 +93,7 @@ impl FailOn {
     }
 }
 
-pub(super) struct Report {
+pub(crate) struct Report {
     pub(super) diagnostics: Option<(Vec<Diagnostic>, SourceMap)>,
     pub(super) loss: Option<LossReport>,
 }
@@ -263,14 +263,33 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     }
     if checks & INJECTION != 0 {
         let bytes = read_bytes(Some(&input), &mut native_context())?;
-        let (shield, name) = if stdin {
-            (ShieldInput::new(&bytes), "<stdin>")
-        } else {
-            (
-                ShieldInput::new(&bytes).with_source_name(&input),
-                input.as_str(),
-            )
-        };
+        Report::injection(
+            bytes,
+            (!stdin).then_some(input.as_str()),
+            None,
+            &mut sources,
+            &mut diagnostics,
+        );
+    }
+    Report {
+        diagnostics: (checks & !AUDIT != 0).then_some((diagnostics, sources)),
+        loss: conversion.loss,
+    }
+    .write(format, fail_on)
+}
+
+impl Report {
+    pub(crate) fn injection(
+        bytes: Vec<u8>,
+        source: Option<&str>,
+        format: Option<FormatId>,
+        sources: &mut SourceMap,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        let mut shield = ShieldInput::new(&bytes);
+        shield.source_name = source;
+        shield.format = format;
+        let name = source.unwrap_or("<stdin>");
         let file = sources.add_file(name, String::from_utf8_lossy(&bytes));
         let stages = ScanStages::NONE
             .with_unicode()
@@ -288,28 +307,14 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 .map(|finding| shield_diagnostic(finding, file)),
         );
     }
-    Report {
-        diagnostics: (checks & !AUDIT != 0).then_some((diagnostics, sources)),
-        loss: conversion.loss,
-    }
-    .write(format, fail_on)
 }
 
 fn shield_diagnostic(finding: &ShieldFinding, file: FileId) -> Diagnostic {
-    let mut diagnostic = if finding.is_incomplete() {
-        Diagnostic::error(finding.code, finding.message.clone())
-    } else {
-        let severity = match finding.severity {
-            ShieldSeverity::High => Severity::Error,
-            ShieldSeverity::Medium => Severity::Warning,
-            ShieldSeverity::Low => Severity::Info,
-        };
-        let message = format!(
-            "{} The rule {} found {}.",
-            finding.message, finding.rule_id, finding.snippet
-        );
-        Diagnostic::new(finding.code, severity, message).with_help(finding.fix.clone())
-    };
+    let mut diagnostic = finding.check_diagnostic(match finding.severity {
+        ShieldSeverity::High => Severity::Error,
+        ShieldSeverity::Medium => Severity::Warning,
+        ShieldSeverity::Low => Severity::Info,
+    });
     diagnostic.primary = finding.byte_span.and_then(|(start, end)| {
         Some(ByteSpan::new(
             file,

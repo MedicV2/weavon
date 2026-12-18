@@ -13,14 +13,14 @@ use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::json::JsonWriter;
-use weavon_ast::source::NodePath;
+use weavon_ast::source::{NodePath, SourceSpan};
 use weavon_ast::walk::query_inlines;
 use weavon_ast::{Block, Inline, Pandoc, SortCold as _, drop_deep};
 use weavon_core::locator::{BlockNo, Locator, LocatorError, Part};
 use weavon_core::revision::{AnalysisId, Revision, Sha256Digest};
 use weavon_core::shared::block_kind_name;
 use weavon_core::{
-    CompatMode, Context, Diagnostic, Error, FormatId, Output, SourceMap, WriterOptions,
+    CompatMode, Context, Diagnostic, Error, FormatId, Output, SourceMap, SourceRange, WriterOptions,
 };
 
 use crate::WEAVON_VERSION;
@@ -28,7 +28,7 @@ use crate::formats;
 use crate::pipeline::read_bytes;
 pub use crate::rag::upper_token_estimate;
 use crate::rag::upper_token_estimate_with_check;
-use crate::shield::{EnvelopeMeta, UntrustedEnvelope};
+use crate::shield::{EnvelopeMeta, ShieldFinding, UntrustedEnvelope};
 
 /// The source name of an input that has no name.
 pub const UNNAMED_SOURCE: &str = "-";
@@ -170,6 +170,29 @@ impl AddressedDocument {
         range.contains(&offset).then_some(index)
     }
 
+    /// Finds a block in this revision.
+    ///
+    /// # Errors
+    ///
+    /// The address is invalid, names another file or names no block in this document.
+    pub fn resolve_block(&self, address: &str) -> Result<usize, ExtractError> {
+        let locator = locate(address)?;
+        if address.contains('#') && Path::new(locator.path()) != Path::new(&self.revision.source_id)
+        {
+            return Err(ExtractError::Address(weavon_ast::join_text!(
+                "the address `",
+                address,
+                "` names another file"
+            )));
+        }
+        self.block_index(locator.part())
+    }
+
+    /// Returns the byte range of the block in the decoded source text, if known.
+    pub fn block_range(&self, index: usize) -> Option<Range<usize>> {
+        self.ranges.get(index)?.clone()
+    }
+
     fn block_index(&self, part: &Part) -> Result<usize, ExtractError> {
         let count = self.doc.blocks.len();
         let block = match part {
@@ -202,7 +225,7 @@ impl AddressedDocument {
     }
 
     fn block_text(&self, index: usize, cx: &mut Context) -> Result<String, Error> {
-        let range = self.ranges.get(index).cloned().flatten();
+        let range = self.block_range(index);
         if let Some(text) = self
             .text
             .as_deref()
@@ -223,6 +246,23 @@ impl AddressedDocument {
     /// Returns the format, the metadata keys, the outline and the address of
     /// each top-level block, as a JSON object.
     pub fn inspect(&self) -> String {
+        self.inspect_with_sources(&SourceMap::new(), None)
+    }
+
+    /// Lists all blocks or the selected zero-based block. Includes source locations when available.
+    pub fn inspect_with_sources(&self, sources: &SourceMap, block: Option<usize>) -> String {
+        let indices = block.map_or(0..self.doc.blocks.len(), |i| {
+            i..i.saturating_add(1).min(self.doc.blocks.len())
+        });
+        let place = |w: &mut JsonWriter, index: usize| {
+            address_field(w, self.address(index).as_deref());
+            if let Some(span) = self.block_range(index).and_then(SourceSpan::from_range)
+                && let Some(span) = sources.map_reader_span(span)
+                && let Some(range) = sources.lookup_range(span)
+            {
+                location_field(w, &range);
+            }
+        };
         let doc = &self.doc;
         let mut w = JsonWriter::new();
         w.object(|w| {
@@ -237,14 +277,15 @@ impl AddressedDocument {
             });
             w.field("outline", |w| {
                 w.array(|w| {
-                    for (index, block) in doc.blocks.iter().enumerate() {
+                    for index in indices.clone() {
+                        let block = &doc.blocks[index];
                         if let Block::Header(b) = block {
                             w.item(|w| {
                                 w.object(|w| {
                                     w.field_i64("level", b.0)
                                         .field_str("id", &b.1.id)
                                         .field_str("text", &plain(&b.2));
-                                    address_field(w, self.address(index).as_deref());
+                                    place(w, index);
                                 });
                             });
                         }
@@ -254,11 +295,12 @@ impl AddressedDocument {
             w.field_raw("revision", &revision_json(&self.revision));
             w.field("parts", |w| {
                 w.array(|w| {
-                    for (index, block) in doc.blocks.iter().enumerate() {
+                    for index in indices.clone() {
+                        let block = &doc.blocks[index];
                         w.item(|w| {
                             w.object(|w| {
                                 w.field_str("kind", block_kind_name(block));
-                                address_field(w, self.address(index).as_deref());
+                                place(w, index);
                             });
                         });
                     }
@@ -285,22 +327,10 @@ impl AddressedDocument {
         envelope: bool,
         cx: &mut Context,
     ) -> Result<String, ExtractError> {
-        let locator = address.map(locate).transpose()?;
         let source = self.revision.source_id.as_str();
-        if let Some(named) = locator
-            .as_ref()
-            .filter(|_| address.is_some_and(|address| address.contains('#')))
-            && Path::new(named.path()) != Path::new(source)
-        {
-            return Err(ExtractError::Address(weavon_ast::join_text!(
-                "the address `",
-                address.unwrap_or_default(),
-                "` names another file"
-            )));
-        }
-        let (text, address) = match &locator {
-            Some(locator) => {
-                let index = self.block_index(locator.part())?;
+        let (text, address) = match address {
+            Some(address) => {
+                let index = self.resolve_block(address)?;
                 (self.block_text(index, cx)?, self.address(index))
             }
             None => match &self.text {
@@ -338,62 +368,117 @@ impl AddressedDocument {
     /// JSON object. `sources` is the source map of the context that read the
     /// document.
     pub fn check(&self, diagnostics: &[Diagnostic], sources: &SourceMap) -> String {
-        let mut w = JsonWriter::new();
-        w.object(|w| {
-            w.field("findings", |w| {
-                w.array(|w| {
-                    for diagnostic in diagnostics {
-                        w.item(|w| self.write_finding(diagnostic, sources, w));
-                    }
-                });
-            });
-            w.field_raw("revision", &revision_json(&self.revision));
-        });
-        w.into_string()
+        check_json(Some(self), &self.revision, diagnostics, sources, false)
     }
+}
 
-    fn write_finding(&self, diagnostic: &Diagnostic, sources: &SourceMap, w: &mut JsonWriter) {
-        let address = diagnostic
-            .primary
-            .and_then(|span| self.block_at(span.start as usize))
-            .and_then(|index| self.address(index));
+impl ShieldFinding {
+    /// Returns a diagnostic at `severity` with the rule and excerpt for a threat.
+    /// An incomplete scan always gives an error with the reason for the interruption.
+    pub fn check_diagnostic(&self, severity: weavon_core::Severity) -> Diagnostic {
+        let diagnostic = if self.is_incomplete() {
+            Diagnostic::error(self.code, self.message.clone())
+        } else {
+            let message = format!(
+                "{} The rule {} found {}.",
+                self.message, self.rule_id, self.snippet
+            );
+            Diagnostic::new(self.code, severity, message)
+        };
+        diagnostic.with_help(self.fix.clone())
+    }
+}
+
+/// Returns findings and the source revision as JSON. With `untrusted`, each
+/// finding also carries the revision, help text and the untrusted marker.
+pub fn check_json(
+    document: Option<&AddressedDocument>,
+    revision: &Revision,
+    diagnostics: &[Diagnostic],
+    sources: &SourceMap,
+    untrusted: bool,
+) -> String {
+    let revision = revision_json(revision);
+    let mut w = JsonWriter::new();
+    w.object(|w| {
+        w.field("findings", |w| {
+            w.array(|w| {
+                for diagnostic in diagnostics {
+                    w.item(|w| {
+                        write_finding(
+                            w,
+                            document,
+                            diagnostic,
+                            sources,
+                            untrusted.then_some(revision.as_str()),
+                        )
+                    });
+                }
+            });
+        });
+        w.field_raw("revision", &revision);
+    });
+    w.into_string()
+}
+
+fn write_finding(
+    w: &mut JsonWriter,
+    document: Option<&AddressedDocument>,
+    diagnostic: &Diagnostic,
+    sources: &SourceMap,
+    revision: Option<&str>,
+) {
+    w.object(|w| {
+        let address = document.and_then(|doc| {
+            let span = diagnostic.primary?;
+            doc.address(doc.block_at(span.start as usize)?)
+        });
         let location = diagnostic
             .primary
             .and_then(|span| sources.lookup_range(span));
+        w.field_str("code", &diagnostic.code)
+            .field_str("severity", diagnostic.severity.as_str())
+            .field_str("message", &diagnostic.message);
+        if let Some(revision) = revision {
+            w.field_bool("untrusted", true)
+                .field_raw("revision", revision)
+                .field_str("help", diagnostic.help.as_deref().unwrap_or_default());
+        }
+        address_field(w, address.as_deref());
+        if let Some(range) = &location {
+            location_field(w, range);
+        }
+        if diagnostic.code != "W_SHIELD_INCOMPLETE"
+            && (diagnostic.help.is_some() || diagnostic.suggestion.is_some())
+        {
+            let text = diagnostic.help.clone().unwrap_or_else(|| {
+                weavon_ast::join_text!(
+                    "Use `",
+                    diagnostic.suggestion.as_deref().unwrap_or_default(),
+                    "`."
+                )
+            });
+            w.field("fix", |w| {
+                w.object(|w| {
+                    w.field_str("text", &text);
+                    if let (Some(suggestion), Some(_)) = (&diagnostic.suggestion, &location) {
+                        w.field_str("kind", "edit").field_str("replace", suggestion);
+                    }
+                });
+            });
+        }
+    });
+}
+
+fn location_field(w: &mut JsonWriter, range: &SourceRange) {
+    w.field("location", |w| {
         w.object(|w| {
-            w.field_str("code", &diagnostic.code)
-                .field_str("severity", diagnostic.severity.as_str())
-                .field_str("message", &diagnostic.message);
-            address_field(w, address.as_deref());
-            if let Some(range) = &location {
-                w.field("location", |w| {
-                    w.object(|w| {
-                        w.field_u64("start_line", u64::from(range.start.line))
-                            .field_u64("start_col", u64::from(range.start.col))
-                            .field_u64("end_line", u64::from(range.end.line))
-                            .field_u64("end_col", u64::from(range.end.col));
-                    });
-                });
-            }
-            if diagnostic.help.is_some() || diagnostic.suggestion.is_some() {
-                let text = diagnostic.help.clone().unwrap_or_else(|| {
-                    weavon_ast::join_text!(
-                        "Use `",
-                        diagnostic.suggestion.as_deref().unwrap_or_default(),
-                        "`."
-                    )
-                });
-                w.field("fix", |w| {
-                    w.object(|w| {
-                        w.field_str("text", &text);
-                        if let (Some(suggestion), Some(_)) = (&diagnostic.suggestion, &location) {
-                            w.field_str("kind", "edit").field_str("replace", suggestion);
-                        }
-                    });
-                });
-            }
+            w.field_u64("start_line", u64::from(range.start.line))
+                .field_u64("start_col", u64::from(range.start.col))
+                .field_u64("end_line", u64::from(range.end.line))
+                .field_u64("end_col", u64::from(range.end.col));
         });
-    }
+    });
 }
 
 /// Returns the revision of the input `bytes` of `source`.

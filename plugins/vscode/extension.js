@@ -391,7 +391,7 @@ function mcpError(text) {
   return text;
 }
 
-async function revisionOf(file, runner = runWeavon) {
+async function inspectFile(file, runner = runWeavon) {
   const root = path.dirname(file);
   const requests = [
     {
@@ -416,7 +416,7 @@ async function revisionOf(file, runner = runWeavon) {
     const text = reply?.result?.content?.[0]?.text;
     throw new Error(text === undefined ? "weavon mcp gave no revision." : mcpError(text));
   }
-  return reply.result.structuredContent.revision;
+  return reply.result.structuredContent ?? {};
 }
 
 async function openAddressedFile(text, base, runner = runWeavon) {
@@ -424,8 +424,12 @@ async function openAddressedFile(text, base, runner = runWeavon) {
   if (!path.isAbsolute(address.path) && !base) throw new Error("Open a folder first, or give the full path of the file.");
   const file = path.resolve(base ?? "", address.path);
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) throw new Error(`Weavon cannot find ${file}.`);
+  const ext = extensionOf(file);
+  const navigate = address.part && !BINARY_EXTENSIONS.has(ext);
+  const inspected = address.sha256 || navigate ? await inspectFile(file, runner) : undefined;
   if (address.sha256) {
-    const current = (await revisionOf(file, runner)).source_sha256;
+    const current = inspected.revision?.source_sha256;
+    if (!current) throw new Error("weavon mcp gave no revision.");
     if (current !== address.sha256) {
       throw new Error(
         `E_ADDRESS_STALE: ${path.basename(file)} changed after the address was made. ` +
@@ -433,7 +437,23 @@ async function openAddressedFile(text, base, runner = runWeavon) {
       );
     }
   }
-  await openFile(vscode.Uri.file(file), extensionOf(file));
+  const uri = vscode.Uri.file(file);
+  if (!navigate) return openFile(uri, ext);
+  const suffix = `#${address.part.text}`;
+  const matches = (item) => item.address?.endsWith(suffix) && item.location;
+  const item = inspected.parts?.find(matches) ?? inspected.outline?.find(matches);
+  const editor = await vscode.window.showTextDocument(uri);
+  const line = (item?.location.start_line ?? 1) - 1;
+  const column = (item?.location.start_col ?? 1) - 1;
+  const row = line >= 0 && line < editor.document.lineCount ? line : 0;
+  let character = 0;
+  let remaining = column;
+  for (const point of editor.document.lineAt(row).text) {
+    if (remaining-- <= 0) break;
+    character += point.length;
+  }
+  editor.selection = new vscode.Selection(row, character, row, character);
+  editor.revealRange(editor.selection);
 }
 
 function activeDocument() {

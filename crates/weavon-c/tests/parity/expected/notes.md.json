@@ -33,7 +33,7 @@
     ],
     "revision": {
       "source": "notes.md",
-      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "source_sha256": "20ea267e3038f0e5564dc81034b6ce197e793c5c77a22510b6c5261f60aca81a",
       "analysis_id": "weavon-VERSION/blocks"
     },
     "parts": [
@@ -76,24 +76,24 @@
     ]
   },
   "extract": {
-    "text": "---\ntitle: Field notes\n---\n\n# Field notes\n\nThe survey covers three sites. Read [the method](#method) and\n[the summary](#sumary) first.\n\n## Method\n\n1. Walk the line from north to south.\n2. Count each plant within one metre of the line.\n\n| Site | Plants |\n|------|-------:|\n| A    | 12     |\n| B    | 7      |\n\n## Results\n\n> The north site had the most plants.\n\n```text\nA 12\nB 7\n```\n\nEach count is an estimate. The team counts again each spring, and the\nsecond count replaces the first.\n",
+    "text": "---\ntitle: Field notes\n---\n\n# Field notes\n\nThe survey covers three sites. Read [the method](#method) and\n[the counts](#L17-L18) first.\n\n## Method\n\n1. Walk the line from north to south.\n2. Count each plant within one metre of the line.\n\n| Site | Plants |\n|------|-------:|\n| A    | 12     |\n| B    | 7      |\n\n## Results\n\n> The north site had the most plants.\n\n```text\nA 12\nB 7\n```\n\nEach count is an estimate. The team counts again each spring, and the\nsecond count replaces the first.\n",
     "revision": {
       "source": "notes.md",
-      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "source_sha256": "20ea267e3038f0e5564dc81034b6ce197e793c5c77a22510b6c5261f60aca81a",
       "analysis_id": "weavon-VERSION/blocks"
     },
-    "tokens": 140,
+    "tokens": 142,
     "truncated": false,
     "address": "notes.md"
   },
   "extract_address": {
-    "text": "The survey covers three sites. Read [the method](#method) and\n[the summary](#sumary) first.",
+    "text": "The survey covers three sites. Read [the method](#method) and\n[the counts](#L17-L18) first.",
     "revision": {
       "source": "notes.md",
-      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "source_sha256": "20ea267e3038f0e5564dc81034b6ce197e793c5c77a22510b6c5261f60aca81a",
       "analysis_id": "weavon-VERSION/blocks"
     },
-    "tokens": 26,
+    "tokens": 28,
     "truncated": false,
     "address": "notes.md#b2"
   },
@@ -102,11 +102,11 @@
       {
         "code": "W005",
         "severity": "warning",
-        "message": "the link target #sumary is not an identifier of the document",
+        "message": "the link target #L17-L18 is not an identifier of the document",
         "address": "notes.md#b2",
         "location": {
           "start_line": 8,
-          "start_col": 15,
+          "start_col": 14,
           "end_line": 8,
           "end_col": 22
         },
@@ -117,7 +117,7 @@
     ],
     "revision": {
       "source": "notes.md",
-      "source_sha256": "301a22dec351bfb33bf2313579a111a84a0dd0e3b1f67af6e623bd10f7ab76e5",
+      "source_sha256": "20ea267e3038f0e5564dc81034b6ce197e793c5c77a22510b6c5261f60aca81a",
       "analysis_id": "weavon-VERSION/blocks"
     }
   },
@@ -127,7 +127,7 @@
       "heading_path": [
         "Field notes"
       ],
-      "markdown": "# Field notes\n\nThe survey covers three sites. Read [the method](#method) and [the summary](#sumary) first.",
+      "markdown": "# Field notes\n\nThe survey covers three sites. Read [the method](#method) and [the counts](#L17-L18) first.",
       "token_estimate": 24,
       "char_count": 106,
       "block_start": 0,

@@ -27,9 +27,10 @@ class CancellationError extends Error {
     super("Canceled");
   }
 }
-const shown = { info: [], errors: [], text: [], external: [] };
+const shown = { info: [], errors: [], text: [], external: [], selections: [] };
 const stub = {
   Range,
+  Selection: Range,
   Diagnostic,
   CancellationError,
   DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
@@ -46,7 +47,17 @@ const stub = {
     withProgress: async (_options, task) => task({ report() {} }, cancellation().token),
     showInformationMessage: async (message) => shown.info.push(message),
     showErrorMessage: async (message) => shown.errors.push(message),
-    showTextDocument: async (uri) => shown.text.push(uri.fsPath),
+    showTextDocument: async (uri) => {
+      shown.text.push(uri.fsPath);
+      const lines = fs.readFileSync(uri.fsPath, "utf8").split("\n");
+      return {
+        document: { lineCount: lines.length, lineAt: (row) => ({ text: lines[row] }) },
+        revealRange(range) {
+          assert.equal(range, this.selection);
+          shown.selections.push(range);
+        },
+      };
+    },
   },
   workspace: {
     workspaceFolders: undefined,
@@ -111,11 +122,11 @@ function adrVectors() {
     .map(([input, file, part, error]) => ({ input: unquote(input), file: unquote(file), part: unquote(part), error }));
 }
 
-function mcpRevision(sha256) {
+function mcpRevision(sha256, items = {}) {
   const revision = { source: "notes.md", source_sha256: sha256, analysis_id: "weavon-test/blocks" };
   return [
     JSON.stringify({ jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: {} } }),
-    JSON.stringify({ jsonrpc: "2.0", id: 2, result: { content: [], structuredContent: { format: "markdown", blocks: 3, revision }, isError: false } }),
+    JSON.stringify({ jsonrpc: "2.0", id: 2, result: { content: [], structuredContent: { format: "markdown", blocks: 3, revision, ...items }, isError: false } }),
     "",
   ].join("\n");
 }
@@ -426,14 +437,24 @@ test("parseAddress takes a SHA-256 after the address", () => {
 test("openAddressedFile opens a text file in the editor and a PDF outside it", async () => {
   const dir = tempDir();
   try {
-    fs.writeFileSync(path.join(dir, "a#1.md"), "# A\n");
+    fs.writeFileSync(path.join(dir, "a#1.md"), "# A\n\n😃 Text.\n");
     fs.writeFileSync(path.join(dir, "report.pdf"), "%PDF-1.7\n");
     clearShown();
-    const runner = async () => assert.fail("no revision was asked for");
-    await extension.openAddressedFile(path.join(dir, "a%231.md#b1"), dir, runner);
-    await extension.openAddressedFile("report.pdf#page=2&zoom=50", dir, runner);
+    const parts = [
+      { address: "a%231.md#b1", location: { start_line: 1, start_col: 1 } },
+      { address: "a%231.md#b2", location: { start_line: 3, start_col: 3 } },
+    ];
+    const runner = async () => ({ code: 0, stdout: mcpRevision("a".repeat(64), { parts }) });
+    await extension.openAddressedFile(path.join(dir, "a%231.md#b2"), dir, runner);
+    assert.deepEqual(shown.selections, [new Range(2, 3, 2, 3)]);
+    await extension.openAddressedFile("report.pdf#page=2&zoom=50", dir, async () => assert.fail("external file"));
     assert.deepEqual(shown.text, [path.join(dir, "a#1.md")]);
     assert.deepEqual(shown.external, [path.join(dir, "report.pdf")]);
+    clearShown();
+    await extension.openAddressedFile("a%231.md#b2", dir, async () => ({
+      code: 0, stdout: mcpRevision("a".repeat(64), { outline: parts }),
+    }));
+    assert.deepEqual(shown.selections, [new Range(2, 3, 2, 3)]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -462,6 +483,7 @@ test("openAddressedFile refuses a stale address and names both SHA-256 values", 
     assert.deepEqual(requests.at(-1).params, { name: "inspect", arguments: { path: "notes.md" } });
 
     await extension.openAddressedFile(`notes.md#b2 ${current}`, dir, runner);
+    assert.deepEqual(shown.selections, [new Range(0, 0, 0, 0)]);
     assert.deepEqual(shown.text, [path.join(dir, "notes.md")]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -643,6 +665,7 @@ test("openAddressedFile checks the revision with the real weavon mcp", { skip },
     const sha = require("node:crypto").createHash("sha256").update(bytes).digest("hex");
     clearShown();
     await extension.openAddressedFile(`notes.md#b2 ${sha}`, dir);
+    assert.deepEqual(shown.selections, [new Range(2, 0, 2, 0)]);
     assert.deepEqual(shown.text, [path.join(dir, "notes.md")]);
     fs.appendFileSync(path.join(dir, "notes.md"), "More.\n");
     await assert.rejects(extension.openAddressedFile(`notes.md#b2 ${sha}`, dir), /E_ADDRESS_STALE/);

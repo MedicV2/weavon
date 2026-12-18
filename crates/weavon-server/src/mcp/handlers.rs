@@ -220,10 +220,6 @@ impl McpServer {
         })
     }
 
-    pub(super) fn inspect(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
-        Ok(Out::object(&self.parse(a.str("path"), a, cx)?.inspect()))
-    }
-
     pub(super) fn citations(&self, a: Args<'_>, cx: &mut Context) -> Result<Out, ToolError> {
         let lockfile = match a.str("mode").unwrap_or("verify") {
             "verify" => None,

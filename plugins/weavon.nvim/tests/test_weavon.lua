@@ -6,7 +6,7 @@ local buffer = { name = "/docs/notes.md", filetype = "markdown", modified = fals
 
 local diagnostic_sets, quickfix, ex_commands, opened, encoded, decode_opts = {}, {}, {}, {}, {}, {}
 local user_commands, files = {}, {}
-local ex_error
+local ex_error, cursor
 local decoded = { ["[]"] = {} }
 
 local function list_extend(dst, src)
@@ -57,6 +57,9 @@ _G.vim = {
   },
   fn = {
     getcwd = function() return "/work" end,
+    getline = function(line) return buffer.lines[line] or "" end,
+    byteidxcomp = function(text, index) return text == "😃 Text" and index == 2 and 5 or index end,
+    cursor = function(line, column) cursor = { line, column } end,
     fnameescape = function(path) return (path:gsub("[ #%%\\]", "\\%0")) end,
     fnamemodify = function(path, modifier)
       if modifier == ":r" then return (path:gsub("%.[^./]*$", "")) end
@@ -259,8 +262,22 @@ end)
 
 group("open_addressed_file", function()
   files["/work/a#1.md"], files["/work/report.pdf"], files["/work/folder.md"] = "file", "file", "directory"
-  weavon.open_addressed_file("a%231.md#b1")
+  decoded.LOCATED = { id = 2, result = { structuredContent = { parts = {
+    { address = "a%231.md#b1", location = { start_line = 1, start_col = 1 } },
+    { address = "a%231.md#b2", location = { start_line = 3, start_col = 3 } },
+  } } } }
+  reply({ stdout = "LOCATED\n" })
+  buffer.lines[3] = "😃 Text"
+  weavon.open_addressed_file("a%231.md#b2")
+  buffer.lines[3] = "text"
+  check("open_addressed_file moves to the byte column of the requested block", same(cursor, { 3, 6 }))
   check("open_addressed_file edits a text file", last(ex_commands) == "edit /work/a\\#1.md")
+  decoded.OUTLINE = { id = 2, result = { structuredContent = { outline = {
+    { address = "a%231.md#b1", location = { start_line = 2, start_col = 1 } },
+  } } } }
+  reply({ stdout = "OUTLINE\n" })
+  weavon.open_addressed_file("a%231.md#b1")
+  check("open_addressed_file uses a heading location", same(cursor, { 2, 1 }))
   weavon.open_addressed_file("report.pdf#page=2&zoom=50")
   check("open_addressed_file gives a PDF to the program of the system", last(opened) == "/work/report.pdf")
   local edits = #ex_commands
@@ -272,6 +289,7 @@ group("open_addressed_file", function()
   check("open_addressed_file shows why a locator is not valid", _G.last_notice == "This format has fixed pages. Use `pN/bM`." and _G.last_level == 4)
   check("open_addressed_file edits no file after an error", #ex_commands == edits)
   ex_error = "Vim:E37: No write since last change (add ! to override)"
+  reply({ stdout = "LOCATED\n" })
   weavon.open_addressed_file("a%231.md#b1")
   ex_error = nil
   check("open_addressed_file shows the error of :edit", _G.last_notice == "Vim:E37: No write since last change (add ! to override)" and _G.last_level == 4)
@@ -298,6 +316,7 @@ group("open_addressed_file with a revision", function()
     and encoded[first + 1].method == "notifications/initialized" and inspect.params.name == "inspect"
     and inspect.params.arguments.path == "notes.md")
   check("open_addressed_file sends one request on each line", mcp.opts.stdin == ("JSON%d\nJSON%d\nJSON%d\n"):format(first, first + 1, first + 2))
+  check("open_addressed_file starts at the top when a server gives no locations", same(cursor, { 1, 1 }))
   check("open_addressed_file edits the file of a current address", last(ex_commands) == "edit /work/notes.md")
   local edits = #ex_commands
   reply({ stdout = "INIT\nCHANGED\n" })

@@ -68,10 +68,23 @@ const REPLY_HEAD: usize = 3 * size_of::<u64>();
 /// An unknown kind, no channel, a bad frame, or a read or write error of the
 /// channel.
 pub fn serve_child(kind: &str, guard: &dyn Guard) -> io::Result<()> {
+    serve_child_with_scan(kind, guard, crate::mcp::scan_injection)
+}
+
+/// Runs a child as in [`serve_child`]. An MCP child uses `scan` to check for prompt injection.
+///
+/// # Errors
+///
+/// The same errors as [`serve_child`].
+pub fn serve_child_with_scan(
+    kind: &str,
+    guard: &dyn Guard,
+    scan: crate::mcp::InjectionScan,
+) -> io::Result<()> {
     serve(
         &mut |settings| -> io::Result<Box<dyn Job>> {
             match kind {
-                "mcp" => Ok(Box::new(crate::mcp::ChildJob::new(settings)?)),
+                "mcp" => Ok(Box::new(crate::mcp::ChildJob::new(settings, scan)?)),
                 "http" => Ok(Box::new(crate::pool::HttpJob::new(settings)?)),
                 _ => Err(invalid("unknown worker kind")),
             }

@@ -31,7 +31,7 @@ Stop on a finding or a command error. A clean scan does not authorize an action.
 | `inspect` | Get the outline and available addresses with `{"path":"notes.md"}`. |
 | `read` | Limit the result with `{"address":"notes.md#b2","tokens":300}`. |
 | `edit` | Preview one text change with `{"path":"notes.md","old":"June","new":"July","dry_run":true}`. |
-| `check` | Get lint findings with `{"path":"notes.md"}`. Run the injection scan separately. |
+| `check` | Use `{"path":"notes.md"}` to lint the file and scan for prompt injection. The default for `checks` is `all`. To run one check, set `checks` to `lint` or `injection`. |
 | `convert` | Request HTML with `{"path":"notes.md","to":"html"}`. |
 
 Use only addresses that the tool returns. An address is stable for one revision.

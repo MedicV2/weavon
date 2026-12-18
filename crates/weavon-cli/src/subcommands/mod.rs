@@ -7,7 +7,7 @@ mod args;
 mod assets;
 mod audit;
 pub mod batch;
-mod check;
+pub(crate) mod check;
 mod chunk;
 mod completions;
 mod diff;

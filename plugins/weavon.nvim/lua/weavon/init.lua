@@ -178,7 +178,7 @@ local function mcp_error(text)
   return first and ("%s: %s"):format(first.code, first.message) or text
 end
 
-local function revision(file, on_revision)
+local function inspect(file, on_result)
   local root = vim.fs.dirname(file)
   local requests = {
     { jsonrpc = "2.0", id = 1, method = "initialize", params = {
@@ -210,16 +210,21 @@ local function revision(file, on_revision)
       local content = answer and answer.content and answer.content[1]
       return notify(content and mcp_error(content.text) or "weavon mcp gave no revision.", vim.log.levels.ERROR)
     end
-    on_revision(answer.structuredContent.revision)
+    on_result(answer.structuredContent or {})
   end)
 end
 
-local function show(file)
+local function show(file, location)
   local ok, err
   if binary_extensions[locator.extension(file)] then
     ok, err = vim.ui.open(file)
   else
     ok, err = pcall(vim.cmd, "edit " .. vim.fn.fnameescape(file))
+    if ok and location then
+      local line = location.start_line or 1
+      local column = vim.fn.byteidxcomp(vim.fn.getline(line), (location.start_col or 1) - 1)
+      vim.fn.cursor(line, math.max(0, column) + 1)
+    end
   end
   if not ok then
     notify(err, vim.log.levels.ERROR)
@@ -236,15 +241,30 @@ function M.open_addressed_file(text)
   if not stat or stat.type ~= "file" then
     return notify(("Weavon cannot find %s."):format(file), vim.log.levels.ERROR)
   end
-  if not address.sha256 then
+  local navigate = address.part and not binary_extensions[locator.extension(file)]
+  if not address.sha256 and not navigate then
     return show(file)
   end
-  revision(file, function(current)
-    if current.source_sha256 ~= address.sha256 then
+  inspect(file, function(result)
+    local current = result.revision
+    if address.sha256 and not (current and current.source_sha256) then
+      return notify("weavon mcp gave no revision.", vim.log.levels.ERROR)
+    end
+    if address.sha256 and current.source_sha256 ~= address.sha256 then
       return notify(("E_ADDRESS_STALE: %s changed after the address was made. The address is for SHA-256 %s, and the file has %s.")
         :format(vim.fs.basename(file), address.sha256, current.source_sha256), vim.log.levels.ERROR)
     end
-    show(file)
+    if navigate then
+      local suffix = "#" .. address.part.text
+      for _, items in ipairs({ result.parts or {}, result.outline or {} }) do
+        for _, item in ipairs(items) do
+          if item.location and item.address and item.address:sub(-#suffix) == suffix then
+            return show(file, item.location)
+          end
+        end
+      end
+    end
+    show(file, navigate and {} or nil)
   end)
 end
 

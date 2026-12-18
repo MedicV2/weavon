@@ -164,7 +164,19 @@ pub struct McpServer {
     config: McpConfig,
     root: Option<String>,
     children: AtomicUsize,
+    scan: InjectionScan,
 }
+
+/// Adds source text and injection diagnostics for one input.
+pub type InjectionScan = fn(
+    Vec<u8>,
+    Option<&str>,
+    Option<weavon::FormatId>,
+    &mut weavon::SourceMap,
+    &mut Vec<weavon::Diagnostic>,
+);
+
+pub(crate) use document::scan_injection;
 
 type Fail = (i64, String);
 
@@ -244,8 +256,17 @@ impl McpServer {
     ///
     /// # Errors
     ///
-    /// A root that does not exist.
+    /// The server cannot resolve the configured root path.
     pub fn new(config: McpConfig) -> io::Result<Self> {
+        Self::with_scan(config, scan_injection)
+    }
+
+    /// Makes a server that calls `scan` to check for prompt injection.
+    ///
+    /// # Errors
+    ///
+    /// The server cannot resolve the configured root path.
+    pub fn with_scan(config: McpConfig, scan: InjectionScan) -> io::Result<Self> {
         let root = match &config.root {
             Some(root) => Some(std::fs::canonicalize(root)?.to_string_lossy().into_owned()),
             None => None,
@@ -254,6 +275,7 @@ impl McpServer {
             config,
             root,
             children: AtomicUsize::new(0),
+            scan,
         })
     }
 
