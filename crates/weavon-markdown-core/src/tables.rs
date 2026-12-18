@@ -1,6 +1,7 @@
 //! The table parser of the Markdown reader: simple, multiline, grid and pipe tables.
 
 use crate::block::{Ln, Parser, SPACE, ends_with_escape, is_hrule};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::{Extension, Extensions};
 
 use weavon_ast::{
@@ -568,7 +569,7 @@ pub fn pipe_table<L: AsRef<str>, P: CellParser>(
                     Err(()) => return None,
                 }
             {
-                for (scanned_lines, next) in lines[pos + 1..].iter().enumerate() {
+                for (scanned_lines, next) in lines.at(pos + 1..).iter().enumerate() {
                     if (scanned_lines & 255) == 0 && !parser.can_read() {
                         return None;
                     }
@@ -583,7 +584,7 @@ pub fn pipe_table<L: AsRef<str>, P: CellParser>(
                     match chunked_contains_byte(next.as_bytes(), b'>', parser) {
                         Ok(true) => {
                             end = offset;
-                            for (join_idx, part) in lines[pos..=end].iter().enumerate() {
+                            for (join_idx, part) in lines.at(pos..=end).iter().enumerate() {
                                 if (join_idx & 255) == 0 && !parser.can_read() {
                                     return None;
                                 }

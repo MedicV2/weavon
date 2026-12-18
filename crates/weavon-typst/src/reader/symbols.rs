@@ -4,6 +4,7 @@
 
 use std::sync::OnceLock;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Finds a symbol by its Typst path.
 pub(super) fn lookup(path: &str) -> Option<&'static str> {
@@ -126,10 +127,12 @@ impl Table {
         let start = self
             .rows
             .partition_point(|&(row_name, _)| self.text(row_name) < prefix.as_str());
-        let variants_end = self.rows[start..]
+        let variants_end = self
+            .rows
+            .at(start..)
             .partition_point(|&(row_name, _)| self.text(row_name).starts_with(prefix.as_str()))
             + start;
-        let variants = &self.rows[start..variants_end];
+        let variants = self.rows.at(start..variants_end);
         if variants.is_empty() {
             return None;
         }

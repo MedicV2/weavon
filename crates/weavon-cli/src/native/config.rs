@@ -11,6 +11,7 @@
 //! for one run.
 
 use std::sync::Arc;
+use weavon::ast::slicing::SliceExt as _;
 
 use weavon::config::{
     ConfigOrigin, ExtendedConfig, PdfFallback, ProjectFile, ResolvedConfig, discover_config,
@@ -126,13 +127,19 @@ impl Loaded {
         let skipped = trusted.skipped_keys();
         if !skipped.is_empty() {
             if let Refusal::Changed(what) = &refusal {
-                warn(&format!("{name}: {what}"));
+                warn(&weavon::ast::join_text!(name, ": ", what));
             }
             for key in &skipped {
-                warn(&format!("{name}: '{key}' needs trust and was skipped"));
+                warn(&weavon::ast::join_text!(
+                    name,
+                    ": '",
+                    key,
+                    "' needs trust and was skipped"
+                ));
             }
-            warn(&format!(
-                "{name}: run 'weavon trust' to trust the file and its scripts"
+            warn(&weavon::ast::join_text!(
+                name,
+                ": run 'weavon trust' to trust the file and its scripts"
             ));
         }
         Applied {
@@ -183,11 +190,14 @@ impl ConfigTo {
             (None, _) => Some(self.format),
             (Some(_), _) if !self.from_profile => None,
             (Some(out), Some(file)) if out == FormatId::Pdf && name != out => {
-                warn(&format!("{}: 'to' needs trust and was skipped", file.name));
+                warn(&weavon::ast::join_text!(
+                    file.name,
+                    ": 'to' needs trust and was skipped"
+                ));
                 if !file.hinted {
-                    warn(&format!(
-                        "{}: run 'weavon trust' to trust the file and its scripts",
-                        file.name
+                    warn(&weavon::ast::join_text!(
+                        file.name,
+                        ": run 'weavon trust' to trust the file and its scripts"
                     ));
                 }
                 None
@@ -333,8 +343,8 @@ fn read(
 /// `C:\weavon.yaml`.
 pub fn parent_folder(path: &str) -> String {
     match path.rfind(std::path::is_separator) {
-        Some(end) if end == 0 || path[..end].ends_with(':') => path[..end + 1].to_owned(),
-        Some(end) => path[..end].to_owned(),
+        Some(end) if end == 0 || path.at(..end).ends_with(':') => path.at(..end + 1).to_owned(),
+        Some(end) => path.at(..end).to_owned(),
         None => ".".to_owned(),
     }
 }
@@ -342,15 +352,16 @@ pub fn parent_folder(path: &str) -> String {
 pub(crate) fn discover(start: &str, host: &mut dyn Host) -> Option<String> {
     let found = discover_config(start, host);
     for path in &found.skipped {
-        warn(&format!(
-            "{path} is not a regular file, so Weavon skipped it"
+        warn(&weavon::ast::join_text!(
+            path,
+            " is not a regular file, so Weavon skipped it"
         ));
     }
     found.path
 }
 
 pub(crate) fn warn(text: &str) {
-    let _ = crate::stderr::text(&format!("[WARNING] {text}\n"));
+    let _ = crate::stderr::text(&weavon::ast::join_text!("[WARNING] ", text, "\n"));
 }
 
 /// Applies the values of a project file to the settings. A style sheet
@@ -468,7 +479,7 @@ pub fn apply(extended: &ExtendedConfig, settings: &mut Settings, cwd: Option<&st
 }
 
 fn parse_wrap(value: &str) -> Option<WrapOption> {
-    match value {
+    weavon::ast::match_name! { value,
         "auto" => Some(WrapOption::WrapAuto),
         "none" => Some(WrapOption::WrapNone),
         "preserve" => Some(WrapOption::WrapPreserve),

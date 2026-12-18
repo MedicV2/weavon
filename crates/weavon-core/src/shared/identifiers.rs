@@ -11,6 +11,7 @@
 //! [`CommonmarkIdentifierSet`]).
 
 use std::collections::{HashMap, HashSet};
+use weavon_ast::slicing::EditExt as _;
 
 use weavon_ast::ucd::{self, GeneralCategory};
 use weavon_ast::{Attr, Inline, Text};
@@ -739,7 +740,7 @@ impl IdentifierSet {
             {
                 self.probes += 1;
             }
-            candidate.truncate(prefix_len);
+            candidate.truncate_at(prefix_len);
             push_usize(&mut candidate, *next);
             *next += 1;
             if !self.used.contains(candidate.as_str()) {
@@ -811,7 +812,7 @@ impl CommonmarkIdentifierSet {
         match self.counts.get_mut(base) {
             Some(count) => {
                 *count += 1;
-                super::text_owned(format!("{base}-{count}"))
+                super::text_owned(weavon_ast::join_text!(base, "-", count))
             }
             None => {
                 let text = super::text_from(base);

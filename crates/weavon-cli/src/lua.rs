@@ -370,9 +370,10 @@ pub(crate) fn run(
     environment.loader_guard = trusted.as_ref().map(|(_, guard)| guard.clone());
     environment.init = read_init(&environment, settings, data_dir, context).map_err(|failure| {
         let message = match failure {
-            InitFailure::Read(path, error) => format!(
-                "PandocIOError {} {}",
+            InitFailure::Read(path, error) => weavon::ast::join_text!(
+                "PandocIOError ",
                 weavon::ast::json::show_string(&path),
+                " ",
                 weavon::error::io_error(&path, "withBinaryFile", &error)
             ),
             InitFailure::Refused(message) => message,
@@ -469,8 +470,9 @@ fn read_init(
             .map_err(|error| InitFailure::Read(path.clone(), error))?,
         weavon_lua::LoadDecision::Load(bytes) => bytes,
         weavon_lua::LoadDecision::Refuse(message) => {
-            return Err(InitFailure::Refused(format!(
-                "Couldn't load 'init.lua':\n{message}"
+            return Err(InitFailure::Refused(weavon::ast::join_text!(
+                "Couldn't load 'init.lua':\n",
+                message
             )));
         }
     };
@@ -661,7 +663,12 @@ pub(crate) fn interpreter(program: &str, args: &[String]) -> Result<()> {
         .map_err(|error| crate::io_err_fmt(format_args!("<stdin>: {error}")))?;
         if bytes.len() > max_bytes {
             return Err(weavon::Error::Lua(
-                format!("cannot read stdin: the file is larger than {max_bytes} bytes").into_text(),
+                weavon::ast::join_text!(
+                    "cannot read stdin: the file is larger than ",
+                    max_bytes,
+                    " bytes"
+                )
+                .into_text(),
             ));
         }
         Some(("stdin".to_owned(), bytes))

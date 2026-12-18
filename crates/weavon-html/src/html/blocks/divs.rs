@@ -65,12 +65,12 @@ pub(in super::super) fn never_a_section(attr: &Attr) -> bool {
 
 /// Returns `true` for a `csl-no-*` class.
 pub(in super::super) fn is_csl_style_class(class: &str) -> bool {
-    matches!(class, "csl-no-emph" | "csl-no-strong" | "csl-no-smallcaps")
+    weavon_ast::is_name!(class, "csl-no-emph" | "csl-no-strong" | "csl-no-smallcaps")
 }
 
 /// Returns `true` for a CSL class that makes a span a `div`.
 pub(in super::super) fn is_csl_block_class(class: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         class,
         "csl-block" | "csl-left-margin" | "csl-right-inline" | "csl-indent"
     )
@@ -217,9 +217,15 @@ impl Html<'_> {
         extra: Attrs,
     ) -> Result<()> {
         let kind = callout.kind.as_str();
-        let mut classes = vec![Text::from("callout"), format!("callout-{kind}").into()];
+        let mut classes = vec![
+            weavon_core::shared::text_from("callout"),
+            format!("callout-{kind}").into(),
+        ];
         classes.extend(callout.extra_classes.iter().cloned());
-        let mut pairs = vec![(Text::from("data-callout"), Text::from(kind))];
+        let mut pairs = vec![(
+            weavon_core::shared::text_from("data-callout"),
+            weavon_core::shared::text_from(kind),
+        )];
         pairs.extend(callout.extra_attrs.iter().cloned());
         // The attributes come after the content in Pandoc, and so do their warnings.
         let (mut attrs, later) =
@@ -339,17 +345,21 @@ impl Html<'_> {
         if has_div_rule(attr, DivRule::Column) {
             let (widths, mut rest): (Vec<_>, Vec<_>) =
                 pairs.into_iter().partition(|(key, _)| key == "width");
-            rest.extend(
-                widths
-                    .into_iter()
-                    .map(|(_, value)| (Text::from("style"), format!("width:{value};").into())),
-            );
+            rest.extend(widths.into_iter().map(|(_, value)| {
+                (
+                    weavon_core::shared::text_from("style"),
+                    weavon_ast::join_text!("width:", value, ";").into(),
+                )
+            }));
             pairs = rest;
         }
         if self.html5() {
             for (rule, role) in [(DivRule::BibBody, "list"), (DivRule::Entry, "listitem")] {
                 if has_div_rule(attr, rule) {
-                    pairs.push((Text::from("role"), Text::from(role)));
+                    pairs.push((
+                        weavon_core::shared::text_from("role"),
+                        weavon_core::shared::text_from(role),
+                    ));
                 }
             }
         }

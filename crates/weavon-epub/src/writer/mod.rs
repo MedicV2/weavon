@@ -225,7 +225,9 @@ fn render_chapters(
                     .split(';')
                     .next()
                     .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("image/svg+xml"))
-                    && html.body.contains(&format!("\"../{}\"", resource.href))
+                    && html
+                        .body
+                        .contains(&weavon_ast::join_text!("\"../", resource.href, "\""))
             });
         chapter_fields.insert("body", Val::text(html.body.as_str()));
         let saved_css = html.highlighting_css.as_ref().map(|css| {

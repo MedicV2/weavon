@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::SortCold as _;
@@ -87,7 +88,7 @@ fn document(bytes: &[u8], name: &str, budget: &XmlBudget) -> Result<XmlElement> 
 /// goes through the XML parser, which refuses it as for each other XML part.
 fn refuse_external_entities(text: &str, budget: &XmlBudget) -> Result<()> {
     let has_subset = text.find("<!DOCTYPE").is_some_and(|start| {
-        weavon_core::shared::xml_scan::doctype_subset(&text.as_bytes()[start..]).is_some()
+        weavon_core::shared::xml_scan::doctype_subset(text.as_bytes().at(start..)).is_some()
     });
     if !has_subset {
         return Ok(());
@@ -314,7 +315,7 @@ fn read_metadata(metadata: Option<&XmlElement>, native: bool) -> Meta {
         if element.name.ns.as_deref() != Some(DC) {
             continue;
         }
-        let name = match element.name.local.as_str() {
+        let name = weavon_ast::match_name! { element.name.local.as_str(),
             "creator" => "author",
             "title" | "language" | "contributor" | "coverage" | "date" | "description"
             | "format" | "identifier" | "publisher" | "relation" | "rights" | "source"
@@ -384,7 +385,7 @@ fn native_chapter_ids(dir: &str, spine: &[(&Item<'_>, &XmlElement)]) -> BTreeMap
             let mut id = path::basename(&file).replace(' ', "%20");
             while !used.insert(id.clone()) {
                 suffix += 1;
-                id = format!("epub-chapter-{suffix}");
+                id = weavon_ast::join_text!("epub-chapter-", suffix);
             }
             ids.insert(file, id);
         }
@@ -409,9 +410,9 @@ fn rewrite_native_link(url: &mut Text, file: &str, chapters: &BTreeMap<String, S
     };
     if let Some(id) = id {
         *url = if fragment.is_empty() {
-            format!("#{id}").into_text()
+            weavon_ast::join_text!("#", id).into_text()
         } else {
-            format!("#{id}_{fragment}").into_text()
+            weavon_ast::join_text!("#", id, "_", fragment).into_text()
         };
     }
 }

@@ -194,15 +194,15 @@ impl SceneFill {
             return;
         }
         for child in parent.elements().filter(|c| ns.in_w(*c)) {
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "p" => {
                     let para = self.body_para(ns, child, rels, rels_part);
                     found.push(para);
-                }
+                },
                 "tbl" => found.push(None),
                 "sdt" | "sdtContent" | "customXml" => {
                     self.nested_paras(ns, child, rels, rels_part, found, depth + 1);
-                }
+                },
                 _ => {}
             }
         }
@@ -314,11 +314,11 @@ impl SceneFill {
             return;
         }
         for child in parent.elements().filter(|c| ns.in_w(*c)) {
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "p" => found.extend(self.para(ns, child, story)),
                 "sdt" | "sdtContent" | "customXml" => {
                     self.story_paras(ns, child, story, found, depth + 1);
-                }
+                },
                 _ => {}
             }
         }
@@ -689,7 +689,7 @@ fn leaf_paths(block: &Block, path: TreePath, out: &mut Vec<TreePath>, depth: usi
 
 fn field_kind(instruction: &str) -> FieldKind {
     let name = instruction.split_whitespace().next().unwrap_or_default();
-    match name.to_ascii_uppercase().as_str() {
+    weavon_ast::match_name! { name.to_ascii_uppercase().as_str(),
         "PAGE" => FieldKind::Page,
         "NUMPAGES" => FieldKind::NumPages,
         "SECTIONPAGES" => FieldKind::SectionPages,

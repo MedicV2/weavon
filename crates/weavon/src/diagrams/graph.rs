@@ -42,13 +42,15 @@ pub(crate) enum Direction {
 impl Direction {
     /// Reads `TD`, `TB`, `BT`, `LR` or `RL` (any case).
     pub(crate) fn parse(text: &str) -> Option<Direction> {
-        Some(match text.to_ascii_uppercase().as_str() {
-            "TD" | "TB" => Direction::TopBottom,
-            "BT" => Direction::BottomTop,
-            "LR" => Direction::LeftRight,
-            "RL" => Direction::RightLeft,
-            _ => return None,
-        })
+        Some(
+            weavon_ast::match_name! { text.to_ascii_uppercase().as_str(),
+                "TD" | "TB" => Direction::TopBottom,
+                "BT" => Direction::BottomTop,
+                "LR" => Direction::LeftRight,
+                "RL" => Direction::RightLeft,
+                _ => return None,
+            },
+        )
     }
 
     fn horizontal(self) -> bool {
@@ -142,15 +144,20 @@ impl Limits {
 /// than 16 lines.
 pub(crate) fn check_label(label: &str) -> crate::StrResult<()> {
     if label.chars().count() > MAX_LABEL_CHARS {
-        return Err(format!(
-            "a label has more than {MAX_LABEL_CHARS} characters (the label limit)"
+        return Err(weavon_ast::join_text!(
+            "a label has more than ",
+            MAX_LABEL_CHARS,
+            " characters (the label limit)"
         )
         .into());
     }
     if label_lines(label).len() > MAX_LABEL_LINES {
-        return Err(
-            format!("a label has more than {MAX_LABEL_LINES} lines (the label limit)").into(),
-        );
+        return Err(weavon_ast::join_text!(
+            "a label has more than ",
+            MAX_LABEL_LINES,
+            " lines (the label limit)"
+        )
+        .into());
     }
     Ok(())
 }
@@ -198,9 +205,10 @@ impl Graph {
             return Ok(index);
         }
         if self.nodes.len() >= self.limits.max_nodes {
-            return Err(format!(
-                "the diagram has more than {} nodes (the node limit)",
-                self.limits.max_nodes
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.limits.max_nodes,
+                " nodes (the node limit)"
             )
             .into());
         }
@@ -231,9 +239,10 @@ impl Graph {
     /// Adds an edge.
     pub(crate) fn edge(&mut self, edge: Edge) -> crate::StrResult<()> {
         if self.edges.len() >= self.limits.max_edges {
-            return Err(format!(
-                "the diagram has more than {} edges (the edge limit)",
-                self.limits.max_edges
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.limits.max_edges,
+                " edges (the edge limit)"
             )
             .into());
         }
@@ -245,13 +254,18 @@ impl Graph {
     /// groups, nested at most 16 deep.
     pub(crate) fn group(&mut self, title: String, depth: usize) -> crate::StrResult<usize> {
         if self.groups.len() >= MAX_GROUPS {
-            return Err(
-                format!("the diagram has more than {MAX_GROUPS} groups (the group limit)").into(),
-            );
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                MAX_GROUPS,
+                " groups (the group limit)"
+            )
+            .into());
         }
         if depth >= MAX_GROUP_DEPTH {
-            return Err(format!(
-                "the groups are nested more than {MAX_GROUP_DEPTH} deep (the group limit)"
+            return Err(weavon_ast::join_text!(
+                "the groups are nested more than ",
+                MAX_GROUP_DEPTH,
+                " deep (the group limit)"
             )
             .into());
         }

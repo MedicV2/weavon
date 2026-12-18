@@ -23,7 +23,7 @@ fn scan_fast_start_override(bytes: &[u8], pos: usize) -> Option<(&[u8], &[u8], u
         }
         p += 1;
     }
-    let ilvl = &bytes[ilvl_start..p];
+    let ilvl = bytes.at(ilvl_start..p);
     let mh = bytes.get(p..p + MID_LEN)?;
     if load_u64_slice(&mh[..8]) != u64::from_ne_bytes(*b"\"><w:sta")
         || load_u64_slice(&mh[8..16]) != u64::from_ne_bytes(*b"rtOverri")
@@ -44,7 +44,7 @@ fn scan_fast_start_override(bytes: &[u8], pos: usize) -> Option<(&[u8], &[u8], u
         }
         p += 1;
     }
-    let val = &bytes[val_start..p];
+    let val = bytes.at(val_start..p);
     p += 1;
     let tail = bytes.get(p..)?;
     if tail.len() >= 2 && tail[0] == b'/' && tail[1] == b'>' {
@@ -107,7 +107,7 @@ pub(super) fn parse_num_body(
             let mut fast_starts = [NO_FAST_START_OV; 2];
             loop {
                 check_pos = skip_ws(bytes, check_pos);
-                if check_pos + 1 >= len || bytes[check_pos] != b'<' {
+                if check_pos + 1 >= len || bytes.copy_at(check_pos) != b'<' {
                     return None;
                 }
                 if bytes[check_pos + 1] == b'/' {
@@ -177,7 +177,7 @@ pub(super) fn parse_num_body(
     let mut has_override = false;
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'/' {
@@ -228,7 +228,7 @@ pub(super) fn parse_abstract_num_body(
     let len = bytes.len();
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'/' {
@@ -270,7 +270,7 @@ fn parse_lvl_body(
 ) -> Option<(usize, Option<(i64, LevelDef)>)> {
     let bytes = source.as_bytes();
     let len = bytes.len();
-    let ilvl = ilvl_span.and_then(|(s, e)| parse_ascii_i64(&source[s..e]));
+    let ilvl = ilvl_span.and_then(|(s, e)| parse_ascii_i64(source.at(s..e)));
     let mut start: Option<i64> = None;
     let mut num_fmt: Option<Text> = None;
     let mut lvl_text: Option<&str> = None;
@@ -281,7 +281,7 @@ fn parse_lvl_body(
     if !empty {
         loop {
             pos = skip_ws(bytes, pos);
-            if pos + 1 >= len || bytes[pos] != b'<' {
+            if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
                 return None;
             }
             if bytes[pos + 1] == b'/' {
@@ -293,7 +293,7 @@ fn parse_lvl_body(
                 b"w:start" if start.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    start = val.and_then(|(s, e)| parse_ascii_i64(&source[s..e]));
+                    start = val.and_then(|(s, e)| parse_ascii_i64(source.at(s..e)));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -303,7 +303,7 @@ fn parse_lvl_body(
                 b"w:numFmt" if num_fmt.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    num_fmt = val.map(|(s, e)| text_from(&source[s..e]));
+                    num_fmt = val.map(|(s, e)| text_from(source.at(s..e)));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -313,7 +313,7 @@ fn parse_lvl_body(
                 b"w:lvlText" if lvl_text.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    lvl_text = val.map(|(s, e)| &source[s..e]);
+                    lvl_text = val.map(|(s, e)| source.at(s..e));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -323,7 +323,7 @@ fn parse_lvl_body(
                 b"w:pStyle" if p_style.is_none() => {
                     let (after_open, is_empty, val) =
                         scan_single_w_attr(bytes, after_name, b"w:val", b"val")?;
-                    p_style = val.map(|(s, e)| text_from(&source[s..e]));
+                    p_style = val.map(|(s, e)| text_from(source.at(s..e)));
                     pos = if is_empty {
                         after_open
                     } else {
@@ -385,7 +385,7 @@ fn parse_rpr_font(
     let len = bytes.len();
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'/' {
@@ -412,7 +412,7 @@ fn parse_rpr_font(
                 true
             })?;
             if let Some((s, e)) = ascii.or(ascii_u).or(hansi).or(hansi_u).or(cs).or(cs_u) {
-                *font_out = Some(text_from(&source[s..e]));
+                *font_out = Some(text_from(source.at(s..e)));
             }
             pos = if is_empty {
                 after_open
@@ -440,7 +440,7 @@ fn parse_ppr_indent(
     let len = bytes.len();
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'/' {
@@ -463,7 +463,7 @@ fn parse_ppr_indent(
                 true
             })?;
             if let Some((s, e)) = left.or(left_u).or(start).or(start_u) {
-                *indent_out = parse_ascii_i64(&source[s..e]);
+                *indent_out = parse_ascii_i64(source.at(s..e));
             }
             pos = if is_empty {
                 after_open
@@ -489,7 +489,7 @@ pub(super) fn parse_overrides_slice(slice: &str) -> ParsedOverrides {
 
     while pos < len {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' || bytes[pos + 1] == b'/' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' || bytes[pos + 1] == b'/' {
             break;
         }
         let Some((tag_name, after_name)) = read_tag_name(bytes, pos + 1) else {
@@ -502,7 +502,7 @@ pub(super) fn parse_overrides_slice(slice: &str) -> ParsedOverrides {
                 break;
             };
             pos = after_open;
-            let ilvl = ilvl_span.and_then(|(s, e)| parse_ascii_i64(&slice[s..e]));
+            let ilvl = ilvl_span.and_then(|(s, e)| parse_ascii_i64(slice.at(s..e)));
             let mut start_override: Option<i64> = None;
             let mut lvl_override: Option<LevelDef> = None;
 
@@ -530,7 +530,7 @@ pub(super) fn parse_overrides_slice(slice: &str) -> ParsedOverrides {
                         else {
                             return out;
                         };
-                        start_override = val.and_then(|(s, e)| parse_ascii_i64(&slice[s..e]));
+                        start_override = val.and_then(|(s, e)| parse_ascii_i64(slice.at(s..e)));
                         pos = if c_empty {
                             c_after_open
                         } else {

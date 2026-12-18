@@ -6,6 +6,7 @@
 //! `cluster` becomes a group.
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::graph::{Direction, Edge, Graph, Limits, Shape};
 use super::svg::{Marker, Stroke};
@@ -170,7 +171,7 @@ fn tokenize(source: &str) -> crate::StrResult<Vec<Token>> {
             at += 1;
             continue;
         }
-        return Err(format!("unexpected character '{c}'").into());
+        return Err(weavon_ast::join_text!("unexpected character '", c, "'").into());
     }
     Ok(tokens)
 }
@@ -235,7 +236,7 @@ impl Parser {
             self.at += 1;
             Ok(())
         } else {
-            Err(format!("expected '{c}'").into())
+            Err(weavon_ast::join_text!("expected '", c, "'").into())
         }
     }
 
@@ -454,7 +455,7 @@ impl Parser {
             self.statements(&mut inner, &inner_groups, depth + 1)?;
             // The nodes of the subgraph: new nodes and the ends of its edges.
             let mut nodes: Vec<usize> = (before..self.graph.nodes.len()).collect();
-            for edge in &self.graph.edges[start_edges..] {
+            for edge in self.graph.edges.at(start_edges..) {
                 for end in [edge.from, edge.to] {
                     if !nodes.contains(&end) {
                         nodes.push(end);
@@ -499,7 +500,7 @@ impl Operand {
 }
 
 fn shape(name: &str) -> Shape {
-    match name.to_ascii_lowercase().as_str() {
+    weavon_ast::match_name! { name.to_ascii_lowercase().as_str(),
         "box" | "rect" | "rectangle" | "square" | "record" | "component" | "note" | "tab"
         | "folder" => Shape::Box,
         "mrecord" => Shape::Rounded,
@@ -513,17 +514,17 @@ fn shape(name: &str) -> Shape {
 
 fn apply_edge(edge: &mut Edge, attributes: &[(String, String)]) {
     for (key, value) in attributes {
-        match key.as_str() {
+        weavon_ast::match_name! { key.as_str(),
             "label" | "xlabel" => edge.label = Some(value.clone()).filter(|text| !text.is_empty()),
             "style" => edge.stroke = edge_style(value),
             "dir" => {
-                (edge.head, edge.tail) = match value.as_str() {
+                (edge.head, edge.tail) = weavon_ast::match_name! { value.as_str(),
                     "back" => (None, Some(Marker::Arrow)),
                     "both" => (Some(Marker::Arrow), Some(Marker::Arrow)),
                     "none" => (None, None),
                     _ => (Some(Marker::Arrow), None),
                 }
-            }
+            },
             _ => {}
         }
     }
@@ -540,7 +541,7 @@ fn is_line_break(tag: &[char]) -> bool {
 }
 
 fn edge_style(value: &str) -> Stroke {
-    match value {
+    weavon_ast::match_name! { value,
         "dashed" | "dotted" => Stroke::Dashed,
         "bold" => Stroke::Thick,
         _ => Stroke::Solid,

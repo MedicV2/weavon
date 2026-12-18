@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 impl ParserState {
     pub(super) fn parse_text(
@@ -13,7 +14,7 @@ impl ParserState {
         let mut pos = start;
         let mut needs_decode = false;
         if len - pos >= 8 {
-            let (chunks, _) = bytes[pos..].as_chunks::<8>();
+            let (chunks, _) = bytes.at(pos..).as_chunks::<8>();
             for &chunk in chunks {
                 let w = u64::from_ne_bytes(chunk);
                 let m = swar_eq_mask(w, 0x3C3C_3C3C_3C3C_3C3C)
@@ -46,7 +47,7 @@ impl ParserState {
             return Ok(());
         }
         if self.stack.is_empty() {
-            if !is_xml_whitespace(&source[start..end]) {
+            if !is_xml_whitespace(source.at(start..end)) {
                 return Err(self.syntax(source, start, end, "character data outside root element"));
             }
             return Ok(());
@@ -55,7 +56,7 @@ impl ParserState {
         let (span, text_len) = if !needs_decode {
             (TextRef::from_source(start, end - start), end - start)
         } else {
-            let raw = &source[start..end];
+            let raw = source.at(start..end);
             let dec_start = arena.decoded.len();
             self.decode_entities_into(source, arena, raw, start, true, None)?;
             let dec_len = arena.decoded.len() - dec_start;
@@ -63,7 +64,7 @@ impl ParserState {
                 return Err(XmlError::DomBudget);
             }
             if !materialize {
-                arena.decoded.truncate(dec_start);
+                arena.decoded.truncate_at(dec_start);
             }
             (TextRef::from_decoded(dec_start, dec_len), dec_len)
         };
@@ -135,7 +136,7 @@ impl ParserState {
             let b = bytes[i];
             if b == b'\r' && normalize_cr {
                 if i > copy_start {
-                    arena.decoded.push_str(&raw[copy_start..i]);
+                    arena.decoded.push_str(raw.at(copy_start..i));
                 }
                 arena.decoded.push('\n');
                 if i + 1 < bytes.len() && bytes[i + 1] == b'\n' {
@@ -146,10 +147,10 @@ impl ParserState {
                 copy_start = i;
             } else if b == b'&' {
                 if i > copy_start {
-                    arena.decoded.push_str(&raw[copy_start..i]);
+                    arena.decoded.push_str(raw.at(copy_start..i));
                 }
                 let amp_pos = i;
-                let after = &raw[i + 1..];
+                let after = raw.at(i + 1..);
                 let Some(semi) = after.find(';') else {
                     return Err(self.syntax(
                         source,
@@ -158,7 +159,7 @@ impl ParserState {
                         "unterminated entity reference",
                     ));
                 };
-                let name = &after[..semi];
+                let name = after.at(..semi);
                 let ref_end = i + 1 + semi + 1;
                 match xml_scan::predefined_or_char_reference(name) {
                     Some(Ok(ch)) => arena.decoded.push(ch),
@@ -191,7 +192,7 @@ impl ParserState {
             }
         }
         if copy_start < bytes.len() {
-            arena.decoded.push_str(&raw[copy_start..]);
+            arena.decoded.push_str(raw.at(copy_start..));
         }
         if let Some(limit) = max_out_bytes
             && arena.decoded.len() - out_start > limit

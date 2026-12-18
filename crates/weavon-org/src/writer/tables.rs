@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Row, Table};
 use weavon_layout::{Doc, chomp, cr, literal, real_length};
 
@@ -141,8 +142,8 @@ impl Render<'_> {
             let width = usize::try_from(cell.col_span.max(1)).unwrap_or(usize::MAX);
             let end = column.saturating_add(width).min(spans.len());
             let content = self.blocks(&cell.content, depth + 1)?;
-            offsets[column] = content.offset();
-            columns[column] = chomp(content)
+            *offsets.at_mut(column) = content.offset();
+            *columns.at_mut(column) = chomp(content)
                 .render(None)
                 .split('\n')
                 .map(str::to_owned)

@@ -608,7 +608,7 @@ impl Parser {
             (self.cold.anchor_block_refs)(&mut doc);
         }
         if self.has_escaped_period && self.ext(Extension::Smart) {
-            let mark = format!("{}.", crate::inline::ESCAPED_PERIOD);
+            let mark = weavon_ast::join_text!(crate::inline::ESCAPED_PERIOD, ".");
             weavon_ast::walk::walk_inlines_mut(&mut doc, |x| {
                 // The character test is fast and rejects almost each string.
                 if let Inline::Str(s) = x

@@ -31,7 +31,7 @@ impl Html<'_> {
             Block::Div(_) => {}
             _ => return None,
         }
-        let mut known = self.leading_levels.borrow_mut();
+        let mut known = self.leading_levels.write_ref();
         let mut walked: Vec<*const Block> = Vec::new();
         let mut current = block;
         let level = loop {
@@ -496,15 +496,15 @@ impl Html<'_> {
         let slide = self.slides.filter(|slides| level <= slides.level);
         if let Some(slides) = slide {
             if level < slides.level {
-                classes.push(Text::from("title-slide"));
+                classes.push(weavon_core::shared::text_from("title-slide"));
             }
-            classes.push(Text::from("slide"));
+            classes.push(weavon_core::shared::text_from("slide"));
         }
         if self.section_divs() || slide.is_some() {
             if !self.html5() {
-                classes.push(Text::from("section"));
+                classes.push(weavon_core::shared::text_from("section"));
             }
-            classes.push(format!("level{level}").into());
+            classes.push(weavon_ast::join_text!("level", level).into());
         }
         classes.extend(header.iter().cloned());
         classes.extend(div.iter().cloned());
@@ -524,7 +524,7 @@ impl Html<'_> {
         let name = match heading_tag(level) {
             Some(tag) => tag,
             None if level >= 7 => {
-                classes.insert(0, "heading".into());
+                classes.insert(0, "heading".into_text());
                 "p"
             }
             None => "p",

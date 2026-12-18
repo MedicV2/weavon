@@ -277,12 +277,12 @@ fn ensure_regular_dyn(inner: &mut dyn Host, canonical: &str) -> io::Result<()> {
     match kind {
         Ok(PathKind::Missing) => Err(io::Error::new(
             io::ErrorKind::NotFound,
-            format!("{canonical}: does not exist"),
+            weavon_ast::join_text!(canonical, ": does not exist"),
         )),
         Ok(PathKind::Directory) => Err(io::Error::from(io::ErrorKind::IsADirectory)),
         Ok(_) => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{canonical}: not a regular file"),
+            weavon_ast::join_text!(canonical, ": not a regular file"),
         )),
         Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(()),
         Err(error) => Err(error),
@@ -373,7 +373,11 @@ fn ensure_writable_regular_dyn(inner: &mut dyn Host, path: &str) -> io::Result<(
 fn denied(subject: &str, what: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::PermissionDenied,
-        format!("{subject}: the capability policy does not permit this {what}"),
+        weavon_ast::join_text!(
+            subject,
+            ": the capability policy does not permit this ",
+            what
+        ),
     )
 }
 
@@ -743,7 +747,7 @@ impl<H: Host> Host for PolicyHost<H> {
         if !is_plain_file_name(template) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{template}: the template is not a plain file name"),
+                weavon_ast::join_text!(template, ": the template is not a plain file name"),
             ));
         }
         let probe = Path::new(parent).join(template);

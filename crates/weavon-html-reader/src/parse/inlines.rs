@@ -116,7 +116,7 @@ impl<'a> Parser<'a> {
         } else {
             // An XML declaration is a processing instruction here, and the
             // close tag of a `style` or `script` element is raw HTML.
-            !is_block_name(name) || matches!(name, "?xml" | "style" | "script")
+            !is_block_name(name) || weavon_ast::is_name!(name, "?xml" | "style" | "script")
         }
     }
 
@@ -413,19 +413,19 @@ impl<'a> Parser<'a> {
         let mut name_attr = None;
         let mut has_other_attrs = false;
         for &(k, v) in clean.as_slice() {
-            match k {
+            weavon_ast::match_name! { k,
                 "role" => {
                     role = Some(v);
                     has_other_attrs = true;
-                }
+                },
                 "epub:type" => {
                     epub_type = Some(v);
                     has_other_attrs = true;
-                }
+                },
                 "type" => {
                     type_attr = Some(v);
                     has_other_attrs = true;
-                }
+                },
                 "href" => href = Some(v),
                 "title" => title = Some(v),
                 "name" => name_attr = Some(v),
@@ -679,7 +679,7 @@ impl<'a> Parser<'a> {
         let fixed_width = full
             .classes
             .iter()
-            .any(|class| matches!(class.as_str(), "fa-fw" | "fa-w-14" | "fa-w-16"));
+            .any(|class| weavon_ast::is_name!(class.as_str(), "fa-fw" | "fa-w-14" | "fa-w-16"));
         let width = if fixed_width {
             vec![(Text::new("width"), Text::new("1em"))]
         } else {
@@ -699,7 +699,7 @@ impl<'a> Parser<'a> {
             match (view, next) {
                 (CompactTokenView::Open(name, attrs), Some(CompactTokenView::Close(close)))
                     if close == name
-                        && matches!(
+                        && weavon_ast::is_name!(
                             name,
                             "br" | "col" | "hr" | "img" | "link" | "meta" | "path" | "rect" | "use"
                         ) =>
@@ -856,7 +856,7 @@ enum MathHelper {
 impl MathHelper {
     fn of(classes: &[Text]) -> Option<Self> {
         let dropped = |class: &Text| {
-            matches!(
+            weavon_ast::is_name!(
                 class.as_str(),
                 "MathJax_Preview" | "MathJax_CHTML" | "mjx-chtml"
             )

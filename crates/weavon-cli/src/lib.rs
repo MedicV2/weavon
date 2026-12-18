@@ -11,6 +11,7 @@
 //! `weavon.yaml`, "did you mean?" hints and the subcommands of
 //! [`subcommands`].
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::IntoText;
 pub mod cli;
 mod cold_text;
@@ -134,8 +135,8 @@ pub fn try_fast_version() -> Option<i32> {
 fn fast_version_program(arg0: &str) -> Option<&'static str> {
     let base = arg0.rsplit(['/', '\\']).next().unwrap_or(arg0);
     let bytes = base.as_bytes();
-    let stem = if bytes.len() >= 4 && bytes[bytes.len() - 4..].eq_ignore_ascii_case(b".exe") {
-        &base[..base.len() - 4]
+    let stem = if bytes.len() >= 4 && bytes.at(bytes.len() - 4..).eq_ignore_ascii_case(b".exe") {
+        base.at(..base.len() - 4)
     } else {
         base
     };
@@ -237,7 +238,7 @@ fn on_conversion_thread(work: impl FnOnce() -> i32 + Send + 'static) -> i32 {
 }
 
 fn is_main_thread_info_request(program: &str, rest: &[String]) -> bool {
-    if matches!(
+    if weavon::ast::is_name!(
         program,
         "pandoc-server"
             | "weavon-server"
@@ -277,7 +278,7 @@ fn server_dispatch<'a>(
     arguments: &'a [String],
     variable: Option<&str>,
 ) -> Option<ServerDispatch<'a>> {
-    match program {
+    weavon::ast::match_name! { program,
         "weavon-server.cgi" | "pandoc-server.cgi" => Some(ServerDispatch::Cgi(arguments)),
         "pandoc-server" => Some(ServerDispatch::Http(
             CompatMode::Pandoc3_14,
@@ -299,7 +300,7 @@ fn server_dispatch<'a>(
 
 #[cfg(feature = "server")]
 fn server_program(program: &str) -> &str {
-    if matches!(program, "pandoc" | "pandoc-server" | "pandoc-server.cgi") {
+    if weavon::ast::is_name!(program, "pandoc" | "pandoc-server" | "pandoc-server.cgi") {
         "pandoc"
     } else {
         "weavon"
@@ -357,7 +358,7 @@ fn server_result(result: Result<()>) -> i32 {
     match result {
         Ok(()) => 0,
         Err(error) => {
-            let _ = stderr::text(&format!("{error}\n"));
+            let _ = stderr::text(&weavon::ast::join_text!(error, "\n"));
             error.exit_code()
         }
     }
@@ -419,7 +420,7 @@ fn exit_code(result: Result<i32>, native_args: Option<&[String]>) -> i32 {
         let _ = stderr::text(&text);
         return error.exit_code();
     }
-    let _ = stderr::text(&format!("{error}{hint}\n"));
+    let _ = stderr::text(&weavon::ast::join_text!(error, "", hint, "\n"));
     error.exit_code()
 }
 
@@ -585,7 +586,7 @@ impl defaults::Loader for NativeEnvironment {
         }
         let dir = match path.rfind(['/', '\\']) {
             Some(0) => "/",
-            Some(index) => &path[..index],
+            Some(index) => path.at(..index),
             None => ".",
         };
         self.absolute(dir)
@@ -967,7 +968,9 @@ pub fn write_stdout(bytes: &[u8]) -> Result<()> {
     match stdout.write_all(bytes).and_then(|()| stdout.flush()) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        Err(error) => Err(Error::Io(format!("<stdout>: {error}").into_text())),
+        Err(error) => Err(Error::Io(
+            weavon::ast::join_text!("<stdout>: ", error).into_text(),
+        )),
     }
 }
 

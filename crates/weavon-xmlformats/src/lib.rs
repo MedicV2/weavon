@@ -89,5 +89,5 @@ fn xml_error(error: XmlError) -> Error {
 
 // Bound recursive conversion and destruction of the XML and AST trees.
 fn limit_error(kind: &str, limit: usize) -> Error {
-    Error::App(format!("{kind} exceeds the limit of {limit}").into())
+    Error::App(weavon_ast::join_text!(kind, " exceeds the limit of ", limit).into())
 }

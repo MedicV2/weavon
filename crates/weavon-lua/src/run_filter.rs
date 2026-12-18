@@ -57,9 +57,10 @@ impl FilterGuard {
             depth
         });
         if depth.get() >= MAX_FILTER_DEPTH {
-            return Err(PeekError::throw(format!(
-                "run_lua_filter exceeds the limit of {} nested filters",
-                MAX_FILTER_DEPTH
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                "run_lua_filter exceeds the limit of ",
+                MAX_FILTER_DEPTH,
+                " nested filters"
             )));
         }
         depth.set(depth.get() + 1);

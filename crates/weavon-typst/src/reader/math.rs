@@ -372,7 +372,7 @@ impl<'a> Math<'a, '_> {
                 let name = weavon_data::concat2((c).encode_utf8(&mut [0; 4]), suffix);
                 if self.peek() == Some('(') && name.len() > 1 {
                     if is_operator(&name)
-                        || matches!(
+                        || weavon_ast::is_name!(
                             name.as_str(),
                             "sum" | "integral" | "union.big" | "inter.big"
                         )
@@ -415,7 +415,7 @@ impl<'a> Math<'a, '_> {
             }
             c => unicode(c).map_or_else(|| c.to_string(), str::to_owned),
         });
-        out.binary = matches!(
+        out.binary = weavon_ast::is_name!(
             out.tex.as_str(),
             "+" | "-"
                 | "="
@@ -487,7 +487,7 @@ impl<'a> Math<'a, '_> {
         let tex = if !style.is_empty() {
             weavon_data::concat5("\\", style, "{", a, "}")
         } else {
-            match name {
+            weavon_ast::match_name! { name,
                 "text" => args.last().cloned().unwrap_or_default(),
                 "sqrt" => weavon_data::concat3("\\sqrt{", a, "}"),
                 "root" => weavon_data::concat5("\\sqrt[", a, "]{", b, "}"),
@@ -495,7 +495,7 @@ impl<'a> Math<'a, '_> {
                 "binom" => weavon_data::concat5("\\binom{", a, "}{", b, "}"),
                 "round" => weavon_data::concat3("\\left\\lfloor {", a, "} \\right\\rceil"),
                 "floor" | "ceil" | "norm" | "abs" => {
-                    let (l, r) = match name {
+                    let (l, r) = weavon_ast::match_name! { name,
                         "floor" => ("\\lfloor", "\\rfloor"),
                         "ceil" => ("\\lceil", "\\rceil"),
                         "norm" => ("\\|", "\\|"),
@@ -513,7 +513,7 @@ impl<'a> Math<'a, '_> {
                             r,
                         ])
                     }
-                }
+                },
                 "limits" => weavon_data::concat2(a, "\\limits"),
                 "scripts" => a.into(),
                 "op" => weavon_data::concat4(
@@ -530,14 +530,14 @@ impl<'a> Math<'a, '_> {
                 "overbrace" => weavon_data::concat5("\\overset{", b, "}{\\overbrace{", a, "}}"),
                 "underbrace" => weavon_data::concat5("\\underset{", b, "}{\\underbrace{", a, "}}"),
                 "accent" => {
-                    let accent = match b {
+                    let accent = weavon_ast::match_name! { b,
                         "´" => "acute",
                         "`" => "grave",
                         "~" | "\\sim" => "tilde",
                         _ => "hat",
                     };
                     weavon_data::concat5("\\", accent, "{", a, "}")
-                }
+                },
                 "lr" => {
                     let body = args.join(",");
                     if let Some(rest) = body
@@ -550,7 +550,7 @@ impl<'a> Math<'a, '_> {
                     } else {
                         weavon_data::concat3("\\left. ", &body, " \\right.")
                     }
-                }
+                },
                 "attach" => {
                     let mut left = String::new();
                     let mut right = String::new();
@@ -571,7 +571,7 @@ impl<'a> Math<'a, '_> {
                         right.push_str(&weavon_data::concat3("^{", v, "}"));
                     }
                     weavon_data::concat4(if left.is_empty() { "" } else { "{}" }, &left, a, &right)
-                }
+                },
                 "mat" => {
                     rows.push(args);
                     let delim = named
@@ -579,7 +579,7 @@ impl<'a> Math<'a, '_> {
                         .find(|(k, _)| k == "delim")
                         .map(|(_, v)| v.as_str())
                         .unwrap_or("\\text{(}");
-                    match delim {
+                    weavon_ast::match_name! { delim,
                         "\\text{[}" => environment("bmatrix", rows),
                         "\\text{{}" => environment("Bmatrix", rows),
                         "\\text{|}" => weavon_data::concat3(
@@ -589,14 +589,14 @@ impl<'a> Math<'a, '_> {
                         ),
                         _ => environment("pmatrix", rows),
                     }
-                }
+                },
                 "vec" | "cases" => {
                     let rows = args
                         .into_iter()
                         .map(|value| vec![value.replace('&', " & ")])
                         .collect();
                     environment(if name == "cases" { "cases" } else { "pmatrix" }, rows)
-                }
+                },
                 _ => weavon_data::concat4(name, "(", &(args.join(",")), ")"),
             }
         };
@@ -628,7 +628,7 @@ fn is_operator(name: &str) -> bool {
 }
 
 fn is_operator_with_limits(tex: &str) -> bool {
-    matches!(tex, "\\lim" | "\\liminf" | "\\limsup")
+    weavon_ast::is_name!(tex, "\\lim" | "\\liminf" | "\\limsup")
 }
 
 fn unicode(c: char) -> Option<&'static str> {

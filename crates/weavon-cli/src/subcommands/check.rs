@@ -137,11 +137,15 @@ fn bits(table: &[(&str, u8)], value: &str) -> Option<u8> {
 }
 
 fn parse_checks(value: &str) -> CliResult<u8> {
-    bits(&CHECKS, value).ok_or_else(|| {
-        option_error(format!(
-            "weavon check: unknown --checks value '{value}'. Give a comma list of lint, audit, fonts, pdf and injection."
-        ))
-    }).map_err(Into::into)
+    bits(&CHECKS, value)
+        .ok_or_else(|| {
+            option_error(weavon::ast::join_text!(
+                "weavon check: unknown --checks value '",
+                value,
+                "'. Give a comma list of lint, audit, fonts, pdf and injection."
+            ))
+        })
+        .map_err(Into::into)
 }
 
 #[inline(never)]
@@ -154,7 +158,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut input = None;
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "-f" | "--from" => settings.from = Some(args.value(&name, value)?),
                 "-t" | "--to" => settings.to = Some(args.value(&name, value)?),
                 "--checks" => checks = Some(parse_checks(&args.value(&name, value)?)?),
@@ -165,15 +169,15 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             "weavon check: unknown {name} value '{value}'. The values are human, json and sarif."
                         ))
                     })?;
-                }
+                },
                 "--fail-on" => fail_on = FailOn::parse("check", &args.value(&name, value)?)?,
                 "--sandbox" => {
                     args.flag(&name, value)?;
                     settings.sandbox = true;
-                }
+                },
                 "--data-dir" => {
                     settings.data_dir = Some(args.value(&name, value)?);
-                }
+                },
                 "-V" | "--variable" => {
                     let raw = args.value(&name, value)?;
                     let (k, v) = raw
@@ -183,7 +187,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                     settings
                         .variables
                         .push((k.to_owned(), VarValue::Text(v.to_owned())));
-                }
+                },
                 "-M" | "--metadata" => {
                     let raw = args.value(&name, value)?;
                     let (k, v) = raw
@@ -194,7 +198,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         k.to_owned(),
                         weavon::ast::MetaValue::MetaString(v.into_text()),
                     ));
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
             Arg::Positional(path) => {
@@ -326,7 +330,7 @@ fn pdf_findings(bytes: &[u8]) -> Vec<Diagnostic> {
         for check in report.checks {
             if !check.passed {
                 findings.push(Diagnostic::warning(
-                    format!("W_PDF_CHECK_{}", check.id.to_ascii_uppercase()),
+                    weavon::ast::join_text!("W_PDF_CHECK_", check.id.to_ascii_uppercase()),
                     format!("{} ({}): {}", standard.as_str(), check.id, check.message),
                 ));
             }
@@ -370,7 +374,9 @@ pub(super) fn convert(mut settings: Settings, input: String) -> CliResult<Conver
             })
         })
         .map_err(|error| {
-            Error::ShouldNeverHappen(format!("The check thread: {error}").into_text())
+            Error::ShouldNeverHappen(
+                weavon::ast::join_text!("The check thread: ", error).into_text(),
+            )
         })?;
     thread
         .join()

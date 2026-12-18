@@ -12,6 +12,7 @@ mod write;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{Citation, CitationMode, Inline, Meta, MetaValue, Pandoc, Text};
 use weavon_citeproc::filter::BibFormat;
@@ -191,7 +192,9 @@ impl Locations<'_> {
             return (0, "");
         };
         offset = sources.partition_point(|(start, _)| *start <= offset);
-        offset.checked_sub(1).map_or((0, ""), |i| sources[i])
+        offset
+            .checked_sub(1)
+            .map_or((0, ""), |i| sources.copy_at(i))
     }
 }
 

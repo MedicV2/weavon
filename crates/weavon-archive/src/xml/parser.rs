@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::Arc;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
@@ -152,7 +154,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             Err(i) => {
                 self.dom.charge(SHARED_STR_BYTES.saturating_add(s.len()))?;
                 let arc: Arc<str> = Arc::from(s);
-                self.interned.insert(i, Arc::clone(&arc));
+                self.interned.insert_at(i, Arc::clone(&arc));
                 Ok(arc)
             }
         }
@@ -202,7 +204,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         // The longest HTML entity name has 31 characters before its semicolon.
         if self.options.html_entities
             && name.len() <= 31
-            && let Some(value) = named_entity(&format!("{name};"))
+            && let Some(value) = named_entity(&weavon_ast::join_text!(name, ";"))
         {
             return Ok(Some(value));
         }
@@ -243,7 +245,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 };
                 self.syntax_span(origin.clone().unwrap_or(at..end), error.message())
             })?;
-            let body = &input[event.body];
+            let body = input.at(event.body);
             match event.kind {
                 Kind::Start | Kind::Empty => {
                     self.on_start(body, &span, event.kind == Kind::Empty)?
@@ -302,7 +304,11 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                     {
                         return Err(self.syntax_span(
                             span,
-                            format!("unclosed element <{}>", open.element.name.local),
+                            weavon_ast::join_text!(
+                                "unclosed element <",
+                                open.element.name.local,
+                                ">"
+                            ),
                         ));
                     }
                     return Ok(());
@@ -339,7 +345,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         while let Some(attr) = attributes.read().map_err(|error| {
             self.syntax_span(
                 span.clone(),
-                format!("position {}: malformed attribute", error.at),
+                weavon_ast::join_text!("position ", error.at, ": malformed attribute"),
             )
         })? {
             if let Some(previous) = names.insert(&attr) {
@@ -443,7 +449,10 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             self.pop_element();
             return Ok(());
         }
-        Err(self.syntax_span(span, format!("Unexpected close tag {raw_end}")))
+        Err(self.syntax_span(
+            span,
+            weavon_ast::join_text!("Unexpected close tag ", raw_end),
+        ))
     }
 
     fn pop_element(&mut self) {
@@ -519,7 +528,10 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         }
         if let Some(replacement) = self.entities.get(name).cloned() {
             if self.expanding.iter().any(|k| k.as_str() == name) {
-                return Err(self.syntax_span(span.clone(), format!("recursive entity &{name};")));
+                return Err(self.syntax_span(
+                    span.clone(),
+                    weavon_ast::join_text!("recursive entity &", name, ";"),
+                ));
             }
             self.charge_entity_bytes(replacement.len())?;
             let key = text_from(name);
@@ -563,22 +575,23 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         }
         let mut rest = raw;
         while let Some(amp) = rest.find('&') {
-            out.push_str(&rest[..amp]);
-            let after_amp = &rest[amp + 1..];
+            out.push_str(rest.at(..amp));
+            let after_amp = rest.at(amp + 1..);
             let Some(semi) = after_amp.find(';') else {
                 return Err(
                     self.syntax_span(span.clone(), "unterminated entity reference in attribute")
                 );
             };
-            let name = &after_amp[..semi];
-            rest = &after_amp[semi + 1..];
+            let name = after_amp.at(..semi);
+            rest = after_amp.at(semi + 1..);
             if let Some(resolved) = xml_scan::predefined_or_char_reference(name) {
                 out.push(resolved.map_err(|bad| self.syntax_span(span.clone(), bad.message()))?);
             } else if let Some(replacement) = self.entities.get(name).cloned() {
                 if self.expanding.iter().any(|k| k.as_str() == name) {
-                    return Err(
-                        self.syntax_span(span.clone(), format!("recursive entity &{name};"))
-                    );
+                    return Err(self.syntax_span(
+                        span.clone(),
+                        weavon_ast::join_text!("recursive entity &", name, ";"),
+                    ));
                 }
                 self.charge_entity_bytes(replacement.len())?;
                 if out.len().saturating_add(replacement.len()) > self.limits.max_attr_bytes {
@@ -638,7 +651,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                     if prev.ns.as_ref().is_some_and(|p_ns| p_ns == ns) && prev.local == name.local {
                         return Err(self.syntax_span(
                             span.clone(),
-                            format!("duplicated attribute {}", name.local),
+                            weavon_ast::join_text!("duplicated attribute ", name.local),
                         ));
                     }
                 }
@@ -654,10 +667,10 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                     Ok(_) => {
                         return Err(self.syntax_span(
                             span.clone(),
-                            format!("duplicated attribute {}", name.local),
+                            weavon_ast::join_text!("duplicated attribute ", name.local),
                         ));
                     }
-                    Err(pos) => seen.insert(pos, key),
+                    Err(pos) => seen.insert_at(pos, key),
                 }
             }
         }
@@ -672,8 +685,8 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         span: &Range<usize>,
     ) -> Result<(), XmlError> {
         if let Some(colon) = name.local.find(':') {
-            let prefix = &name.local[..colon];
-            let local = &name.local[colon + 1..];
+            let prefix = name.local.at(..colon);
+            let local = name.local.at(colon + 1..);
             if prefix.is_empty() {
                 return Err(self.syntax_span(span.clone(), "empty namespace prefix"));
             }
@@ -706,7 +719,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             if !self.fragment && ns.is_none() {
                 return Err(self.syntax_span(
                     span.clone(),
-                    format!("undeclared namespace prefix '{prefix}'"),
+                    weavon_ast::join_text!("undeclared namespace prefix '", prefix, "'"),
                 ));
             }
             return Ok((Arc::clone(p), ns.clone()));
@@ -722,7 +735,7 @@ impl<'a, 'pi> Parser<'a, 'pi> {
         if !self.fragment && ns.is_none() {
             return Err(self.syntax_span(
                 span.clone(),
-                format!("undeclared namespace prefix '{prefix}'"),
+                weavon_ast::join_text!("undeclared namespace prefix '", prefix, "'"),
             ));
         }
         self.prefix_cache = Some((Arc::clone(&p), ns.clone(), self.ns_generation));

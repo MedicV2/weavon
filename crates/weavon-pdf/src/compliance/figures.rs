@@ -46,8 +46,10 @@ pub(super) fn scan_stream_untagged_images(
 ) {
     if depth > MAX_XOBJECT_DEPTH {
         state.incomplete.get_or_insert_with(|| {
-            format!(
-                "Form XObject nesting exceeded {MAX_XOBJECT_DEPTH}-level limit during /Figure audit"
+            weavon_ast::join_text!(
+                "Form XObject nesting exceeded ",
+                MAX_XOBJECT_DEPTH,
+                "-level limit during /Figure audit"
             )
         });
         return;
@@ -116,9 +118,11 @@ pub(super) fn scan_stream_untagged_images(
                 let in_artifact = initial_artifact || mc_stack.iter().any(|f| f.is_artifact);
                 let in_figure = initial_figure || mc_stack.iter().any(|f| f.is_figure);
                 if !in_artifact && !in_figure {
-                    state
-                        .untagged
-                        .push(format!("page {} inline image", page_idx + 1));
+                    state.untagged.push(weavon_ast::join_text!(
+                        "page ",
+                        page_idx + 1,
+                        " inline image"
+                    ));
                 }
                 in_inline_dict = true;
             }
@@ -156,8 +160,10 @@ pub(super) fn scan_stream_untagged_images(
                                 if !cyclic && !already_visited {
                                     if state.visited_forms.len() >= MAX_RESOURCE_NODES {
                                         state.incomplete.get_or_insert_with(|| {
-                                            format!(
-                                                "Form XObject traversal exceeded {MAX_RESOURCE_NODES}-node limit during /Figure audit"
+                                            weavon_ast::join_text!(
+                                                "Form XObject traversal exceeded ",
+                                                MAX_RESOURCE_NODES,
+                                                "-node limit during /Figure audit"
                                             )
                                         });
                                     } else {
@@ -352,8 +358,10 @@ pub(super) fn check_figure_alt(
     if truncated {
         return (
             false,
-            format!(
-                "Structure tree exceeded {MAX_STRUCT_NODES}-node limit; /Figure /Alt audit is incomplete."
+            weavon_ast::join_text!(
+                "Structure tree exceeded ",
+                MAX_STRUCT_NODES,
+                "-node limit; /Figure /Alt audit is incomplete."
             ),
         );
     }
@@ -381,7 +389,7 @@ pub(super) fn check_figure_alt(
     if let Some(reason) = scan_state.incomplete {
         return (
             false,
-            format!("{reason}; /Figure /Alt audit is incomplete."),
+            weavon_ast::join_text!(reason, "; /Figure /Alt audit is incomplete."),
         );
     }
 
@@ -397,7 +405,11 @@ pub(super) fn check_figure_alt(
                 "{missing_alt} of {figure_count} /Figure structure element(s) are missing /Alt text, and visible content image(s) lack a /Figure tag: {shown}."
             )
         } else {
-            format!("Visible content image(s) lack a /Figure structure tag and /Alt text: {shown}.")
+            weavon_ast::join_text!(
+                "Visible content image(s) lack a /Figure structure tag and /Alt text: ",
+                shown,
+                "."
+            )
         };
         return (false, detail);
     }
@@ -408,16 +420,21 @@ pub(super) fn check_figure_alt(
         } else {
             (
                 true,
-                format!(
-                    "All {figure_count} /Figure structure element(s) have non-empty /Alt text."
+                weavon_ast::join_text!(
+                    "All ",
+                    figure_count,
+                    " /Figure structure element(s) have non-empty /Alt text."
                 ),
             )
         }
     } else {
         (
             false,
-            format!(
-                "{missing_alt} of {figure_count} /Figure structure element(s) are missing non-empty /Alt text."
+            weavon_ast::join_text!(
+                missing_alt,
+                " of ",
+                figure_count,
+                " /Figure structure element(s) are missing non-empty /Alt text."
             ),
         )
     }

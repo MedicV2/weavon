@@ -1,5 +1,6 @@
 //! Options and block preparation for HTML slide decks.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Inline};
 use weavon_core::shared::sections::prepare_slides;
 use weavon_core::{Context, FormatId, Result};
@@ -128,25 +129,29 @@ pub(crate) fn dzslides_core(context: &mut Context) -> Result<String> {
         .collect();
     let override_path = dirs
         .into_iter()
-        .map(|dir| format!("{dir}/{PATH}"))
+        .map(|dir| weavon_ast::join_text!(dir, "/", PATH))
         .find(|path| context.host().file_exists(path));
     let suffix = |asset: &str| {
         asset
             .find(MARKER)
-            .map_or_else(String::new, |start| asset[start..].to_owned())
+            .map_or_else(String::new, |start| asset.at(start..).to_owned())
     };
     if let Some(path) = override_path {
         let max_bytes = usize::try_from(context.limits.max_resource_size).unwrap_or(usize::MAX);
         let bytes = context.read_file_limited(&path, max_bytes)?;
-        let asset = std::str::from_utf8(&bytes)
-            .map_err(|_| weavon_core::Error::App(format!("Invalid UTF-8 in {path}.").into()))?;
+        let asset = std::str::from_utf8(&bytes).map_err(|_| {
+            weavon_core::Error::App(weavon_ast::join_text!("Invalid UTF-8 in ", path, ".").into())
+        })?;
         return Ok(suffix(asset));
     }
     let bytes = weavon_data::data_file(PATH).ok_or_else(|| {
-        weavon_core::Error::App(format!("Missing embedded data file {PATH}.").into())
+        weavon_core::Error::App(
+            weavon_ast::join_text!("Missing embedded data file ", PATH, ".").into(),
+        )
     })?;
-    let asset = std::str::from_utf8(bytes)
-        .map_err(|_| weavon_core::Error::App(format!("Invalid UTF-8 in {PATH}.").into()))?;
+    let asset = std::str::from_utf8(bytes).map_err(|_| {
+        weavon_core::Error::App(weavon_ast::join_text!("Invalid UTF-8 in ", PATH, ".").into())
+    })?;
     Ok(suffix(asset))
 }
 

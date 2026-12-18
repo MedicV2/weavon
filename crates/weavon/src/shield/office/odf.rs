@@ -190,7 +190,7 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
             ..TextStyle::default()
         };
         for child in root.elements().filter(|child| {
-            matches!(
+            weavon_ast::is_name!(
                 child.name.local.as_str(),
                 "body" | "master-styles" | "scripts"
             )
@@ -228,8 +228,8 @@ impl Walker<'_, '_> {
             .map_or(TextStyle::default(), |name| self.styles.resolve(Some(name)));
         let style = own.over(style);
         let local = element.name.local.as_str();
-        match local {
-            "automatic-styles" | "styles" | "font-face-decls" | "forms" => {}
+        weavon_ast::match_name! { local,
+            "automatic-styles" | "styles" | "font-face-decls" | "forms" => {},
             "scripts" | "event-listeners" => {
                 if element.elements().any(|child| {
                     !child.all_text().trim().is_empty()
@@ -244,25 +244,25 @@ impl Walker<'_, '_> {
                         "The document holds a script or an event macro, which can run code when a program opens it.".to_owned(),
                     );
                 }
-            }
+            },
             "annotation" | "tracked-changes" => {
                 let text = paragraph_text(element);
                 self.check(rules::OFFICE_COMMENT, &text);
-            }
+            },
             "title" | "desc" => self.check(rules::OFFICE_ATTR, &element.all_text()),
             "hidden-text" | "hidden-paragraph" => {
                 if let Some(text) = element.attr_local("string-value") {
                     self.check(rules::OFFICE_HIDDEN, text);
                 }
                 self.walk(element, style, Channel::Hidden);
-            }
+            },
             "s" => {
                 let count = element
                     .attr_local("c")
                     .and_then(|count| count.parse().ok())
                     .unwrap_or(1usize);
                 self.push(style, channel, &" ".repeat(count.min(64)));
-            }
+            },
             "tab" => self.push(style, channel, "\t"),
             "line-break" => self.push(style, channel, "\n"),
             _ => {
@@ -272,7 +272,7 @@ impl Walker<'_, '_> {
                         .is_some_and(|display| display == "none")
                     || element
                         .attr_local("visibility")
-                        .is_some_and(|value| matches!(value, "collapse" | "filter" | "hidden"));
+                        .is_some_and(|value| weavon_ast::is_name!(value, "collapse" | "filter" | "hidden"));
                 let channel = if hidden_section {
                     Channel::HiddenPart
                 } else {

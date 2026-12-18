@@ -74,9 +74,10 @@ impl<'a> Sink<'a> {
             self.push_incomplete(
                 site,
                 stage.name(),
-                format!(
-                    "The scan runs without its {} stage, so it did not read the parts that need that stage.",
-                    stage.name()
+                weavon_ast::join_text!(
+                    "The scan runs without its ",
+                    stage.name(),
+                    " stage, so it did not read the parts that need that stage."
                 ),
             );
         }
@@ -146,9 +147,12 @@ impl<'a> Sink<'a> {
             self.findings.push(rules::incomplete(
                 &Site::default(),
                 String::new(),
-                format!(
-                    "The scan found more than {} findings and kept only the first {}.",
-                    self.options.max_findings, self.options.max_findings
+                weavon_ast::join_text!(
+                    "The scan found more than ",
+                    self.options.max_findings,
+                    " findings and kept only the first ",
+                    self.options.max_findings,
+                    "."
                 ),
             ));
             return None;

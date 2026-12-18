@@ -8,6 +8,7 @@
 //! [`Context::set_track_source_spans`](crate::Context::set_track_source_spans).
 
 use std::fmt;
+use weavon_ast::slicing::SliceExt as _;
 
 pub use weavon_ast::source::{
     LineCol, LineIndex, NodeKind, NodePath, RecorderMark, SourceSpan, SpanRecorder,
@@ -248,7 +249,7 @@ impl SourceMap {
             .segments
             .partition_point(|segment| segment.start <= offset)
             .checked_sub(1)?;
-        let segment = self.segments[index];
+        let segment = self.segments.copy_at(index);
         let local = (offset - segment.start).min(segment.len);
         Some((segment.file, local))
     }

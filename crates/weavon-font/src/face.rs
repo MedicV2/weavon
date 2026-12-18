@@ -8,6 +8,7 @@ mod names;
 
 use std::borrow::Cow;
 use std::fmt;
+use weavon_ast::slicing::SliceExt as _;
 
 pub use cff_tables::CidSystemInfo;
 pub(crate) use cff_tables::cff_is_cid_keyed;
@@ -61,7 +62,7 @@ impl CoverageSummary {
             let first_page = (start >> 8) as usize;
             let last_page = (end.min(0xFFFF) >> 8) as usize;
             for page in first_page..=last_page {
-                self.bmp_pages[page / 64] |= 1u64 << (page % 64);
+                *self.bmp_pages.at_mut(page / 64) |= 1u64 << (page % 64);
             }
         }
         if end >= 0x10000 {

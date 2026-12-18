@@ -1,6 +1,7 @@
 //! Small helpers that the native engines share.
 
 use std::io;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{Block, Inline, MetaValue};
 use weavon_core::{Host, PathKind};
@@ -315,7 +316,7 @@ fn windows_prefix(path: &str) -> Option<(String, &str, char)> {
             && matches!(bytes[2], b'\\' | b'/')
         {
             let prefix = format!(r"\\?\{}:\", char::from(bytes[0]));
-            return Some((prefix, &rest[3..], '\\'));
+            return Some((prefix, rest.at(3..), '\\'));
         }
     }
     let bytes = path.as_bytes();
@@ -324,8 +325,8 @@ fn windows_prefix(path: &str) -> Option<(String, &str, char)> {
         && bytes[1] == b':'
         && matches!(bytes[2], b'\\' | b'/')
     {
-        let prefix = format!("{}:/", char::from(bytes[0]));
-        return Some((prefix, &path[3..], '/'));
+        let prefix = weavon_ast::join_text!(char::from(bytes[0]), ":/");
+        return Some((prefix, path.at(3..), '/'));
     }
     None
 }
@@ -405,10 +406,10 @@ pub(crate) fn parent_dir(path: &str) -> String {
         Some(0) => "/".to_owned(),
         Some(index) => {
             let bytes = path.as_bytes();
-            if index == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-                path[..=index].to_owned()
+            if index == 2 && bytes.at(0).is_ascii_alphabetic() && bytes.copy_at(1) == b':' {
+                path.at(..=index).to_owned()
             } else {
-                path[..index].to_owned()
+                path.at(..index).to_owned()
             }
         }
         None => String::new(),
@@ -484,7 +485,7 @@ pub(crate) fn has_scheme(url: &str) -> bool {
     let Some(colon) = url.find(':') else {
         return false;
     };
-    let scheme = &url[..colon];
+    let scheme = url.at(..colon);
     scheme.len() > 1
         && scheme
             .chars()

@@ -94,12 +94,12 @@ pub(super) fn extract_html_metadata(html: &str) -> ExtractedMetadata {
     let bytes = html.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        let Some(rel) = html[i..].find('<') else {
+        let Some(rel) = html.at(i..).find('<') else {
             break;
         };
         let start = i + rel;
-        if html[start..].starts_with("<!--") {
-            i = match html[start + 4..].find("-->") {
+        if html.at(start..).starts_with("<!--") {
+            i = match html.at(start + 4..).find("-->") {
                 Some(end) => start + 4 + end + 3,
                 None => bytes.len(),
             };
@@ -107,11 +107,11 @@ pub(super) fn extract_html_metadata(html: &str) -> ExtractedMetadata {
         }
         let after_lt = start + 1;
         let name_end = scan_tag_name(bytes, after_lt);
-        let tag_name = &html[after_lt..name_end];
+        let tag_name = html.at(after_lt..name_end);
         let Some(tag_close) = find_tag_end(bytes, name_end) else {
             break;
         };
-        let attrs_text = &html[name_end..tag_close];
+        let attrs_text = html.at(name_end..tag_close);
         if tag_name.eq_ignore_ascii_case("meta") {
             parse_meta_tag(attrs_text, &mut out);
             i = tag_close + 1;
@@ -119,7 +119,7 @@ pub(super) fn extract_html_metadata(html: &str) -> ExtractedMetadata {
             let content_start = tag_close + 1;
             let content_end = find_close_script(html, content_start).unwrap_or(bytes.len());
             if is_json_ld_script(attrs_text) {
-                parse_json_ld(&html[content_start..content_end], &mut out);
+                parse_json_ld(html.at(content_start..content_end), &mut out);
             }
             i = content_end;
         } else {
@@ -158,7 +158,7 @@ fn find_close_script(html: &str, start: usize) -> Option<usize> {
     let bytes = html.as_bytes();
     let mut pos = start;
     while pos < bytes.len() {
-        let rel = html[pos..].find("</")?;
+        let rel = html.at(pos..).find("</")?;
         let candidate = pos + rel;
         let tail = bytes.get(candidate + 2..)?;
         if tail
@@ -194,7 +194,7 @@ fn parse_attributes(text: &str) -> Vec<(String, String)> {
         if i == name_start {
             break;
         }
-        let name = text[name_start..i].to_ascii_lowercase();
+        let name = text.at(name_start..i).to_ascii_lowercase();
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
@@ -213,7 +213,7 @@ fn parse_attributes(text: &str) -> Vec<(String, String)> {
             while i < bytes.len() && bytes[i] != quote {
                 i += 1;
             }
-            let val = &text[val_start..i];
+            let val = text.at(val_start..i);
             if i < bytes.len() {
                 i += 1;
             }
@@ -223,7 +223,7 @@ fn parse_attributes(text: &str) -> Vec<(String, String)> {
             while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
                 i += 1;
             }
-            &text[val_start..i]
+            text.at(val_start..i)
         };
         attrs.push((name, decode_html_entities(raw_value)));
     }
@@ -302,28 +302,28 @@ fn extract_json_ld_value(
             let mut headline = None;
             let mut name = None;
             for (key, item) in value.entries() {
-                match key {
+                weavon::ast::match_name! { key,
                     "@graph" => extract_json_ld_value(item, out, depth + 1),
                     "headline" => {
                         if let Some(text) = item.as_str() {
                             set_if_empty(&mut headline, text.to_owned());
                         }
-                    }
+                    },
                     "name" => {
                         if let Some(text) = item.as_str() {
                             set_if_empty(&mut name, text.to_owned());
                         }
-                    }
+                    },
                     "description" => {
                         if let Some(text) = item.as_str() {
                             set_if_empty(&mut out.ld_description, text.to_owned());
                         }
-                    }
+                    },
                     "datePublished" => {
                         if let Some(text) = item.as_str() {
                             set_if_empty(&mut out.ld_date, text.to_owned());
                         }
-                    }
+                    },
                     "author" => extract_json_ld_authors(item, &mut out.ld_authors, 0),
                     _ => {}
                 }
@@ -372,15 +372,15 @@ fn decode_html_entities(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut rest = input;
     while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after_amp = &rest[amp + 1..];
+        out.push_str(rest.at(..amp));
+        let after_amp = rest.at(amp + 1..);
         let Some(semi) = after_amp.find(';').filter(|&idx| idx <= 12) else {
             out.push('&');
             rest = after_amp;
             continue;
         };
-        let entity = &after_amp[..semi];
-        let decoded = match entity {
+        let entity = after_amp.at(..semi);
+        let decoded = weavon::ast::match_name! { entity,
             "amp" => Some('&'),
             "lt" => Some('<'),
             "gt" => Some('>'),
@@ -399,7 +399,7 @@ fn decode_html_entities(input: &str) -> String {
         };
         if let Some(ch) = decoded {
             out.push(ch);
-            rest = &after_amp[semi + 1..];
+            rest = after_amp.at(semi + 1..);
         } else {
             out.push('&');
             rest = after_amp;

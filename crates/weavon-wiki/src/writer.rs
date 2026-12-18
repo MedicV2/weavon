@@ -1,9 +1,13 @@
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::EditExt as _;
+
 mod doku_lists;
 mod inlines;
 mod lists;
 mod tables;
 
 use std::cell::RefCell;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Attr, Block, Inline, Pandoc, Text};
@@ -51,9 +55,9 @@ pub(crate) fn write(
             &doc.meta,
             &options.variables,
             limit,
-            &mut |blocks| (writer.borrow_mut().blocks(blocks, 0).map(literal)).map_err(Into::into),
+            &mut |blocks| (writer.write_ref().blocks(blocks, 0).map(literal)).map_err(Into::into),
             &mut |inlines| {
-                (writer.borrow_mut().inlines(inlines, 0).map(literal)).map_err(Into::into)
+                (writer.write_ref().inlines(inlines, 0).map(literal)).map_err(Into::into)
             },
         )?)
     } else {
@@ -106,13 +110,13 @@ pub(crate) fn write(
                 body.pop();
             }
         } else if doku_code_list {
-            body.truncate(body.trim_end_matches('\n').len());
+            body.truncate_at(body.trim_end_matches('\n').len());
             body.push_str("\n\n");
         } else if body.ends_with("\n\n") {
             body.pop();
         }
     } else {
-        body.truncate(body.trim_end_matches('\n').len());
+        body.truncate_at(body.trim_end_matches('\n').len());
         if !body.is_empty() && ending != BlockEnd::NoLine {
             body.push('\n');
             if ending == BlockEnd::TwoLines
@@ -319,7 +323,7 @@ impl Writer<'_> {
                     };
                     // A MediaWiki `<br />` ends its line already.
                     let end = if self.wiki == Wiki::Media && body.ends_with('\n') {
-                        &end[1..]
+                        end.at(1..)
                     } else {
                         end
                     };

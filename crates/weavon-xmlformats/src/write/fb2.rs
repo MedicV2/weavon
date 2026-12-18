@@ -1,4 +1,5 @@
 use weavon_archive::media::{base64_encode, decode_data_uri, mime_from_extension};
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Block, ListAttributes, MetaValue, Pandoc, Target};
 use weavon_core::{LogMessage, Result, shared::stringify_meta};
 use weavon_layout::{Doc, hcat, literal};
@@ -286,7 +287,7 @@ impl Write<'_> {
                 };
                 result.push(rendered);
             }
-            marker_path.truncate(parent_len);
+            marker_path.truncate_at(parent_len);
             if loose && matches!(blocks.last(), Some(Block::Para(_))) {
                 result.push(empty_tag("empty-line", ""));
             }

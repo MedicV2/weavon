@@ -187,7 +187,7 @@ impl<'a> Reader<'a> {
         let command: String = self.control()?.into_iter().collect();
         let operator = command == "DeclareMathOperator";
         if !operator
-            && !matches!(
+            && !weavon_ast::is_name!(
                 command.as_str(),
                 "newcommand" | "renewcommand" | "providecommand"
             )

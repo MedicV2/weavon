@@ -152,7 +152,7 @@ impl<'a> Evaluator<'a, '_> {
         for key in ["width", "height"] {
             if let Some(Value::Number(size, unit)) = setting(element, defaults, key) {
                 let value = if unit == "%" {
-                    format!("{size}%")
+                    weavon_ast::join_text!(size, "%")
                 } else {
                     format!("{size:?}{unit}")
                 };

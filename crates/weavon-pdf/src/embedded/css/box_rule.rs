@@ -49,7 +49,7 @@ pub(in super::super) enum VerticalAlign {
 impl VerticalAlign {
     pub(in super::super) fn parse(value: &str) -> Option<Self> {
         let value = value.trim().to_ascii_lowercase();
-        match value.as_str() {
+        weavon_ast::match_name! { value.as_str(),
             "baseline" => Some(VerticalAlign::Baseline),
             "middle" => Some(VerticalAlign::Middle),
             "top" => Some(VerticalAlign::Top),

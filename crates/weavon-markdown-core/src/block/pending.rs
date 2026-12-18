@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 /// The format name of a placeholder inline that indexes `Parser::pending_inlines`.
@@ -12,7 +13,7 @@ pub fn encode_placeholder_index(mut idx: usize) -> Text {
     let mut start = buf.len();
     loop {
         start -= 1;
-        buf[start] = b'0' + (idx % 10) as u8;
+        *buf.at_mut(start) = b'0' + (idx % 10) as u8;
         idx /= 10;
         if idx == 0 {
             break;

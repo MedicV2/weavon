@@ -1,6 +1,7 @@
 //! Matches the custom terms and glob patterns of the redaction options.
 
 use std::collections::VecDeque;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::IntoText;
 
 use crate::shared::{nfc, nfc_with_spans};
@@ -53,7 +54,7 @@ impl Terms {
                         let next = trie.nodes.len();
                         trie.nodes.push(State::default());
                         if let Some(st) = trie.nodes.get_mut(node) {
-                            st.edges.insert(i, (byte, next));
+                            st.edges.insert_at(i, (byte, next));
                         }
                         next
                     }

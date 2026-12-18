@@ -5,6 +5,7 @@ use super::markup::{
     extract_xml_comments, unescape_markdown_punctuation, unwrap_cdata_markers, walk_xml_elements,
 };
 use super::*;
+use weavon::ast::slicing::SliceExt as _;
 
 /// Structured result of an independent post-write redaction verification pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -123,10 +124,18 @@ fn verify_pdf(
         });
     }
     for (page, text) in &surface.page_texts {
-        verifier.scan_text(&format!("pdf:page-{page}:text"), text, leaks);
+        verifier.scan_text(
+            &weavon::ast::join_text!("pdf:page-", page, ":text"),
+            text,
+            leaks,
+        );
     }
     for (page, stream) in &surface.raw_stream_texts {
-        verifier.scan_text(&format!("pdf:page-{page}:stream"), stream, leaks);
+        verifier.scan_text(
+            &weavon::ast::join_text!("pdf:page-", page, ":stream"),
+            stream,
+            leaks,
+        );
     }
     for (loc, val) in &surface.actual_texts {
         verifier.scan_text(loc, val, leaks);
@@ -141,14 +150,16 @@ fn verify_pdf(
         let loc = weavon_data::concat2("pdf:info:/", key);
         verifier.scan_metadata_text(&loc, val, leaks);
         if verifier.scrubs_metadata()
-            && matches!(key.as_str(), "Title" | "Author" | "Subject" | "Keywords")
+            && weavon::ast::is_name!(key.as_str(), "Title" | "Author" | "Subject" | "Keywords")
             && !val.trim().is_empty()
         {
             leaks.push(RedactionLeak {
                 location: loc,
                 category: "PDF_METADATA".to_owned(),
-                detail: format!(
-                    "PDF /Info /{key} must be empty when metadata scrubbing is enabled."
+                detail: weavon::ast::join_text!(
+                    "PDF /Info /",
+                    key,
+                    " must be empty when metadata scrubbing is enabled."
                 ),
             });
         }
@@ -336,7 +347,10 @@ fn verify_zip_container(
                     leaks.push(RedactionLeak {
                         location: loc.clone(),
                         category: "AUDIT_INCOMPLETE".to_owned(),
-                        detail: format!("XML part failed bounded parse during verification: {err}"),
+                        detail: weavon::ast::join_text!(
+                            "XML part failed bounded parse during verification: ",
+                            err
+                        ),
                     });
                     let fallback = extract_markup_text_and_attrs(&text);
                     scan_surface(verifier, &loc, &fallback, leaks);
@@ -376,9 +390,10 @@ fn docx_part_leaks(
             leaks.push(RedactionLeak {
                 location: loc.to_owned(),
                 category: "DOCX_REVISION".to_owned(),
-                detail: format!(
-                    "Revision element <{}> survived in DOCX XML.",
-                    elem.name.local
+                detail: weavon::ast::join_text!(
+                    "Revision element <",
+                    elem.name.local,
+                    "> survived in DOCX XML."
                 ),
             });
         }
@@ -388,9 +403,10 @@ fn docx_part_leaks(
             leaks.push(RedactionLeak {
                 location: loc.to_owned(),
                 category: "DOCX_COMMENT".to_owned(),
-                detail: format!(
-                    "Word comment element <{}> survived in DOCX XML.",
-                    elem.name.local
+                detail: weavon::ast::join_text!(
+                    "Word comment element <",
+                    elem.name.local,
+                    "> survived in DOCX XML."
                 ),
             });
         }
@@ -409,9 +425,10 @@ fn docx_part_leaks(
                 leaks.push(RedactionLeak {
                     location: weavon_data::concat3(loc, ":", &(elem.name.local)),
                     category: "DOCX_METADATA".to_owned(),
-                    detail: format!(
-                        "Non-empty <{}> survived in docProps/core.xml.",
-                        elem.name.local
+                    detail: weavon::ast::join_text!(
+                        "Non-empty <",
+                        elem.name.local,
+                        "> survived in docProps/core.xml."
                     ),
                 });
             }
@@ -425,9 +442,10 @@ fn docx_part_leaks(
             leaks.push(RedactionLeak {
                 location: weavon_data::concat3(loc, ":", &(elem.name.local)),
                 category: "DOCX_METADATA".to_owned(),
-                detail: format!(
-                    "Non-empty <{}> survived in docProps/app.xml.",
-                    elem.name.local
+                detail: weavon::ast::join_text!(
+                    "Non-empty <",
+                    elem.name.local,
+                    "> survived in docProps/app.xml."
                 ),
             });
         }
@@ -499,18 +517,18 @@ fn verify_text_output(
     checks.push(weavon_data::concat2(format, ".embedded_data_uris"));
     let mut cursor = 0usize;
     let mut uri_idx = 0usize;
-    while let Some(rel) = text[cursor..].find("data:image/") {
+    while let Some(rel) = text.at(cursor..).find("data:image/") {
         let start = cursor + rel;
-        let tail = &text[start..];
+        let tail = text.at(start..);
         let end_rel = tail
             .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | ')' | '>' | '<'))
             .unwrap_or(tail.len());
-        let uri = &tail[..end_rel];
+        let uri = tail.at(..end_rel);
         uri_idx += 1;
         if let Some((_, img_bytes)) = decode_data_uri(uri, 32 << 20) {
             for finding in image_metadata_leaks(&img_bytes) {
                 leaks.push(RedactionLeak {
-                    location: format!("{format}:data-uri-{uri_idx}"),
+                    location: weavon::ast::join_text!(format, ":data-uri-", uri_idx),
                     category: "IMAGE_METADATA".to_owned(),
                     detail: finding,
                 });

@@ -131,7 +131,7 @@ fn too_large(what: &str, limit: u64, max_input: u64) -> String {
             max_input / MIB
         )
     } else {
-        format!("the {what} is larger than {limit} bytes")
+        weavon_ast::join_text!("the ", what, " is larger than ", limit, " bytes")
     }
 }
 
@@ -404,7 +404,7 @@ fn session(
     let init = serde_json::json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": version}});
     let input: String = std::iter::once(&init)
         .chain(requests)
-        .map(|message| format!("{message}\n"))
+        .map(|message| weavon_ast::join_text!(message, "\n"))
         .collect();
     let mut out = Vec::new();
     serve_stream(server, &mut input.as_bytes(), &mut out).unwrap();

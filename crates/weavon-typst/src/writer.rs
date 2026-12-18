@@ -1,3 +1,5 @@
+use weavon_ast::slicing::CellExt as _;
+
 mod div;
 mod escape;
 mod highlight;
@@ -40,7 +42,7 @@ pub(super) fn write(
     let Some(template) = &options.template else {
         let mut stream = Stream::new(width);
         let last = writer
-            .borrow_mut()
+            .write_ref()
             .block_layout_into(&doc.blocks, depth, &mut stream)?;
         let mut text = stream.finish();
         if last.is_some_and(fragment_has_line) && !text.is_empty() && !text.ends_with('\n') {
@@ -73,13 +75,13 @@ pub(super) fn write(
         }
         return Ok(text);
     };
-    let (body, _) = writer.borrow_mut().block_layout(&doc.blocks, depth)?;
+    let (body, _) = writer.write_ref().block_layout(&doc.blocks, depth)?;
     let mut vars = meta_to_context(
         &doc.meta,
         &options.variables,
         depth,
-        &mut |blocks| (writer.borrow_mut().blocks(blocks, depth)).map_err(Into::into),
-        &mut |inlines| (writer.borrow_mut().inlines(inlines, depth)).map_err(Into::into),
+        &mut |blocks| (writer.write_ref().blocks(blocks, depth)).map_err(Into::into),
+        &mut |inlines| (writer.write_ref().inlines(inlines, depth)).map_err(Into::into),
     )?;
     let writer = writer.into_inner();
     let lang = match vars.get("lang") {

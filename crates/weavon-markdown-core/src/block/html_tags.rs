@@ -3,6 +3,7 @@
 //! `weavon-markdown`.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 /// Block-level HTML tag names, grouped by role.
@@ -216,12 +217,12 @@ fn html_tag_name_inner(s: &str) -> Option<(Text, bool)> {
                 .map(char::len_utf8)
                 .sum::<usize>()
     };
-    if len == 0 || bytes[len - 1] == b':' {
+    if len == 0 || bytes.copy_at(len - 1) == b':' {
         return None;
     }
     match bytes.get(len) {
         None | Some(b' ' | b'>' | b'/' | b'\n') => {
-            let raw = &t[..len];
+            let raw = t.at(..len);
             let lower = if raw.bytes().all(|b| !b.is_ascii_uppercase()) {
                 text_from(raw)
             } else {
@@ -266,7 +267,7 @@ fn ascii_tag_name_lower<'a>(s: &str, buf: &'a mut [u8; 24]) -> Option<(&'a str, 
             break;
         }
     }
-    if buf[len - 1] == b':' {
+    if buf.copy_at(len - 1) == b':' {
         return None;
     }
     match bytes.get(i) {

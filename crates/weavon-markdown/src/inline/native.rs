@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::native::{Embed, critic_span, is_tag_char, is_tag_name, tag_span};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 impl ColdInl<'_, '_, '_> {
@@ -132,7 +133,8 @@ impl ColdInl<'_, '_, '_> {
         loop {
             let candidate = self.find_pattern_in_buffer(mark, k)?;
             let bytes = self.s.bytes();
-            let Some(rel) = bytes[k..candidate]
+            let Some(rel) = bytes
+                .at(k..candidate)
                 .iter()
                 .position(|&b| b == b'\\' || b == b'`')
             else {
@@ -140,7 +142,7 @@ impl ColdInl<'_, '_, '_> {
             };
             crate::step(rel + 1);
             let at = k + rel;
-            if bytes[at] == b'\\' {
+            if bytes.copy_at(at) == b'\\' {
                 k = self.s.next_pos(at + 1);
                 continue;
             }

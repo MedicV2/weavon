@@ -15,7 +15,7 @@ pub(super) fn is_definition_term(label: &str) -> bool {
     if trimmed.is_empty() {
         return false;
     }
-    if matches!(
+    if weavon_ast::is_name!(
         trimmed,
         "-" | "--"
             | "*"

@@ -170,12 +170,12 @@ impl ParaProps {
         let mut p = Self::default();
         for child in ppr.elements().filter(|c| ns.in_w(*c)) {
             let w = |name: &str| child.attr_w(ns.w_uri, name);
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "spacing" => {
                     p.space_before = space(w("before"), w("beforeLines"), w("beforeAutospacing"));
                     p.space_after = space(w("after"), w("afterLines"), w("afterAutospacing"));
                     p.line = w("line").and_then(|line| line_spacing(line, w("lineRule")));
-                }
+                },
                 "ind" => {
                     p.start = indent(w("start").or(w("left")), w("startChars").or(w("leftChars")));
                     p.end = indent(w("end").or(w("right")), w("endChars").or(w("rightChars")));
@@ -184,14 +184,14 @@ impl ParaProps {
                         Some(n) => Some(signed_indent(n)),
                         None => indent(w("firstLine"), w("firstLineChars")),
                     };
-                }
+                },
                 "jc" => p.align = w("val").map(align),
                 "pBdr" => p.borders = table::sides(ns, child),
                 "numPr" => {
                     let val = |name| decimal(ns.w_attr_val(ns.w_child(child, name)?));
                     p.num = val("numId");
                     p.level = val("ilvl").and_then(|level| level.try_into().ok());
-                }
+                },
                 "shd" => p.shading = Some(table::shading(ns, child)),
                 "contextualSpacing" => p.contextual_spacing = Some(on(ns, child)),
                 "bidi" => p.rtl = Some(on(ns, child)),
@@ -203,7 +203,7 @@ impl ParaProps {
                     p.outline_level = w("val")
                         .and_then(|v| v.trim().parse::<u8>().ok())
                         .map(OutlineLevel::new);
-                }
+                },
                 _ => {}
             }
         }
@@ -253,7 +253,7 @@ impl RunProps {
         let mut r = Self::default();
         for child in rpr.elements().filter(|c| ns.in_w(*c)) {
             let val = child.attr_w(ns.w_uri, "val");
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "sz" => r.size = val.and_then(half_points),
                 "szCs" => r.size_cs = val.and_then(half_points),
                 "color" => r.color = val.and_then(color),
@@ -267,12 +267,12 @@ impl RunProps {
                     } else {
                         Strike::None
                     });
-                }
+                },
                 "dstrike" => {
                     if on(ns, child) {
                         r.strike = Some(Strike::Double);
                     }
-                }
+                },
                 "u" => r.underline = Some(val.and_then(underline)),
                 "vertAlign" => {
                     r.baseline = Some(match val {
@@ -280,13 +280,13 @@ impl RunProps {
                         Some("subscript") => Baseline::Sub,
                         _ => Baseline::Normal,
                     });
-                }
+                },
                 "vanish" => r.hidden = Some(on(ns, child)),
                 "rFonts" => {
                     let w = |name: &str| child.attr_w(ns.w_uri, name);
                     r.font = font_ref(w("asciiTheme"), w("ascii"))
                         .or_else(|| font_ref(w("hAnsiTheme"), w("hAnsi")));
-                }
+                },
                 _ => {}
             }
         }
@@ -345,7 +345,7 @@ impl StyleTable {
                 .and_then(|b| b.attr_w(ns.w_uri, "val"))
                 .map(str::to_owned);
             let default = style.attr_w(ns.w_uri, "default").is_some_and(truthy);
-            let def = match kind {
+            let def = weavon_ast::match_name! { kind,
                 "table" => {
                     if default && table.default_table.is_none() {
                         table.default_table = Some(id.to_owned());
@@ -360,7 +360,7 @@ impl StyleTable {
                                 .unwrap_or_default(),
                         ),
                     }
-                }
+                },
                 "paragraph" | "character" => {
                     if kind == "paragraph" && default && table.default_para.is_none() {
                         table.default_para = Some(id.to_owned());
@@ -377,7 +377,7 @@ impl StyleTable {
                             .unwrap_or_default(),
                         table: None,
                     }
-                }
+                },
                 _ => continue,
             };
             table.styles.entry(id.to_owned()).or_insert(def);
@@ -469,7 +469,7 @@ impl SectionProps {
         let mut footers = Vec::new();
         for child in sect.elements().filter(|c| ns.in_w(*c)) {
             let w = |name: &str| child.attr_w(ns.w_uri, name);
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "pgSz" => {
                     if let Some(width) = w("w").and_then(positive) {
                         size.width = width;
@@ -480,7 +480,7 @@ impl SectionProps {
                     if w("orient") == Some("landscape") {
                         orientation = Orientation::Landscape;
                     }
-                }
+                },
                 "pgMar" => {
                     let signed = |v: Option<&str>| v.and_then(twips).map(signed_length);
                     let unsigned = |v: Option<&str>| v.and_then(twips).map(length);
@@ -505,7 +505,7 @@ impl SectionProps {
                     if let Some(v) = unsigned(w("gutter")) {
                         margins.gutter = v;
                     }
-                }
+                },
                 "cols" => section.columns = columns(ns, child),
                 "type" => {
                     section.start = match w("val") {
@@ -515,14 +515,14 @@ impl SectionProps {
                         Some("nextColumn") => SectionStart::NextColumn,
                         _ => SectionStart::NextPage,
                     };
-                }
+                },
                 "titlePg" => section.title_page = on(ns, child),
                 "pgNumType" => {
                     let mut numbering = PageNumbering::default();
                     numbering.start = w("start").and_then(|v| v.trim().parse().ok());
                     numbering.format = w("fmt").map(Into::into);
                     section.numbering = numbering;
-                }
+                },
                 "vAlign" => {
                     section.vertical_align = match w("val") {
                         Some("center") => VerticalAlign::Center,
@@ -530,7 +530,7 @@ impl SectionProps {
                         Some("bottom") => VerticalAlign::Bottom,
                         _ => VerticalAlign::Top,
                     };
-                }
+                },
                 "headerReference" | "footerReference" => {
                     let kind = match w("type") {
                         Some("first") => HeaderKind::First,
@@ -548,7 +548,7 @@ impl SectionProps {
                         };
                         list.push((kind, rid.to_owned()));
                     }
-                }
+                },
                 _ => {}
             }
         }
@@ -607,7 +607,7 @@ pub(super) fn on(ns: &DocxNs, el: ElemRef<'_>) -> bool {
 }
 
 fn truthy(value: &str) -> bool {
-    !matches!(value.trim(), "0" | "false" | "off" | "none")
+    !weavon_ast::is_name!(value.trim(), "0" | "false" | "off" | "none")
 }
 
 pub(super) fn twips(value: &str) -> Option<i64> {
@@ -617,7 +617,7 @@ pub(super) fn twips(value: &str) -> Option<i64> {
         .unwrap_or(value.len());
     let (number, unit) = value.split_at(split);
     let number: f64 = number.trim().parse().ok()?;
-    let per_unit = match unit {
+    let per_unit = weavon_ast::match_name! { unit,
         "" => 1.0,
         "pt" => 20.0,
         "in" => 1440.0,
@@ -697,12 +697,12 @@ fn signed_indent(twips: i64) -> Indent {
 }
 
 fn align(value: &str) -> Align {
-    match value {
+    weavon_ast::match_name! { value,
         "center" => Align::Center,
         "right" | "end" => Align::End,
         "both" | "justify" | "lowKashida" | "mediumKashida" | "highKashida" | "thaiDistribute" => {
             Align::Both
-        }
+        },
         "distribute" => Align::Distribute,
         _ => Align::Start,
     }

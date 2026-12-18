@@ -479,8 +479,8 @@ fn text_list(cx: &Cx, value: &Value) -> Peek<Vec<Text>> {
 fn json_text(value: &Value) -> Peek<String> {
     match value {
         Value::String(text) => Ok((text.text()).into_string()),
-        other => Err(PeekError::throw(format!(
-            "failed to decode: parsing Text failed, expected String, but encountered {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "failed to decode: parsing Text failed, expected String, but encountered ",
             json_kind(other)
         ))),
     }
@@ -506,8 +506,11 @@ fn named_string(label: &str, value: &Value) -> Peek<Text> {
         Value::Boolean(on) => on.to_string(),
         other => json_kind(other).to_string(),
     };
-    Err(PeekError::throw(format!(
-        "failed to decode: Unknown {label} {shown}"
+    Err(PeekError::throw(weavon_ast::join_text!(
+        "failed to decode: Unknown ",
+        label,
+        " ",
+        shown
     )))
 }
 
@@ -516,7 +519,12 @@ fn named_string(label: &str, value: &Value) -> Peek<Text> {
 fn unknown_named(label: &str, text: &str) -> PeekError {
     let mut quoted = String::new();
     crate::json::write_string(&mut quoted, text);
-    PeekError::throw(format!("failed to decode: Unknown {label} {quoted}"))
+    PeekError::throw(weavon_ast::join_text!(
+        "failed to decode: Unknown ",
+        label,
+        " ",
+        quoted
+    ))
 }
 
 /// A value with a fixed name; `label` is the type in the error text of
@@ -537,13 +545,13 @@ fn show_reader(
     let quote = |text: &str| crate::show::show_text(text, depth);
     let extensions = crate::formats::extension_names(options.extensions)
         .into_iter()
-        .map(|name| format!("Ext_{name}"))
+        .map(|name| weavon_ast::join_text!("Ext_", name))
         .chain(
             custom_extensions
                 .into_iter()
                 .flatten()
                 .filter(|name| weavon_core::Extension::from_name(name).is_none())
-                .map(|name| format!("CustomExtension {}", quote(name))),
+                .map(|name| weavon_ast::join_text!("CustomExtension ", quote(name))),
         )
         .collect::<Vec<_>>()
         .join(",");
@@ -624,13 +632,13 @@ fn show_writer(
     let flag = |value| if value { "True" } else { "False" };
     let extensions = crate::formats::extension_names(options.extensions)
         .into_iter()
-        .map(|name| format!("Ext_{name}"))
+        .map(|name| weavon_ast::join_text!("Ext_", name))
         .chain(
             custom_extensions
                 .into_iter()
                 .flatten()
                 .filter(|name| weavon_core::Extension::from_name(name).is_none())
-                .map(|name| format!("CustomExtension {}", quote(name))),
+                .map(|name| weavon_ast::join_text!("CustomExtension ", quote(name))),
         )
         .collect::<Vec<_>>()
         .join(",");
@@ -653,11 +661,11 @@ fn show_writer(
     };
     let math = match &options.html_math_method {
         HtmlMathMethod::PlainMath => "PlainMath".to_owned(),
-        HtmlMathMethod::WebTex(u) => format!("WebTeX {}", quote(u)),
+        HtmlMathMethod::WebTex(u) => weavon_ast::join_text!("WebTeX ", quote(u)),
         HtmlMathMethod::GladTex => "GladTeX".to_owned(),
         HtmlMathMethod::MathMl => "MathML".to_owned(),
-        HtmlMathMethod::MathJax(u) => format!("MathJax {}", quote(u)),
-        HtmlMathMethod::KaTex(u) => format!("KaTeX {}", quote(u)),
+        HtmlMathMethod::MathJax(u) => weavon_ast::join_text!("MathJax ", quote(u)),
+        HtmlMathMethod::KaTex(u) => weavon_ast::join_text!("KaTeX ", quote(u)),
         HtmlMathMethod::MathSvg => "MathSVG".to_owned(),
     };
     let highlight =
@@ -668,16 +676,16 @@ fn show_writer(
         {
             "NoHighlighting".to_owned()
         } else if let HighlightMethod::Style(style) = &options.highlight_method {
-            format!("Skylighting {}", quote(style))
+            weavon_ast::join_text!("Skylighting ", quote(style))
         } else {
             "DefaultHighlighting".to_owned()
         };
     let opt_text = |value: &Option<Text>| match value {
-        Some(t) => format!("Just {}", quote(t)),
+        Some(t) => weavon_ast::join_text!("Just ", quote(t)),
         None => "Nothing".to_owned(),
     };
     let slide_level = match options.slide_level {
-        Some(n) => format!("Just {n}"),
+        Some(n) => weavon_ast::join_text!("Just ", n),
         None => "Nothing".to_owned(),
     };
     format!(

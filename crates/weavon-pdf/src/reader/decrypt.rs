@@ -2,11 +2,14 @@
 //! 7.6.4). Revisions 2 to 4 use RC4 with keys of 40 to 128 bits, revision
 //! 4 also uses AES-128, and revisions 5 and 6 use AES-256.
 
+use weavon_ast::slicing::CopyExt as _;
+
 mod crypto;
 mod saslprep;
 
 use std::fmt;
 use std::rc::Rc;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_core::pack::{sha384, sha512};
 use weavon_core::shared::{md5_parts, sha256, sha256_parts};
@@ -67,7 +70,7 @@ impl Cipher {
         if let Self::Aes(_) = self {
             let pad = plain.last().copied().unwrap_or(0);
             let kept = plain.len().saturating_sub(usize::from(pad));
-            if !(1..=16).contains(&pad) || plain[kept..].iter().any(|&byte| byte != pad) {
+            if !(1..=16).contains(&pad) || plain.at(kept..).iter().any(|&byte| byte != pad) {
                 return Ok(None);
             }
             plain.truncate(kept);
@@ -90,8 +93,12 @@ pub(crate) struct Decryptor {
 #[cold]
 #[inline(never)]
 fn unsupported(what: &str, value: &dyn fmt::Display) -> BoxError {
-    parse_error(format!(
-        "the file uses {what}{value}, which the reader does not support"
+    parse_error(weavon_ast::join_text!(
+        "the file uses ",
+        what,
+        "",
+        value,
+        ", which the reader does not support"
     ))
 }
 
@@ -104,7 +111,7 @@ fn not_valid() -> BoxError {
 #[cold]
 #[inline(never)]
 fn object_error(id: u32, what: &str) -> BoxError {
-    parse_error(format!("object {id} has {what}"))
+    parse_error(weavon_ast::join_text!("object ", id, " has ", what))
 }
 
 /// `/AESV3` takes the AES-256 key of `/V 5`, and `/V2` and `/AESV2` take
@@ -317,7 +324,7 @@ impl Decryptor {
         let hash = md5_parts(&[&self.key, id, &generation.to_le_bytes(), salt]);
         Some(match method {
             Method::Aes => Cipher::Aes(hash.to_vec()),
-            _ => Cipher::Rc4(hash[..(self.key.len() + 5).min(16)].to_vec()),
+            _ => Cipher::Rc4(hash.at(..(self.key.len() + 5).min(16)).to_vec()),
         })
     }
 }
@@ -367,8 +374,8 @@ fn pad(password: &[u8]) -> [u8; 32] {
     let take = password.len().min(32);
     let mut padded = [0u8; 32];
     let (head, tail) = padded.split_at_mut(take);
-    head.copy_from_slice(&password[..take]);
-    tail.copy_from_slice(&PADDING[..32 - take]);
+    head.copy_all(&password[..take]);
+    tail.copy_all(&PADDING[..32 - take]);
     padded
 }
 
@@ -383,7 +390,7 @@ impl Md5Check<'_> {
     fn more_md5(&self, mut hash: [u8; 16], take: usize) -> [u8; 16] {
         if self.revision >= 3 {
             for _ in 0..50 {
-                hash = md5_parts(&[&hash[..take]]);
+                hash = md5_parts(&[hash.at(..take)]);
             }
         }
         hash
@@ -395,7 +402,7 @@ impl Md5Check<'_> {
             // ISO 32000-1, 7.6.3.4, Algorithms 3 and 7. The owner password
             // decrypts `/O` to the padded user password.
             let hash = self.more_md5(md5_parts(&[&padded]), 16);
-            let key = &hash[..self.key_length];
+            let key = hash.at(..self.key_length);
             let mut user = *self.owner;
             for round in (0..self.rounds()).rev() {
                 Rc4::new(key, round).apply(&mut user);
@@ -421,7 +428,7 @@ impl Md5Check<'_> {
             metadata,
         ];
         let hash = self.more_md5(md5_parts(&parts), self.key_length);
-        let key = &hash[..self.key_length];
+        let key = hash.at(..self.key_length);
         let mut check = PADDING;
         let check = if self.revision == 2 {
             &mut check[..]

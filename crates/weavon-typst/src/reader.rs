@@ -6,6 +6,7 @@ mod spans;
 mod symbols;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::*;
 use weavon_core::shared::{
     CommonmarkIdentifierSet, IdentifierSet, auto_identifier, commonmark_auto_identifier,
@@ -96,7 +97,7 @@ impl weavon_ast::walk::VisitorMut for References<'_> {
             let (attr, _, target) = &mut **b;
             let id = target.url.trim_start_matches('#');
             if self.0.binary_search_by(|k| k.as_str().cmp(id)).is_ok() {
-                attr.classes[0] = weavon_core::shared::text_from("ref");
+                *attr.classes.at_mut(0) = weavon_core::shared::text_from("ref");
             } else {
                 *inline = lower::citation(id, CitationMode::NormalCitation, vec![]);
             }

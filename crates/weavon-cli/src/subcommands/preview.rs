@@ -1,6 +1,8 @@
 //! `weavon preview`: the live preview server.
 
 use weavon::Result;
+#[cfg(feature = "server")]
+use weavon::ast::slicing::SliceExt as _;
 
 /// The `--format` value of `preview` and `lsp`.
 #[cfg(feature = "server")]
@@ -50,14 +52,14 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         (None, None, Format::default(), 0, false);
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "-f" | "--from" => from = Some(args.value(&name, value)?),
                 "--format" => format = Format::parse(&args.value(&name, value)?)?,
                 "--port" => port = args.number(&name, value)?,
                 "--open" => {
                     args.flag(&name, value)?;
                     open = true;
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
             Arg::Positional(path) if input.is_none() => input = Some(path),
@@ -102,13 +104,18 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     .map_err(|error| crate::app_err_fmt(format_args!("weavon preview: {error}")))?;
     let backend_addr = backend.local_addr();
 
-    let listener = TcpListener::bind(format!("127.0.0.1:{port}"))
+    let listener = TcpListener::bind(weavon::ast::join_text!("127.0.0.1:", port))
         .map_err(|error| crate::app_err_fmt(format_args!("weavon preview: {error}")))?;
     let local_addr = listener
         .local_addr()
         .map_err(|error| crate::app_err_fmt(format_args!("weavon preview: {error}")))?;
     let url = format!("http://{local_addr}/");
-    super::document::note(&format!("weavon preview: {input} at {url}"));
+    super::document::note(&weavon::ast::join_text!(
+        "weavon preview: ",
+        input,
+        " at ",
+        url
+    ));
     if open {
         let opener = if cfg!(target_os = "macos") {
             "open"
@@ -306,10 +313,10 @@ fn read_request_head(
         if n == 0 {
             return Ok(None);
         }
-        buf.extend_from_slice(&chunk[..n]);
+        buf.extend_from_slice(chunk.at(..n));
     };
-    let head_str = String::from_utf8_lossy(&buf[..head_end]).into_owned();
-    let extra = buf[head_end + 4..].to_vec();
+    let head_str = String::from_utf8_lossy(buf.at(..head_end)).into_owned();
+    let extra = buf.at(head_end + 4..).to_vec();
     let mut lines = head_str.split("\r\n");
     let Some(req_line) = lines.next() else {
         return Ok(None);
@@ -459,8 +466,8 @@ fn proxy_content(client: &mut std::net::TcpStream, req: &ParsedHead, state: &Pro
         let _ = write_http_response(client, 502, &[], b"invalid preview backend response");
         return;
     };
-    let head = String::from_utf8_lossy(&raw[..split]);
-    let body_raw = String::from_utf8_lossy(&raw[split + 4..]).into_owned();
+    let head = String::from_utf8_lossy(raw.at(..split));
+    let body_raw = String::from_utf8_lossy(raw.at(split + 4..)).into_owned();
 
     let mut status_code = 200u16;
     let mut out_headers: Vec<(String, String)> = Vec::new();
@@ -512,7 +519,7 @@ fn inject_content_css(html: &str) -> String {
             let mut out = String::with_capacity(html.len() + css.len() + 20);
             weavon_data::push_slices(
                 &mut out,
-                &[&html[..pos], "<style>", css, "</style>", &html[pos..]],
+                &[html.at(..pos), "<style>", css, "</style>", html.at(pos..)],
             );
             return out;
         }
@@ -636,10 +643,10 @@ fn proxy_passthrough(
             }
             let _ = client.set_read_timeout(Some(remaining_time));
             let want = remaining_bytes.min(buf.len());
-            match client.read(&mut buf[..want]) {
+            match client.read(buf.at_mut(..want)) {
                 Ok(0) => break,
                 Ok(n) => {
-                    if upstream.write_all(&buf[..n]).is_err() {
+                    if upstream.write_all(buf.at(..n)).is_err() {
                         return;
                     }
                     remaining_bytes -= n;
@@ -690,7 +697,7 @@ fn hex_nibble(b: u8) -> Option<u8> {
 #[cfg(feature = "server")]
 fn asset_mime(path: &std::path::Path) -> Option<&'static str> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    match ext.as_str() {
+    weavon::ast::match_name! { ext.as_str(),
         "png" => Some("image/png"),
         "jpg" | "jpeg" => Some("image/jpeg"),
         "gif" => Some("image/gif"),
@@ -781,7 +788,7 @@ fn open_and_read_confined_asset_fd(
     let (last, segments) = parse_confined_segments(raw_path)?;
     let step_flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
     let mut owned_dir: Option<std::os::fd::OwnedFd> = None;
-    for seg in &segments[..segments.len() - 1] {
+    for seg in segments.at(..segments.len() - 1) {
         let parent = owned_dir.as_ref().map_or(root_fd, |fd| fd.as_fd());
         let next =
             openat(parent, seg.as_str(), step_flags, Mode::empty()).map_err(|err| match err {

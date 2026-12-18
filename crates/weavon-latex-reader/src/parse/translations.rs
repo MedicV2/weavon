@@ -2,6 +2,7 @@
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::Text;
@@ -17,7 +18,7 @@ pub(crate) fn caption_term(name: &str) -> Option<Term> {
     if !name.ends_with("name") {
         return None;
     }
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "figurename" => Term::Figure,
         "tablename" => Term::Table,
         "contentsname" => Term::Contents,
@@ -94,7 +95,7 @@ fn user_table(context: &mut Context, tag: &str) -> Option<Table> {
     let limit = usize::try_from(context.limits.max_resource_size).unwrap_or(usize::MAX);
     for dir in dirs {
         let path = if dir.is_empty() {
-            format!("translations/{tag}.yaml")
+            weavon_ast::join_text!("translations/", tag, ".yaml")
         } else {
             format!("{}/translations/{tag}.yaml", dir.trim_end_matches('/'))
         };
@@ -163,12 +164,12 @@ fn label_scalar(text: &str) -> Option<Text> {
     }
     let end = text
         .match_indices('#')
-        .find(|&(index, _)| index == 0 || text[..index].ends_with(char::is_whitespace))
+        .find(|&(index, _)| index == 0 || text.at(..index).ends_with(char::is_whitespace))
         .map_or(text.len(), |(index, _)| index);
-    let value = text[..end].trim_end();
+    let value = text.at(..end).trim_end();
     if value.is_empty()
         || value.starts_with(['[', '{', '&', '*', '!', '|', '>'])
-        || matches!(
+        || weavon_ast::is_name!(
             value.to_ascii_lowercase().as_str(),
             "null" | "~" | "true" | "false"
         )

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
@@ -100,7 +101,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         let (current, value) = self.flag_assignment(self.tok_word(self.peek_raw()?)?)?;
         self.take_raw(consumed);
         self.take_raw_while(consumed, |tok| tok.kind() == Kind::Space);
-        Some(Text::from(format!(r"\def\if{current}{{\if{value}}}")))
+        Some(weavon_core::shared::text_owned(format!(
+            r"\def\if{current}{{\if{value}}}"
+        )))
     }
 
     /// A macro definition as raw TeX, when `latex_macros` is off.
@@ -254,7 +257,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             self.unknown_command_tokens(&mut consumed);
             if raw_tex {
                 let raw = self.stop_record();
-                let command = &consumed[first..];
+                let command = consumed.at(first..);
                 let raw = if command
                     .iter()
                     .skip(1)
@@ -344,7 +347,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
 /// The options of `lstlisting` (`[language=X]`) and of `minted` (`{X}`) at
 pub(super) fn listing_extension(path: &str) -> Option<&'static str> {
-    match std::path::Path::new(path).extension()?.to_str()? {
+    weavon_ast::match_name! { std::path::Path::new(path).extension()?.to_str()?,
         "tex" | "ltx" => Some("latex"),
         "py" => Some("python"),
         "rs" => Some("rust"),
@@ -367,7 +370,7 @@ pub(super) fn code_attributes<'a>(name: &str, body: &'a str) -> (Attr, &'a str) 
         );
     }
     let mut attr = Attr::default();
-    if !matches!(name, "Verbatim" | "lstlisting" | "minted") {
+    if !weavon_ast::is_name!(name, "Verbatim" | "lstlisting" | "minted") {
         return (attr, body);
     }
     let mut body = body;
@@ -421,7 +424,7 @@ fn split_balanced_bracket(text: &str) -> Option<(&str, &str)> {
             '\\' => escaped = true,
             '{' => brace_depth += 1,
             '}' => brace_depth = brace_depth.saturating_sub(1),
-            ']' if brace_depth == 0 => return Some((&inner[..offset], &inner[offset + 1..])),
+            ']' if brace_depth == 0 => return Some((inner.at(..offset), inner.at(offset + 1..))),
             _ => {}
         }
     }

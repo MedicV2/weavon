@@ -26,7 +26,7 @@ pub(super) fn check_no_forbidden_actions(
     let mut stack: Vec<(String, Object)> = Vec::new();
     for key in ["OpenAction", "AA"] {
         if let Some(val) = catalog.get(key) {
-            stack.push((format!("Catalog /{key}"), val.clone()));
+            stack.push((weavon_ast::join_text!("Catalog /", key), val.clone()));
         }
     }
     if let Some(outlines) = catalog.get("Outlines") {
@@ -40,14 +40,14 @@ pub(super) fn check_no_forbidden_actions(
     }
     for (idx, page) in pages.iter().enumerate() {
         if let Some(aa) = page.dict.get("AA") {
-            stack.push((format!("Page {} /AA", idx + 1), aa.clone()));
+            stack.push((weavon_ast::join_text!("Page ", idx + 1, " /AA"), aa.clone()));
         }
         if let Ok(annots_obj) = doc.lookup(&page.dict, "Annots")
             && let Some(annots) = annots_obj.as_array()
         {
             for (aidx, annot) in annots.iter().enumerate() {
                 stack.push((
-                    format!("Page {} Annot {}", idx + 1, aidx + 1),
+                    weavon_ast::join_text!("Page ", idx + 1, " Annot ", aidx + 1),
                     annot.clone(),
                 ));
             }
@@ -73,17 +73,17 @@ pub(super) fn check_no_forbidden_actions(
                 if let Some(s) = dict.get("S").and_then(Object::as_name)
                     && PROHIBITED_PDFA_ACTIONS.split(' ').any(|a| a == s)
                 {
-                    found.push(format!("{loc} (/S /{s})"));
+                    found.push(weavon_ast::join_text!(loc, " (/S /", s, ")"));
                 }
                 if dict.contains_key("JS") {
-                    found.push(format!("{loc} (/JS)"));
+                    found.push(weavon_ast::join_text!(loc, " (/JS)"));
                 }
                 for key in [
                     "A", "AA", "Next", "First", "Kids", "O", "C", "D", "U", "E", "X", "K", "F",
                     "V", "Fo", "Bl", "PO", "PC", "PV", "PI",
                 ] {
                     if let Some(child) = dict.get(key) {
-                        stack.push((format!("{loc}/{key}"), child.clone()));
+                        stack.push((weavon_ast::join_text!(loc, "/", key), child.clone()));
                     }
                 }
             }
@@ -99,8 +99,10 @@ pub(super) fn check_no_forbidden_actions(
     if truncated {
         return (
             false,
-            format!(
-                "Action traversal exceeded {MAX_ACTION_NODES}-node limit; forbidden-action audit is incomplete."
+            weavon_ast::join_text!(
+                "Action traversal exceeded ",
+                MAX_ACTION_NODES,
+                "-node limit; forbidden-action audit is incomplete."
             ),
         );
     }
@@ -110,9 +112,10 @@ pub(super) fn check_no_forbidden_actions(
     } else {
         (
             false,
-            format!(
-                "Forbidden action(s) found: {}.",
-                found.into_iter().take(6).collect::<Vec<_>>().join(", ")
+            weavon_ast::join_text!(
+                "Forbidden action(s) found: ",
+                found.into_iter().take(6).collect::<Vec<_>>().join(", "),
+                "."
             ),
         )
     }
@@ -169,7 +172,10 @@ pub(super) fn check_catalog_lang(doc: &mut Document<'_>, catalog: &Dict) -> (boo
         Ok(Object::Str(bytes)) => {
             let lang = text_string(&bytes);
             if !lang.trim().is_empty() {
-                (true, format!("Catalog sets /Lang ({}).", lang.trim()))
+                (
+                    true,
+                    weavon_ast::join_text!("Catalog sets /Lang (", lang.trim(), ")."),
+                )
             } else {
                 (false, "Catalog /Lang is empty.".to_owned())
             }
@@ -227,14 +233,19 @@ pub(super) fn check_link_annotations(doc: &mut Document<'_>, pages: &[Page]) -> 
     if bad_links.is_empty() {
         (
             true,
-            format!("All {total_links} /Link annotation(s) have /Contents and /StructParent."),
+            weavon_ast::join_text!(
+                "All ",
+                total_links,
+                " /Link annotation(s) have /Contents and /StructParent."
+            ),
         )
     } else {
         (
             false,
-            format!(
-                "Non-compliant /Link annotation(s): {}.",
-                bad_links.into_iter().take(6).collect::<Vec<_>>().join("; ")
+            weavon_ast::join_text!(
+                "Non-compliant /Link annotation(s): ",
+                bad_links.into_iter().take(6).collect::<Vec<_>>().join("; "),
+                "."
             ),
         )
     }
@@ -261,20 +272,21 @@ pub(super) fn check_page_tabs(doc: &mut Document<'_>, pages: &[Page]) -> (bool, 
             .as_deref()
             == Some("S");
         if !tabs_s {
-            bad_pages.push(format!("page {}", page_idx + 1));
+            bad_pages.push(weavon_ast::join_text!("page ", page_idx + 1));
         }
     }
     if bad_pages.is_empty() {
         (
             true,
-            format!("All {annotated_pages} annotated page(s) set /Tabs /S."),
+            weavon_ast::join_text!("All ", annotated_pages, " annotated page(s) set /Tabs /S."),
         )
     } else {
         (
             false,
-            format!(
-                "Page(s) with /Annots missing required /Tabs /S: {}.",
-                bad_pages.into_iter().take(6).collect::<Vec<_>>().join(", ")
+            weavon_ast::join_text!(
+                "Page(s) with /Annots missing required /Tabs /S: ",
+                bad_pages.into_iter().take(6).collect::<Vec<_>>().join(", "),
+                "."
             ),
         )
     }

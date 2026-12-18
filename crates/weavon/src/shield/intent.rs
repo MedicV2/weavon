@@ -1,3 +1,5 @@
+use weavon_ast::slicing::EditExt as _;
+
 mod kind;
 
 use std::borrow::Cow;
@@ -122,7 +124,7 @@ impl Intent {
                 ShieldSeverity::High,
                 site,
                 &directive.snippet,
-                format!("{} {}.", rule.subject(), directive.kind.predicate()),
+                weavon_ast::join_text!(rule.subject(), " ", directive.kind.predicate(), "."),
             );
         } else {
             encoded_text(sink, site, text);
@@ -586,7 +588,7 @@ impl Lexicon {
                 for term in step {
                     let id = lexicon.intern(term);
                     if let Err(at) = ids.binary_search(&id) {
-                        ids.insert(at, id);
+                        ids.insert_at(at, id);
                     }
                 }
                 steps.push(ids);
@@ -610,7 +612,8 @@ impl Lexicon {
             [_] => self.one_byte_ids.push(id),
             &[first, second, ..] => {
                 let pair = [first, second];
-                self.by_pair.insert(self.pair_range(pair).end, (pair, id));
+                self.by_pair
+                    .insert_at(self.pair_range(pair).end, (pair, id));
             }
             [] => {}
         }

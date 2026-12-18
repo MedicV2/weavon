@@ -55,7 +55,7 @@ pub(super) fn resolve_role<'a>(role_map: &'a [(String, String)], tag: &'a str) -
 }
 
 pub(super) fn numbered_heading_level(tag: &str) -> Option<u8> {
-    match tag {
+    weavon_ast::match_name! { tag,
         "H1" => Some(1),
         "H2" => Some(2),
         "H3" => Some(3),
@@ -115,10 +115,14 @@ pub(super) fn check_heading_hierarchy(doc: &mut Document<'_>, catalog: &Dict) ->
                         heading_count += 1;
                         if let Some(prev) = prev_level {
                             if level > prev + 1 {
-                                skips.push(format!("H{prev} -> H{level}"));
+                                skips.push(weavon_ast::join_text!("H", prev, " -> H", level));
                             }
                         } else if level > 1 {
-                            skips.push(format!("first heading is H{level} (expected H1)"));
+                            skips.push(weavon_ast::join_text!(
+                                "first heading is H",
+                                level,
+                                " (expected H1)"
+                            ));
                         }
                         prev_level = Some(level);
                     }
@@ -134,8 +138,10 @@ pub(super) fn check_heading_hierarchy(doc: &mut Document<'_>, catalog: &Dict) ->
     if truncated {
         return (
             false,
-            format!(
-                "Structure tree exceeded {MAX_STRUCT_NODES}-node limit; heading hierarchy audit is incomplete."
+            weavon_ast::join_text!(
+                "Structure tree exceeded ",
+                MAX_STRUCT_NODES,
+                "-node limit; heading hierarchy audit is incomplete."
             ),
         );
     }
@@ -143,14 +149,19 @@ pub(super) fn check_heading_hierarchy(doc: &mut Document<'_>, catalog: &Dict) ->
     if skips.is_empty() {
         (
             true,
-            format!("Heading hierarchy is sequential across {heading_count} numbered heading(s)."),
+            weavon_ast::join_text!(
+                "Heading hierarchy is sequential across ",
+                heading_count,
+                " numbered heading(s)."
+            ),
         )
     } else {
         (
             false,
-            format!(
-                "Invalid heading hierarchy (PDF/UA-1 checkpoints 14-002/14-003): {}.",
-                skips.into_iter().take(6).collect::<Vec<_>>().join(", ")
+            weavon_ast::join_text!(
+                "Invalid heading hierarchy (PDF/UA-1 checkpoints 14-002/14-003): ",
+                skips.into_iter().take(6).collect::<Vec<_>>().join(", "),
+                "."
             ),
         )
     }
@@ -230,18 +241,20 @@ pub(super) fn check_balanced_marked_content(
                 Ok(Some(_)) => {}
                 Ok(None) => break,
                 Err(_) => {
-                    issues.push(format!(
-                        "page {}: content stream tokenization exceeded limit",
-                        page_idx + 1
+                    issues.push(weavon_ast::join_text!(
+                        "page ",
+                        page_idx + 1,
+                        ": content stream tokenization exceeded limit"
                     ));
                     break;
                 }
             }
         }
         if underflow {
-            issues.push(format!(
-                "page {}: unmatched EMC (closed without matching BDC/BMC)",
-                page_idx + 1
+            issues.push(weavon_ast::join_text!(
+                "page ",
+                page_idx + 1,
+                ": unmatched EMC (closed without matching BDC/BMC)"
             ));
         } else if depth != 0 {
             issues.push(format!(
@@ -260,17 +273,19 @@ pub(super) fn check_balanced_marked_content(
     if issues.is_empty() {
         (
             true,
-            format!(
-                "Marked-content BDC/BMC/EMC operators are balanced and cover all page content across {} page(s).",
-                pages.len()
+            weavon_ast::join_text!(
+                "Marked-content BDC/BMC/EMC operators are balanced and cover all page content across ",
+                pages.len(),
+                " page(s)."
             ),
         )
     } else {
         (
             false,
-            format!(
-                "Marked-content/tagging issue(s): {}.",
-                issues.into_iter().take(6).collect::<Vec<_>>().join("; ")
+            weavon_ast::join_text!(
+                "Marked-content/tagging issue(s): ",
+                issues.into_iter().take(6).collect::<Vec<_>>().join("; "),
+                "."
             ),
         )
     }
@@ -282,15 +297,15 @@ pub(super) fn page_content_bytes(
 ) -> std::result::Result<Vec<u8>, String> {
     let contents = match doc.lookup(&page.dict, "Contents") {
         Ok(obj) => obj,
-        Err(err) => return Err(format!("could not resolve /Contents: {err}")),
+        Err(err) => return Err(weavon_ast::join_text!("could not resolve /Contents: ", err)),
     };
     let mut out = Vec::new();
     match contents {
         Object::Null => {}
         Object::Stream(stream) => match doc.decode_stream(&stream) {
             Ok(Ok(data)) => out.extend_from_slice(&data),
-            Ok(Err(msg)) => return Err(format!("stream decode failed: {msg}")),
-            Err(err) => return Err(format!("stream budget error: {err}")),
+            Ok(Err(msg)) => return Err(weavon_ast::join_text!("stream decode failed: ", msg)),
+            Err(err) => return Err(weavon_ast::join_text!("stream budget error: ", err)),
         },
         Object::Array(items) => {
             for item in items.iter() {
@@ -302,8 +317,10 @@ pub(super) fn page_content_bytes(
                         out.extend_from_slice(&data);
                         out.push(b'\n');
                     }
-                    Ok(Err(msg)) => return Err(format!("stream decode failed: {msg}")),
-                    Err(err) => return Err(format!("stream budget error: {err}")),
+                    Ok(Err(msg)) => {
+                        return Err(weavon_ast::join_text!("stream decode failed: ", msg));
+                    }
+                    Err(err) => return Err(weavon_ast::join_text!("stream budget error: ", err)),
                 }
             }
         }

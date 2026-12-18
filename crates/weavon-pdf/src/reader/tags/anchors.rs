@@ -62,7 +62,7 @@ pub(super) fn slugify_heading(text: &str, used: &mut HashSet<String>) -> String 
     }
     let mut suffix = 1usize;
     loop {
-        let candidate = format!("{base}-{suffix}");
+        let candidate = weavon_ast::join_text!(base, "-", suffix);
         if used.insert(candidate.clone()) {
             return candidate;
         }
@@ -190,10 +190,10 @@ pub(super) fn collect_note_anchors(
                     }
                     _ if is_explicitly_targeted => {
                         *note_counter += 1;
-                        let mut candidate = format!("fn{}", *note_counter);
+                        let mut candidate = weavon_ast::join_text!("fn", *note_counter);
                         while !used_slugs.insert(candidate.clone()) {
                             *note_counter += 1;
-                            candidate = format!("fn{}", *note_counter);
+                            candidate = weavon_ast::join_text!("fn", *note_counter);
                         }
                         Some(candidate)
                     }

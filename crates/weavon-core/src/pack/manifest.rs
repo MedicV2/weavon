@@ -137,8 +137,10 @@ impl PackManifest {
             check_licence(self.kind, file)?;
         }
         match first_repeat(self.files.iter().map(|file| file.path.as_str()).collect()) {
-            Some(path) => Err(PackError::InvalidManifest(format!(
-                "The path {path} occurs two times."
+            Some(path) => Err(PackError::InvalidManifest(weavon_ast::join_text!(
+                "The path ",
+                path,
+                " occurs two times."
             ))),
             None => Ok(()),
         }
@@ -178,9 +180,10 @@ impl PackManifest {
         if cursor.0 == pack_len {
             Ok(())
         } else {
-            Err(PackError::InvalidManifest(format!(
-                "The bytes from offset {} to the end of the pack belong to no file.",
-                cursor.0
+            Err(PackError::InvalidManifest(weavon_ast::join_text!(
+                "The bytes from offset ",
+                cursor.0,
+                " to the end of the pack belong to no file."
             )))
         }
     }

@@ -1,4 +1,6 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 mod citations;
@@ -47,7 +49,7 @@ impl Inl<'_, '_> {
                 let mut depth = 0usize;
                 let mut clean = true;
                 while k < limit {
-                    match bytes[k] {
+                    match bytes.copy_at(k) {
                         b'\\' => {
                             clean = false;
                             break;
@@ -86,7 +88,7 @@ impl Inl<'_, '_> {
         let mut k = 0;
         while k < hi {
             crate::step(1);
-            match bytes[k] {
+            match bytes.copy_at(k) {
                 b'\\' => {
                     k = self.s.next_pos(k + 1);
                     continue;
@@ -292,7 +294,7 @@ impl Inl<'_, '_> {
         let hi = self.s.hi;
         let mut title_needs_slow = false;
         while j < hi {
-            let b = bytes[j];
+            let b = bytes.copy_at(j);
             if b == b'\\' {
                 if j + 1 >= hi {
                     break;
@@ -574,7 +576,7 @@ impl<'s> Inl<'_, 's> {
                 self.give_back_scratch(url_scratch);
                 return None;
             }
-            let b = bytes[k];
+            let b = bytes.copy_at(k);
             match b {
                 b'\\' => {
                     if k + 1 >= hi {
@@ -746,7 +748,7 @@ fn title_lines(raw: &str) -> Option<String> {
         if out.trim_matches(SPACE).is_empty() {
             return None;
         }
-        out.truncate(out.trim_end_matches(SPACE).len());
+        out.truncate_at(out.trim_end_matches(SPACE).len());
         let part = part.trim_start_matches(SPACE);
         if !part.is_empty() {
             out.push(' ');
@@ -793,7 +795,7 @@ pub(super) fn autolink_info(
             }
             i += 1;
         } else {
-            let ch = inner[i..].chars().next()?;
+            let ch = inner.at(i..).chars().next()?;
             if ch.is_whitespace() {
                 return None;
             }
@@ -815,7 +817,7 @@ pub(super) fn autolink_info(
         return Some((end + 2, true));
     }
     let colon = colon?;
-    let scheme = &body[..colon];
+    let scheme = body.at(..colon);
     let known_scheme = scheme.eq_ignore_ascii_case("https")
         || scheme.eq_ignore_ascii_case("http")
         || scheme.eq_ignore_ascii_case("mailto")

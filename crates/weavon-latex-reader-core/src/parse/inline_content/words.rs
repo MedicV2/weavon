@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText as _;
 
 impl<'a, 'c> Parser<'a, 'c> {
     pub fn inline(&mut self, out: &mut Inlines, until: Until) -> R<()> {
@@ -130,7 +131,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                         let url = parser.argument_text()?;
                         let url = unescape(&url, URL_ESCAPES);
                         out.push(Inline::link(
-                            Attr::new("", vec!["uri".into()], vec![]),
+                            Attr::new("", vec!["uri".into_text()], vec![]),
                             vec![Inline::Str(url.clone())],
                             weavon_ast::Target::new(url, ""),
                         ));
@@ -197,7 +198,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     return Err(self.error_at(&tok, "unexpected macro parameter"));
                 }
                 if self.group_level > 0 {
-                    return Err(self.error_at(&tok, &format!("unexpected #{n}")));
+                    return Err(self.error_at(&tok, &weavon_ast::join_text!("unexpected #", n)));
                 }
                 return Err(self.unexpected());
             }
@@ -244,7 +245,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                             if inner_buf.0.iter().any(|inline| matches!(inline, Inline::Str(text)
                                 if text.split([' ', '-']).any(|word| word.starts_with(char::is_lowercase))))
                             {
-                                attr.classes.push("nocase".into());
+                                attr.classes.push("nocase".into_text());
                             }
                             let inner = self.finish_inlines(inner_buf);
                             out.push(Inline::span(attr, inner));
@@ -293,18 +294,18 @@ impl<'a, 'c> Parser<'a, 'c> {
             }
             Kind::Symbol(c) => self.symbol(c, out)?,
             Kind::Verb { .. } => {
-                let body = Text::new(self.verb_body(&tok));
+                let body = weavon_core::shared::text_from(self.verb_body(&tok));
                 out.push(Inline::code(Attr::default(), body));
             }
             Kind::InlineCode(idx) => {
                 let (language, text) = self.pool.inline_code(self.input, idx);
                 out.push(Inline::code(
                     Attr::new("", language.map(Text::new).into_iter().collect(), vec![]),
-                    Text::new(text),
+                    weavon_core::shared::text_from(text),
                 ));
             }
             Kind::Verbatim => {
-                let body = Text::new(self.tok_text(&tok));
+                let body = weavon_core::shared::text_from(self.tok_text(&tok));
                 out.push(Inline::code(Attr::default(), body));
             }
             Kind::Word => {}

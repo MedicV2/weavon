@@ -1,5 +1,6 @@
 use super::{Attempt, LOOP_LIMIT, POP, Piece, Span, Tokenizer};
 use crate::token::TokenType;
+use weavon_ast::slicing::SliceExt as _;
 
 impl<'s, 'l> Tokenizer<'s, 'l> {
     /// `getToken`. `Ok(None)` is a failure; `Ok(Some(None))` is a step
@@ -125,7 +126,7 @@ impl<'s, 'l> Tokenizer<'s, 'l> {
         let taken = self.line.get(start..end)?;
         let bytes = taken.as_bytes();
         let (chars, last) = if bytes.is_ascii() {
-            (byte_len, char::from(bytes[byte_len - 1]))
+            (byte_len, char::from(bytes.copy_at(byte_len - 1)))
         } else {
             (taken.chars().count(), taken.chars().next_back()?)
         };
@@ -158,7 +159,7 @@ impl<'s, 'l> Tokenizer<'s, 'l> {
         } else if let Some(prefix) = bytes.get(..n)
             && prefix.iter().all(|&b| b < 128)
         {
-            (n, char::from(prefix[n - 1]))
+            (n, char::from(prefix.copy_at(n - 1)))
         } else {
             let end = rest.char_indices().nth(n).map_or(rest.len(), |(i, _)| i);
             let taken = rest.get(..end)?;

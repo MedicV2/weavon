@@ -299,13 +299,13 @@ pub(super) fn read_file_bounded(path: &Path, max_bytes: Option<usize>) -> io::Re
     if meta.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::IsADirectory,
-            format!("{}: is a directory", path.display()),
+            weavon_ast::join_text!(path.display(), ": is a directory"),
         ));
     }
     if !meta.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{}: not a regular file", path.display()),
+            weavon_ast::join_text!(path.display(), ": not a regular file"),
         ));
     }
     read_bounded(file, path, max_bytes)

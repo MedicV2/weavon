@@ -1,6 +1,7 @@
 mod lists;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Alignment, Attr, Block, Cell, ColSpec, Inline, MathType, Meta, MetaValue, Pandoc, Row, Table,
     TableBody,
@@ -188,13 +189,14 @@ impl Parser {
             let trimmed = line.trim();
             let padded_suffix = self.dialect == Dialect::TWiki
                 && line.starts_with(char::is_whitespace)
-                && line.as_ptr() as usize - source.text.as_ptr() as usize != source.offsets[at];
+                && line.as_ptr() as usize - source.text.as_ptr() as usize
+                    != source.offsets.copy_at(at);
             if self.dialect == Dialect::TWiki {
                 if quotes.len() > 1
                     && let Some(tail) = line.trim_start().strip_prefix("</blockquote>")
                 {
                     close_quote(&mut quotes);
-                    source.lines[at] = tail;
+                    *source.lines.at_mut(at) = tail;
                     continue;
                 }
                 if !padded_suffix && let Some((_, tail)) = twiki_open(line, "blockquote") {
@@ -202,7 +204,7 @@ impl Parser {
                         return Err(crate::BoxError::from(depth_error()));
                     }
                     quotes.push(Vec::new());
-                    source.lines[at] = tail;
+                    *source.lines.at_mut(at) = tail;
                     continue;
                 }
                 if !padded_suffix && matches!(trimmed, "<noautolink>" | "</noautolink>") {
@@ -293,7 +295,7 @@ impl Parser {
                 && let Some((body, _)) = line.split_once("</blockquote>")
             {
                 text.push_str(body.trim());
-                source.lines[*at] = weavon_core::shared::str_from(line, body.len());
+                *source.lines.at_mut(*at) = weavon_core::shared::str_from(line, body.len());
                 break;
             }
             text.push_str(line.trim());
@@ -311,7 +313,7 @@ impl Parser {
                 Dialect::Tiki => line.starts_with("{CODE(") || tiki_table_start(line).is_some(),
                 Dialect::TWiki => {
                     let line = line.trim();
-                    matches!(
+                    weavon_ast::is_name!(
                         line,
                         "<noautolink>" | "</noautolink>" | "<blockquote>" | "</blockquote>"
                     ) || line.starts_with("<verbatim")
@@ -426,7 +428,7 @@ impl Parser {
             if let Some(end) = next_at(&source.codes, start) {
                 let stop = source.end_after(end);
                 let closing = source.line(stop - 1);
-                if end + "{CODE}".len() != source.offsets[stop - 1] + closing.len() {
+                if end + "{CODE}".len() != source.offsets.copy_at(stop - 1) + closing.len() {
                     return Ok(None);
                 }
                 *at = stop;
@@ -505,7 +507,7 @@ impl Parser {
                 let start = closing.as_ptr() as usize - source.text.as_ptr() as usize;
                 let tail = weavon_core::shared::str_from(closing, end - start + "</pre>".len());
                 if !tail.trim().is_empty() {
-                    source.lines[stop - 1] = tail;
+                    *source.lines.at_mut(stop - 1) = tail;
                     *at = stop - 1;
                 }
             }
@@ -552,7 +554,7 @@ impl Parser {
                     end - closing_start + "</verbatim>".len(),
                 );
                 if !tail.trim().is_empty() {
-                    source.lines[stop - 1] = tail;
+                    *source.lines.at_mut(stop - 1) = tail;
                     *at = stop - 1;
                 }
             }

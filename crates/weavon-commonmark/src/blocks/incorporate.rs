@@ -155,10 +155,10 @@ impl<'c> Parser<'c> {
             self.line_columns.resize(line.len() + 1, 0);
             let mut col = 1;
             for (offset, ch) in line.char_indices() {
-                self.line_columns[offset] = col;
+                *self.line_columns.at_mut(offset) = col;
                 col += if ch == '\t' { 4 - (col - 1) % 4 } else { 1 };
             }
-            self.line_columns[line.len()] = col;
+            *self.line_columns.at_mut(line.len()) = col;
         }
         crate::steps::add(1 + line.len() as u64 / 64);
         self.spaces = None;

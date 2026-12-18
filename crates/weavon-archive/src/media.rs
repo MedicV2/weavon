@@ -2,6 +2,8 @@
 //! MIME detection, image dimension sniffing, and Base64 encoding/decoding.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 /// Computes the lowercase hexadecimal SHA-1 digest of `bytes` (FIPS 180-4).
@@ -29,21 +31,22 @@ fn sha1_bytes(bytes: &[u8]) -> [u8; 20] {
     }
 
     let mut pad = [0u8; 128];
-    pad[..rem.len()].copy_from_slice(rem);
+    pad.at_mut(..rem.len()).copy_all(rem);
     pad[rem.len()] = 0x80;
     let total_pad_len = if rem.len() < 56 { 64 } else { 128 };
-    pad[total_pad_len - 8..total_pad_len].copy_from_slice(&bit_len.to_be_bytes());
+    pad.at_mut(total_pad_len - 8..total_pad_len)
+        .copy_all(&bit_len.to_be_bytes());
     let (pad_blocks, _) = pad[..total_pad_len].as_chunks::<64>();
     for block in pad_blocks {
         sha1_block(block, &mut h0, &mut h1, &mut h2, &mut h3, &mut h4);
     }
 
     let mut out = [0u8; 20];
-    out[0..4].copy_from_slice(&h0.to_be_bytes());
-    out[4..8].copy_from_slice(&h1.to_be_bytes());
-    out[8..12].copy_from_slice(&h2.to_be_bytes());
-    out[12..16].copy_from_slice(&h3.to_be_bytes());
-    out[16..20].copy_from_slice(&h4.to_be_bytes());
+    out.at_mut(0..4).copy_all(&h0.to_be_bytes());
+    out.at_mut(4..8).copy_all(&h1.to_be_bytes());
+    out.at_mut(8..12).copy_all(&h2.to_be_bytes());
+    out.at_mut(12..16).copy_all(&h3.to_be_bytes());
+    out.at_mut(16..20).copy_all(&h4.to_be_bytes());
     out
 }
 
@@ -129,7 +132,7 @@ pub fn hashed_media_path(path: &str, contents: &[u8]) -> Text {
 fn hash_with_extension(contents: &[u8], extension: Option<&str>) -> Text {
     let digest = sha1_hex(contents);
     match extension {
-        Some(ext) => format!("{digest}.{ext}").into_text(),
+        Some(ext) => weavon_ast::join_text!(digest, ".", ext).into_text(),
         None => digest.into_text(),
     }
 }
@@ -161,7 +164,7 @@ pub fn mime_from_extension(path: &str) -> Option<&'static str> {
 
 /// Returns the preferred filename extension for a MIME type.
 pub fn extension_for_mime(mime: &str) -> Option<&'static str> {
-    match mime.split(';').next()?.trim().to_ascii_lowercase().as_str() {
+    weavon_ast::match_name! { mime.split(';').next()?.trim().to_ascii_lowercase().as_str(),
         "image/png" => Some("png"),
         "image/jpeg" | "image/jpg" => Some("jpg"),
         "image/gif" => Some("gif"),
@@ -281,8 +284,14 @@ fn jpeg_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF
         );
         if is_sof && len >= 7 {
-            let h = u32::from(u16::from_be_bytes([bytes[i + 3], bytes[i + 4]]));
-            let w = u32::from(u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]));
+            let h = u32::from(u16::from_be_bytes([
+                bytes.copy_at(i + 3),
+                bytes.copy_at(i + 4),
+            ]));
+            let w = u32::from(u16::from_be_bytes([
+                bytes.copy_at(i + 5),
+                bytes.copy_at(i + 6),
+            ]));
             return Some((w, h));
         }
         i += len;
@@ -377,7 +386,7 @@ const B64_ENC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxy
 pub fn base64_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let b0 = u32::from(chunk[0]);
+        let b0 = u32::from(chunk.copy_at(0));
         let b1 = if chunk.len() > 1 {
             u32::from(chunk[1])
         } else {
@@ -532,13 +541,13 @@ fn decode_base64_bytes_dyn(input: &mut dyn Iterator<Item = u8>, limit: usize) ->
         }
         if b == b'=' {
             pad += 1;
-            buf[count] = 0;
+            *buf.at_mut(count) = 0;
             count += 1;
         } else {
             if pad > 0 {
                 return None;
             }
-            buf[count] = base64_value(b)?;
+            *buf.at_mut(count) = base64_value(b)?;
             count += 1;
         }
         if count == 4 {

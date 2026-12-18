@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColSpec, ColWidth, Row, Table, TableBody, TableHead};
 
 use super::Parser;
@@ -111,7 +112,7 @@ impl Parser<'_> {
         let separator = lines
             .iter()
             .position(|line| grid_border(line) && line.contains('='));
-        let alignments = segments(lines[separator.unwrap_or(0)].trim_end(), &bounds);
+        let alignments = segments(lines.at(separator.unwrap_or(0)).trim_end(), &bounds);
         let total = bounds
             .windows(2)
             .map(|pair| (pair[1] - pair[0]) as f64)
@@ -195,7 +196,7 @@ impl Parser<'_> {
             {
                 continue;
             }
-            let start = bounds[first] + 1;
+            let start = bounds.copy_at(first) + 1;
             let end = bounds[column];
             let text = lines
                 .iter()

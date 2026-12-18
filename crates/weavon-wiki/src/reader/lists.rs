@@ -1,4 +1,6 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Block, ListAttributes};
 
 use super::Parser;
@@ -36,9 +38,9 @@ impl Parser<'_> {
                                     | Block::DefinitionList(_)
                             )
                         ))
-                        && let Block::Para(inlines) = &mut blocks[index]
+                        && let Block::Para(inlines) = blocks.at_mut(index)
                     {
-                        blocks[index] = Block::Plain(std::mem::take(inlines));
+                        *blocks.at_mut(index) = Block::Plain(std::mem::take(inlines));
                     }
                 }
                 items.push(blocks);
@@ -50,7 +52,7 @@ impl Parser<'_> {
         if items.is_empty() {
             let mut blocks = self.block_range(scan, start, end, depth)?;
             if blocks.len() == 1 {
-                return Ok(blocks.remove(0));
+                return Ok(blocks.remove_at(0));
             }
         }
         Ok(if name == "ol" {
@@ -102,9 +104,9 @@ impl Parser<'_> {
             let mut term = Vec::new();
             if weavon_core::shared::str_range(scan.text, start, end).starts_with(';') {
                 let fields = scan.split(start + 1, end, ":");
-                term = self.inlines(scan, start + 1, fields[0].1, depth)?;
+                term = self.inlines(scan, start + 1, fields.at(0).1, depth)?;
                 if fields.len() > 1 {
-                    lines[current].0 = fields[0].1;
+                    lines[current].0 = fields.at(0).1;
                 } else {
                     current += 1;
                 }

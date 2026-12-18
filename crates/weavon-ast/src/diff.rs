@@ -48,6 +48,8 @@
 //! assert_eq!(render_criticmarkup_diff(&result.document), "a {~~red~>blue~~} door");
 //! ```
 
+use crate::slicing::SliceExt as _;
+
 mod criticmarkup;
 
 use std::fmt;
@@ -251,10 +253,10 @@ fn align<'a, T: PartialEq + StructuralHash>(
             && a == b
     };
     let prefix = (0..shorter)
-        .take_while(|&i| equal(&old[i], &new[i]))
+        .take_while(|&i| equal(old.at(i), new.at(i)))
         .count();
     let suffix = (0..shorter - prefix)
-        .take_while(|&i| equal(&old[old.len() - 1 - i], &new[new.len() - 1 - i]))
+        .take_while(|&i| equal(old.at(old.len() - 1 - i), new.at(new.len() - 1 - i)))
         .count();
     let (n, m) = (old.len() - prefix - suffix, new.len() - prefix - suffix);
     budget.spend(old.len() + new.len());
@@ -264,8 +266,8 @@ fn align<'a, T: PartialEq + StructuralHash>(
     if n == 0 && m == 0 {
         return new.iter().map(Step::Same).collect();
     }
-    let old_mid = &old[prefix..old.len() - suffix];
-    let new_mid = &new[prefix..new.len() - suffix];
+    let old_mid = old.at(prefix..old.len() - suffix);
+    let new_mid = new.at(prefix..new.len() - suffix);
     let edits = if n == 0 {
         vec![Edit::New; m]
     } else if m == 0 {
@@ -284,8 +286,9 @@ fn align<'a, T: PartialEq + StructuralHash>(
                 .collect()
         };
         let (old_keys, new_keys) = (keys(old_mid), keys(new_mid));
-        let same =
-            |i: usize, j: usize| !known && old_keys[i] == new_keys[j] && old_mid[i] == new_mid[j];
+        let same = |i: usize, j: usize| {
+            !known && old_keys.copy_at(i) == new_keys.copy_at(j) && old_mid.at(i) == new_mid.at(j)
+        };
         let edits = myers(n, m, SEARCH, budget, same);
         if budget.stopped() {
             return Vec::new();
@@ -298,12 +301,12 @@ fn align<'a, T: PartialEq + StructuralHash>(
     };
 
     let mut steps: Vec<Step<'a, T>> = Vec::with_capacity(old.len().max(new.len()));
-    steps.extend(new[..prefix].iter().map(Step::Same));
+    steps.extend(new.at(..prefix).iter().map(Step::Same));
     let (mut i, mut j) = (prefix, prefix);
     let mut edits = edits.into_iter().peekable();
     while let Some(edit) = edits.next() {
         if edit == Edit::Same {
-            steps.push(Step::Same(&new[j]));
+            steps.push(Step::Same(new.at(j)));
             i += 1;
             j += 1;
             continue;
@@ -320,9 +323,9 @@ fn align<'a, T: PartialEq + StructuralHash>(
             }
             edit = edits.next_if(|next| *next != Edit::Same);
         }
-        pair_gap(&old[start_i..i], &new[start_j..j], pair, &mut steps);
+        pair_gap(old.at(start_i..i), new.at(start_j..j), pair, &mut steps);
     }
-    steps.extend(new[new.len() - suffix..].iter().map(Step::Same));
+    steps.extend(new.at(new.len() - suffix..).iter().map(Step::Same));
     steps
 }
 
@@ -340,14 +343,14 @@ fn pair_gap<'a, T>(
         let end = (next + PAIR_WINDOW).min(new.len());
         match (next..end).find(|&j| pair(old_item, &new[j], one_to_one)) {
             Some(j) => {
-                steps.extend(new[next..j].iter().map(Step::New));
+                steps.extend(new.at(next..j).iter().map(Step::New));
                 steps.push(Step::Pair(old_item, &new[j]));
                 next = j + 1;
             }
             None => steps.push(Step::Old(old_item)),
         }
     }
-    steps.extend(new[next..].iter().map(Step::New));
+    steps.extend(new.at(next..).iter().map(Step::New));
 }
 
 fn has_spaceless_str(inlines: &[Inline]) -> bool {
@@ -816,18 +819,20 @@ fn absorb_spaces<'a>(steps: Vec<Step<'a, Inline>>) -> Vec<Step<'a, Inline>> {
     let mut out = Vec::with_capacity(steps.len());
     let mut i = 0;
     while i < steps.len() {
-        if !is_space(&steps[i]) {
-            out.push(steps[i]);
+        if !is_space(steps.at(i)) {
+            out.push(steps.copy_at(i));
             i += 1;
             continue;
         }
         let start = i;
-        while i < steps.len() && is_space(&steps[i]) {
+        while i < steps.len() && is_space(steps.at(i)) {
             i += 1;
         }
-        let absorb =
-            start > 0 && i < steps.len() && is_change(&steps[start - 1]) && is_change(&steps[i]);
-        for step in &steps[start..i] {
+        let absorb = start > 0
+            && i < steps.len()
+            && is_change(steps.at(start - 1))
+            && is_change(steps.at(i));
+        for step in steps.at(start..i) {
             match (*step, absorb) {
                 (Step::Same(space), true) => out.extend([Step::Old(space), Step::New(space)]),
                 (other, _) => out.push(other),

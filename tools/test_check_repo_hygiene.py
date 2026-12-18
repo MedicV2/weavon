@@ -725,10 +725,12 @@ class RustCountTests(unittest.TestCase):
             'fn j(f: &str) -> u8 { match f { x if x.contains("pdf") => 1, _ => 0 } }\n'
             'fn k(f: Option<&str>) -> bool { if let Some("markdown") = f { true } else { false } }\n'
             'fn l() -> [(&\'static str, bool); 1] { [("html", true)] }\n'
+            'fn m(f: &str) -> bool { weavon_ast::is_name!(f, "html" | "htm" | "web") }\n'
+            'fn n(f: &str) -> u8 { weavon_ast::match_name! { f, "pdf" => 1, _ => 0 } }\n'
         )
         self.assertEqual(
             self.format_hit_lines(),
-            [f"crates/weavon-demo/src/lib.rs:{line}" for line in (1, 2, 3, 4, 5, 9, 11)],
+            [f"crates/weavon-demo/src/lib.rs:{line}" for line in (1, 2, 3, 4, 5, 9, 11, 13, 14)],
         )
 
     def write_format_allow(self, entries: list[dict[str, str]]) -> None:

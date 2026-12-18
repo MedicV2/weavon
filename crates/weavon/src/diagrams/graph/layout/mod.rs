@@ -161,8 +161,10 @@ fn insert_virtual_points(
         .sum();
     let max_virtual = limits.max_edges.saturating_mul(VIRTUAL_POINTS_PER_EDGE);
     if virtual_points > max_virtual {
-        return Err(format!(
-            "the long edges need more than {max_virtual} bend points (the edge limit)"
+        return Err(weavon_ast::join_text!(
+            "the long edges need more than ",
+            max_virtual,
+            " bend points (the edge limit)"
         )
         .into());
     }

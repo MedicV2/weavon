@@ -183,7 +183,7 @@ pub(super) fn assemble_book(
                 let has_warning_or_error = context.log()[log_len_before..]
                     .iter()
                     .any(|message| message.level() <= weavon::Verbosity::Warning)
-                    || context.diagnostics()[diag_len_before..].iter().any(|d| {
+                    || context.diagnostics().at(diag_len_before..).iter().any(|d| {
                         matches!(
                             d.severity,
                             weavon::Severity::Warning | weavon::Severity::Error

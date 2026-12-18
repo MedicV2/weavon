@@ -1,9 +1,13 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_core::shared::IntoText as _;
+
 mod drawing;
 mod highlight;
 mod package;
 mod properties;
 
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::media::{decode_data_uri, extension_for_mime, image_size_and_mime, sha1_hex};
@@ -171,7 +175,7 @@ fn write_inner(doc: &Pandoc, options: &WriterOptions, context: &mut Context) -> 
             replay_slide(
                 package,
                 &mut reference,
-                &state.slide_paths[index],
+                state.slide_paths.at(index),
                 state.context,
             )?;
             continue;
@@ -217,10 +221,10 @@ fn insert_title_slide(slides: &mut Vec<Slide<'_>>) {
             .count();
         title.body = first.body.drain(..lead).collect();
         if first.body.is_empty() {
-            slides.remove(0);
+            slides.remove_at(0);
         }
     }
-    slides.insert(0, title);
+    slides.insert_at(0, title);
 }
 
 fn insert_toc_slide(slides: &mut Vec<Slide<'_>>) {
@@ -228,7 +232,7 @@ fn insert_toc_slide(slides: &mut Vec<Slide<'_>>) {
         slides.first().map(|slide| slide.layout),
         Some(Layout::Title)
     ));
-    slides.insert(
+    slides.insert_at(
         position,
         Slide {
             layout: Layout::Content,
@@ -602,8 +606,8 @@ impl DocumentState<'_, '_> {
                 }
                 weavon_core::LocalResource::InvalidScheme => {
                     return Err(crate::BoxError::from(Error::Http {
-                        url: source.into(),
-                        message: weavon_core::invalid_scheme_message(source).into(),
+                        url: source.into_text(),
+                        message: weavon_core::invalid_scheme_message(source).into_text(),
                     }));
                 }
             };
@@ -669,7 +673,7 @@ fn write_slide(
     index: usize,
     output: drawing::SlideOutput,
 ) {
-    let path = &state.slide_paths[index];
+    let path = state.slide_paths.at(index);
     let mut relationships = output.relationships;
     if let Some(notes) = output.notes {
         reference.add_notes_master();

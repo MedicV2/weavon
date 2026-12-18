@@ -54,7 +54,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             .map_err(|message| crate::opt_err_fmt(format_args!("weavon trust: {message}")))?;
         let display = shown(&key, &cwd, &mut host);
         return if removed {
-            write(&format!("Removed the trust of {display}.\n"))
+            write(&weavon::ast::join_text!(
+                "Removed the trust of ",
+                display,
+                ".\n"
+            ))
         } else {
             Err(crate::opt_err_fmt(format_args!(
                 "weavon trust: {display} has no trust record."
@@ -68,12 +72,17 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             "weavon trust stopped the search for Lua files at a limit. A script cannot load a Lua file that the record does not hold.",
         );
     }
-    let mut text = format!(
-        "Trusted {}\n",
-        shown(&recorded.record.config.path, &cwd, &mut host)
+    let mut text = weavon::ast::join_text!(
+        "Trusted ",
+        shown(&recorded.record.config.path, &cwd, &mut host),
+        "\n"
     );
     for script in &recorded.scripts {
-        text.push_str(&format!("Script: {}\n", shown(script, &cwd, &mut host)));
+        text.push_str(&weavon::ast::join_text!(
+            "Script: ",
+            shown(script, &cwd, &mut host),
+            "\n"
+        ));
     }
     let scripts: Vec<&str> = recorded
         .record
@@ -83,18 +92,20 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         .collect();
     for entry in &recorded.record.lua {
         if !scripts.contains(&entry.path.as_str()) {
-            text.push_str(&format!(
-                "Lua file: {}\n",
-                shown(&entry.path, &cwd, &mut host)
+            text.push_str(&weavon::ast::join_text!(
+                "Lua file: ",
+                shown(&entry.path, &cwd, &mut host),
+                "\n"
             ));
         }
     }
     if recorded.keys.is_empty() {
         text.push_str("The file has only data settings, which apply without trust.\n");
     } else {
-        text.push_str(&format!(
-            "Settings that now apply: {}\n",
-            recorded.keys.join(", ")
+        text.push_str(&weavon::ast::join_text!(
+            "Settings that now apply: ",
+            recorded.keys.join(", "),
+            "\n"
         ));
     }
     write(&text)

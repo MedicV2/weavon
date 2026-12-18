@@ -741,7 +741,10 @@ impl Parser {
         let spaces = indent(rest);
         let text = rest.get(spaces..)?;
         if spaces >= 5 && !text.is_empty() {
-            return Some(Cow::Owned(format!("{}{}", " ".repeat(spaces - 1), text)));
+            return Some(Cow::Owned(weavon_ast::join_text!(
+                " ".repeat(spaces - 1),
+                text
+            )));
         }
         Some(Cow::Borrowed(text))
     }

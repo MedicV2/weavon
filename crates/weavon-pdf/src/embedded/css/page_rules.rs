@@ -24,7 +24,7 @@ impl MarginBoxPos {
     }
 
     pub(super) fn parse(at_rule: &str) -> Option<Self> {
-        match at_rule.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { at_rule.trim().to_ascii_lowercase().as_str(),
             "@top-left" => Some(MarginBoxPos::TopLeft),
             "@top-center" => Some(MarginBoxPos::TopCenter),
             "@top-right" => Some(MarginBoxPos::TopRight),
@@ -59,7 +59,7 @@ pub(in super::super) enum CounterStyle {
 impl CounterStyle {
     /// Parses a CSS `counter-style` name. `None` for names the engine does not format.
     pub(in super::super) fn parse(name: &str) -> Option<Self> {
-        match name.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { name.trim().to_ascii_lowercase().as_str(),
             "decimal" => Some(CounterStyle::Decimal),
             "upper-roman" => Some(CounterStyle::UpperRoman),
             "lower-roman" => Some(CounterStyle::LowerRoman),

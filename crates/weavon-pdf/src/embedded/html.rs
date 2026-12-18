@@ -471,9 +471,10 @@ impl<'c> Converter<'c> {
     fn add_cells(&mut self, count: usize) -> PdfResult<()> {
         self.cells = self.cells.saturating_add(count);
         if self.cells > self.context.limits.max_table_cells {
-            return Err(pdf_err(format!(
-                "The raw HTML tables have more than {} cells.",
-                self.context.limits.max_table_cells
+            return Err(pdf_err(weavon_ast::join_text!(
+                "The raw HTML tables have more than ",
+                self.context.limits.max_table_cells,
+                " cells."
             )));
         }
         Ok(())
@@ -483,9 +484,10 @@ impl<'c> Converter<'c> {
     fn scan(&mut self, text: &str, block: bool) -> PdfResult<Scan> {
         let size = u64::try_from(text.len()).unwrap_or(u64::MAX);
         self.raw_budget = self.raw_budget.checked_sub(size).ok_or_else(|| {
-            pdf_err(format!(
-                "The raw HTML of the document is larger than {} bytes.",
-                self.context.limits.max_input_size
+            pdf_err(weavon_ast::join_text!(
+                "The raw HTML of the document is larger than ",
+                self.context.limits.max_input_size,
+                " bytes."
             ))
         })?;
         let tokens = tokenize(text);

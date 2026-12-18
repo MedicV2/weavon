@@ -1,6 +1,7 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::http::{Cors, Request, Response};
 
@@ -88,7 +89,7 @@ impl Directory {
         let target = request.target.split('?').next()?;
         let path = match target {
             "/" | "/ui/" => "index.html",
-            _ if target.starts_with("/ui/") => &target[4..],
+            _ if target.starts_with("/ui/") => target.at(4..),
             _ => {
                 let name = target.strip_prefix('/')?;
                 if name.contains('/') || !name.contains('.') {

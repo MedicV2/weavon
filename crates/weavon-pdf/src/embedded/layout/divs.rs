@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 pub(super) fn callout_colors(kind: &CalloutKind) -> (Rgb, Rgb) {
     const BLUE: (Rgb, Rgb) = ([0.16, 0.45, 0.85], [0.93, 0.96, 1.0]);
@@ -33,14 +34,14 @@ pub(super) fn div_style_with_base(mut rule: BoxRule, attr: &Attr, body_size: f64
     let mut decls: Vec<(String, String)> = Vec::new();
     for (key, value) in &attr.attributes {
         let lower = key.to_ascii_lowercase();
-        match lower.as_str() {
+        weavon_ast::match_name! { lower.as_str(),
             "style" => decls.extend(css::declarations(value)),
             "dir" => decls.push(("direction".to_owned(), value.to_string())),
             "color" | "background" | "background-color" | "border" | "border-color"
             | "border-width" | "padding" | "border-radius" | "width" | "gap" | "column-gap"
             | "row-gap" => {
                 decls.push((lower.into_string(), value.to_string()));
-            }
+            },
             _ => {}
         }
     }
@@ -141,7 +142,7 @@ impl<'d> Layout<'d, '_> {
             Ok(i) => self.page_strings[i].1.push((page, clean)),
             Err(i) => self
                 .page_strings
-                .insert(i, (name.to_owned(), vec![(page, clean)])),
+                .insert_at(i, (name.to_owned(), vec![(page, clean)])),
         }
     }
 

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_scene::Attach;
 use weavon_scene::tree::{PandocCell, Slot};
@@ -44,7 +45,7 @@ impl Linker<'_, '_, '_> {
                     let mut parts = Vec::new();
                     for c in 0..n {
                         let cell = cells.get(&(r as u32, c)).map(Vec::as_slice).unwrap_or(&[]);
-                        parts.push(combine(cell.iter().map(|&m| keys[m as usize])));
+                        parts.push(combine(cell.iter().map(|&m| keys.copy_at(m as usize))));
                         members.extend_from_slice(cell);
                     }
                     UnitSet {
@@ -71,7 +72,7 @@ impl Linker<'_, '_, '_> {
                         for &(tr, sr) in &paired {
                             let row = if side == Side::Tree { tr } else { sr };
                             let cell = cells.get(&(row, c)).map(Vec::as_slice).unwrap_or(&[]);
-                            parts.push(combine(cell.iter().map(|&m| keys[m as usize])));
+                            parts.push(combine(cell.iter().map(|&m| keys.copy_at(m as usize))));
                             members.extend_from_slice(cell);
                         }
                         UnitSet {
@@ -92,7 +93,8 @@ impl Linker<'_, '_, '_> {
         });
         for (r, &n) in tree_rows.iter().enumerate() {
             for c in 0..n {
-                let source_cell = row_pairs[r]
+                let source_cell = row_pairs
+                    .copy_at(r)
                     .zip(col_pairs.get(c as usize).copied().flatten())
                     .map(|(sr, sc)| (sr as u32, sc as u32))
                     .filter(|&(sr, sc)| src_rows.get(sr as usize).is_some_and(|&k| sc < k));
@@ -150,7 +152,7 @@ impl Linker<'_, '_, '_> {
                     let mut members: Vec<u32> = term.iter().copied().collect();
                     members.extend(defs.iter().flat_map(|(_, m)| m.iter().copied()));
                     UnitSet {
-                        key: combine(members.iter().map(|&m| keys[m as usize])),
+                        key: combine(members.iter().map(|&m| keys.copy_at(m as usize))),
                         members,
                     }
                 })
@@ -160,15 +162,18 @@ impl Linker<'_, '_, '_> {
         let src_sets = sets(&src_items, &self.src_keys);
         let pairs = self.align_sets(&src_sets, &tree_sets);
         for (k, (term, defs)) in tree_items.iter().enumerate() {
-            let source = pairs[k].map(|j| &src_items[j]);
+            let source = pairs.at(k).map(|j| src_items.at(j));
             if let Some(term) = *term {
                 let src_term = source.and_then(|(st, _)| *st);
                 let format = match src_term {
-                    Some(s) if self.src_keys[s as usize] == self.tree_keys[term as usize] => {
+                    Some(s)
+                        if self.src_keys.copy_at(s as usize)
+                            == self.tree_keys.copy_at(term as usize) =>
+                    {
                         self.unchanged(s)
                     }
                     Some(s) => self.edited(s),
-                    None => self.new_format(self.nodes[term as usize].role),
+                    None => self.new_format(self.nodes.at(term as usize).role),
                 };
                 let at = src_term.map_or(ctx.at, |s| self.resolve(s, ctx));
                 self.set(term, format, at);

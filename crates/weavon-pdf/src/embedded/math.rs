@@ -8,6 +8,7 @@
 //! their argument.
 
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_font::Direction;
 use weavon_math::layout::{
@@ -48,7 +49,7 @@ fn normalize_mathbf(tex: &str) -> Cow<'_, str> {
                 j += 1;
             }
             if bytes.get(j) == Some(&b'{') {
-                let (inner, after_len) = balanced_braces(&tex[j..]);
+                let (inner, after_len) = balanced_braces(tex.at(j..));
                 if !inner.is_empty()
                     && inner
                         .chars()
@@ -72,7 +73,7 @@ fn normalize_mathbf(tex: &str) -> Cow<'_, str> {
                 continue;
             }
         }
-        let ch = tex[i..].chars().next().unwrap_or(' ');
+        let ch = tex.at(i..).chars().next().unwrap_or(' ');
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -437,7 +438,7 @@ fn draw_vector_symbol(
     let mut i = 0;
     // Divide by exact 1000.0 (not `* 0.001`) so IEEE 754 single rounding
     // reproduces exact decimal literals like `0.35_f64` with zero drift.
-    let u = |idx: usize| f64::from(ops[idx]) / 1000.0;
+    let u = |idx: usize| f64::from(ops.copy_at(idx)) / 1000.0;
     while i < ops.len() {
         match ops[i] {
             OP_M => {
@@ -812,7 +813,7 @@ fn argument(text: &str) -> (&str, &str) {
 
 fn script(kind: char, text: &str, out: &mut String) {
     if kind == '^' {
-        match text {
+        weavon_ast::match_name! { text,
             "1" => return out.push('\u{B9}'),
             "2" => return out.push('\u{B2}'),
             "3" => return out.push('\u{B3}'),
@@ -838,14 +839,14 @@ fn apply(name: &str, rest: &mut &str, depth: usize, out: &mut String) {
         clean(argument, depth + 1, &mut text);
         text.trim().to_owned()
     };
-    match name {
+    weavon_ast::match_name! { name,
         "frac" | "dfrac" | "tfrac" | "cfrac" => {
             let numerator = take(rest);
             let denominator = take(rest);
             out.push_str(&wrap(&numerator));
             out.push('/');
             out.push_str(&wrap(&denominator));
-        }
+        },
         "sqrt" => {
             if let Some(tail) = rest.trim_start().strip_prefix('[') {
                 *rest = tail.split_once(']').map_or("", |(_, after)| after);
@@ -854,13 +855,13 @@ fn apply(name: &str, rest: &mut &str, depth: usize, out: &mut String) {
             out.push_str("sqrt(");
             out.push_str(&radicand);
             out.push(')');
-        }
+        },
         "text" | "textrm" | "textit" | "textbf" | "textsf" | "texttt" | "mathrm" | "mathit"
         | "mathbf" | "mathsf" | "mathtt" | "mathcal" | "mathbb" | "mathfrak" | "boldsymbol"
         | "bm" | "operatorname" | "mbox" | "hbox" | "emph" | "overline" | "underline" | "hat"
         | "bar" | "vec" | "tilde" | "dot" | "ddot" => out.push_str(&take(rest)),
         "left" | "right" | "big" | "Big" | "bigg" | "Bigg" | "bigl" | "bigr" | "Bigl" | "Bigr"
-        | "displaystyle" | "textstyle" | "scriptstyle" | "limits" | "nolimits" | "!" => {}
+        | "displaystyle" | "textstyle" | "scriptstyle" | "limits" | "nolimits" | "!" => {},
         "," | ";" | ":" | " " | "quad" | "qquad" | "enspace" | "thinspace" | "\\" => out.push(' '),
         "{" | "}" | "%" | "$" | "&" | "#" | "_" | "|" => out.push_str(name),
         _ => match symbol(name) {
@@ -883,12 +884,12 @@ fn wrap(text: &str) -> String {
     if text.chars().count() <= 1 || text.chars().all(char::is_alphanumeric) {
         text.to_owned()
     } else {
-        format!("({text})")
+        weavon_ast::join_text!("(", text, ")")
     }
 }
 
 fn symbol(name: &str) -> Option<&'static str> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "cdot" | "cdotp" => "\u{B7}",
         "times" => "\u{D7}",
         "div" => "\u{F7}",

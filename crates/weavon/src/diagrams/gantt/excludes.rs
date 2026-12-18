@@ -1,4 +1,6 @@
 use super::{DateOrder, parse_date, weekday_number, weekday_of};
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 const MAX_RANGES: usize = 256;
 
@@ -42,9 +44,12 @@ impl Excludes {
                     (parse_date(first, order)?, parse_date(last, order)?)
                 {
                     if last < first {
-                        return Err(
-                            format!("the excluded range '{item}' ends before it starts").into()
-                        );
+                        return Err(weavon_ast::join_text!(
+                            "the excluded range '",
+                            item,
+                            "' ends before it starts"
+                        )
+                        .into());
                     }
                     self.exclude(first, last)?;
                 }
@@ -61,7 +66,12 @@ impl Excludes {
         } else if text.eq_ignore_ascii_case("saturday") {
             Weekend::Saturday
         } else {
-            return Err(format!("the weekend '{text}' is not friday or saturday").into());
+            return Err(weavon_ast::join_text!(
+                "the weekend '",
+                text,
+                "' is not friday or saturday"
+            )
+            .into());
         };
         Ok(())
     }
@@ -71,8 +81,10 @@ impl Excludes {
         let start = self.ranges.partition_point(|&(_, end)| end + 1 < first);
         let touching = self.ranges[start..].partition_point(|&(begin, _)| begin <= last + 1);
         if touching == 0 && self.ranges.len() >= MAX_RANGES {
-            return Err(format!(
-                "the Gantt chart excludes more than {MAX_RANGES} separate dates and date ranges"
+            return Err(weavon_ast::join_text!(
+                "the Gantt chart excludes more than ",
+                MAX_RANGES,
+                " separate dates and date ranges"
             )
             .into());
         }
@@ -82,12 +94,12 @@ impl Excludes {
             .fold((first, last), |(first, last), (begin, end)| {
                 (first.min(begin), last.max(end))
             });
-        self.ranges.insert(start, merged);
+        self.ranges.insert_at(start, merged);
         Ok(())
     }
 
     fn skips_weekday(&self, weekday: usize) -> bool {
-        self.weekdays[weekday] || (self.weekends && self.weekend.days().contains(&weekday))
+        self.weekdays.copy_at(weekday) || (self.weekends && self.weekend.days().contains(&weekday))
     }
 
     pub(super) fn task_end(&self, start: f64, duration: f64) -> f64 {

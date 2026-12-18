@@ -170,22 +170,23 @@ impl ChartSpec {
             ("y axis title", &self.y_title),
         ] {
             if let Some(text) = text {
-                check_text(&format!("The {what}"), text)?;
+                check_text(&weavon_ast::join_text!("The ", what), text)?;
             }
         }
         for (at, category) in self.categories.iter().enumerate() {
-            check_text(&format!("The category {}", at + 1), category)?;
+            check_text(&weavon_ast::join_text!("The category ", at + 1), category)?;
         }
         let stacks = self.grouping.is_stacked();
         if stacks && matches!(self.kind, ChartKind::Pie | ChartKind::Scatter) {
-            return Err(ChartError::invalid(format!(
-                "A {} chart cannot stack its series",
-                kind_name(self.kind)
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "A ",
+                kind_name(self.kind),
+                " chart cannot stack its series"
             )));
         }
         if self.kind == ChartKind::Pie && self.series.len() > 1 {
-            return Err(ChartError::invalid(format!(
-                "A pie chart takes one series, not {}",
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "A pie chart takes one series, not ",
                 self.series.len()
             )));
         }
@@ -212,14 +213,18 @@ impl ChartSpec {
         let name = &series.name;
         check_text("A series name", name)?;
         if series.values.is_empty() {
-            return Err(ChartError::invalid(format!(
-                "The series {name} has no values"
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "The series ",
+                name,
+                " has no values"
             )));
         }
         if self.kind.is_categorical() {
             if series.x_values.is_some() {
-                return Err(ChartError::invalid(format!(
-                    "The series {name} has x values, which only a scatter chart takes"
+                return Err(ChartError::invalid(weavon_ast::join_text!(
+                    "The series ",
+                    name,
+                    " has x values, which only a scatter chart takes"
                 )));
             }
             if series.values.len() != self.categories.len() {
@@ -231,8 +236,10 @@ impl ChartSpec {
             }
         } else {
             let Some(xs) = &series.x_values else {
-                return Err(ChartError::invalid(format!(
-                    "The scatter series {name} has no x values"
+                return Err(ChartError::invalid(weavon_ast::join_text!(
+                    "The scatter series ",
+                    name,
+                    " has no x values"
                 )));
             };
             if xs.len() != series.values.len() {
@@ -290,8 +297,11 @@ fn check_text(what: &str, text: &str) -> Result<(), ChartError> {
         )));
     }
     if text.chars().count() > MAX_TEXT_CHARS {
-        return Err(ChartError::limit(format!(
-            "{what} has more than {MAX_TEXT_CHARS} characters"
+        return Err(ChartError::limit(weavon_ast::join_text!(
+            what,
+            " has more than ",
+            MAX_TEXT_CHARS,
+            " characters"
         )));
     }
     Ok(())

@@ -147,9 +147,9 @@ pub(crate) fn convert_progress(
     let input = match inputs {
         [one] if one != "-" => file_name(one),
         [] | [_] => "standard input".to_owned(),
-        many => format!("{} files", many.len()),
+        many => weavon::ast::join_text!(many.len(), " files"),
     };
-    let label = format!("Converting {input}");
+    let label = weavon::ast::join_text!("Converting ", input);
     let kind = Kind::Convert {
         input,
         output: file_name(output),

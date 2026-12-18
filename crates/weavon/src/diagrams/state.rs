@@ -123,9 +123,10 @@ impl StateDiagram {
 
     fn alloc_node(&mut self, scope_idx: usize, kind: NodeKind) -> crate::StrResult<usize> {
         if self.total_nodes >= self.limits.max_nodes {
-            return Err(format!(
-                "the diagram has more than {} states (the node limit)",
-                self.limits.max_nodes
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.limits.max_nodes,
+                " states (the node limit)"
             )
             .into());
         }
@@ -240,8 +241,10 @@ impl StateDiagram {
         label: Option<&str>,
     ) -> crate::StrResult<usize> {
         if self.scopes.len() > MAX_GROUPS {
-            return Err(format!(
-                "the diagram has more than {MAX_GROUPS} composite states (the group limit)"
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                MAX_GROUPS,
+                " composite states (the group limit)"
             )
             .into());
         }
@@ -319,9 +322,10 @@ impl StateDiagram {
 
     fn charge_edge_limit(&mut self) -> crate::StrResult<()> {
         if self.edge_limit_used >= self.limits.max_edges {
-            return Err(format!(
-                "the diagram has more than {} transitions and notes (the edge limit)",
-                self.limits.max_edges
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.limits.max_edges,
+                " transitions and notes (the edge limit)"
             )
             .into());
         }
@@ -355,8 +359,10 @@ impl StateDiagram {
             return Ok(());
         }
         if self.total_dividers >= MAX_GROUPS {
-            return Err(format!(
-                "the diagram has more than {MAX_GROUPS} concurrent region dividers (the group limit)"
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                MAX_GROUPS,
+                " concurrent region dividers (the group limit)"
             )
             .into());
         }
@@ -528,8 +534,9 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
                     .split_whitespace()
                     .nth(1)
                     .ok_or_else(|| fail("missing direction after 'direction'".into()))?;
-                let dir = Direction::parse(token)
-                    .ok_or_else(|| fail(format!("unknown direction '{token}'").into()))?;
+                let dir = Direction::parse(token).ok_or_else(|| {
+                    fail(weavon_ast::join_text!("unknown direction '", token, "'").into())
+                })?;
                 if let Some(scope) = diagram.scopes.get_mut(current_scope) {
                     scope.direction = dir;
                 }
@@ -553,9 +560,14 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
                 let rest = line.strip_prefix("state").unwrap_or("").trim();
                 if let Some(before_brace) = rest.strip_suffix('{') {
                     if stack.len() >= MAX_GROUP_DEPTH {
-                        return Err(fail(format!(
-                            "composite states are nested more than {MAX_GROUP_DEPTH} deep (the group limit)"
-                        ).into()));
+                        return Err(fail(
+                            weavon_ast::join_text!(
+                                "composite states are nested more than ",
+                                MAX_GROUP_DEPTH,
+                                " deep (the group limit)"
+                            )
+                            .into(),
+                        ));
                     }
                     let (id, label) = parse_state_header(before_brace.trim());
                     let child_scope = diagram
@@ -609,8 +621,12 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
                         Some(NodeKind::Simple { descriptions, .. }) => {
                             if descriptions.len() >= MAX_DESCS_PER_STATE {
                                 return Err(fail(
-                                    format!(
-                                        "state '{id}' has more than {MAX_DESCS_PER_STATE} descriptions"
+                                    weavon_ast::join_text!(
+                                        "state '",
+                                        id,
+                                        "' has more than ",
+                                        MAX_DESCS_PER_STATE,
+                                        " descriptions"
                                     )
                                     .into(),
                                 ));
@@ -640,7 +656,7 @@ fn parse_state_body(body: &[(usize, &str)], limits: Limits) -> crate::StrResult<
 
         let shown: String = line.chars().take(28).collect();
         return Err(fail(
-            format!("cannot read state statement '{shown}'").into(),
+            weavon_ast::join_text!("cannot read state statement '", shown, "'").into(),
         ));
     }
 

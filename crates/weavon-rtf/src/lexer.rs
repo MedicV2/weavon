@@ -1,6 +1,7 @@
 mod windows;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Error;
 
 #[derive(Clone, Copy)]
@@ -41,7 +42,7 @@ pub(crate) fn tokenize(input: &str, max_depth: usize) -> Result<Vec<Token<'_>>> 
                     }
                     skipped_depth = None;
                 }
-                tokens[open] = Token::Open(tokens.len());
+                *tokens.at_mut(open) = Token::Open(tokens.len());
                 Token::Close
             }
             b'\r' | b'\n' => continue,

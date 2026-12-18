@@ -16,7 +16,7 @@ pub fn split_citations(label: &str) -> Vec<&str> {
             !name.is_empty()
                 && name.len() <= 32
                 && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '#')
-                && entity_at(&format!("&{name};")).is_some()
+                && entity_at(&weavon_ast::join_text!("&", name, ";")).is_some()
         });
         if !is_entity {
             parts.push(before);
@@ -184,7 +184,7 @@ impl Inl<'_, '_> {
             for text in [prefix_str, suffix_text] {
                 if text.contains(['*', '_']) {
                     let number = self.p.note_number;
-                    let _ = self.sub(&format!("{text}]"), false);
+                    let _ = self.sub(&weavon_ast::join_text!(text, "]"), false);
                     self.p.note_number = number;
                 }
             }
@@ -243,7 +243,7 @@ impl Inl<'_, '_> {
             for text in [prefix_str, suffix_text] {
                 if text.contains(['*', '_']) {
                     let number = self.p.note_number;
-                    let _ = self.sub(&format!("{text}]"), false);
+                    let _ = self.sub(&weavon_ast::join_text!(text, "]"), false);
                     self.p.note_number = number;
                 }
             }
@@ -279,7 +279,7 @@ impl Inl<'_, '_> {
         }
         let mut out = self.sub(t, false);
         if t.starts_with([' ', '\n']) && !matches!(out.first(), Some(Inline::Space)) {
-            out.insert(0, Inline::Space);
+            out.insert_at(0, Inline::Space);
         }
         out
     }

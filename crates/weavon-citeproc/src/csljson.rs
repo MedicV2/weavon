@@ -426,7 +426,7 @@ fn write(doc: &Pandoc, _: &WriterOptions, context: &mut Context) -> Result<Text>
 /// that CSL writes in capitals.
 fn output_key(key: &str) -> String {
     let lower = key.to_lowercase();
-    match lower.as_str() {
+    weavon_ast::match_name! { lower.as_str(),
         "doi" | "isbn" | "issn" | "pmcid" | "pmid" | "url" => lower.to_uppercase(),
         _ => lower,
     }
@@ -512,13 +512,13 @@ enum WriterKind {
 /// variables here than `variableType`: the names of CSL 1.0.1 and each date
 /// except `available-date`.
 fn writer_kind(key: &str) -> WriterKind {
-    match key {
+    weavon_ast::match_name! { key,
         "author" | "collection-editor" | "composer" | "container-author" | "director"
         | "editor" | "editorial-director" | "illustrator" | "interviewer" | "original-author"
         | "recipient" | "reviewed-author" | "translator" => WriterKind::Names,
         "accessed" | "container" | "event-date" | "issued" | "original-date" | "submitted" => {
             WriterKind::Date
-        }
+        },
         _ => WriterKind::Other,
     }
 }

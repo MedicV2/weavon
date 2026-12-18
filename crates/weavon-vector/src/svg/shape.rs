@@ -103,7 +103,7 @@ impl SvgParser<'_> {
                 .and_then(|v| parse_length(v, ref_len, font_size))
         };
 
-        let segs = match tag.to_ascii_lowercase().as_str() {
+        let segs = weavon_ast::match_name! { tag.to_ascii_lowercase().as_str(),
             "rect" => {
                 let x = get_len("x", vw).unwrap_or(0.0);
                 let y = get_len("y", vh).unwrap_or(0.0);
@@ -124,7 +124,7 @@ impl SvgParser<'_> {
                 } else {
                     Vec::new()
                 }
-            }
+            },
             "circle" => {
                 let cx = get_len("cx", vw).unwrap_or(0.0);
                 let cy = get_len("cy", vh).unwrap_or(0.0);
@@ -135,7 +135,7 @@ impl SvgParser<'_> {
                 } else {
                     Vec::new()
                 }
-            }
+            },
             "ellipse" => {
                 let cx = get_len("cx", vw).unwrap_or(0.0);
                 let cy = get_len("cy", vh).unwrap_or(0.0);
@@ -147,7 +147,7 @@ impl SvgParser<'_> {
                 } else {
                     Vec::new()
                 }
-            }
+            },
             "line" => {
                 let x1 = get_len("x1", vw).unwrap_or(0.0);
                 let y1 = get_len("y1", vh).unwrap_or(0.0);
@@ -155,19 +155,19 @@ impl SvgParser<'_> {
                 let y2 = get_len("y2", vh).unwrap_or(0.0);
                 self.charge_segments(2)?;
                 vec![PathSeg::MoveTo(x1, y1), PathSeg::LineTo(x2, y2)]
-            }
+            },
             "polyline" => {
                 let pts = node.attr("points").unwrap_or("").to_owned();
                 parse_points(&pts, false, self.limits, &mut self.total_segments)?
-            }
+            },
             "polygon" => {
                 let pts = node.attr("points").unwrap_or("").to_owned();
                 parse_points(&pts, true, self.limits, &mut self.total_segments)?
-            }
+            },
             "path" => {
                 let d = node.attr("d").unwrap_or("").to_owned();
                 parse_path_data(&d, self.limits, &mut self.total_segments)?
-            }
+            },
             _ => Vec::new(),
         };
         Ok(segs)

@@ -16,12 +16,12 @@ pub(crate) fn greek(text: &str) -> Option<String> {
         'φ' => Some("%ivarphi".into()),
         'α'..='ω' if letter != 'ς' => {
             let index = (letter as usize - 'α' as usize) - usize::from(letter > 'ς');
-            Some(format!("%i{}", NAMES.split(' ').nth(index)?))
+            Some(weavon_ast::join_text!("%i", NAMES.split(' ').nth(index)?))
         }
         'Α'..='Ω' if letter != '\u{03a2}' => {
             let index = (letter as usize - 'Α' as usize) - usize::from(letter > '\u{03a2}');
-            Some(format!(
-                "%{}",
+            Some(weavon_ast::join_text!(
+                "%",
                 NAMES.split(' ').nth(index)?.to_ascii_uppercase()
             ))
         }

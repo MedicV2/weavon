@@ -82,7 +82,7 @@ impl Html<'_> {
             }
             if let Block::Header(b) = block {
                 let (level, attr, inlines) = &**b;
-                while open_len > 0 && open_levels[open_len - 1] >= *level {
+                while open_len > 0 && open_levels.copy_at(open_len - 1) >= *level {
                     open_len -= 1;
                 }
                 let heading_depth = base_depth + open_len;

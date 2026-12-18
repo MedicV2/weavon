@@ -137,9 +137,10 @@ impl PluginDescriptor {
     /// not have.
     pub fn validate_against(&self, manifest: &PackManifest) -> Result<(), PackError> {
         if manifest.kind != PackKind::Wasm {
-            return Err(PackError::InvalidDescriptor(format!(
-                "A plugin descriptor needs a pack of kind wasm, not {}.",
-                manifest.kind.as_str()
+            return Err(PackError::InvalidDescriptor(weavon_ast::join_text!(
+                "A plugin descriptor needs a pack of kind wasm, not ",
+                manifest.kind.as_str(),
+                "."
             )));
         }
         match self
@@ -229,7 +230,11 @@ impl PluginFormat {
         }
         let file_name = module.rsplit('/').next().unwrap_or_default();
         if file_name.strip_suffix(".wasm").is_none_or(str::is_empty) {
-            return Err(invalid(format!("The module {module} is not a .wasm file.")));
+            return Err(invalid(weavon_ast::join_text!(
+                "The module ",
+                module,
+                " is not a .wasm file."
+            )));
         }
         Ok(PluginFormat {
             name: name.to_owned(),
@@ -271,5 +276,11 @@ fn bad_token(what: &str, value: &str, rule: &str) -> PackError {
 #[cold]
 #[inline(never)]
 fn repeated(what: &str, value: &str) -> PackError {
-    PackError::InvalidDescriptor(format!("The {what} {value} occurs two times."))
+    PackError::InvalidDescriptor(weavon_ast::join_text!(
+        "The ",
+        what,
+        " ",
+        value,
+        " occurs two times."
+    ))
 }

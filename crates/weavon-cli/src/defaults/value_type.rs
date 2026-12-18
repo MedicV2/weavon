@@ -37,13 +37,17 @@ impl EnumKind {
 
     fn accepts(self, name: &str) -> bool {
         match self {
-            EnumKind::Wrap => matches!(name, "auto" | "none" | "preserve"),
-            EnumKind::Division => matches!(name, "section" | "chapter" | "part" | "default"),
-            EnumKind::Changes => matches!(name, "accept" | "reject" | "all"),
-            EnumKind::Location => matches!(name, "block" | "section" | "document"),
+            EnumKind::Wrap => weavon::ast::is_name!(name, "auto" | "none" | "preserve"),
+            EnumKind::Division => {
+                weavon::ast::is_name!(name, "section" | "chapter" | "part" | "default")
+            }
+            EnumKind::Changes => weavon::ast::is_name!(name, "accept" | "reject" | "all"),
+            EnumKind::Location => weavon::ast::is_name!(name, "block" | "section" | "document"),
             EnumKind::Caption => matches!(name, "above" | "below"),
-            EnumKind::Obfuscation => matches!(name, "none" | "references" | "javascript"),
-            EnumKind::Cite => matches!(name, "citeproc" | "natbib" | "biblatex"),
+            EnumKind::Obfuscation => {
+                weavon::ast::is_name!(name, "none" | "references" | "javascript")
+            }
+            EnumKind::Cite => weavon::ast::is_name!(name, "citeproc" | "natbib" | "biblatex"),
         }
     }
 }
@@ -67,9 +71,9 @@ impl ConstructorKind {
 
     fn accepts(self, name: &str) -> bool {
         match self {
-            ConstructorKind::LineEnding => matches!(name, "crlf" | "lf" | "native"),
+            ConstructorKind::LineEnding => weavon::ast::is_name!(name, "crlf" | "lf" | "native"),
             ConstructorKind::IpynbOutput => {
-                matches!(
+                weavon::ast::is_name!(
                     name,
                     "IpynbOutputAll" | "IpynbOutputNone" | "IpynbOutputBest"
                 )
@@ -135,7 +139,7 @@ pub fn value_type(key: &str) -> Option<ValueType> {
             return None;
         };
         if k == key {
-            break t.as_bytes()[0];
+            break t.as_bytes().copy_at(0);
         }
     };
     Some(match tag {

@@ -156,9 +156,10 @@ pub fn format_markdown(
         }
         if expected != actual {
             let detail = describe_ast_mismatch(&expected, &actual, &text, &reader_options, context);
-            let message = format!(
-                "the formatted Markdown has another document tree than the source ({}), so weavon fmt refuses to write it",
-                detail
+            let message = weavon_ast::join_text!(
+                "the formatted Markdown has another document tree than the source (",
+                detail,
+                "), so weavon fmt refuses to write it"
             );
             context.emit_diagnostic(
                 Diagnostic::error("E_FMT_AST_MISMATCH", &message).with_help(
@@ -289,7 +290,7 @@ fn fence_plain_code_blocks(doc: &mut Pandoc) {
         let body = b.1.strip_suffix('\n').unwrap_or(&b.1);
         let fence = backtick_fence(body);
         let fenced = if body.is_empty() {
-            format!("{}\n{}", fence, fence)
+            weavon_ast::join_text!(fence, "\n", fence)
         } else {
             format!("{}\n{}\n{}", fence, body, fence)
         };
@@ -385,7 +386,7 @@ fn preserve_callouts(
             CalloutCollapse::Open => "+",
             CalloutCollapse::Closed => "-",
         };
-        let mut out = format!("> [!{}]{}", kind, fold);
+        let mut out = weavon_ast::join_text!("> [!", kind, "]", fold);
         if let Some(title) = &callout.title {
             out.push(' ');
             out.push_str(title);
@@ -487,8 +488,8 @@ fn describe_ast_mismatch(
         .and_then(|span| span_ctx.source_map().lookup_range(span))
         .map(|range| range.start.line);
     let loc = match line {
-        Some(line) => format!("block {} (line {})", block_index + 1, line),
-        None => format!("block {}", block_index + 1),
+        Some(line) => weavon_ast::join_text!("block ", block_index + 1, " (line ", line, ")"),
+        None => weavon_ast::join_text!("block ", block_index + 1),
     };
     match (
         expected.blocks.get(block_index),
@@ -636,7 +637,7 @@ impl MetadataParts {
         let mut position = 0;
         for (start, end) in yaml_blocks(rest) {
             parts.body.push_str(rest.get(position..start).unwrap_or(""));
-            let marker = format!("{}{}", stem, parts.blocks.len());
+            let marker = weavon_ast::join_text!(stem, parts.blocks.len());
             parts.body.push_str(&marker);
             parts.body.push_str("\n\n");
             let block = rest

@@ -31,6 +31,7 @@
 
 use std::borrow::Cow;
 use std::time::Instant;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon::ast::diff::{DiffOptions, diff_documents_with_check, render_criticmarkup_diff};
 use weavon::ast::json::{JsonKind, JsonWriter, parse_value};
@@ -224,9 +225,10 @@ impl Failure {
 /// Makes a response if the body fits the response limit.
 fn reply(content_type: &'static str, body: Vec<u8>, scope: &Scope) -> Outcome {
     if body.len() > scope.limits.max_response_bytes {
-        return Err(Failure::bad(format!(
-            "The response exceeds the response byte limit of {} bytes.",
-            scope.limits.max_response_bytes
+        return Err(Failure::bad(weavon_ast::join_text!(
+            "The response exceeds the response byte limit of ",
+            scope.limits.max_response_bytes,
+            " bytes."
         )));
     }
     Ok(Response::with_body(200, content_type, body))
@@ -271,8 +273,10 @@ impl Query {
             }
             let value = form_decode(value)?;
             if values.iter().any(|(k, _)| k == &name) {
-                return Err(Failure::bad(format!(
-                    "The query parameter '{name}' occurs more than once."
+                return Err(Failure::bad(weavon_ast::join_text!(
+                    "The query parameter '",
+                    name,
+                    "' occurs more than once."
                 )));
             }
             values.push((name, value));
@@ -292,8 +296,10 @@ impl Query {
         match self.get(name) {
             None | Some("false" | "0") => Ok(false),
             Some("" | "true" | "1") => Ok(true),
-            Some(_) => Err(Failure::bad(format!(
-                "The query parameter '{name}' must be true or false."
+            Some(_) => Err(Failure::bad(weavon_ast::join_text!(
+                "The query parameter '",
+                name,
+                "' must be true or false."
             ))),
         }
     }
@@ -308,8 +314,12 @@ impl Query {
             .ok()
             .filter(|number| *number >= min)
             .ok_or_else(|| {
-                Failure::bad(format!(
-                    "The query parameter '{name}' must be a whole number of {min} or more."
+                Failure::bad(weavon_ast::join_text!(
+                    "The query parameter '",
+                    name,
+                    "' must be a whole number of ",
+                    min,
+                    " or more."
                 ))
             })
     }
@@ -329,7 +339,7 @@ fn form_decode(text: &str) -> Result<String, Failure> {
                 let digits = tail.get(..2).ok_or_else(invalid)?;
                 let text = std::str::from_utf8(digits).map_err(|_| invalid())?;
                 bytes.push(u8::from_str_radix(text, 16).map_err(|_| invalid())?);
-                rest = &tail[2..];
+                rest = tail.at(2..);
             }
             _ => bytes.push(byte),
         }
@@ -695,8 +705,8 @@ impl DiffRequest {
                         value
                             .as_str()
                             .ok_or_else(|| {
-                                invalid(&format!(
-                                    "field `old` must be a string, got {}",
+                                invalid(&weavon_ast::join_text!(
+                                    "field `old` must be a string, got ",
                                     value.type_name()
                                 ))
                             })?
@@ -711,8 +721,8 @@ impl DiffRequest {
                         value
                             .as_str()
                             .ok_or_else(|| {
-                                invalid(&format!(
-                                    "field `new` must be a string, got {}",
+                                invalid(&weavon_ast::join_text!(
+                                    "field `new` must be a string, got ",
                                     value.type_name()
                                 ))
                             })?
@@ -873,7 +883,7 @@ fn chunk(request: &Request, query: &str, scope: &Scope) -> Outcome {
 fn lint(request: &Request, query: &str, scope: &Scope) -> Outcome {
     let query = Query::parse(query, &["from", "format"])?;
     let format = query.get("format").unwrap_or("sarif");
-    if !matches!(format, "sarif" | "json" | "human" | "text") {
+    if !weavon_ast::is_name!(format, "sarif" | "json" | "human" | "text") {
         return Err(Failure::bad(
             "The query parameter 'format' must be sarif, json, human or text.",
         ));
@@ -890,7 +900,7 @@ fn lint(request: &Request, query: &str, scope: &Scope) -> Outcome {
         .check_deadline()
         .map_err(|error| Failure::from_error(error, scope))?;
     let sources = context.source_map();
-    let (content_type, text) = match format {
+    let (content_type, text) = weavon_ast::match_name! { format,
         "json" => (JSON, render_json(&findings, sources)),
         "human" | "text" => (PLAIN, render_human(&findings, sources, false)),
         _ => (

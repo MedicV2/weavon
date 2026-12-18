@@ -97,11 +97,13 @@ impl Fonts {
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|(_, indexes)| indexes.iter().copied().map(FaceId).collect());
-                let core = || match key.as_str() {
-                    "arimo" | "arimoregular" => Some(vec![FaceId(0), FaceId(1)]),
-                    "arimobold" => Some(vec![FaceId(1)]),
-                    "cousine" | "cousineregular" => Some(vec![FaceId(2)]),
-                    _ => None,
+                let core = || {
+                    weavon_ast::match_name! { key.as_str(),
+                        "arimo" | "arimoregular" => Some(vec![FaceId(0), FaceId(1)]),
+                        "arimobold" => Some(vec![FaceId(1)]),
+                        "cousine" | "cousineregular" => Some(vec![FaceId(2)]),
+                        _ => None,
+                    }
                 };
                 loaded.or_else(core).map(Choice::Named)
             }

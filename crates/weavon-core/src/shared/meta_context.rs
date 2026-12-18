@@ -17,6 +17,7 @@
 
 use crate::shared::IntoText;
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
 
 use weavon_ast::{Block, Inline, Meta, MetaValue};
 use weavon_layout::Doc;
@@ -100,7 +101,7 @@ impl Converter<'_> {
 
 fn keep_error(result: Result<Doc>, error: &RefCell<Option<Error>>) -> Doc {
     result.unwrap_or_else(|e| {
-        error.borrow_mut().get_or_insert(e);
+        error.write_ref().get_or_insert(e);
         Doc::default()
     })
 }

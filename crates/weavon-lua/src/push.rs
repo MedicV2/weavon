@@ -23,7 +23,8 @@ pub(crate) const METATABLE_PREFIX: &str = "weavon.metatable.";
 /// A script can add a `__gc` field to that table, so restricted and
 /// sandboxed mode refuse it then (see `runtime::check_finalizer`).
 pub(crate) fn metatable(lua: &Lua, name: &str) -> mlua::Result<Table> {
-    let metatable: Table = lua.named_registry_value(&format!("{METATABLE_PREFIX}{name}"))?;
+    let metatable: Table =
+        lua.named_registry_value(&weavon_ast::join_text!(METATABLE_PREFIX, name))?;
     crate::runtime::check_finalizer(lua, &metatable)?;
     Ok(metatable)
 }

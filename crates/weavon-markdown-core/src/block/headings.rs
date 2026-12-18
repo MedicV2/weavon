@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::text_from;
 
 /// Removes the closing hashes of an ATX heading and the spaces before them.
@@ -65,7 +66,7 @@ impl Parser {
                     text.push_str(line.t().trim_start_matches(SPACE));
                 }
                 let trimmed_len = text.trim_end_matches(SPACE).len();
-                text.truncate(trimmed_len);
+                text.truncate_at(trimmed_len);
                 (level, Cow::Owned(text), 1 + extra, true)
             }
         } else {

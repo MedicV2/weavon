@@ -87,7 +87,10 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
             let used = call.argument(1);
             if !is_none_or_nil(&used) && !matches!(used, Value::Table(_)) {
                 return Err(PeekError::failure_with_context(
-                    format!("table expected, got {}", crate::peek::described_type(&used)),
+                    weavon_ast::join_text!(
+                        "table expected, got ",
+                        crate::peek::described_type(&used)
+                    ),
                     vec![
                         "retrieving Set".into(),
                         "retrieving function argument used".into(),
@@ -122,12 +125,12 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
             while is_used(&id)? {
                 crate::runtime::charge_host_work(lua, 64)?;
                 count += 1;
-                id = format!("{}-{}", base, count);
+                id = weavon_ast::join_text!(base, "-", count);
             }
             Ok(push::text(lua, &id)?)
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown function {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown function ",
             other
         ))),
     }

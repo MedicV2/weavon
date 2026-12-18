@@ -62,14 +62,14 @@ impl W<'_> {
         let title = match callout.title.as_deref() {
             Some(title) if !title.trim().is_empty() => Some(text_from(title)),
             _ if !marker.eq_ignore_ascii_case(callout.kind.as_str()) => {
-                Some(Text::from(callout.kind.title()))
+                Some(weavon_core::shared::text_owned(callout.kind.title()))
             }
             _ => None,
         };
-        let mut inner = literal(format!("[!{marker}]")) + cr();
+        let mut inner = literal(weavon_ast::join_text!("[!", marker, "]")) + cr();
         if let Some(title) = title {
             let title = self.escape_text(&title.replace('\n', " "));
-            inner += literal(format!("**{title}**")) + blankline();
+            inner += literal(weavon_ast::join_text!("**", title, "**")) + blankline();
         }
         inner += body;
         literal("> ") + prefixed("> ", inner) + blankline()

@@ -29,7 +29,7 @@ pub(super) fn lexical_path(path: &str) -> Vec<String> {
 pub(super) fn relative_paths(files: &[(usize, String)]) -> Vec<String> {
     let paths: Vec<Vec<String>> = files.iter().map(|(_, input)| lexical_path(input)).collect();
     let common = paths.first().map_or(0, |first| {
-        let folder = &first[..first.len().saturating_sub(1)];
+        let folder = first.at(..first.len().saturating_sub(1));
         paths.iter().fold(folder.len(), |count, path| {
             folder
                 .iter()
@@ -79,7 +79,7 @@ pub(super) fn split_glob(input: &str) -> (String, String) {
     } else {
         base
     };
-    (base, parts[first..].join("/"))
+    (base, parts.at(first..).join("/"))
 }
 
 const OUTPUT_MARKER: &str = ".weavon-output";
@@ -120,7 +120,8 @@ pub(super) fn walk(dir: &Path, prefix: &str, skip: Option<&Path>, found: &mut Ve
     }
     entries.sort_cold_by(|a, b| a.0.cmp(&b.0));
     for (name, path, kind) in entries {
-        let is_default_build_dir = matches!(name.as_str(), "dist" | "target" | "node_modules");
+        let is_default_build_dir =
+            weavon::ast::is_name!(name.as_str(), "dist" | "target" | "node_modules");
         let relative = if prefix.is_empty() {
             name
         } else {
@@ -152,7 +153,7 @@ pub(super) fn walk(dir: &Path, prefix: &str, skip: Option<&Path>, found: &mut Ve
 pub(super) fn glob_match(pattern: &[&str], path: &[&str]) -> bool {
     match pattern.split_first() {
         None => path.is_empty(),
-        Some((&"**", rest)) => (0..=path.len()).any(|skip| glob_match(rest, &path[skip..])),
+        Some((&"**", rest)) => (0..=path.len()).any(|skip| glob_match(rest, path.at(skip..))),
         Some((first, rest)) => path
             .split_first()
             .is_some_and(|(segment, tail)| segment_match(first, segment) && glob_match(rest, tail)),
@@ -166,10 +167,11 @@ pub(super) fn segment_match(pattern: &str, text: &str) -> bool {
     let (mut p, mut t) = (0, 0);
     let mut star: Option<(usize, usize)> = None;
     while t < text.len() {
-        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == text[t]) {
+        if p < pattern.len() && (pattern.copy_at(p) == '?' || pattern.copy_at(p) == text.copy_at(t))
+        {
             p += 1;
             t += 1;
-        } else if p < pattern.len() && pattern[p] == '*' {
+        } else if p < pattern.len() && pattern.copy_at(p) == '*' {
             star = Some((p, t));
             p += 1;
         } else if let Some((star_p, star_t)) = star {
@@ -180,5 +182,5 @@ pub(super) fn segment_match(pattern: &str, text: &str) -> bool {
             return false;
         }
     }
-    pattern[p..].iter().all(|c| *c == '*')
+    pattern.at(p..).iter().all(|c| *c == '*')
 }

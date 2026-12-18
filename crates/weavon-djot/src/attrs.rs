@@ -1,3 +1,4 @@
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Attr, Block, Inline};
 
 pub(crate) fn merge(target: &mut Attr, other: Attr) {
@@ -54,7 +55,7 @@ pub(crate) fn block(attr: Attr, block: Block) -> Block {
                 .iter()
                 .position(|(key, _)| key == "data-pos")
                 .unwrap_or(attr.attributes.len());
-            attr.attributes.insert(
+            attr.attributes.insert_at(
                 position,
                 (
                     weavon_core::shared::text_from("wrapper"),
@@ -94,7 +95,7 @@ pub(crate) fn inline(attr: Attr, mut inline: Inline) -> Inline {
                 .iter()
                 .position(|(key, _)| key == "data-pos")
                 .unwrap_or(attr.attributes.len());
-            attr.attributes.insert(
+            attr.attributes.insert_at(
                 position,
                 (
                     weavon_core::shared::text_from("wrapper"),

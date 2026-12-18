@@ -137,7 +137,7 @@ impl Tagger {
             .map_or(DOCUMENT, |elem| elem.parent);
         while let Some(elem) = self.elems.get(id)
             && id != DOCUMENT
-            && matches!(
+            && weavon_ast::is_name!(
                 elem.tag,
                 "Table" | "THead" | "TBody" | "TFoot" | "TR" | "L" | "LI" | "Link" | "TOC" | "TOCI"
             )
@@ -376,7 +376,7 @@ impl StructTree {
             };
             let mut body = format!("<< /Type /StructElem /S /{} /P {parent} 0 R", elem.tag);
             if elem.tag == "Note" {
-                let note_id = format!("note-{}", note_ids.len() + 1);
+                let note_id = weavon_ast::join_text!("note-", note_ids.len() + 1);
                 let _ = write!(body, " /ID ({note_id})");
                 note_ids.push((note_id, elem_id));
             }
@@ -387,7 +387,7 @@ impl StructTree {
             for kid in &elem.kids {
                 match *kid {
                     Kid::Elem(child) if kept.get(child).copied().unwrap_or(false) => {
-                        kids.push(format!("{} 0 R", id_at(&ids, child)));
+                        kids.push(weavon_ast::join_text!(id_at(&ids, child), " 0 R"));
                     }
                     Kid::Elem(_) => {}
                     Kid::Mcid { page, mcid } if Some(page) == first_page => {
@@ -399,10 +399,12 @@ impl StructTree {
                     )),
                     Kid::Annot(index) => {
                         if let Some(Some(annot)) = annots.get(index) {
-                            kids.push(format!(
-                                "<< /Type /OBJR /Pg {} 0 R /Obj {} 0 R >>",
+                            kids.push(weavon_ast::join_text!(
+                                "<< /Type /OBJR /Pg ",
                                 id_at(page_ids, annot.page),
-                                annot.obj
+                                " 0 R /Obj ",
+                                annot.obj,
+                                " 0 R >>"
                             ));
                         }
                     }
@@ -423,7 +425,7 @@ impl StructTree {
         for (page, mcids) in self.parents.iter().enumerate() {
             let refs: Vec<String> = mcids
                 .iter()
-                .map(|id| format!("{} 0 R", id_at(&ids, *id)))
+                .map(|id| weavon_ast::join_text!(id_at(&ids, *id), " 0 R"))
                 .collect();
             let _ = write!(nums, " {page} [{}]", refs.join(" "));
         }
@@ -434,16 +436,21 @@ impl StructTree {
                 next_key = next_key.max(annot.key + 1);
             }
         }
-        objects.push((parent_tree, format!("<< /Nums [{} ] >>", nums)));
+        objects.push((
+            parent_tree,
+            weavon_ast::join_text!("<< /Nums [", nums, " ] >>"),
+        ));
         note_ids.sort_cold();
         let id_tree = if note_ids.is_empty() {
             String::new()
         } else {
             let names: Vec<String> = note_ids
                 .iter()
-                .map(|(note_id, elem_id)| format!("({note_id}) {elem_id} 0 R"))
+                .map(|(note_id, elem_id)| {
+                    weavon_ast::join_text!("(", note_id, ") ", elem_id, " 0 R")
+                })
                 .collect();
-            format!(" /IDTree << /Names [{}] >>", names.join(" "))
+            weavon_ast::join_text!(" /IDTree << /Names [", names.join(" "), "] >>")
         };
         objects.push((
             root,

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 impl Renderer<'_> {
     pub(super) fn table(&mut self, table: &Table, depth: usize) -> Result<Doc> {
@@ -137,10 +138,10 @@ impl Renderer<'_> {
                 }
                 let (mut args, rules) = properties(&cell.attr, cell.attr.get("lang"), self.native);
                 if cell.col_span > 1 {
-                    args.insert(0, weavon_data::prefix_i64("colspan: ", cell.col_span));
+                    args.insert_at(0, weavon_data::prefix_i64("colspan: ", cell.col_span));
                 }
                 if cell.row_span > 1 {
-                    args.insert(0, weavon_data::prefix_i64("rowspan: ", cell.row_span));
+                    args.insert_at(0, weavon_data::prefix_i64("rowspan: ", cell.row_span));
                 }
                 if cell.align != Alignment::AlignDefault {
                     let align = alignment(cell.align);

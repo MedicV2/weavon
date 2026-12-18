@@ -5,7 +5,7 @@ pub(super) fn has_permitted_standard_encoding(doc: &mut Document<'_>, fdict: &Di
         return false;
     };
     let is_standard = |name: &str| {
-        matches!(
+        weavon_ast::is_name!(
             name,
             "WinAnsiEncoding" | "MacRomanEncoding" | "MacExpertEncoding"
         )
@@ -34,19 +34,22 @@ pub(super) fn is_valid_tounicode_stream(
         Ok(Object::Stream(stream)) => {
             let decoded = match doc.decode_stream(&stream) {
                 Ok(Ok(bytes)) => bytes,
-                Ok(Err(msg)) => return Err(format!("decode failed: {msg}")),
-                Err(err) => return Err(format!("stream error: {err}")),
+                Ok(Err(msg)) => return Err(weavon_ast::join_text!("decode failed: ", msg)),
+                Err(err) => return Err(weavon_ast::join_text!("stream error: ", err)),
             };
             let mut steps = Steps::new(200_000, None);
             let parsed = cmap::parse_cmap(&decoded, &mut steps, 2 << 20)
-                .map_err(|err| format!("CMap parse failed: {err}"))?;
+                .map_err(|err| weavon_ast::join_text!("CMap parse failed: ", err))?;
             if parsed.is_empty() {
                 return Err("empty CMap with no beginbfchar/beginbfrange mappings".to_owned());
             }
             Ok(true)
         }
         Ok(_) => Err("/ToUnicode is not a stream".to_owned()),
-        Err(err) => Err(format!("could not resolve /ToUnicode: {err}")),
+        Err(err) => Err(weavon_ast::join_text!(
+            "could not resolve /ToUnicode: ",
+            err
+        )),
     }
 }
 
@@ -77,8 +80,8 @@ pub(super) fn check_fonts(doc: &mut Document<'_>, pages: &[Page]) -> (bool, Stri
                     continue;
                 }
                 let Ok(resolved) = doc.resolve(font_val) else {
-                    unembedded.push(format!("{font_key} (unresolvable)"));
-                    missing_to_unicode.push(format!("{font_key} (unresolvable)"));
+                    unembedded.push(weavon_ast::join_text!(font_key, " (unresolvable)"));
+                    missing_to_unicode.push(weavon_ast::join_text!(font_key, " (unresolvable)"));
                     continue;
                 };
                 let Some(fdict) = resolved.as_dict() else {
@@ -109,7 +112,8 @@ pub(super) fn check_fonts(doc: &mut Document<'_>, pages: &[Page]) -> (bool, Stri
                     unembedded.push(base_name.clone());
                 }
 
-                let is_simple_font = matches!(subtype.as_str(), "Type1" | "MMType1" | "TrueType");
+                let is_simple_font =
+                    weavon_ast::is_name!(subtype.as_str(), "Type1" | "MMType1" | "TrueType");
                 match is_valid_tounicode_stream(doc, fdict) {
                     Ok(true) => {}
                     Ok(false) => {
@@ -118,7 +122,8 @@ pub(super) fn check_fonts(doc: &mut Document<'_>, pages: &[Page]) -> (bool, Stri
                         }
                     }
                     Err(reason) => {
-                        missing_to_unicode.push(format!("{base_name} ({reason})"));
+                        missing_to_unicode
+                            .push(weavon_ast::join_text!(base_name, " (", reason, ")"));
                     }
                 }
             }
@@ -150,38 +155,44 @@ pub(super) fn check_fonts(doc: &mut Document<'_>, pages: &[Page]) -> (bool, Stri
     }
 
     if truncated {
-        let msg = format!(
-            "Resource traversal exceeded {MAX_RESOURCE_NODES}-node limit; font compliance audit is incomplete."
+        let msg = weavon_ast::join_text!(
+            "Resource traversal exceeded ",
+            MAX_RESOURCE_NODES,
+            "-node limit; font compliance audit is incomplete."
         );
         return (false, msg.clone(), false, msg);
     }
 
     let embed_ok = unembedded.is_empty();
     let embed_msg = if embed_ok {
-        format!("All {total_fonts} font(s) have embedded font programs.")
+        weavon_ast::join_text!("All ", total_fonts, " font(s) have embedded font programs.")
     } else {
-        format!(
-            "Unembedded font(s) found: {}.",
+        weavon_ast::join_text!(
+            "Unembedded font(s) found: ",
             unembedded
                 .into_iter()
                 .take(8)
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
+            "."
         )
     };
     let tu_ok = missing_to_unicode.is_empty();
     let tu_msg = if tu_ok {
-        format!(
-            "All {total_fonts} font(s) have valid Unicode mappings (/ToUnicode CMap or permitted standard encoding)."
+        weavon_ast::join_text!(
+            "All ",
+            total_fonts,
+            " font(s) have valid Unicode mappings (/ToUnicode CMap or permitted standard encoding)."
         )
     } else {
-        format!(
-            "Font(s) missing valid /ToUnicode CMap: {}.",
+        weavon_ast::join_text!(
+            "Font(s) missing valid /ToUnicode CMap: ",
             missing_to_unicode
                 .into_iter()
                 .take(8)
                 .collect::<Vec<_>>()
-                .join(", ")
+                .join(", "),
+            "."
         )
     };
     (embed_ok, embed_msg, tu_ok, tu_msg)

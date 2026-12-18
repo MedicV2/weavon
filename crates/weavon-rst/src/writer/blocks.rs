@@ -333,7 +333,7 @@ pub(super) fn code_language(attr: &Attr) -> Option<&str> {
         .iter()
         .map(weavon_ast::Text::as_str)
         .find(|class| {
-            !matches!(
+            !weavon_ast::is_name!(
                 *class,
                 "numberLines" | "number-lines" | "number" | "literate"
             )

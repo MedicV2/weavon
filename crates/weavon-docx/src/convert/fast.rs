@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'b> Converter<'a, 'b> {
@@ -96,7 +97,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                     }
                 }
                 FastRun::Hyperlink(link_idx) => {
-                    let link = text.links[link_idx as usize];
+                    let link = text.links.copy_at(link_idx as usize);
                     let Some(inline) = self.fast_link(link, text, doc_rels, mode.keep_styles)
                     else {
                         bailed = true;
@@ -111,7 +112,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                     prev_is_fmt = false;
                 }
                 FastRun::OMath { start, end } => {
-                    let body = &text.source[start as usize..end as usize];
+                    let body = text.source.at(start as usize..end as usize);
                     let tex = omml_fast_runs_to_tex(body);
                     scratch.push(Inline::Math(MathType::InlineMath, tex));
                     has_non_ws = true;
@@ -293,8 +294,8 @@ impl<'a, 'b> Converter<'a, 'b> {
 
         for (r_idx, row) in rows.iter().enumerate() {
             let mut out_cells = Vec::with_capacity(num_cols);
-            for cell in &cells[row.cell_start as usize..row.cell_end as usize] {
-                let cell_runs = &runs[cell.run_start as usize..cell.run_end as usize];
+            for cell in cells.at(row.cell_start as usize..row.cell_end as usize) {
+                let cell_runs = runs.at(cell.run_start as usize..cell.run_end as usize);
                 let Some((mut inlines, _)) = self.render_fast_runs(
                     cell_runs,
                     text,
@@ -339,7 +340,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             } else {
                 0
             })
-            .map(|r| &cells[r.cell_start as usize..r.cell_end as usize]);
+            .map(|r| cells.at(r.cell_start as usize..r.cell_end as usize));
         let grid_widths = if table.grid_widths_valid {
             grid_widths
         } else {
@@ -710,8 +711,9 @@ fn fast_col_specs(
     num_cols: usize,
     page_width: f64,
 ) -> Vec<weavon_ast::ColSpec> {
-    let align_of =
-        |c_idx: usize| body_cells.map_or(weavon_ast::Alignment::AlignDefault, |bc| bc[c_idx].align);
+    let align_of = |c_idx: usize| {
+        body_cells.map_or(weavon_ast::Alignment::AlignDefault, |bc| bc.at(c_idx).align)
+    };
     if grid_widths.is_empty() {
         return (0..num_cols)
             .map(|c_idx| weavon_ast::ColSpec {

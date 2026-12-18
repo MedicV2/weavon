@@ -204,8 +204,10 @@ pub(super) fn settings(
         return invalid("The line height must be from 1.0 to 3.0.");
     }
     if !(1..=MAX_EMBEDDED_MAX_PAGES).contains(&options.max_pages) {
-        return Err(pdf_err(format!(
-            "The page limit must be from 1 to {MAX_EMBEDDED_MAX_PAGES}."
+        return Err(pdf_err(weavon_ast::join_text!(
+            "The page limit must be from 1 to ",
+            MAX_EMBEDDED_MAX_PAGES,
+            "."
         )));
     }
     if !(1..=2).contains(&options.columns) {
@@ -305,14 +307,29 @@ pub(super) fn load_highlight_style(
     } else {
         owned = context
             .read_file_limited(trimmed, MAX_THEME_BYTES)
-            .map_err(|_| pdf_err(format!("Could not read highlighting theme {trimmed}.")))?;
+            .map_err(|_| {
+                pdf_err(weavon_ast::join_text!(
+                    "Could not read highlighting theme ",
+                    trimmed,
+                    "."
+                ))
+            })?;
         &owned
     };
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| pdf_err(format!("Could not read highlighting theme {trimmed}.")))?;
-    HighlightStyle::from_json(text)
-        .map(Some)
-        .map_err(|_| pdf_err(format!("Could not read highlighting theme {trimmed}.")))
+    let text = std::str::from_utf8(bytes).map_err(|_| {
+        pdf_err(weavon_ast::join_text!(
+            "Could not read highlighting theme ",
+            trimmed,
+            "."
+        ))
+    })?;
+    HighlightStyle::from_json(text).map(Some).map_err(|_| {
+        pdf_err(weavon_ast::join_text!(
+            "Could not read highlighting theme ",
+            trimmed,
+            "."
+        ))
+    })
 }
 
 pub(super) fn resolve_standards(
@@ -338,8 +355,10 @@ pub(super) fn resolve_standards(
                         warn_help(
                             context,
                             "W_PDF_STANDARD_UNSUPPORTED",
-                            format!(
-                                "The embedded PDF engine does not support the standard {name}."
+                            weavon_ast::join_text!(
+                                "The embedded PDF engine does not support the standard ",
+                                name,
+                                "."
                             ),
                             "Use pdfa-2b, pdfa-2u or pdfua-1.",
                         );
@@ -414,8 +433,10 @@ pub(super) fn check_preamble(
         warn_help(
             context,
             "W_PDF_LATEX_PACKAGE_UNSUPPORTED",
-            format!(
-                "The embedded PDF engine does not support the LaTeX package {name} and skips it."
+            weavon_ast::join_text!(
+                "The embedded PDF engine does not support the LaTeX package ",
+                name,
+                " and skips it."
             ),
             "Use --pdf-fallback=document or an external engine, for example --pdf-engine=lualatex.",
         );
@@ -427,8 +448,9 @@ pub(super) fn check_preamble(
             "The document has raw LaTeX that the embedded PDF engine cannot typeset, so it needs an external LaTeX engine.",
             "Convert the document with --pdf-engine=lualatex, xelatex or pdflatex.",
         );
-        return Err(pdf_err(format!(
-            "{PDF_FALLBACK_DOCUMENT_CODE}: the document needs an external LaTeX engine."
+        return Err(pdf_err(weavon_ast::join_text!(
+            PDF_FALLBACK_DOCUMENT_CODE,
+            ": the document needs an external LaTeX engine."
         )));
     }
     Ok(())
@@ -473,7 +495,11 @@ pub(super) fn document_css(
             Err(_) => {
                 context.emit_diagnostic(Diagnostic::warning(
                     "W_PDF_CSS_UNAVAILABLE",
-                    format!("The embedded PDF engine cannot read the style sheet {path}."),
+                    weavon_ast::join_text!(
+                        "The embedded PDF engine cannot read the style sheet ",
+                        path,
+                        "."
+                    ),
                 ));
                 String::new()
             }
@@ -723,8 +749,12 @@ pub(super) fn explicit_fonts(
                 warn_help(
                     context,
                     "W_PDF_FONT_UNAVAILABLE",
-                    format!(
-                        "The embedded PDF engine cannot resolve {name}='{value}'. It uses the core fonts."
+                    weavon_ast::join_text!(
+                        "The embedded PDF engine cannot resolve ",
+                        name,
+                        "='",
+                        value,
+                        "'. It uses the core fonts."
                     ),
                     help,
                 );
@@ -749,8 +779,10 @@ pub(super) fn first_text(
 pub(super) fn parse_bates(bates_raw: Option<&str>) -> PdfResult<Option<BatesSpec>> {
     Ok(match bates_raw {
         Some(raw) => Some(BatesSpec::parse(raw).ok_or_else(|| {
-            pdf_err(format!(
-                "Invalid pdf-bates specification '{raw}': expected a trailing integer such as CASE-000001."
+            pdf_err(weavon_ast::join_text!(
+                "Invalid pdf-bates specification '",
+                raw,
+                "': expected a trailing integer such as CASE-000001."
             ))
         })?),
         None => None,

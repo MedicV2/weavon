@@ -426,7 +426,7 @@ impl<'a> Evaluator<'a, '_> {
             let rhs = self.eval(right, depth)?;
             if let Some(op) = op
                 .strip_suffix('=')
-                .filter(|op| matches!(*op, "+" | "-" | "*" | "/"))
+                .filter(|op| weavon_ast::is_name!(*op, "+" | "-" | "*" | "/"))
             {
                 let assigned = self.binary(op, value, rhs, depth, pos)?;
                 self.assign(left, assigned)?;

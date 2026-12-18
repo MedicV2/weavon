@@ -64,9 +64,10 @@ pub(super) fn select_font_packs(spec: &str) -> CliResult<Vec<&'static FontPackSp
         selected.extend(OFFICE_FONTS.iter().flat_map(|font| font.files()));
     }
     if selected.is_empty() {
-        return Err(usage_error(&format!(
-            "expected a font pack name ({})",
-            font_pack_choices()
+        return Err(usage_error(&weavon::ast::join_text!(
+            "expected a font pack name (",
+            font_pack_choices(),
+            ")"
         ))
         .into());
     }
@@ -130,7 +131,7 @@ pub(super) fn list_font_packs(fonts_dir: &Path) -> String {
 }
 
 pub(super) fn list_packs(packs: &[FontPackSpec], fonts_dir: &Path) -> String {
-    let mut out = format!("Font pack folder: {}\n", fonts_dir.display());
+    let mut out = weavon::ast::join_text!("Font pack folder: ", fonts_dir.display(), "\n");
     for pack in packs {
         let installed = is_installed(pack, &fonts_dir.join(pack.filename));
         let state = if installed {
@@ -257,9 +258,10 @@ fn download_pack(pack: &FontPackSpec, host: &mut dyn Host) -> CliResult<Vec<u8>>
         message: message.into_text(),
     };
     if !host.supports_single_hop_fetch() {
-        return Err(http_error(format!(
-            "cannot download font pack '{}' without following redirects",
-            pack.id
+        return Err(http_error(weavon::ast::join_text!(
+            "cannot download font pack '",
+            pack.id,
+            "' without following redirects"
         ))
         .into());
     }
@@ -293,14 +295,22 @@ fn download_pack(pack: &FontPackSpec, host: &mut dyn Host) -> CliResult<Vec<u8>>
         .into());
     }
     if !response.is_success() {
-        return Err(http_error(format!(
-            "HTTP {} while downloading font pack '{}'",
-            response.status, pack.id
+        return Err(http_error(weavon::ast::join_text!(
+            "HTTP ",
+            response.status,
+            " while downloading font pack '",
+            pack.id,
+            "'"
         ))
         .into());
     }
     if response.body.len() as u64 > MAX_FONT_PACK_BYTES {
-        return Err(http_error(format!("the response exceeds {MAX_FONT_PACK_BYTES} bytes")).into());
+        return Err(http_error(weavon::ast::join_text!(
+            "the response exceeds ",
+            MAX_FONT_PACK_BYTES,
+            " bytes"
+        ))
+        .into());
     }
     Ok(response.body)
 }
@@ -315,7 +325,7 @@ fn read_local_pack(pack: &FontPackSpec, folder: &Path) -> CliResult<Vec<u8>> {
             let message = if error.kind() == std::io::ErrorKind::NotFound {
                 let step = match pack.member {
                     Some(member) => format!("Extract {member} of {} into that folder", pack.url),
-                    None => format!("Download {} to that folder", pack.url),
+                    None => weavon::ast::join_text!("Download ", pack.url, " to that folder"),
                 };
                 format!(
                     "weavon setup --fonts {} --from {}: {shown} does not exist.\n{step} first.",
@@ -348,7 +358,7 @@ pub(super) fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> std::io:
     let too_large = || {
         std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("the file is larger than {max_bytes} bytes"),
+            weavon::ast::join_text!("the file is larger than ", max_bytes, " bytes"),
         )
     };
     if !std::fs::symlink_metadata(path)?.is_file() {

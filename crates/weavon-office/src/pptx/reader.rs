@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
+use weavon_core::shared::IntoText as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::media::{image_size_and_mime, sanitize_media_path};
@@ -336,7 +339,7 @@ impl SlideReader<'_, '_> {
                         column_indices.push((slot, idx));
                         idx
                     };
-                &mut columns[index]
+                columns.at_mut(index)
             } else {
                 &mut *output
             };
@@ -375,7 +378,7 @@ impl SlideReader<'_, '_> {
             }
         }
         if let Some(position) = column_position {
-            output.insert(
+            output.insert_at(
                 position,
                 Block::div(
                     Attr::new("", vec![weavon_core::shared::text_from("columns")], vec![]),
@@ -442,7 +445,7 @@ impl SlideReader<'_, '_> {
         let alt = properties
             .and_then(|props| props.attr_unqualified("descr"))
             .filter(|text| !text.is_empty())
-            .map_or_else(Vec::new, |text| vec![Inline::Str(text.into())]);
+            .map_or_else(Vec::new, |text| vec![Inline::Str(text.into_text())]);
         Ok(Some(Inline::image(
             Attr::default(),
             alt,
@@ -658,12 +661,12 @@ fn paragraph_text(para: &XmlElement) -> String {
         .elements()
         .filter(|el| el.name.ns.as_deref() == Some(A))
     {
-        match child.name.local.as_str() {
+        weavon_ast::match_name! { child.name.local.as_str(),
             "r" | "fld" => {
                 if let Some(run) = child.child(A, "t") {
                     text.push_str(&run.text());
                 }
-            }
+            },
             "br" => text.push('\n'),
             _ => {}
         }
@@ -689,7 +692,7 @@ fn cell_span(cell: &XmlElement, name: &str, limit: usize) -> i64 {
 }
 
 fn placeholder(shape: &XmlElement) -> Option<&XmlElement> {
-    let properties = match shape.name.local.as_str() {
+    let properties = weavon_ast::match_name! { shape.name.local.as_str(),
         "sp" => "nvSpPr",
         "pic" => "nvPicPr",
         "graphicFrame" => "nvGraphicFramePr",

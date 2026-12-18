@@ -1,5 +1,6 @@
 use std::io;
 use std::path::{Component, Path, Prefix};
+use weavon_core::shared::IntoText as _;
 
 use weavon::ast::diff::{DiffOptions, diff_documents_with_check, render_criticmarkup_diff};
 use weavon::ast::walk::query_inlines;
@@ -228,8 +229,10 @@ impl McpServer {
             "verify" => None,
             "update" => Some(self.lockfile()?),
             mode => {
-                return Err(ToolError::option(format!(
-                    "invalid `mode` `{mode}`: expected `verify` or `update`"
+                return Err(ToolError::option(weavon_ast::join_text!(
+                    "invalid `mode` `",
+                    mode,
+                    "`: expected `verify` or `update`"
                 )));
             }
         };
@@ -409,8 +412,12 @@ fn output_with_standalone(output: Output, to: &str, is_standalone: bool) -> Out 
 }
 
 fn math_method(name: &str) -> Result<HtmlMathMethod, ToolError> {
-    let url = |default: &str| HtmlMathMethod::default_url(name).unwrap_or(default).into();
-    Ok(match name {
+    let url = |default: &str| {
+        HtmlMathMethod::default_url(name)
+            .unwrap_or(default)
+            .into_text()
+    };
+    Ok(weavon_ast::match_name! { name,
         "mathml" => HtmlMathMethod::MathMl,
         "plain" => HtmlMathMethod::PlainMath,
         "svg" => HtmlMathMethod::MathSvg,
@@ -494,7 +501,7 @@ pub(crate) fn standalone(options: &mut WriterOptions, to: &str, cx: &mut Context
 pub(super) fn write_doc(doc: &Pandoc, to: &str, cx: &mut Context) -> WResult<Output> {
     let spec = formats::format_spec_with_mode(to, CompatMode::Native);
     let writer = formats::writer_with_mode(&spec.name, CompatMode::Native)
-        .ok_or_else(|| weavon::Error::UnknownWriter(to.into()))?;
+        .ok_or_else(|| weavon::Error::UnknownWriter(to.into_text()))?;
     let mut options = WriterOptions::default();
     options.extensions = spec.extensions_with_mode(CompatMode::Native)?;
     options.native_features = true;

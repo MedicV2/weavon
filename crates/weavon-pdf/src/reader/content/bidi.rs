@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 pub(super) fn is_combining_mark(c: char) -> bool {
     matches!(
@@ -27,7 +28,7 @@ pub(crate) fn is_rtl_lang(lang: &str) -> bool {
         .next()
         .unwrap_or("")
         .to_ascii_lowercase();
-    matches!(
+    weavon_ast::is_name!(
         primary.as_str(),
         "ar" | "he"
             | "iw"
@@ -96,7 +97,7 @@ pub(super) fn mirror_bidi_char(c: char) -> char {
 
 pub(super) fn is_number_separator(clusters: &[(String, bool)]) -> bool {
     clusters.len() == 1
-        && matches!(
+        && weavon_ast::is_name!(
             clusters[0].0.as_str(),
             "." | "," | ":" | "/" | "\u{066B}" | "\u{066C}"
         )
@@ -286,7 +287,7 @@ fn bidi_tokens(clusters: Vec<(String, bool, BidiClass)>) -> Vec<(BidiClass, Vec<
     let mut ti = 0usize;
     while ti < raw_tokens.len() {
         let mut cur = std::mem::take(&mut raw_tokens[ti].1);
-        let class = raw_tokens[ti].0;
+        let class = raw_tokens.at(ti).0;
         if class == BidiClass::Digit {
             while ti + 2 < raw_tokens.len()
                 && raw_tokens[ti + 1].0 == BidiClass::Neutral
@@ -580,22 +581,24 @@ pub(super) fn normalize_rtl_runs(
         while seg_start < line_end {
             let mut seg_end = seg_start + 1;
             while seg_end < line_end {
-                let prev = &runs[seg_end - 1];
-                let curr = &runs[seg_end];
+                let prev = runs.at(seg_end - 1);
+                let curr = runs.at(seg_end);
                 let size = prev.font_size.max(curr.font_size).max(0.1);
                 if curr.x + 0.5 < prev.x || curr.x - prev.end_x >= 2.5 * size {
                     break;
                 }
                 seg_end += 1;
             }
-            let has_rtl = runs[seg_start..seg_end]
+            let has_rtl = runs
+                .at(seg_start..seg_end)
                 .iter()
                 .any(|r| r.text.chars().any(is_strong_rtl));
             if !has_rtl {
                 seg_start = seg_end;
                 continue;
             }
-            let rtl_base = runs[seg_start]
+            let rtl_base = runs
+                .at(seg_start)
                 .mcid
                 .and_then(|mcid| mcid_dirs.get(&(page_index, mcid)).copied())
                 .unwrap_or_else(|| {
@@ -644,7 +647,7 @@ fn normalize_rtl_base_segment(
         for group in &groups {
             if group.len() == 1 {
                 let i = group.start;
-                let run = &mut seg[i];
+                let run = seg.at_mut(i);
                 let ranges = seg_actual
                     .and_then(|sa| sa.get(i))
                     .map(Vec::as_slice)
@@ -667,8 +670,8 @@ fn normalize_rtl_base_segment(
             } else {
                 // Keep multi-run LTR phrase order intact; swap only outer
                 // leading/trailing spaces of the whole group.
-                let first_lead = seg[group.start].text.starts_with(char::is_whitespace);
-                let last_trail = seg[group.end - 1].text.ends_with(char::is_whitespace);
+                let first_lead = seg.at(group.start).text.starts_with(char::is_whitespace);
+                let last_trail = seg.at(group.end - 1).text.ends_with(char::is_whitespace);
                 if first_lead != last_trail {
                     if first_lead {
                         let trimmed = seg[group.start].text.trim_start().to_owned();
@@ -695,8 +698,8 @@ fn normalize_rtl_base_segment(
         let orig_runs: Vec<TextRun> = seg.to_vec();
         let mut cursor = start_x;
         for (pos, &orig_idx) in order.iter().enumerate() {
-            let mut r = orig_runs[orig_idx].clone();
-            let w = widths[orig_idx];
+            let mut r = orig_runs.at(orig_idx).clone();
+            let w = widths.copy_at(orig_idx);
             r.x = cursor;
             r.end_x = cursor + w;
             r.rtl_ordered = true;
@@ -707,7 +710,7 @@ fn normalize_rtl_base_segment(
                     cursor += g;
                 }
             }
-            seg[pos] = r;
+            *seg.at_mut(pos) = r;
         }
     }
 }
@@ -734,7 +737,7 @@ fn normalize_ltr_base_segment(
         let mut start = idx;
         if !seg[idx].text.chars().any(is_strong_ltr) {
             let mut back = idx;
-            while back > prev_end && seg[back].text.starts_with(char::is_whitespace) {
+            while back > prev_end && seg.at(back).text.starts_with(char::is_whitespace) {
                 let prev = &seg[back - 1];
                 let prev_has_ltr = prev.text.chars().any(is_strong_ltr);
                 let prev_has_rtl = prev.text.chars().any(is_strong_rtl);

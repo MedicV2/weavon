@@ -319,8 +319,10 @@ impl ArchiveOpenError {
             return None;
         }
         let message = match self {
-            ArchiveOpenError::Truncated => format!(
-                "The {format} file is cut off. Its ZIP archive has no end-of-central-directory record, so the archive is incomplete and invalid. Get a complete copy of the file and convert it again."
+            ArchiveOpenError::Truncated => weavon_ast::join_text!(
+                "The ",
+                format,
+                " file is cut off. Its ZIP archive has no end-of-central-directory record, so the archive is incomplete and invalid. Get a complete copy of the file and convert it again."
             ),
             ArchiveOpenError::CompoundFile(CompoundFile::Encrypted) => format!(
                 "The {format} file is encrypted with a password. It is an encrypted OLE compound file, not a ZIP archive, so Weavon cannot read it. Open it in {} and save it with no password.",
@@ -350,7 +352,7 @@ impl ArchiveOpenError {
 }
 
 fn office_program(format: &str) -> &'static str {
-    match format {
+    weavon_ast::match_name! { format,
         "DOCX" => "Microsoft Word",
         "PPTX" => "Microsoft PowerPoint",
         "XLSX" => "Microsoft Excel",

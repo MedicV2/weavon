@@ -66,9 +66,10 @@ impl<'a, 'b> Converter<'a, 'b> {
     ) -> Result<()> {
         if self.depth > self.context.limits.max_nesting_depth {
             return Err(Error::Parse(
-                format!(
-                    "DOCX nesting exceeded limit of {} levels",
-                    self.context.limits.max_nesting_depth
+                weavon_ast::join_text!(
+                    "DOCX nesting exceeded limit of ",
+                    self.context.limits.max_nesting_depth,
+                    " levels"
                 )
                 .into_text(),
             )

@@ -40,7 +40,7 @@ impl Hyphens {
     /// Parses a CSS `hyphens` value (`none`, `manual`, `auto`) or a boolean
     /// metadata value (`true`, `false`, `yes`, `no`, `on`, `off`).
     pub(super) fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { value.trim().to_ascii_lowercase().as_str(),
             "none" | "false" | "no" | "off" | "0" => Some(Self::None),
             "manual" => Some(Self::Manual),
             "auto" | "true" | "yes" | "on" | "1" => Some(Self::Auto),
@@ -102,10 +102,10 @@ impl HyphenLang {
         let normalized = tag.trim().to_ascii_lowercase().replace('_', "-");
         let mut parts = normalized.split('-').filter(|p| !p.is_empty());
         let primary = parts.next()?;
-        match primary {
+        weavon_ast::match_name! { primary,
             "en" => {
                 for subtag in parts {
-                    if matches!(subtag, "gb" | "uk" | "au" | "nz" | "ie" | "za" | "in") {
+                    if weavon_ast::is_name!(subtag, "gb" | "uk" | "au" | "nz" | "ie" | "za" | "in") {
                         return Some(Self::EnGb);
                     }
                     if matches!(subtag, "us" | "ca") {
@@ -113,7 +113,7 @@ impl HyphenLang {
                     }
                 }
                 Some(Self::EnUs)
-            }
+            },
             "de" => Some(Self::De),
             "fr" => Some(Self::Fr),
             "es" => Some(Self::Es),

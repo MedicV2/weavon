@@ -101,7 +101,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
     }
     if let Some(v) = props.get("font-weight") {
         let lower = v.to_ascii_lowercase();
-        s.bold = match lower.as_str() {
+        s.bold = weavon_ast::match_name! { lower.as_str(),
             "bold" | "bolder" => true,
             "normal" | "lighter" => false,
             _ => lower.parse::<u32>().is_ok_and(|w| w >= 600),
@@ -112,7 +112,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
         s.italic = matches!(lower.as_str(), "italic" | "oblique");
     }
     if let Some(v) = props.get("text-anchor") {
-        match v.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.to_ascii_lowercase().as_str(),
             "start" => s.text_anchor = TextAnchor::Start,
             "middle" => s.text_anchor = TextAnchor::Middle,
             "end" => s.text_anchor = TextAnchor::End,
@@ -120,7 +120,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
         }
     }
     if let Some(v) = props.get("dominant-baseline") {
-        match v.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.to_ascii_lowercase().as_str(),
             "central" | "middle" | "mathematical" => s.dominant_baseline = BaselineAlign::Central,
             "hanging" | "text-before-edge" => s.dominant_baseline = BaselineAlign::Hanging,
             "text-after-edge" | "ideographic" => s.dominant_baseline = BaselineAlign::TextAfterEdge,
@@ -130,7 +130,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
     }
     if let Some(v) = props.get("baseline-shift") {
         let lower = v.trim().to_ascii_lowercase();
-        let shift = match lower.as_str() {
+        let shift = weavon_ast::match_name! { lower.as_str(),
             "baseline" => Some(0.0),
             "sub" => Some(s.font_size * 0.28),
             "super" => Some(-s.font_size * 0.4),
@@ -152,14 +152,14 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
         }
     }
     if let Some(v) = props.get("white-space") {
-        match v.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.trim().to_ascii_lowercase().as_str(),
             "pre" | "pre-wrap" | "break-spaces" => s.preserve_space = true,
             "normal" | "nowrap" => s.preserve_space = false,
             _ => {}
         }
     }
     if let Some(v) = props.get("visibility") {
-        match v.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.to_ascii_lowercase().as_str(),
             "hidden" | "collapse" => s.visible = false,
             "visible" => s.visible = true,
             _ => {}
@@ -195,7 +195,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
         s.stroke_opacity = op.clamp(0.0, 1.0);
     }
     if let Some(v) = props.get("stroke-linecap") {
-        match v.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.to_ascii_lowercase().as_str(),
             "butt" => s.stroke_linecap = LineCap::Butt,
             "round" => s.stroke_linecap = LineCap::Round,
             "square" => s.stroke_linecap = LineCap::Square,
@@ -203,7 +203,7 @@ pub(super) fn apply_properties(parent: &StyleState, props: &HashMap<String, Stri
         }
     }
     if let Some(v) = props.get("stroke-linejoin") {
-        match v.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { v.to_ascii_lowercase().as_str(),
             "miter" => s.stroke_linejoin = LineJoin::Miter,
             "round" => s.stroke_linejoin = LineJoin::Round,
             "bevel" => s.stroke_linejoin = LineJoin::Bevel,

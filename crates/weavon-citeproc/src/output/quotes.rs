@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 /// `localizeQuotes` (`convertQuotes`): each `csl-quoted` span gets the
 /// quotation marks of the locale, outer and inner in turn.
@@ -37,7 +38,7 @@ fn convert_quotes(
                 let (_, parts) = &mut **b;
                 let (open, close) = if outer_level { outer } else { inner };
                 convert_quotes(parts, !outer_level, outer, inner);
-                parts.insert(0, Inline::Str(weavon_core::shared::text_from(open)));
+                parts.insert_at(0, Inline::Str(weavon_core::shared::text_from(open)));
                 parts.push(Inline::Str(weavon_core::shared::text_from(close)));
             }
             Inline::Span(..)

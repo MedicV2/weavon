@@ -4,9 +4,12 @@
 //! completes. A format crate exports a constructor and does not change this file.
 
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
-use weavon_ast::{Pandoc, Text};
+use weavon_ast::Pandoc;
+#[cfg(feature = "format-markdown")]
+use weavon_ast::Text;
 #[cfg(feature = "format-markdown")]
 use weavon_core::TemplateWriter;
 use weavon_core::{
@@ -193,7 +196,8 @@ pub fn native_format_spec(spec: &str) -> Option<FormatSpec> {
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with(['+', '-']))
         })
         .max_by_key(|name| name.len())?;
-    let changes = FormatSpec::parse(&format!("markdown{}", &lower[name.len()..])).changes;
+    let changes =
+        FormatSpec::parse(&weavon_ast::join_text!("markdown", &lower[name.len()..])).changes;
     Some(FormatSpec {
         name: text_from(name),
         changes,
@@ -477,7 +481,7 @@ pub fn format_from_extension(path: &str) -> Option<&'static str> {
     let path = if is_http_url(path) {
         let path = path.split(['#', '?']).next().unwrap_or(path);
         let after_scheme = path.split_once("://").map_or("", |(_, rest)| rest);
-        match after_scheme.find('/').map(|slash| &after_scheme[slash..]) {
+        match after_scheme.find('/').map(|slash| after_scheme.at(slash..)) {
             None | Some("/") => return Some("html"),
             Some(url_path) => url_path,
         }

@@ -628,7 +628,7 @@ fn sort_key(node: &XmlElement) -> SortKey {
     };
     // `names-*` replaces `et-al-*`; `mapKeys` keeps the greater original key, which is `names-*`.
     let renamed = |name: &str| -> Option<&'_ str> {
-        let alias = match name {
+        let alias = weavon_ast::match_name! { name,
             "et-al-min" => Some("names-min"),
             "et-al-use-first" => Some("names-use-first"),
             "et-al-use-last" => Some("names-use-last"),

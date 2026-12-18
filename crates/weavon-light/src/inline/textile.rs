@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use std::ops::ControlFlow::{self, Break, Continue};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Inline, Target};
 use weavon_core::Extension;
 
@@ -46,7 +47,7 @@ impl Parser<'_> {
                         Inline::Str(weavon_core::shared::text_owned(weavon_data::concat3(
                             weavon_core::shared::str_to(rest, len),
                             " ",
-                            &text[pos + len..=end],
+                            text.at(pos + len..=end),
                         ))),
                     )));
                 }

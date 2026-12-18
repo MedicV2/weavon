@@ -61,16 +61,18 @@ pub(in super::super) enum GenericFamily {
 impl GenericFamily {
     /// Reads an unquoted name. Returns `None` for a family name.
     fn parse(name: &str) -> Option<Self> {
-        Some(match name.to_ascii_lowercase().as_str() {
-            "serif" | "ui-serif" => Self::Serif,
-            "sans-serif" | "sans" | "system-ui" | "ui-sans-serif" | "ui-rounded" => Self::SansSerif,
-            "monospace" | "mono" | "ui-monospace" => Self::Monospace,
-            "emoji" => Self::Emoji,
-            "math" => Self::Math,
-            "cursive" | "fantasy" | "fangsong" | "inherit" | "initial" | "unset" | "revert"
-            | "revert-layer" => Self::Other,
-            _ => return None,
-        })
+        Some(
+            weavon_ast::match_name! { name.to_ascii_lowercase().as_str(),
+                "serif" | "ui-serif" => Self::Serif,
+                "sans-serif" | "sans" | "system-ui" | "ui-sans-serif" | "ui-rounded" => Self::SansSerif,
+                "monospace" | "mono" | "ui-monospace" => Self::Monospace,
+                "emoji" => Self::Emoji,
+                "math" => Self::Math,
+                "cursive" | "fantasy" | "fangsong" | "inherit" | "initial" | "unset" | "revert"
+                | "revert-layer" => Self::Other,
+                _ => return None,
+            },
+        )
     }
 }
 
@@ -180,45 +182,45 @@ pub(in super::super) fn inline_style(style: &str) -> InlineStyle {
     let mut pending_em_pos: Option<EmphasisPosition> = None;
     for (name, value) in declarations(style) {
         let lower = value.to_ascii_lowercase();
-        match name.as_str() {
+        weavon_ast::match_name! { name.as_str(),
             "text-align" => {
                 if let Some(a) = Align::parse(&value) {
                     out.text_align = Some(a);
                 }
-            }
+            },
             "color" => {
                 if let Some(color) = parse_color(&value) {
                     out.color = Some(color);
                 }
-            }
+            },
             "background" => {
                 if let Some(color) = parse_background_shorthand(&value) {
                     out.background = color;
                 }
-            }
+            },
             "background-color" => {
                 if let Some(color) = parse_background_color(&value) {
                     out.background = color;
                 }
-            }
+            },
             "font-weight" => {
                 out.bold = Some(
                     matches!(lower.as_str(), "bold" | "bolder")
                         || lower.parse::<u32>().is_ok_and(|weight| weight >= 600),
                 );
-            }
+            },
             "font-style" => out.italic = Some(lower == "italic" || lower == "oblique"),
             "font-family" => out.family = FontFamily::parse(&value).or(out.family.take()),
             "text-decoration" | "text-decoration-line" => {
                 out.underline |= lower.contains("underline");
                 out.strike |= lower.contains("line-through");
-            }
+            },
             "text-emphasis" | "-webkit-text-emphasis" => {
                 apply_emphasis_shorthand(&mut out.emphasis, &value);
-            }
+            },
             "text-emphasis-style" | "-webkit-text-emphasis-style" => {
                 apply_emphasis_style(&mut out.emphasis, &value);
-            }
+            },
             "text-emphasis-color" | "-webkit-text-emphasis-color" => {
                 if let Some(col) = parse_color(&value) {
                     pending_em_color = Some(col);
@@ -226,7 +228,7 @@ pub(in super::super) fn inline_style(style: &str) -> InlineStyle {
                         em.color = Some(col);
                     }
                 }
-            }
+            },
             "text-emphasis-position" | "-webkit-text-emphasis-position" => {
                 if let Some(pos) = parse_emphasis_position(&value) {
                     pending_em_pos = Some(pos);
@@ -234,7 +236,7 @@ pub(in super::super) fn inline_style(style: &str) -> InlineStyle {
                         em.position = pos;
                     }
                 }
-            }
+            },
             _ => {}
         }
     }

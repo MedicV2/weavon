@@ -16,6 +16,7 @@
 //!   intact inside loops and conditionals.
 
 use crate::CliResult;
+use weavon::ast::slicing::SliceExt as _;
 mod lexer;
 
 use std::borrow::Cow;
@@ -46,7 +47,7 @@ enum Filter {
 
 impl Filter {
     fn parse(name: &str) -> Option<Self> {
-        match name.trim() {
+        weavon::ast::match_name! { name.trim(),
             "slug" => Some(Self::Slug),
             "upper" | "uppercase" => Some(Self::Upper),
             "lower" | "lowercase" => Some(Self::Lower),
@@ -717,7 +718,7 @@ fn resolve_expr<'a>(
         });
     }
 
-    let first = expr.segments[0].as_str();
+    let first = expr.segments.at(0).as_str();
     if first.starts_with('@') && expr.segments.len() == 1 {
         let frame = frames.last()?;
         return resolve_meta_var(first, frame)
@@ -756,14 +757,14 @@ fn resolve_in_frame<'a>(frame: &Frame<'a>, segments: &[String]) -> Option<Resolv
             .map(Resolved::Value);
     }
     let mut current = frame.value.get(&segments[0])?;
-    for seg in &segments[1..] {
+    for seg in segments.at(1..) {
         current = current.get(seg)?;
     }
     Some(Resolved::Value(Cow::Borrowed(current)))
 }
 
 fn resolve_meta_var(name: &str, frame: &Frame<'_>) -> Option<MergeValue> {
-    match name {
+    weavon::ast::match_name! { name,
         "@index" => Some(MergeValue::Number(frame.index.to_string())),
         "@row" | "@number" => Some(MergeValue::Number((frame.index + 1).to_string())),
         "@first" => Some(MergeValue::Bool(frame.index == 0)),
@@ -809,7 +810,7 @@ fn auto_slug(row: &MergeRow, defaults: Option<&MergeRow>, index: usize) -> Strin
             }
         }
     }
-    format!("row-{index}")
+    weavon::ast::join_text!("row-", index)
 }
 
 #[cfg(test)]

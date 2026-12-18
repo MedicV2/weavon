@@ -101,7 +101,7 @@ impl Val {
     fn as_bool(&self) -> Option<bool> {
         match self {
             Val::Bool(b) => Some(*b),
-            Val::Str(s) => match s.trim().to_ascii_lowercase().as_str() {
+            Val::Str(s) => weavon_ast::match_name! { s.trim().to_ascii_lowercase().as_str(),
                 "true" | "yes" | "on" => Some(true),
                 "false" | "no" | "off" => Some(false),
                 _ => None,
@@ -147,8 +147,10 @@ pub(crate) fn parse_spec(
         "scatter" | "points" | "xy" => ChartKind::Scatter,
         "area" => ChartKind::Area,
         other => {
-            return Err(format!(
-                "unsupported chart type '{other}' (expected bar, line, scatter, or area)"
+            return Err(weavon_ast::join_text!(
+                "unsupported chart type '",
+                other,
+                "' (expected bar, line, scatter, or area)"
             )
             .into());
         }
@@ -253,9 +255,12 @@ fn opt_text(root: &Val, keys: &[&str]) -> crate::StrResult<Option<String>> {
 
 fn check_text_len(s: &str) -> crate::StrResult<()> {
     if s.chars().count() > MAX_TEXT_CHARS {
-        return Err(
-            format!("a chart label exceeds {MAX_TEXT_CHARS} characters (the label limit)").into(),
-        );
+        return Err(weavon_ast::join_text!(
+            "a chart label exceeds ",
+            MAX_TEXT_CHARS,
+            " characters (the label limit)"
+        )
+        .into());
     }
     Ok(())
 }
@@ -317,9 +322,10 @@ fn parse_inline_data(
     let mut labels = Vec::new();
     if let Some(Val::Seq(items)) = root.get("labels") {
         if items.len() > options.max_rows {
-            return Err(format!(
-                "the chart has more than {} labels (the row limit)",
-                options.max_rows
+            return Err(weavon_ast::join_text!(
+                "the chart has more than ",
+                options.max_rows,
+                " labels (the row limit)"
             )
             .into());
         }
@@ -337,9 +343,10 @@ fn parse_inline_data(
         match series_val {
             Val::Seq(items) => {
                 if items.len() > options.max_series {
-                    return Err(format!(
-                        "the chart has more than {} series (the series limit)",
-                        options.max_series
+                    return Err(weavon_ast::join_text!(
+                        "the chart has more than ",
+                        options.max_series,
+                        " series (the series limit)"
                     )
                     .into());
                 }
@@ -353,9 +360,10 @@ fn parse_inline_data(
             }
             Val::Map(entries) => {
                 if entries.len() > options.max_series {
-                    return Err(format!(
-                        "the chart has more than {} series (the series limit)",
-                        options.max_series
+                    return Err(weavon_ast::join_text!(
+                        "the chart has more than ",
+                        options.max_series,
+                        " series (the series limit)"
                     )
                     .into());
                 }
@@ -385,9 +393,10 @@ fn parse_inline_data(
     if let (Some(Val::Seq(xs)), Some(Val::Seq(ys))) = (root.get("x"), root.get("y")) {
         let count = xs.len().min(ys.len());
         if count > options.max_rows {
-            return Err(format!(
-                "the chart has more than {} data points (the row limit)",
-                options.max_rows
+            return Err(weavon_ast::join_text!(
+                "the chart has more than ",
+                options.max_rows,
+                " data points (the row limit)"
             )
             .into());
         }
@@ -411,7 +420,7 @@ fn parse_inline_data(
         for (i, yv) in ys.iter().take(count).enumerate() {
             let y = yv
                 .as_f64()
-                .ok_or_else(|| format!("non-numeric y value at index {i}"))?;
+                .ok_or_else(|| weavon_ast::join_text!("non-numeric y value at index ", i))?;
             let x = if kind == ChartKind::Scatter
                 || (kind != ChartKind::Bar && all_num_x && labels.is_empty())
             {
@@ -464,7 +473,7 @@ fn parse_series_entry(
         let (points, lbls) = parse_points_seq(entry, kind, options)?;
         return Ok((
             Series {
-                name: format!("Series {}", idx + 1),
+                name: weavon_ast::join_text!("Series ", idx + 1),
                 color: None,
                 points,
             },
@@ -472,13 +481,15 @@ fn parse_series_entry(
         ));
     }
     if entry.as_map().is_none() {
-        return Err(format!("series entry {} must be a mapping or list", idx + 1).into());
+        return Err(
+            weavon_ast::join_text!("series entry ", idx + 1, " must be a mapping or list").into(),
+        );
     }
     let name = entry
         .get_any(&["name", "label"])
         .and_then(Val::as_str)
         .filter(|s| !s.trim().is_empty())
-        .unwrap_or_else(|| format!("Series {}", idx + 1));
+        .unwrap_or_else(|| weavon_ast::join_text!("Series ", idx + 1));
     check_text_len(&name)?;
     let color = entry
         .get("color")
@@ -498,18 +509,18 @@ fn parse_series_entry(
         let mut points = Vec::with_capacity(count);
         let mut derived_labels = Vec::new();
         for (i, (xv, yv)) in xs.iter().zip(ys.iter()).take(count).enumerate() {
-            let y = yv
-                .as_f64()
-                .ok_or_else(|| format!("series '{name}' has non-numeric y at index {i}"))?;
+            let y = yv.as_f64().ok_or_else(|| {
+                weavon_ast::join_text!("series '", name, "' has non-numeric y at index ", i)
+            })?;
             if kind == ChartKind::Bar {
                 let lbl = xv.as_str().unwrap_or_else(|| (i + 1).to_string());
                 check_text_len(&lbl)?;
                 derived_labels.push(lbl);
                 points.push((i as f64, y));
             } else {
-                let x = xv
-                    .as_f64()
-                    .ok_or_else(|| format!("series '{name}' has non-numeric x at index {i}"))?;
+                let x = xv.as_f64().ok_or_else(|| {
+                    weavon_ast::join_text!("series '", name, "' has non-numeric x at index ", i)
+                })?;
                 points.push((x, y));
             }
         }
@@ -525,7 +536,9 @@ fn parse_series_entry(
 
     let raw_pts = entry
         .get_any(&["values", "data", "points"])
-        .ok_or_else(|| format!("series '{name}' is missing `values` or `points`"))?;
+        .ok_or_else(|| {
+            weavon_ast::join_text!("series '", name, "' is missing `values` or `points`")
+        })?;
     let (points, lbls) = parse_points_seq(raw_pts, kind, options)?;
     Ok((
         Series {
@@ -548,9 +561,10 @@ fn parse_points_seq(
         return Err("series values must be a list".to_owned().into());
     };
     if items.len() > options.max_rows {
-        return Err(format!(
-            "a series has more than {} points (the row limit)",
-            options.max_rows
+        return Err(weavon_ast::join_text!(
+            "a series has more than ",
+            options.max_rows,
+            " points (the row limit)"
         )
         .into());
     }
@@ -562,7 +576,7 @@ fn parse_points_seq(
         {
             let y = p1
                 .as_f64()
-                .ok_or_else(|| format!("non-numeric y value at point {idx}"))?;
+                .ok_or_else(|| weavon_ast::join_text!("non-numeric y value at point ", idx))?;
             if kind == ChartKind::Bar {
                 let lbl = p0.as_str().unwrap_or_else(|| (idx + 1).to_string());
                 check_text_len(&lbl)?;
@@ -574,19 +588,19 @@ fn parse_points_seq(
             } else {
                 let x = p0
                     .as_f64()
-                    .ok_or_else(|| format!("non-numeric x value at point {idx}"))?;
+                    .ok_or_else(|| weavon_ast::join_text!("non-numeric x value at point ", idx))?;
                 points.push((x, y));
             }
         } else if matches!(item, Val::Map(_)) {
             let y = item
                 .get("y")
                 .and_then(Val::as_f64)
-                .ok_or_else(|| format!("point {idx} is missing numeric `y`"))?;
+                .ok_or_else(|| weavon_ast::join_text!("point ", idx, " is missing numeric `y`"))?;
             if kind == ChartKind::Bar {
                 let lbl = item
                     .get("x")
                     .and_then(Val::as_str)
-                    .ok_or_else(|| format!("point {idx} is missing `x`"))?;
+                    .ok_or_else(|| weavon_ast::join_text!("point ", idx, " is missing `x`"))?;
                 check_text_len(&lbl)?;
                 while derived_labels.len() < idx {
                     derived_labels.push((derived_labels.len() + 1).to_string());
@@ -594,10 +608,9 @@ fn parse_points_seq(
                 derived_labels.push(lbl);
                 points.push((idx as f64, y));
             } else {
-                let x = item
-                    .get("x")
-                    .and_then(Val::as_f64)
-                    .ok_or_else(|| format!("point {idx} is missing numeric `x`"))?;
+                let x = item.get("x").and_then(Val::as_f64).ok_or_else(|| {
+                    weavon_ast::join_text!("point ", idx, " is missing numeric `x`")
+                })?;
                 points.push((x, y));
             }
         } else {
@@ -609,7 +622,7 @@ fn parse_points_seq(
             }
             let y = item
                 .as_f64()
-                .ok_or_else(|| format!("non-numeric value at index {idx}"))?;
+                .ok_or_else(|| weavon_ast::join_text!("non-numeric value at index ", idx))?;
             points.push((idx as f64, y));
         }
     }
@@ -627,9 +640,10 @@ fn parse_data_field(
         // `data: { Q1: 12, Q2: 19, Q3: 15 }`
         Val::Map(entries) => {
             if entries.len() > options.max_rows {
-                return Err(format!(
-                    "the chart has more than {} entries (the row limit)",
-                    options.max_rows
+                return Err(weavon_ast::join_text!(
+                    "the chart has more than ",
+                    options.max_rows,
+                    " entries (the row limit)"
                 )
                 .into());
             }
@@ -639,14 +653,16 @@ fn parse_data_field(
                 check_text_len(k)?;
                 let y = v
                     .as_f64()
-                    .ok_or_else(|| format!("non-numeric value for '{k}'"))?;
+                    .ok_or_else(|| weavon_ast::join_text!("non-numeric value for '", k, "'"))?;
                 if kind == ChartKind::Scatter {
                     let x = k
                         .trim()
                         .parse::<f64>()
                         .ok()
                         .filter(|n| n.is_finite())
-                        .ok_or_else(|| format!("scatter chart key '{k}' must be numeric"))?;
+                        .ok_or_else(|| {
+                            weavon_ast::join_text!("scatter chart key '", k, "' must be numeric")
+                        })?;
                     points.push((x, y));
                 } else {
                     labels.push(k.clone());
@@ -673,9 +689,10 @@ fn parse_data_field(
                 return Err("the chart `data` list is empty".to_owned().into());
             }
             if items.len() > options.max_rows {
-                return Err(format!(
-                    "the chart has more than {} rows (the row limit)",
-                    options.max_rows
+                return Err(weavon_ast::join_text!(
+                    "the chart has more than ",
+                    options.max_rows,
+                    " rows (the row limit)"
                 )
                 .into());
             }
@@ -727,8 +744,10 @@ fn parse_row_objects(
         for (k, _) in entries {
             if seen.insert(k.clone()) {
                 if keys.len() >= max_cols {
-                    return Err(format!(
-                        "the chart has more than {max_cols} columns (the column limit)"
+                    return Err(weavon_ast::join_text!(
+                        "the chart has more than ",
+                        max_cols,
+                        " columns (the column limit)"
                     )
                     .into());
                 }
@@ -748,9 +767,10 @@ fn parse_row_objects(
         y_cols = keys.iter().filter(|k| *k != &x_col).cloned().collect();
     }
     if y_cols.len() > options.max_series {
-        return Err(format!(
-            "the chart has more than {} series (the series limit)",
-            options.max_series
+        return Err(weavon_ast::join_text!(
+            "the chart has more than ",
+            options.max_series,
+            " series (the series limit)"
         )
         .into());
     }
@@ -768,9 +788,9 @@ fn parse_row_objects(
     for (row_idx, row) in rows.iter().enumerate() {
         let x_val = row.get(&x_col);
         let x_num = if kind == ChartKind::Scatter {
-            x_val
-                .and_then(Val::as_f64)
-                .ok_or_else(|| format!("row {row_idx} is missing numeric `{x_col}`"))?
+            x_val.and_then(Val::as_f64).ok_or_else(|| {
+                weavon_ast::join_text!("row ", row_idx, " is missing numeric `", x_col, "`")
+            })?
         } else {
             let lbl = x_val.and_then(Val::as_str).unwrap_or_default();
             check_text_len(&lbl)?;
@@ -802,7 +822,7 @@ fn parse_root_val(text: &str) -> crate::StrResult<Val> {
     #[cfg(feature = "format-markdown")]
     {
         let node = weavon_yaml::parse_single(text, weavon_yaml::Limits::default())
-            .map_err(|e| format!("invalid YAML in chart spec: {e}"))?;
+            .map_err(|e| weavon_ast::join_text!("invalid YAML in chart spec: ", e))?;
         Ok(from_yaml_node(&node))
     }
     #[cfg(not(feature = "format-markdown"))]
@@ -813,7 +833,7 @@ fn parse_root_val(text: &str) -> crate::StrResult<Val> {
 
 fn parse_json_val(text: &str) -> crate::StrResult<Val> {
     let tape = JsonTape::parse_with_max_values(text.as_bytes(), 100_000)
-        .map_err(|e| format!("invalid JSON in chart spec: {e}"))?;
+        .map_err(|e| weavon_ast::join_text!("invalid JSON in chart spec: ", e))?;
     Ok(from_json_val(tape.root()))
 }
 
@@ -878,7 +898,7 @@ fn parse_simple_kv(text: &str) -> crate::StrResult<Val> {
             continue;
         }
         let Some((k, v)) = trimmed.split_once(':') else {
-            return Err(format!("cannot parse chart line '{trimmed}'").into());
+            return Err(weavon_ast::join_text!("cannot parse chart line '", trimmed, "'").into());
         };
         let key = k.trim().to_owned();
         let raw_v = v.trim();

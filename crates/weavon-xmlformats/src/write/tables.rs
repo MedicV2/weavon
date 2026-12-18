@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColWidth, Row, Table};
 use weavon_layout::{Doc, hcat, vcat};
 
@@ -40,7 +41,7 @@ impl Write<'_> {
                 let mut attrs = String::new();
                 if let ColWidth::ColWidth(width) = col.width {
                     let width = if db {
-                        format!("{}*", (100.0 * width).trunc())
+                        weavon_ast::join_text!((100.0 * width).trunc(), "*")
                     } else {
                         format!("{:.0}%", 100.0 * width)
                     };
@@ -146,11 +147,11 @@ impl Write<'_> {
             let mut col = 0;
             let header = row_index < header_rows;
             while col < cols {
-                if occupied[col] > row_index {
+                if occupied.copy_at(col) > row_index {
                     if !jats {
                         contents.push(self.cell(
                             &empty,
-                            table.col_specs[col].align,
+                            table.col_specs.at(col).align,
                             header,
                             level,
                         )?);
@@ -171,7 +172,7 @@ impl Write<'_> {
                     .fill(row_index + row_span);
                 let rendered = self.cell(
                     cell,
-                    table.col_specs[col].align,
+                    table.col_specs.at(col).align,
                     header || col < head_cols,
                     level,
                 )?;
@@ -189,7 +190,7 @@ impl Write<'_> {
                     for offset in 1..span {
                         contents.push(self.cell(
                             &empty,
-                            table.col_specs[col + offset].align,
+                            table.col_specs.at(col + offset).align,
                             header,
                             level,
                         )?);

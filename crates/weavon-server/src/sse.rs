@@ -86,9 +86,10 @@ pub fn write_response(
 ///
 /// A write error of the stream.
 pub fn write_stream_head(out: &mut dyn Write, headers: &[(&str, &str)]) -> io::Result<()> {
-    let mut head = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nCache-Control: no-store\r\nConnection: close\r\n",
-        EVENT_STREAM
+    let mut head = weavon_ast::join_text!(
+        "HTTP/1.1 200 OK\r\nContent-Type: ",
+        EVENT_STREAM,
+        "\r\nCache-Control: no-store\r\nConnection: close\r\n"
     );
     for (name, value) in headers {
         if !value.contains(['\r', '\n']) {

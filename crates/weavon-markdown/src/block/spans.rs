@@ -9,6 +9,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_core::{LineIndex, NodeKind, SourceSpan, SpanRecorder};
 
@@ -30,7 +31,7 @@ impl OffsetMap {
             .segments
             .partition_point(|(text, _, _)| *text <= at)
             .checked_sub(1)?;
-        let (text, input, len) = self.segments[index];
+        let (text, input, len) = self.segments.copy_at(index);
         (at - text <= len).then_some(input + (at - text))
     }
 }

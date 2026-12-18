@@ -8,6 +8,7 @@
 //! association (`-->`), dependency (`..>`), and labels.
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::graph::{
     Direction, Group, Limits, MAX_GROUPS, check_label, compute_layout, draw_edge_label, node_boxes,
@@ -170,9 +171,10 @@ impl ClassDiagram {
 
     fn check_node_limit(&self) -> crate::StrResult<()> {
         if self.classes.len() + self.notes.len() >= self.limits.max_nodes {
-            return Err(format!(
-                "the diagram has more than {} classes and notes (the node limit)",
-                self.limits.max_nodes
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.limits.max_nodes,
+                " classes and notes (the node limit)"
             )
             .into());
         }
@@ -223,7 +225,7 @@ pub(crate) fn render_class(
         }
 
         let first_word = line.split_whitespace().next().unwrap_or_default();
-        match first_word {
+        weavon_ast::match_name! { first_word,
             "direction" => {
                 let token = line
                     .split_whitespace()
@@ -232,13 +234,13 @@ pub(crate) fn render_class(
                 diagram.direction = Direction::parse(token)
                     .ok_or_else(|| fail(format!("unknown direction '{token}'").into()))?;
                 continue;
-            }
+            },
             "title" | "accTitle" | "accDescr" | "classDef" | "cssClass" | "style" | "link"
             | "click" | "callback" => continue,
             "note" => {
                 diagram.add_note(line).map_err(fail)?;
                 continue;
-            }
+            },
             "namespace" => {
                 if open_namespace.is_some() {
                     return Err(fail("a namespace block has no closing '}'".into()));
@@ -262,7 +264,7 @@ pub(crate) fn render_class(
                     open_namespace = Some(diagram.groups.len() - 1);
                 }
                 continue;
-            }
+            },
             "class" => {
                 let rest = line.strip_prefix("class").unwrap_or("").trim();
                 let (head, tail_opt) = match rest.split_once('{') {
@@ -286,7 +288,7 @@ pub(crate) fn render_class(
                     }
                 }
                 continue;
-            }
+            },
             _ => {}
         }
 
@@ -308,9 +310,10 @@ pub(crate) fn render_class(
         // Relationship: `Animal <|-- Dog : extends`
         if let Some(edge) = parse_relationship(&mut diagram, line, open_namespace).map_err(fail)? {
             if diagram.edges.len() >= limits.max_edges {
-                return Err(format!(
-                    "the diagram has more than {} relationships (the edge limit)",
-                    limits.max_edges
+                return Err(weavon_ast::join_text!(
+                    "the diagram has more than ",
+                    limits.max_edges,
+                    " relationships (the edge limit)"
                 )
                 .into());
             }
@@ -331,7 +334,7 @@ pub(crate) fn render_class(
 
         let shown: String = line.chars().take(28).collect();
         return Err(fail(
-            format!("cannot read class statement '{shown}'").into(),
+            weavon_ast::join_text!("cannot read class statement '", shown, "'").into(),
         ));
     }
 
@@ -544,7 +547,7 @@ fn find_rel_op(expr: &str) -> Option<RelMatch> {
         let rest = crate::shared::str_from(expr, idx);
         for &(ref op, len, stroke, start_marker, end_marker) in REL_OPS {
             let len = usize::from(len);
-            if rest.as_bytes().starts_with(&op[..len]) {
+            if rest.as_bytes().starts_with(op.at(..len)) {
                 return Some(RelMatch {
                     start: idx,
                     end: idx + len,

@@ -83,7 +83,7 @@ fn bib_name(text: &str, use_prefix: bool, limits: &Limits) -> Result<Option<Fiel
             let Some((key, value)) = part.split_once('=') else {
                 continue;
             };
-            let key = match key.trim() {
+            let key = weavon_ast::match_name! { key.trim(),
                 "family" => "family",
                 "given" => "given",
                 "suffix" => "suffix",

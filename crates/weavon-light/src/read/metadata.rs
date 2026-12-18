@@ -1,6 +1,7 @@
 //! The metadata lines at the start of a Txt2tags or a Muse document.
 
 use weavon_ast::MetaValue;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::{State, t2t_comment, trim_line};
 use crate::Format;
@@ -44,7 +45,7 @@ impl MetadataError {
         let text = lines.get(line).copied().unwrap_or("");
         let offset = text.as_ptr() as usize - input.as_ptr() as usize;
         let source = names.partition_point(|&(start, _)| start <= offset);
-        let (source_start, name) = source.checked_sub(1).map_or((0, ""), |i| names[i]);
+        let (source_start, name) = source.checked_sub(1).map_or((0, ""), |i| names.copy_at(i));
         let row = 1 + weavon_core::shared::str_to(input, offset)
             .bytes()
             .skip(source_start)
@@ -53,7 +54,7 @@ impl MetadataError {
         let name = if name.is_empty() {
             String::new()
         } else {
-            format!("{} ", weavon_ast::json::show_string(name))
+            weavon_ast::join_text!(weavon_ast::json::show_string(name), " ")
         };
         let message = format!(
             "Error at {name}(line {row}, column {column}):\nunexpected {unexpected}\n{text}\n{:>column$}",
@@ -136,7 +137,7 @@ impl State<'_> {
                 end += 1;
             }
             let value = std::iter::once(first)
-                .chain(lines[start + 1..end].iter().copied())
+                .chain(lines.at(start + 1..end).iter().copied())
                 .map(|part| trim_line(Format::Muse, part))
                 .filter(|part| !part.is_empty())
                 .collect::<Vec<_>>()

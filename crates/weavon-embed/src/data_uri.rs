@@ -1,10 +1,11 @@
 use weavon_archive::media::base64_encode;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 use weavon_core::{Error, Result};
 
 pub(crate) fn to_text(bytes: &[u8]) -> Result<String> {
     let text = std::str::from_utf8(bytes).map_err(|error| {
-        let byte = bytes[error.valid_up_to()];
+        let byte = bytes.copy_at(error.valid_up_to());
         Error::Io(
             format!("Cannot decode byte '\\x{byte:02x}': Data.Text.Encoding: Invalid UTF-8 stream")
                 .into_text(),
@@ -22,7 +23,7 @@ pub(crate) fn data_uri(mime: &str, bytes: &[u8]) -> Result<String> {
     }
 
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut uri = format!("data:{mime}");
+    let mut uri = weavon_ast::join_text!("data:", mime);
     if !mime.contains(';') {
         uri.push_str(";charset=utf-8");
     }

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// One token kind. Compact and `Copy` with no heap allocations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,7 +274,7 @@ impl Tok {
             return false;
         }
         let text = pool.resolve(input, self.span);
-        text.as_bytes().first() == Some(&b'\\') && &text[1..] == name
+        text.as_bytes().first() == Some(&b'\\') && text.at(1..) == name
     }
 
     #[inline]
@@ -284,7 +285,7 @@ impl Tok {
             trim_end,
         } = self.kind()
         {
-            &text[trim_start as usize..text.len() - trim_end as usize]
+            text.at(trim_start as usize..text.len() - trim_end as usize)
         } else {
             text
         }

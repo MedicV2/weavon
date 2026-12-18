@@ -1,3 +1,6 @@
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::EditExt as _;
+
 mod inlines;
 mod tables;
 
@@ -43,14 +46,14 @@ pub(super) fn write(
             limit,
             &mut |blocks| {
                 (writer
-                    .borrow_mut()
+                    .write_ref()
                     .render(Task::Blocks(blocks, 0))
                     .map(|p| literal(p.text)))
                 .map_err(Into::into)
             },
             &mut |inlines| {
                 (writer
-                    .borrow_mut()
+                    .write_ref()
                     .render(Task::Inlines(inlines, 0))
                     .map(|p| literal(p.text)))
                 .map_err(Into::into)
@@ -562,7 +565,7 @@ impl Renderer<'_> {
                         }
                     }
                 }
-                tasks.insert(start, Task::Table(Box::new((table, rows))));
+                tasks.insert_at(start, Task::Table(Box::new((table, rows))));
                 return Ok(());
             }
             Block::RawBlock(b) => {

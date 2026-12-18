@@ -4,6 +4,7 @@
 //! depth bounds so hostile style graphs cannot loop or overflow the stack.
 
 use weavon_archive::xml::XmlElement;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{ListNumberDelim, ListNumberStyle};
 
 use crate::ns::{FO, OFFICE, STYLE, TEXT, is_el};
@@ -251,11 +252,11 @@ impl StyleTable {
             .find(|(k, _)| k == list_style_name)
             .map(|(_, v)| v)?;
         match ls.levels.binary_search_by_key(&level, |(l, _)| *l) {
-            Ok(idx) => Some(ls.levels[idx].1),
+            Ok(idx) => Some(ls.levels.at(idx).1),
             Err(idx) => {
                 // Fallback: use the nearest defined level <= level, or level 1.
                 if idx > 0 {
-                    Some(ls.levels[idx - 1].1)
+                    Some(ls.levels.at(idx - 1).1)
                 } else {
                     ls.levels.first().map(|(_, k)| *k)
                 }

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 impl<'d> Layout<'d, '_> {
     /// Lays out a CSS Flexbox (`display: flex`) Div container.
@@ -156,7 +157,7 @@ impl<'d> Layout<'d, '_> {
         }
         if wrap == FlexWrap::Nowrap {
             let visible: Vec<usize> = (0..children.len())
-                .filter(|&idx| !self.is_hidden_block(&children[idx]))
+                .filter(|&idx| !self.is_hidden_block(children.at(idx)))
                 .collect();
             return Ok(if visible.is_empty() {
                 Vec::new()

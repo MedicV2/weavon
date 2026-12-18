@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Row, Table};
 use weavon_layout::literal;
 
@@ -30,7 +31,7 @@ impl Renderer<'_> {
                 .iter()
                 .zip(values.by_ref().take(source_row.cells.len()))
             {
-                while row.len() < width && occupied_until[row.len()] > r {
+                while row.len() < width && occupied_until.copy_at(row.len()) > r {
                     self.pad_row(&mut row, 1)?;
                 }
                 let column = row.len();
@@ -71,7 +72,7 @@ impl Renderer<'_> {
                 };
                 let length = literal(text.replace('\n', " ")).offset();
                 let padding = if r >= table.head.rows.len() {
-                    match table.col_specs[column].align {
+                    match table.col_specs.at(column).align {
                         Alignment::AlignLeft | Alignment::AlignRight => 2,
                         Alignment::AlignCenter => 4,
                         Alignment::AlignDefault => 0,
@@ -120,8 +121,8 @@ impl Renderer<'_> {
             } else {
                 out.push('|');
                 for (column, (cell, length)) in row.into_iter().enumerate() {
-                    let align = table.col_specs[column].align;
-                    let gap = widths[column] - length;
+                    let align = table.col_specs.at(column).align;
+                    let gap = widths.copy_at(column) - length;
                     let left = match align {
                         Alignment::AlignRight => gap,
                         Alignment::AlignCenter => gap / 2,
@@ -136,7 +137,7 @@ impl Renderer<'_> {
                 if r == 0 {
                     out.push_str("\n|");
                     for (column, &width) in widths.iter().enumerate() {
-                        let align = table.col_specs[column].align;
+                        let align = table.col_specs.at(column).align;
                         let left = matches!(align, Alignment::AlignLeft | Alignment::AlignCenter);
                         let right = matches!(align, Alignment::AlignRight | Alignment::AlignCenter);
                         self.output_size(out.len().saturating_add(width + 1))?;

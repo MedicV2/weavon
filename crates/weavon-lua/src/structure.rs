@@ -48,7 +48,7 @@ impl UserData for LuaChunk {
 }
 
 pub(crate) fn call(call: &Call) -> Peek<Value> {
-    match call.name {
+    weavon_ast::match_name! { call.name,
         "make_sections" => sections(call),
         "slide_level" | "unique_identifier" => crate::utils::call(call, call.name),
         "split_into_chunks" => split(call),
@@ -73,9 +73,10 @@ fn sections(call: &Call) -> Peek<Value> {
             value if is_none(value) || matches!(value, Value::Nil | Value::String(_)) => {
                 Ok(Value::Nil)
             }
-            other => Err(PeekError::throw(format!(
-                "attempt to index a {} value",
-                crate::peek::lua_type_name(other)
+            other => Err(PeekError::throw(weavon_ast::join_text!(
+                "attempt to index a ",
+                crate::peek::lua_type_name(other),
+                " value"
             ))),
         }
     };
@@ -153,7 +154,7 @@ fn split(call: &Call) -> Peek<Value> {
         };
         if !title.is_empty() {
             let id = weavon_core::shared::auto_identifier(&title, Extensions::empty());
-            intro.chunk.id = weavon_core::shared::text_owned(format!("{}-1", id));
+            intro.chunk.id = weavon_core::shared::text_owned(weavon_ast::join_text!(id, "-1"));
             let heading = weavon_core::shared::stringify(&title);
             let mut parts = options.path_template.split('%');
             let mut path = parts.next().unwrap_or_default().to_owned();
@@ -225,7 +226,7 @@ fn table_of_contents(call: &Call) -> Peek<Value> {
             .map_err(core_error)?;
         let entries = toc_entries(
             &sections,
-            &|id| weavon_core::shared::text_owned(format!("#{}", id)),
+            &|id| weavon_core::shared::text_owned(weavon_ast::join_text!("#", id)),
             cx.max_depth,
         )
         .map_err(core_error)?;
@@ -320,9 +321,10 @@ fn property(call: &Call) -> Peek<Value> {
     };
     if call.name == "set" {
         if data.is::<LuaChunkedDoc>() {
-            return Err(PeekError::string_error(format!(
-                "'{}' is a read-only property.",
-                name
+            return Err(PeekError::string_error(weavon_ast::join_text!(
+                "'",
+                name,
+                "' is a read-only property."
             )));
         }
         ensure_cache(lua, data)?.raw_set(key, call.argument(2))?;
@@ -347,14 +349,14 @@ fn property(call: &Call) -> Peek<Value> {
 }
 
 fn doc_field(lua: &Lua, value: &LuaChunkedDoc, name: &str) -> mlua::Result<Value> {
-    match name {
+    weavon_ast::match_name! { name,
         "chunks" => {
             let chunks = lua.create_table_with_capacity(value.doc.chunks.len(), 0)?;
             for i in 0..value.doc.chunks.len() {
                 push::raw_set_index(&chunks, i + 1, chunk(lua, &value.doc, Some(i), View::Full)?)?;
             }
             Ok(Value::Table(chunks))
-        }
+        },
         "meta" => push::meta(lua, &value.meta),
         "toc" => Ok(Value::Table(toc_tree(lua, None, &value.doc.toc)?)),
         _ => Ok(Value::Nil),
@@ -396,7 +398,10 @@ fn chunk_string(doc: &ChunkedDoc, index: usize, view: View, depth: usize) -> Opt
     let link = |index: Option<usize>, view| {
         index
             .and_then(|index| chunk_string(doc, index, view, depth.checked_sub(1)?))
-            .map_or_else(|| "Nothing".to_owned(), |value| format!("Just ({})", value))
+            .map_or_else(
+                || "Nothing".to_owned(),
+                |value| weavon_ast::join_text!("Just (", value, ")"),
+            )
     };
     let up = link(entry.up, View::UpOnly);
     let prev = link(
@@ -411,7 +416,7 @@ fn chunk_string(doc: &ChunkedDoc, index: usize, view: View, depth: usize) -> Opt
     );
     let section = entry.number.as_deref().map_or_else(
         || "Nothing".to_owned(),
-        |value| format!("Just {}", quote(value)),
+        |value| weavon_ast::join_text!("Just ", quote(value)),
     );
     Some(format!(
         "Chunk {{chunkHeading = {}, chunkId = {}, chunkLevel = {}, chunkNumber = {}, chunkSectionNumber = {section}, chunkPath = {}, chunkUp = {up}, chunkPrev = {prev}, chunkNext = {next}, chunkUnlisted = {}, chunkContents = {}}}",

@@ -80,7 +80,7 @@ impl Parser<'_> {
         if let Some(values) = self.t2t_macros
             && let Some((name, len)) = t2t_macro(rest)
         {
-            let value = match name {
+            let value = weavon_ast::match_name! { name,
                 "infile" => &values.input,
                 "outfile" => &values.output,
                 "date" => &values.date,

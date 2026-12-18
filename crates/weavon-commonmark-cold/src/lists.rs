@@ -221,7 +221,7 @@ pub fn roman(word: &[u8], upper: bool) -> Option<i64> {
 
 /// Returns the title of an alert type, for example `Note` for `NOTE`.
 pub fn alert_title(name: &str) -> Option<&'static str> {
-    match name.to_uppercase().as_str() {
+    weavon_ast::match_name! { name.to_uppercase().as_str(),
         "NOTE" => Some("Note"),
         "TIP" => Some("Tip"),
         "IMPORTANT" => Some("Important"),

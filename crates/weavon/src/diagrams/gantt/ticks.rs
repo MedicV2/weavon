@@ -15,8 +15,12 @@ pub(super) enum TickInterval {
 
 pub(super) fn parse_tick_interval(text: &str) -> crate::StrResult<TickInterval> {
     let unsupported = || {
-        format!("the tickInterval '{text}' is not N day, N week or N month of up to 10,000 years")
-            .into()
+        weavon_ast::join_text!(
+            "the tickInterval '",
+            text,
+            "' is not N day, N week or N month of up to 10,000 years"
+        )
+        .into()
     };
     let text = text.trim();
     let split = text
@@ -24,13 +28,12 @@ pub(super) fn parse_tick_interval(text: &str) -> crate::StrResult<TickInterval> 
         .ok_or_else(unsupported)?;
     let (count, unit) = text.split_at(split);
     let unit = unit.trim().to_ascii_lowercase();
-    let (interval, max): (fn(NonZeroU32) -> TickInterval, u32) =
-        match unit.strip_suffix('s').unwrap_or(&unit) {
-            "day" => (TickInterval::Days, MAX_CIVIL_DAYS as u32),
-            "week" => (TickInterval::Weeks, MAX_CIVIL_DAYS as u32 / 7),
-            "month" => (TickInterval::Months, MAX_TICK_MONTHS),
-            _ => return Err(unsupported()),
-        };
+    let (interval, max): (fn(NonZeroU32) -> TickInterval, u32) = weavon_ast::match_name! { unit.strip_suffix('s').unwrap_or(&unit),
+        "day" => (TickInterval::Days, MAX_CIVIL_DAYS as u32),
+        "week" => (TickInterval::Weeks, MAX_CIVIL_DAYS as u32 / 7),
+        "month" => (TickInterval::Months, MAX_TICK_MONTHS),
+        _ => return Err(unsupported()),
+    };
     match count.parse::<NonZeroU32>() {
         Ok(count) if count.get() <= max => Ok(interval(count)),
         _ => Err(unsupported()),

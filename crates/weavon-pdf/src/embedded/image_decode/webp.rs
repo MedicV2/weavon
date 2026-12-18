@@ -1,5 +1,6 @@
 //! WebP RIFF container and ALPH chunk decoder.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Context;
 
 use super::super::image::{ColorSpace, Failure, skip};
@@ -27,12 +28,12 @@ pub(in super::super) fn decode_webp(
 
     while pos + 8 <= bytes.len() {
         context.check_deadline()?;
-        let fourcc = &bytes[pos..pos + 4];
+        let fourcc = bytes.at(pos..pos + 4);
         let size = u32::from_le_bytes([
-            bytes[pos + 4],
-            bytes[pos + 5],
-            bytes[pos + 6],
-            bytes[pos + 7],
+            bytes.copy_at(pos + 4),
+            bytes.copy_at(pos + 5),
+            bytes.copy_at(pos + 6),
+            bytes.copy_at(pos + 7),
         ]) as usize;
         pos += 8;
         let Some(chunk) = bytes.get(pos..pos.saturating_add(size)) else {
@@ -121,7 +122,7 @@ fn decode_webp_alph(
     };
     let comp = header & 0x03;
     let filter = (header >> 2) & 0x03;
-    let payload = &chunk[1..];
+    let payload = chunk.at(1..);
     let n = (w as usize).checked_mul(h as usize);
     let mut plane = match comp {
         0 => {
@@ -156,39 +157,39 @@ fn decode_webp_alph(
                 let pred = match filter {
                     1 => {
                         if x > 0 {
-                            plane[idx - 1]
+                            plane.copy_at(idx - 1)
                         } else if y > 0 {
-                            plane[idx - width]
+                            plane.copy_at(idx - width)
                         } else {
                             0
                         }
                     }
                     2 => {
                         if y > 0 {
-                            plane[idx - width]
+                            plane.copy_at(idx - width)
                         } else if x > 0 {
-                            plane[idx - 1]
+                            plane.copy_at(idx - 1)
                         } else {
                             0
                         }
                     }
                     3 => {
                         if x > 0 && y > 0 {
-                            let l = i16::from(plane[idx - 1]);
-                            let t = i16::from(plane[idx - width]);
-                            let tl = i16::from(plane[idx - width - 1]);
+                            let l = i16::from(plane.copy_at(idx - 1));
+                            let t = i16::from(plane.copy_at(idx - width));
+                            let tl = i16::from(plane.copy_at(idx - width - 1));
                             (l + t - tl).clamp(0, 255) as u8
                         } else if x > 0 {
-                            plane[idx - 1]
+                            plane.copy_at(idx - 1)
                         } else if y > 0 {
-                            plane[idx - width]
+                            plane.copy_at(idx - width)
                         } else {
                             0
                         }
                     }
                     _ => 0,
                 };
-                plane[idx] = plane[idx].wrapping_add(pred);
+                *plane.at_mut(idx) = plane.at(idx).wrapping_add(pred);
             }
         }
     }

@@ -271,7 +271,7 @@ fn component_text(name: &str) -> Option<String> {
     if let (Some(single), None) = (chars.next(), chars.next()) {
         return Some(single.to_string());
     }
-    let text = match name {
+    let text = weavon_ast::match_name! { name,
         "space" => " ",
         "zero" => "0",
         "one" => "1",

@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use std::ops::ControlFlow::{self, Break, Continue};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Format as RawFormat, Inline, QuoteType, Target};
 use weavon_core::shared;
 
@@ -218,7 +219,7 @@ impl Parser<'_> {
             && let Some(end) = look.next(if ch == '[' { ']' } else { '}' }, pos + 1)
         {
             let name = weavon_core::shared::str_range(text, pos + 1, end);
-            let key = if muse { &text[pos..=end] } else { name };
+            let key = if muse { text.at(pos..=end) } else { name };
             if !name.is_empty()
                 && name.bytes().all(|c| c.is_ascii_digit())
                 && self.notes.contains_key(key)
@@ -301,7 +302,7 @@ impl Parser<'_> {
                     end + 1,
                     Inline::raw_inline(
                         RawFormat::new("html"),
-                        weavon_core::shared::text_from(&text[pos..=end]),
+                        weavon_core::shared::text_from(text.at(pos..=end)),
                     ),
                 )));
             }

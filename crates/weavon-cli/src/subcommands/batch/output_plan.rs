@@ -294,7 +294,7 @@ impl OutputPlanner {
             ))
             .into());
         }
-        let role = format!("copied asset '{}'", real_src.display());
+        let role = weavon::ast::join_text!("copied asset '", real_src.display(), "'");
         let tracker = Arc::new(AssetCopyTracker::new());
         self.outputs_by_path.push((key.clone(), role));
         self.assets_by_path

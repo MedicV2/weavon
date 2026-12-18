@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
+use weavon_ast::slicing::SliceExt as _;
+use weavon_core::shared::IntoText as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Attr, Block, Format, Inline, MetaValue, Text};
@@ -198,15 +200,15 @@ impl<'a> Affiliated<'a> {
         let Some((key, value)) = directive(line) else {
             return false;
         };
-        match key.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { key.to_ascii_lowercase().as_str(),
             "name" | "label" => self.id = value,
-            "results" | "attr_latex" => {}
+            "results" | "attr_latex" => {},
             "caption" => {
                 if !self.caption.is_empty() {
                     self.caption.push(' ');
                 }
                 self.caption.push_str(value);
-            }
+            },
             "attr_html" => self.html.extend(attributes(value)),
             _ => return false,
         }
@@ -229,13 +231,13 @@ impl Parser<'_> {
             if let Some(end) = boundaries.block_end(index)
                 && let Some((kind, _)) = block_mark(line, "#+begin_")
             {
-                match kind.to_ascii_lowercase().as_str() {
-                    "src" | "example" | "comment" | "export" | "html" | "latex" | "ascii" => {}
+                weavon_ast::match_name! { kind.to_ascii_lowercase().as_str(),
+                    "src" | "example" | "comment" | "export" | "html" | "latex" | "ascii" => {},
                     "verse" => {
                         for line in lines.get(index + 1..end).unwrap_or_default() {
                             self.collect_inline_definitions(line, depth + 1);
                         }
-                    }
+                    },
                     _ => self.collect(lines.get(index + 1..end).unwrap_or_default(), depth + 1),
                 }
                 index = end + 1;
@@ -259,7 +261,7 @@ impl Parser<'_> {
                 while index < end {
                     body.push('\n');
                     if let Some(last) = boundaries.opaque_end(index) {
-                        for (offset, line) in lines[index..=last].iter().enumerate() {
+                        for (offset, line) in lines.at(index..=last).iter().enumerate() {
                             if offset > 0 {
                                 body.push('\n');
                             }
@@ -324,11 +326,11 @@ impl Parser<'_> {
     }
 
     fn global_keyword(&mut self, name: &str, value: &str) {
-        match name {
+        weavon_ast::match_name! { name,
             "options" => self.export_options(value, true),
             "select_tags" | "export_select_tags" => {
                 self.select = value.split_whitespace().map(str::to_owned).collect();
-            }
+            },
             "exclude_tags" => {
                 if !self.custom_exclude {
                     self.exclude.clear();
@@ -336,14 +338,14 @@ impl Parser<'_> {
                 }
                 self.exclude
                     .extend(value.split_whitespace().map(str::to_owned));
-            }
+            },
             "title" => self.titles.push(value.to_owned()),
             "link" => {
                 if let Some((key, body)) = value.split_once(char::is_whitespace) {
                     self.abbreviations
                         .insert(key.into(), body.trim_start().into());
                 }
-            }
+            },
             _ => {}
         }
     }
@@ -374,19 +376,19 @@ impl Parser<'_> {
             if value.is_empty() && words.peek().is_some_and(|word| !word.contains(':')) {
                 value = words.next().unwrap_or_default();
             }
-            if matches!(
+            if weavon_ast::is_name!(
                 key,
                 "tags" | "todo" | "arch" | "d" | "p" | "H" | "author" | "email"
             ) {
                 if global {
                     self.settings.insert(key.into(), value.into());
                 }
-            } else if matches!(key, "^" | "*" | "'" | "-" | "e" | "f" | "tex" | "\\n") {
+            } else if weavon_ast::is_name!(key, "^" | "*" | "'" | "-" | "e" | "f" | "tex" | "\\n") {
                 if !global {
                     self.settings.insert(key.into(), value.into());
                 }
             } else if global
-                && !matches!(
+                && !weavon_ast::is_name!(
                     key,
                     "toc"
                         | "pri"
@@ -441,15 +443,15 @@ impl Parser<'_> {
         number: usize,
     ) -> Result<Vec<Block>> {
         let name = key.to_ascii_lowercase();
-        match name.as_str() {
+        weavon_ast::match_name! { name.as_str(),
             "options" => self.export_options(value, false),
             "todo" | "seq_todo" | "typ_todo" => self.todo_keywords(value),
             "macro" => {
                 if let Some((key, body)) = value.split_once(char::is_whitespace) {
                     self.macros.insert(key.into(), body.trim_start().into());
                 }
-            }
-            "select_tags" | "export_select_tags" | "exclude_tags" | "link" => {}
+            },
+            "select_tags" | "export_select_tags" | "exclude_tags" | "link" => {},
             "title" | "subtitle" | "date" | "institute" | "keywords" | "description" | "nocite"
             | "author" => {
                 if name != "author" || self.setting("author", "t") != "nil" {
@@ -464,7 +466,7 @@ impl Parser<'_> {
                         self.meta.insert(name, MetaValue::MetaInlines(content));
                     }
                 }
-            }
+            },
             "email" | "language" | "creator" => {
                 if name != "email" || self.setting("email", "t") != "nil" {
                     let key = if name == "language" { "lang" } else { &name };
@@ -473,15 +475,15 @@ impl Parser<'_> {
                         MetaValue::MetaString(weavon_core::shared::text_from(value)),
                     );
                 }
-            }
+            },
             "bibliography" => {
                 for path in words(value) {
                     self.append_meta(
                         "bibliography",
-                        MetaValue::MetaString(path.trim_matches('"').into()),
+                        MetaValue::MetaString(path.trim_matches('"').into_text()),
                     );
                 }
-            }
+            },
             "html_head" | "html_head_extra" | "latex_header" | "latex_header_extra" => {
                 let format = if name.starts_with("html") {
                     "html"
@@ -495,13 +497,13 @@ impl Parser<'_> {
                         weavon_core::shared::text_from(value),
                     )]),
                 );
-            }
+            },
             "html" | "latex" | "texinfo" | "beamer" => {
                 return Ok(vec![Block::raw_block(
                     Format::new(name),
                     weavon_core::shared::text_from(value),
                 )]);
-            }
+            },
             "include" => return self.include(line, value, depth, number),
             _ => {
                 return Ok(vec![Block::raw_block(
@@ -629,7 +631,7 @@ impl Parser<'_> {
             let slice = field("lines")
                 .and_then(|value| value.split_once('-'))
                 .map_or(source, |(start, end)| select_lines(source, start, end));
-            if matches!(kind, "src" | "example" | "export") {
+            if weavon_ast::is_name!(kind, "src" | "example" | "export") {
                 return Ok(literal(kind, lang, slice.to_owned()));
             }
             let lines = slice.lines().collect::<Vec<_>>();

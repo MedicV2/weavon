@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CellExt as _;
 
 /// Shared lookup tables with a dirty flag so untouched parses reset in O(1).
 #[derive(Default)]
@@ -7,19 +8,19 @@ pub struct TablesCell(pub(super) RefCell<Tables>);
 impl TablesCell {
     #[inline(always)]
     pub fn borrow(&self) -> std::cell::Ref<'_, Tables> {
-        self.0.borrow()
+        self.0.read_ref()
     }
 
     #[inline(always)]
     pub fn borrow_mut(&self) -> std::cell::RefMut<'_, Tables> {
-        let mut t = self.0.borrow_mut();
+        let mut t = self.0.write_ref();
         t.dirty = true;
         t
     }
 
     #[inline(always)]
     pub(super) fn reset(&self) {
-        let mut t = self.0.borrow_mut();
+        let mut t = self.0.write_ref();
         if t.dirty {
             t.reset();
         }

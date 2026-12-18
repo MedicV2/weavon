@@ -12,6 +12,7 @@
 //! 4. Render the tokens of the selected container, without the removed
 //!    subtrees, as an HTML fragment for the normal reader.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Result;
 use weavon_core::shared::IntoText;
 use weavon_tagsoup::{
@@ -90,9 +91,9 @@ pub fn extract(html: &str, main_opts: &MainContentOptions, check: Check<'_>) -> 
     canonicalize(&mut tokens);
     let tree = Tree::build(&tokens, check)?;
     let mut analysis = tree.analyze(Level::Strict, main_opts, check)?;
-    if analysis.text[ROOT] == 0 {
+    if analysis.text.copy_at(ROOT) == 0 {
         let lenient = tree.analyze(Level::Lenient, main_opts, check)?;
-        if lenient.text[ROOT] > 0 {
+        if lenient.text.copy_at(ROOT) > 0 {
             analysis = lenient;
         }
     }
@@ -181,12 +182,12 @@ impl<'a> Tree<'a> {
                     let floor = stack.len().saturating_sub(CLOSE_SCAN).max(1);
                     let found = (floor..stack.len())
                         .rev()
-                        .find(|&at| tree.name(stack[at]) == name);
+                        .find(|&at| tree.name(stack.copy_at(at)) == name);
                     if let Some(at) = found {
                         for &inner in &stack[at + 1..] {
                             tree.nodes[inner].end = index;
                         }
-                        let node = &mut tree.nodes[stack[at]];
+                        let node = tree.nodes.at_mut(stack.copy_at(at));
                         node.end = index + 1;
                         node.close = Some(index);
                         stack.truncate(at);
@@ -194,7 +195,7 @@ impl<'a> Tree<'a> {
                 }
                 BorrowedTokenKind::Text(text) => {
                     let owner = stack.last().copied().unwrap_or(ROOT);
-                    let node = &mut tree.nodes[owner];
+                    let node = tree.nodes.at_mut(owner);
                     node.chars += text.chars().filter(|c| !c.is_whitespace()).count();
                     node.punct += text
                         .chars()
@@ -211,10 +212,12 @@ impl<'a> Tree<'a> {
     /// for example a `<p>` before a `<div>`, or an `<li>` before an `<li>`.
     fn close_implied(&mut self, name: &str, stack: &mut Vec<usize>, index: usize) {
         let (targets, through): (&[&str], fn(&str) -> bool) = match name {
-            "li" => (&["li"], |open| !matches!(open, "ul" | "ol" | "menu")),
+            "li" => (&["li"], |open| {
+                !weavon_ast::is_name!(open, "ul" | "ol" | "menu")
+            }),
             "dt" | "dd" => (&["dt", "dd"], |open| open != "dl"),
             "tr" => (&["tr", "td", "th"], |open| {
-                !matches!(open, "table" | "thead" | "tbody" | "tfoot")
+                !weavon_ast::is_name!(open, "table" | "thead" | "tbody" | "tfoot")
             }),
             "td" | "th" => (&["td", "th"], |open| !matches!(open, "tr" | "table")),
             "option" => (&["option"], |open| open != "select"),
@@ -225,7 +228,7 @@ impl<'a> Tree<'a> {
             let floor = stack.len().saturating_sub(CLOSE_SCAN).max(1);
             let mut found = None;
             for at in (floor..stack.len()).rev() {
-                let open = self.name(stack[at]);
+                let open = self.name(stack.copy_at(at));
                 if targets.contains(&open) {
                     found = Some(at);
                     break;
@@ -254,7 +257,7 @@ impl<'a> Tree<'a> {
     }
 
     fn attributes(&self, node: usize) -> Option<(&str, &[BorrowedAttr<'a>])> {
-        let open = self.nodes[node].open?;
+        let open = self.nodes.at(node).open?;
         match &self.tokens.tokens[open].kind {
             BorrowedTokenKind::Open(name, attr_range) => {
                 Some((name, self.tokens.attrs(*attr_range)))
@@ -280,15 +283,20 @@ impl<'a> Tree<'a> {
             if node % CHECK_EVERY == 0 {
                 check()?;
             }
-            let parent = self.nodes[node].parent;
+            let parent = self.nodes.at(node).parent;
             let (name, attributes) = self.attributes(node).unwrap_or_default();
-            removed[node] = removed[parent] || is_boilerplate(name, attributes, level);
-            in_link[node] = in_link[parent] || name == "a";
-            block[node] = if is_inline(name) { block[parent] } else { node };
-            container[node] = if is_container(self.name(parent)) {
+            *removed.at_mut(node) =
+                removed.copy_at(parent) || is_boilerplate(name, attributes, level);
+            *in_link.at_mut(node) = in_link.copy_at(parent) || name == "a";
+            *block.at_mut(node) = if is_inline(name) {
+                block.copy_at(parent)
+            } else {
+                node
+            };
+            *container.at_mut(node) = if is_container(self.name(parent)) {
                 parent
             } else {
-                container[parent]
+                container.copy_at(parent)
             };
         }
         let mut text = vec![0; count];
@@ -298,7 +306,7 @@ impl<'a> Tree<'a> {
         let mut block_links = vec![0; count];
         let mut block_punct = vec![0; count];
         for node in (0..count).rev() {
-            if removed[node] {
+            if removed.copy_at(node) {
                 continue;
             }
             let Node { chars, punct, .. } = self.nodes[node];
@@ -311,10 +319,10 @@ impl<'a> Tree<'a> {
             block_links[owner] += link;
             block_punct[owner] += punct;
             if node != ROOT {
-                let parent = self.nodes[node].parent;
-                text[parent] += text[node];
-                links[parent] += links[node];
-                has_h1[parent] |= has_h1[node];
+                let parent = self.nodes.at(node).parent;
+                *text.at_mut(parent) += text.copy_at(node);
+                *links.at_mut(parent) += links.copy_at(node);
+                *has_h1.at_mut(parent) |= has_h1.copy_at(node);
             }
         }
         // Each block with enough text gives points to its container, and
@@ -322,36 +330,40 @@ impl<'a> Tree<'a> {
         let mut points = vec![0.0_f64; count];
         for node in 0..count {
             let name = self.name(node);
-            if removed[node]
-                || block_text[node] < MIN_BLOCK_LEN
+            if removed.copy_at(node)
+                || block_text.copy_at(node) < MIN_BLOCK_LEN
                 || !(is_paragraph(name) || is_container(name))
             {
                 continue;
             }
-            let chars = block_text[node] as f64;
-            let ratio = block_links[node] as f64 / chars;
-            let value = (1.0 + block_punct[node] as f64 + (chars / 100.0).min(3.0)) * (1.0 - ratio);
+            let chars = block_text.copy_at(node) as f64;
+            let ratio = block_links.copy_at(node) as f64 / chars;
+            let value =
+                (1.0 + block_punct.copy_at(node) as f64 + (chars / 100.0).min(3.0)) * (1.0 - ratio);
             let first = if is_container(name) {
                 node
             } else {
-                container[node]
+                container.copy_at(node)
             };
-            points[first] += value;
+            *points.at_mut(first) += value;
             if first != ROOT {
-                points[container[first]] += value / 2.0;
+                *points.at_mut(container.copy_at(first)) += value / 2.0;
             }
         }
         let scores = (0..count)
             .map(|node| {
                 let (name, attributes) = self.attributes(node).unwrap_or_default();
-                if removed[node] || !is_candidate(name, attributes) || text[node] == 0 {
+                if removed.copy_at(node)
+                    || !is_candidate(name, attributes)
+                    || text.copy_at(node) == 0
+                {
                     return None;
                 }
-                if text[node] < main_opts.min_text_len {
+                if text.copy_at(node) < main_opts.min_text_len {
                     return None;
                 }
-                let ratio = links[node] as f64 / text[node] as f64;
-                let mut score = points[node] * (1.0 - ratio);
+                let ratio = links.copy_at(node) as f64 / text.copy_at(node) as f64;
+                let mut score = points.copy_at(node) * (1.0 - ratio);
                 if ratio > LINK_HEAVY {
                     score *= 0.2;
                 }
@@ -385,12 +397,12 @@ impl<'a> Tree<'a> {
                 if self.name(at) == "article" {
                     return at;
                 }
-                at = self.nodes[at].parent;
+                at = self.nodes.at(at).parent;
             }
             return node;
         }
         (1..self.nodes.len())
-            .find(|&node| self.name(node) == "body" && !analysis.removed[node])
+            .find(|&node| self.name(node) == "body" && !analysis.removed.copy_at(node))
             .unwrap_or(ROOT)
     }
 
@@ -401,7 +413,7 @@ impl<'a> Tree<'a> {
         main_opts: &MainContentOptions,
     ) -> String {
         let mut out = String::new();
-        let title = (main_opts.preserve_title && !analysis.has_h1[selected])
+        let title = (main_opts.preserve_title && !analysis.has_h1.copy_at(selected))
             .then(|| self.title())
             .flatten();
         let base = (1..self.nodes.len()).find_map(|node| match self.attributes(node) {
@@ -420,15 +432,18 @@ impl<'a> Tree<'a> {
             }
             out.push_str("</head>");
         }
-        let node = &self.nodes[selected];
+        let node = self.nodes.at(selected);
         let (from, to) = match node.open {
             Some(open) => (open + 1, node.close.unwrap_or(node.end)),
             None => (0, self.tokens.tokens.len()),
         };
         // The removed subtrees that have a kept parent, in token order.
         let mut skips = (1..self.nodes.len())
-            .filter(|&node| analysis.removed[node] && !analysis.removed[self.nodes[node].parent])
-            .map(|node| (self.nodes[node].start, self.nodes[node].end))
+            .filter(|&node| {
+                analysis.removed.copy_at(node)
+                    && !analysis.removed.copy_at(self.nodes.at(node).parent)
+            })
+            .map(|node| (self.nodes.at(node).start, self.nodes.at(node).end))
             .peekable();
         let mut index = from;
         while index < to {
@@ -458,7 +473,7 @@ impl<'a> Tree<'a> {
         let node = (1..self.nodes.len()).find(|&node| self.name(node) == "title")?;
         let Node { start, end, .. } = self.nodes[node];
         let mut words = Vec::new();
-        for token in &self.tokens.tokens[start..end] {
+        for token in self.tokens.tokens.at(start..end) {
             if let BorrowedTokenKind::Text(text) = &token.kind {
                 words.extend(text.split_whitespace());
             }
@@ -490,7 +505,7 @@ enum Level {
 }
 
 fn is_boilerplate(name: &str, attributes: &[BorrowedAttr<'_>], level: Level) -> bool {
-    if matches!(
+    if weavon_ast::is_name!(
         name,
         "head"
             | "title"
@@ -514,15 +529,17 @@ fn is_boilerplate(name: &str, attributes: &[BorrowedAttr<'_>], level: Level) -> 
     if level == Level::Lenient {
         return false;
     }
-    if matches!(name, "nav" | "footer" | "aside" | "form") {
+    if weavon_ast::is_name!(name, "nav" | "footer" | "aside" | "form") {
         return true;
     }
-    if matches!(name, "html" | "body" | "main" | "article") || has_positive_name(attributes) {
+    if weavon_ast::is_name!(name, "html" | "body" | "main" | "article")
+        || has_positive_name(attributes)
+    {
         return false;
     }
     let role = attribute(attributes, "role").unwrap_or_default();
     let negative_role = role.split_whitespace().any(|role| {
-        matches!(
+        weavon_ast::is_name!(
             role.to_ascii_lowercase().as_str(),
             "navigation" | "banner" | "contentinfo" | "complementary" | "search" | "dialog"
         )
@@ -614,15 +631,15 @@ fn is_candidate(name: &str, attributes: &[BorrowedAttr<'_>]) -> bool {
 }
 
 fn is_container(name: &str) -> bool {
-    matches!(name, "main" | "article" | "section" | "div" | "td" | "body")
+    weavon_ast::is_name!(name, "main" | "article" | "section" | "div" | "td" | "body")
 }
 
 fn is_paragraph(name: &str) -> bool {
-    matches!(name, "p" | "pre" | "table" | "li" | "blockquote")
+    weavon_ast::is_name!(name, "p" | "pre" | "table" | "li" | "blockquote")
 }
 
 fn is_inline(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "a" | "abbr"
             | "b"
@@ -660,7 +677,7 @@ fn is_inline(name: &str) -> bool {
 }
 
 fn is_void(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "area"
             | "base"
@@ -680,7 +697,7 @@ fn is_void(name: &str) -> bool {
 }
 
 fn closes_paragraph(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "address"
             | "article"
@@ -740,7 +757,10 @@ fn canonicalize(tokens: &mut BorrowedTokens<'_>) {
                         .bytes()
                         .all(|b| b.is_ascii() && !b.is_ascii_lowercase())
                     {
-                        *name = std::borrow::Cow::Owned(format!("!{}", declaration.to_uppercase()));
+                        *name = std::borrow::Cow::Owned(weavon_ast::join_text!(
+                            "!",
+                            declaration.to_uppercase()
+                        ));
                     }
                 } else {
                     if !canonical_tag(name) {

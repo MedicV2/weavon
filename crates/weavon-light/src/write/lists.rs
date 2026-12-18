@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Block, Inline};
 use weavon_layout as layout;
 use weavon_layout::{Doc, literal};
@@ -137,7 +138,7 @@ impl<'a, 'd> State<'a, 'd> {
                     // block other than a table, since a Vimdoc header brings
                     // its own.
                     let after_plain = match self.format {
-                        Muse => !muse_blank_before(block) && ends_plain(&blocks[i - 1]),
+                        Muse => !muse_blank_before(block) && ends_plain(blocks.at(i - 1)),
                         Vimdoc => !matches!(block, Block::Table(_)) && !blank_before,
                         _ => false,
                     };

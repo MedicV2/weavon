@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::EditExt as _;
 
 use crate::citeproc::{Citation, CitationItem, Engine, Positions};
 use crate::eval::{DisambiguationData, EvalError, NameHint, initialize_name};
@@ -321,7 +322,7 @@ fn global_names_map(
                             slot.1 = hint;
                         }
                     }
-                    Err(idx) => map.insert(idx, ((*name).clone(), hint)),
+                    Err(idx) => map.insert_at(idx, ((*name).clone(), hint)),
                 }
             }
         }

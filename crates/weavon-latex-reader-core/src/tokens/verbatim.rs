@@ -1,8 +1,9 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 pub fn listings_language(value: &str) -> Text {
-    let mapped = match value {
+    let mapped = weavon_ast::match_name! { value,
         "ABAP" => "abap",
         "ACSL" => "acsl",
         "Ada" => "ada",
@@ -94,7 +95,7 @@ impl<'a> Tokenizer<'a, '_> {
         let bytes = self.bytes;
         let star = usize::from(bytes.get(self.pos) == Some(&b'*'));
         let delim_pos = self.pos + star;
-        let Some(delimiter) = self.input[delim_pos..].chars().next() else {
+        let Some(delimiter) = self.input.at(delim_pos..).chars().next() else {
             return;
         };
         if delimiter.is_alphabetic() || delimiter == ' ' || delimiter == '\n' {
@@ -109,7 +110,7 @@ impl<'a> Tokenizer<'a, '_> {
             }
             self.line_end = line_end;
             self.line_last.clear();
-            for (offset, ch) in self.input[body_start..line_end].char_indices() {
+            for (offset, ch) in self.input.at(body_start..line_end).char_indices() {
                 self.line_last.insert(ch, body_start + offset);
             }
         }
@@ -122,7 +123,7 @@ impl<'a> Tokenizer<'a, '_> {
             return;
         }
         let mut close_pos = None;
-        for (offset, ch) in self.input[body_start..].char_indices() {
+        for (offset, ch) in self.input.at(body_start..).char_indices() {
             if ch == delimiter {
                 close_pos = Some(body_start + offset);
                 break;
@@ -158,7 +159,8 @@ impl<'a> Tokenizer<'a, '_> {
             let opt_start = opt_cur + 1;
             let mut opt_end = None;
             let mut brace_depth = 0usize;
-            for (chars_seen, (offset, ch)) in self.input[opt_start..].char_indices().enumerate() {
+            for (chars_seen, (offset, ch)) in self.input.at(opt_start..).char_indices().enumerate()
+            {
                 if ch == '{' {
                     brace_depth += 1;
                 } else if ch == '}' {
@@ -175,7 +177,7 @@ impl<'a> Tokenizer<'a, '_> {
                 return;
             };
             if name == "lstinline" {
-                let text = &self.input[opt_start..opt_end];
+                let text = self.input.at(opt_start..opt_end);
                 language = text
                     .split(',')
                     .filter_map(|pair| pair.split_once('='))
@@ -198,10 +200,10 @@ impl<'a> Tokenizer<'a, '_> {
             let Some((body_start, body_end)) = self.group_bounds(cur) else {
                 return;
             };
-            language = Some(text_from(&self.input[body_start..body_end]));
+            language = Some(text_from(self.input.at(body_start..body_end)));
             cur = body_end + 1;
         }
-        let Some(delimiter) = self.input[cur..].chars().next() else {
+        let Some(delimiter) = self.input.at(cur..).chars().next() else {
             return;
         };
         let (body_start, body_end, total_end) = if delimiter == '{' {
@@ -216,7 +218,7 @@ impl<'a> Tokenizer<'a, '_> {
             let delim_len = delimiter.len_utf8();
             let bs = cur + delim_len;
             let mut be = None;
-            for (chars_seen, (offset, ch)) in self.input[bs..].char_indices().enumerate() {
+            for (chars_seen, (offset, ch)) in self.input.at(bs..).char_indices().enumerate() {
                 if ch == delimiter {
                     be = Some(bs + offset);
                     break;
@@ -260,7 +262,8 @@ impl<'a> Tokenizer<'a, '_> {
                 }
                 i += 1;
             } else {
-                for (chars_seen, (offset, ch)) in (i - start..).zip(self.input[i..].char_indices())
+                for (chars_seen, (offset, ch)) in
+                    (i - start..).zip(self.input.at(i..).char_indices())
                 {
                     match ch {
                         '{' => depth += 1,
@@ -304,7 +307,7 @@ impl<'a> Tokenizer<'a, '_> {
         }
         self.push_ascii(Kind::Open, 1);
         debug_assert_eq!(self.pos, body_start);
-        if self.input[body_start..body_end].is_ascii() {
+        if self.input.at(body_start..body_end).is_ascii() {
             self.push_ascii(
                 Kind::Verb {
                     trim_start: 0,
@@ -334,7 +337,7 @@ impl<'a> Tokenizer<'a, '_> {
         }
         let name_start = space_end + 1;
         let mut name_end = None;
-        for (chars_seen, (offset, ch)) in self.input[name_start..].char_indices().enumerate() {
+        for (chars_seen, (offset, ch)) in self.input.at(name_start..).char_indices().enumerate() {
             if ch == '}' {
                 name_end = Some(name_start + offset);
                 break;
@@ -346,8 +349,8 @@ impl<'a> Tokenizer<'a, '_> {
         let Some(name_end) = name_end else {
             return;
         };
-        let name = &self.input[name_start..name_end];
-        let is_verbatim_env = matches!(
+        let name = self.input.at(name_start..name_end);
+        let is_verbatim_env = weavon_ast::is_name!(
             name,
             "Verbatim"
                 | "comment"
@@ -367,7 +370,7 @@ impl<'a> Tokenizer<'a, '_> {
         self.take_to(Kind::Letters, name_end);
         self.push_ascii(Kind::Close, 1);
         let end_marker = format!("\\end{{{name}}}");
-        let rest = &self.input[self.pos..];
+        let rest = self.input.at(self.pos..);
         let body_len = rest.find(&end_marker).unwrap_or(rest.len());
         let body_end = self.pos + body_len;
         self.take_to(Kind::Verbatim, body_end);

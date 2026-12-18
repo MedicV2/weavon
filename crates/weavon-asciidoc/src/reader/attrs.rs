@@ -23,7 +23,7 @@ impl Attributes<'_> {
             let field = field.trim();
             if let Some((key, value)) = field.split_once('=') {
                 let value = unquote(value.trim());
-                match key {
+                weavon_ast::match_name! { key,
                     "id" => self.attr.id = weavon_core::shared::text_from(value),
                     "role" => self
                         .attr

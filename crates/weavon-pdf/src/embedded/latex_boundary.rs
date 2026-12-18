@@ -136,7 +136,7 @@ impl Scanner<'_> {
             Some('{') => self.balanced('{', '}'),
             Some('\\') => {
                 self.pos += 1;
-                format!("\\{}", self.command_name())
+                weavon_ast::join_text!("\\", self.command_name())
             }
             Some(c) => {
                 self.pos += c.len_utf8();
@@ -290,7 +290,7 @@ impl Scanner<'_> {
             "textbf" | "emph" | "textit" | "texttt" | "textrm" | "textsf" | "textmd" | "textup"
             | "textsl" | "underline" | "mbox" => {
                 let argument = self.argument();
-                let inner = match name {
+                let inner = weavon_ast::match_name! { name,
                     "textbf" => styled(Some(true), None, None),
                     "emph" => styled(None, Some(!flags.italic), None),
                     "textit" | "textsl" => styled(None, Some(true), None),
@@ -723,7 +723,7 @@ pub(super) fn compile_fragment(
         .unwrap_or_else(|| text_from("/tmp"));
     let dir = host
         .create_temporary_directory(&parent, "weavon-fragment")
-        .map_err(|error| format!("no temporary directory: {error}"))?;
+        .map_err(|error| weavon_ast::join_text!("no temporary directory: ", error))?;
     let mut packages = String::new();
     if source.contains("tikz") || source.contains("pgfplots") || source.contains("\\begin{axis}") {
         packages.push_str("\\usepackage{tikz}\n");
@@ -735,13 +735,13 @@ pub(super) fn compile_fragment(
     let document = format!(
         "\\ifdefined\\pdfobjcompresslevel\\pdfobjcompresslevel=0\\fi\n\\ifdefined\\pdfvariable\\pdfvariable objcompresslevel=0\\fi\n\\documentclass[preview,border=1pt]{{standalone}}\n{packages}{preamble}\n\\begin{{document}}\n{source}\n\\end{{document}}\n"
     );
-    let tex_path: Text = text_owned(format!("{dir}/fragment.tex"));
-    let pdf_path: Text = text_owned(format!("{dir}/fragment.pdf"));
+    let tex_path: Text = text_owned(weavon_ast::join_text!(dir, "/fragment.tex"));
+    let pdf_path: Text = text_owned(weavon_ast::join_text!(dir, "/fragment.pdf"));
     let limit = context.limits.max_resource_size;
     let host = context.host();
     let result = (|| {
         host.write_file(&tex_path, document.as_bytes())
-            .map_err(|error| format!("cannot write the fragment: {error}"))?;
+            .map_err(|error| weavon_ast::join_text!("cannot write the fragment: ", error))?;
         let tex_arguments =
             text_words("-no-shell-escape -interaction=nonstopmode -halt-on-error fragment.tex");
         let environment: [(Text, Option<Text>); 3] = [
@@ -764,7 +764,9 @@ pub(super) fn compile_fragment(
                 Ok(output) if output.exit_code == 0 => {
                     return host
                         .read_file_limited(&pdf_path, usize::try_from(limit).unwrap_or(usize::MAX))
-                        .map_err(|error| format!("{program} wrote no PDF: {error}"));
+                        .map_err(|error| {
+                            weavon_ast::join_text!(program, " wrote no PDF: ", error)
+                        });
                 }
                 Ok(output) => {
                     let log = String::from_utf8_lossy(&output.stdout);
@@ -774,11 +776,11 @@ pub(super) fn compile_fragment(
                         .chain(err_log.lines())
                         .find(|line| line.starts_with('!') || line.starts_with("error:"))
                         .unwrap_or("the compilation failed");
-                    reasons.push(format!("{program}: {line}"));
+                    reasons.push(weavon_ast::join_text!(program, ": ", line));
                     break;
                 }
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    reasons.push(format!("{program} is not installed"));
+                    reasons.push(weavon_ast::join_text!(program, " is not installed"));
                 }
                 Err(error) => {
                     let error = error.to_string();

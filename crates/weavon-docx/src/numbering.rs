@@ -2,6 +2,8 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use weavon_archive::xml::{XmlBudget, XmlParseError};
@@ -140,7 +142,7 @@ impl ParsedOverrides {
     #[inline]
     fn start_override(&self, ilvl: i64) -> Option<i64> {
         if (0..=8).contains(&ilvl) {
-            self.start_0_8[ilvl as usize]
+            self.start_0_8.copy_at(ilvl as usize)
         } else {
             self.extra
                 .iter()
@@ -163,7 +165,7 @@ impl ParsedOverrides {
     fn insert(&mut self, ilvl: i64, start_override: Option<i64>, lvl_override: Option<LevelDef>) {
         if (0..=8).contains(&ilvl) {
             let idx = ilvl as usize;
-            self.start_0_8[idx] = start_override;
+            *self.start_0_8.at_mut(idx) = start_override;
             let bit = 1u16 << idx;
             if let Some(lvl) = lvl_override {
                 self.has_lvl_mask |= bit;
@@ -236,7 +238,9 @@ impl LazyNumbering {
             return None;
         }
         let (dense_idx, entry) = self.lookup_entry(num_id)?;
-        let abs_id = &self.source[entry.abs_start as usize..entry.abs_end as usize];
+        let abs_id = self
+            .source
+            .at(entry.abs_start as usize..entry.abs_end as usize);
         let abs_levels = self.abstract_nums.get(abs_id)?;
         if (ilvl == 0 || ilvl == 1) && entry.simple_overrides {
             let lvl = find_abs_level(abs_levels, ilvl)?;
@@ -251,13 +255,13 @@ impl LazyNumbering {
                 has_start_override: start_ov.is_some(),
             });
         }
-        let mut cache = self.cache.borrow_mut();
+        let mut cache = self.cache.write_ref();
         let ov_slot = if entry.ov_start < entry.ov_end {
             Some(self.ensure_overrides_cached(&mut cache, dense_idx, entry))
         } else {
             None
         };
-        let ov = ov_slot.map(|idx| &cache.parsed[idx]);
+        let ov = ov_slot.map(|idx| cache.parsed.at(idx));
         let start_ov = ov.and_then(|o| o.start_override(ilvl));
         let lvl = ov
             .and_then(|o| o.lvl_override(ilvl))
@@ -282,23 +286,26 @@ impl LazyNumbering {
             if cache.dense_slots.is_empty() {
                 cache.dense_slots.resize(self.dense_nums.len(), u32::MAX);
             }
-            let existing = cache.dense_slots[idx];
+            let existing = cache.dense_slots.copy_at(idx);
             if existing != u32::MAX {
                 existing as usize
             } else {
                 let parsed = parse_overrides_slice(
-                    &self.source[entry.ov_start as usize..entry.ov_end as usize],
+                    self.source
+                        .at(entry.ov_start as usize..entry.ov_end as usize),
                 );
                 let pos = cache.parsed.len() as u32;
                 cache.parsed.push(parsed);
-                cache.dense_slots[idx] = pos;
+                *cache.dense_slots.at_mut(idx) = pos;
                 pos as usize
             }
         } else if let Some(&existing) = cache.sparse_slots.get(&entry.ov_start) {
             existing as usize
         } else {
-            let parsed =
-                parse_overrides_slice(&self.source[entry.ov_start as usize..entry.ov_end as usize]);
+            let parsed = parse_overrides_slice(
+                self.source
+                    .at(entry.ov_start as usize..entry.ov_end as usize),
+            );
             let pos = cache.parsed.len() as u32;
             cache.parsed.push(parsed);
             cache.sparse_slots.insert(entry.ov_start, pos);
@@ -367,7 +374,7 @@ impl Numbering {
     /// for DTDs, entities, tight budgets, or non-standard namespace prefixes.
     pub(crate) fn parse_bytes(bytes: Vec<u8>, limits: &XmlBudget) -> Result<Self, XmlParseError> {
         let (source, start_offset) = decode_owned_utf8(bytes)?;
-        let content = &source[start_offset..];
+        let content = source.at(start_offset..);
         let fast = source.len() <= MAX_INDEX
             && first_invalid_xml_char(content).is_none()
             && !prolog_has_doctype(content)
@@ -614,7 +621,7 @@ fn resolve_level_kind(lvl: &LevelDef, start: i64) -> Option<ListKind> {
             Some(ListKind::Bullet { checkbox })
         }
         fmt => {
-            let style = match fmt {
+            let style = weavon_ast::match_name! { fmt,
                 "decimal" | "decimalZero" => ListNumberStyle::Decimal,
                 "lowerLetter" => ListNumberStyle::LowerAlpha,
                 "upperLetter" => ListNumberStyle::UpperAlpha,

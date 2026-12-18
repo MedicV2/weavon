@@ -80,8 +80,9 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
             };
             Ok(vec![Value::String(lua.create_string(bytes)?)])
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown function {other}"
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown function ",
+            other
         ))),
     }
 }
@@ -219,16 +220,20 @@ fn encode_error(c: char) -> PeekError {
     let shown = if c.is_ascii_graphic() || c == ' ' {
         c.to_string()
     } else {
-        format!("\\{}", u32::from(c))
+        weavon_ast::join_text!("\\", u32::from(c))
     };
-    PeekError::throw(format!(
-        "recoverEncode: invalid argument (cannot encode character '{shown}')"
+    PeekError::throw(weavon_ast::join_text!(
+        "recoverEncode: invalid argument (cannot encode character '",
+        shown,
+        "')"
     ))
 }
 
 fn decode_error(byte: u8) -> PeekError {
-    PeekError::throw(format!(
-        "recoverDecode: invalid argument (cannot decode byte sequence starting from {byte})"
+    PeekError::throw(weavon_ast::join_text!(
+        "recoverDecode: invalid argument (cannot decode byte sequence starting from ",
+        byte,
+        ")"
     ))
 }
 
@@ -265,8 +270,10 @@ impl Encoding {
             other => match crate::encodings::parse_legacy(other) {
                 Some(legacy) => Kind::Legacy(legacy),
                 None => {
-                    return Err(PeekError::throw(format!(
-                        "mkTextEncoding: does not exist (unknown encoding:{name})"
+                    return Err(PeekError::throw(weavon_ast::join_text!(
+                        "mkTextEncoding: does not exist (unknown encoding:",
+                        name,
+                        ")"
                     )));
                 }
             },

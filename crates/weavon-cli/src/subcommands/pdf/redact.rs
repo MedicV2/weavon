@@ -20,7 +20,14 @@ pub(super) fn targets(flags: &Flags<'_>) -> Result<Vec<RedactTarget>> {
         .collect();
     for rect in flags.all("--rect") {
         targets.push(region(rect).ok_or_else(|| {
-            Error::Option(format!("Give --rect as PAGE:LEFT,BOTTOM,RIGHT,TOP, not {rect}.").into())
+            Error::Option(
+                weavon::ast::join_text!(
+                    "Give --rect as PAGE:LEFT,BOTTOM,RIGHT,TOP, not ",
+                    rect,
+                    "."
+                )
+                .into(),
+            )
         })?);
     }
     if targets.is_empty() {
@@ -54,7 +61,7 @@ pub(super) fn check(args: &[String]) -> Result<i32> {
     let report = findings(&source, &targets)
         .map_err(|e| failed(format_args!("cannot check {file} because {e}")))?;
     if let Some(lines) = report {
-        let text = format!("The file did not pass the redaction check.\n{lines}");
+        let text = weavon::ast::join_text!("The file did not pass the redaction check.\n", lines);
         return Err(Error::App(text.into()));
     }
     if targets
@@ -88,7 +95,7 @@ pub(super) fn findings(
 }
 
 fn lines_by_number(report: &RedactionReport, targets: &[RedactTarget]) -> String {
-    let object = |r: &ObjRef| format!("{} {}", r.num, r.generation);
+    let object = |r: &ObjRef| weavon::ast::join_text!(r.num, " ", r.generation);
     let number = |index: usize| {
         let kind = std::mem::discriminant(&targets[index]);
         targets[..=index]
@@ -103,13 +110,13 @@ fn lines_by_number(report: &RedactionReport, targets: &[RedactTarget]) -> String
             let n = number(leak.target);
             match leak.place {
                 LeakPlace::Area { page } => {
-                    format!("Area {n} of page {page} still holds content.")
+                    weavon::ast::join_text!("Area ", n, " of page ", page, " still holds content.")
                 }
                 LeakPlace::PageText { page } => {
-                    format!("Term {n} remains in the text of page {page}.")
+                    weavon::ast::join_text!("Term ", n, " remains in the text of page ", page, ".")
                 }
                 LeakPlace::Bytes { offset } => {
-                    format!("Term {n} remains at byte offset {offset}.")
+                    weavon::ast::join_text!("Term ", n, " remains at byte offset ", offset, ".")
                 }
                 LeakPlace::Object(r) => {
                     format!("Term {n} remains in a string of object {}.", object(&r))
@@ -117,7 +124,7 @@ fn lines_by_number(report: &RedactionReport, targets: &[RedactTarget]) -> String
                 LeakPlace::Stream(r) => {
                     format!("Term {n} remains in the data of stream {}.", object(&r))
                 }
-                _ => format!("Term {n} remains in the file."),
+                _ => weavon::ast::join_text!("Term ", n, " remains in the file."),
             }
         })
         .collect();
@@ -125,7 +132,7 @@ fn lines_by_number(report: &RedactionReport, targets: &[RedactTarget]) -> String
         report
             .unchecked
             .iter()
-            .map(|r| format!("Object {} could not be checked.", object(r))),
+            .map(|r| weavon::ast::join_text!("Object ", object(r), " could not be checked.")),
     );
     if lines.is_empty() {
         lines.push("The check did not finish.".into());

@@ -1,12 +1,13 @@
 //! Markdown restrictions on Beamer overlays in raw TeX commands.
 
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::ucd;
 use weavon_core::shared::text_from;
 use weavon_latex_reader::RawTex;
 
 fn valid_overlay(body: &str) -> bool {
-    if matches!(
+    if weavon_ast::is_name!(
         body,
         "beamer" | "handout" | "trans" | "article" | "second" | "presentation"
     ) {
@@ -29,10 +30,10 @@ fn valid_overlay(body: &str) -> bool {
 fn overlay_input(text: &str) -> Cow<'_, str> {
     let mut input = Cow::Borrowed(text);
     for (open, _) in text.match_indices('<') {
-        let rest = &text[open + 1..];
+        let rest = text.at(open + 1..);
         if let Some(close) = rest.find(['<', '>', '\r', '\n'])
-            && (rest.as_bytes()[close] == b'<'
-                || (rest.as_bytes()[close] == b'>' && !valid_overlay(&rest[..close])))
+            && (rest.as_bytes().copy_at(close) == b'<'
+                || (rest.as_bytes()[close] == b'>' && !valid_overlay(rest.at(..close))))
         {
             input.to_mut().replace_range(open..open + 1, "!");
         }
@@ -54,7 +55,7 @@ fn prefix(text: &str, bytes: usize) -> &str {
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    &text[..end]
+    text.at(..end)
 }
 
 pub(super) fn inline_command(text: &str) -> Option<RawTex> {
@@ -77,7 +78,7 @@ pub(super) fn inline_command(text: &str) -> Option<RawTex> {
     }
     let window = prefix(text, crate::inline::RAW_TEX_WINDOW);
     crate::step(window.len());
-    if window.contains('}') || (partial_overlay && window[short.len()..].contains('>')) {
+    if window.contains('}') || (partial_overlay && window.at(short.len()..).contains('>')) {
         parse_command(window)
     } else {
         raw

@@ -6,6 +6,7 @@
 //! parentheses there, as in `Read`.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use crate::value::Value;
@@ -136,7 +137,7 @@ impl<'a> Lexer<'a> {
             (bytes.first() == Some(&b'0')
                 && bytes.get(1).map(u8::to_ascii_lowercase) == Some(prefix)
                 && bytes.get(2).is_some_and(keep))
-            .then(|| 2 + bytes[2..].iter().take_while(|b| keep(b)).count())
+            .then(|| 2 + bytes.at(2..).iter().take_while(|b| keep(b)).count())
         };
         let end = radix_digits(b'x', u8::is_ascii_hexdigit)
             .or_else(|| radix_digits(b'o', |b| (b'0'..=b'7').contains(b)))

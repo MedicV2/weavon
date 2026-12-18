@@ -5,6 +5,8 @@
 //! reader gives the same output as <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact -->.
 
 use weavon_ast::callout::{Callout, CalloutCollapse, CalloutKind};
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Inline, Pandoc, Target, Text};
 use weavon_core::shared::{IntoText, text_from};
 use weavon_core::{Context, Extension, Extensions, ReaderOptions, Result, default_extensions};
@@ -112,7 +114,7 @@ pub(crate) fn strip_comments(text: &str) -> std::borrow::Cow<'_, str> {
             if in_comment {
                 match rest.find("%%") {
                     Some(end) => {
-                        rest = &rest[end + 2..];
+                        rest = rest.at(end + 2..);
                         in_comment = false;
                     }
                     None => {
@@ -126,21 +128,21 @@ pub(crate) fn strip_comments(text: &str) -> std::borrow::Cow<'_, str> {
             let next_comment = rest.find("%%");
             match (next_code, next_comment) {
                 (Some(code), Some(comment)) if comment < code => {
-                    out.push_str(&rest[..comment]);
+                    out.push_str(rest.at(..comment));
                     opened = (offset + line.len() - rest.len() + comment, out.len());
-                    rest = &rest[comment + 2..];
+                    rest = rest.at(comment + 2..);
                     in_comment = true;
                 }
                 (Some(code), _) => {
                     // A code span keeps its text up to its closing backticks.
-                    let end = code + code_span_len(&rest[code..]);
-                    out.push_str(&rest[..end]);
-                    rest = &rest[end..];
+                    let end = code + code_span_len(rest.at(code..));
+                    out.push_str(rest.at(..end));
+                    rest = rest.at(end..);
                 }
                 (None, Some(comment)) => {
-                    out.push_str(&rest[..comment]);
+                    out.push_str(rest.at(..comment));
                     opened = (offset + line.len() - rest.len() + comment, out.len());
-                    rest = &rest[comment + 2..];
+                    rest = rest.at(comment + 2..);
                     in_comment = true;
                 }
                 (None, None) => {
@@ -153,8 +155,8 @@ pub(crate) fn strip_comments(text: &str) -> std::borrow::Cow<'_, str> {
     if in_comment {
         // No closing `%%`: the text from the open `%%` stays as it is.
         let (source, written) = opened;
-        out.truncate(written);
-        out.push_str(&text[source..]);
+        out.truncate_at(written);
+        out.push_str(text.at(source..));
     }
     std::borrow::Cow::Owned(out)
 }
@@ -165,9 +167,9 @@ pub(crate) fn strip_comments(text: &str) -> std::borrow::Cow<'_, str> {
 fn code_span_len(text: &str) -> usize {
     let ticks = text.len() - text.trim_start_matches('`').len();
     let mut index = ticks;
-    while let Some(offset) = text[index..].find('`') {
+    while let Some(offset) = text.at(index..).find('`') {
         let start = index + offset;
-        let run = text[start..].len() - text[start..].trim_start_matches('`').len();
+        let run = text.at(start..).len() - text.at(start..).trim_start_matches('`').len();
         if run == ticks {
             return start + run;
         }

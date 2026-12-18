@@ -116,7 +116,7 @@ pub enum PdfFallback {
 impl PdfFallback {
     /// Reads a `pdf-fallback` value, without regard to case.
     pub fn parse(value: &str) -> Option<PdfFallback> {
-        match value.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { value.trim().to_ascii_lowercase().as_str(),
             "off" => Some(PdfFallback::Off),
             "document" => Some(PdfFallback::Document),
             "fragment" => Some(PdfFallback::Fragment),

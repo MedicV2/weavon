@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use weavon_core::shared::IntoText as _;
 
 use weavon_ast::json::{JsonKind, JsonValue};
 use weavon_ast::{MetaValue, Text};
@@ -67,7 +68,7 @@ impl<'a> Params<'a> {
             .iter()
             .find(|(k, _)| *k == "text")
             .map(|(_, v)| *v)
-            .ok_or_else(|| format!("Error in {path}: key \"text\" not found"))?;
+            .ok_or_else(|| weavon_ast::join_text!("Error in ", path, ": key \"text\" not found"))?;
         let text = text.as_str().ok_or_else(|| {
             format!(
                 "Error in {path}.text: parsing Text failed, expected String, but encountered {}",
@@ -178,7 +179,7 @@ impl<'a> Fields<'a, '_, '_> {
         };
         let mut out = Vec::new();
         for (i, value) in values.enumerate() {
-            out.push(parse(value, &format!("{path}[{i}]"))?);
+            out.push(parse(value, &weavon_ast::join_text!(path, "[", i, "]"))?);
         }
         Ok(Some(out))
     }
@@ -203,7 +204,7 @@ impl<'a> Fields<'a, '_, '_> {
                 } else {
                     let path = self.path(key);
                     if key == "variables" {
-                        Err(format!("Error in {path}: {diagnostic}"))
+                        Err(weavon_ast::join_text!("Error in ", path, ": ", diagnostic))
                     } else {
                         Err(format!(
                             "Error in {path}: {diagnostic}, expected Object, but encountered {}",
@@ -246,15 +247,19 @@ impl<'a> Fields<'a, '_, '_> {
             }
         })?;
         if let Some(value) = self.value("eol") {
-            let prefix = format!(
-                "Error in {}: When parsing Text.Pandoc.App.Opt.LineEnding",
-                self.path("eol")
+            let prefix = weavon_ast::join_text!(
+                "Error in ",
+                self.path("eol"),
+                ": When parsing Text.Pandoc.App.Opt.LineEnding"
             );
             match value.as_str() {
                 Some("lf" | "crlf" | "native") => {}
                 Some(value) => {
-                    return Err(format!(
-                        "{prefix} expected a String with the tag of a constructor but got {value}."
+                    return Err(weavon_ast::join_text!(
+                        prefix,
+                        " expected a String with the tag of a constructor but got ",
+                        value,
+                        "."
                     ));
                 }
                 None => {
@@ -276,9 +281,10 @@ impl<'a> Fields<'a, '_, '_> {
         let mut out: Vec<(&'a str, &'a str)> = Vec::new();
         for (name, value) in object.entries() {
             let text = value.as_str().ok_or_else(|| {
-                format!(
-                    "Error in {}: parsing Blob failed, expected String, but encountered {}",
+                weavon_ast::join_text!(
+                    "Error in ",
                     path_key(&path, name),
+                    ": parsing Blob failed, expected String, but encountered ",
                     value.type_name()
                 )
             })?;
@@ -310,11 +316,11 @@ impl<'a> Fields<'a, '_, '_> {
                     .map_err(|error| {
                         let error = error.to_string();
                         error.strip_prefix("Error in $").map_or_else(
-                            || format!("Error in {path}: {error}"),
-                            |rest| format!("Error in {path}{rest}"),
+                            || weavon_ast::join_text!("Error in ", path, ": ", error),
+                            |rest| weavon_ast::join_text!("Error in ", path, "", rest),
                         )
                     })?;
-            out.insert(name.into(), decoded);
+            out.insert(name.into_text(), decoded);
         }
         Ok(out)
     }
@@ -378,9 +384,10 @@ impl<'a> Fields<'a, '_, '_> {
         match value.as_str() {
             Some("above") => Ok(CaptionPosition::CaptionAbove),
             Some("below") => Ok(CaptionPosition::CaptionBelow),
-            _ => Err(format!(
-                "Error in {}: Unknown caption position {}",
+            _ => Err(weavon_ast::join_text!(
+                "Error in ",
                 self.path(key),
+                ": Unknown caption position ",
                 value.to_compact_json()
             )),
         }
@@ -403,14 +410,16 @@ impl<'a> Fields<'a, '_, '_> {
         match method {
             Some("plain") => HtmlMathMethod::PlainMath,
             Some("gladtex") => HtmlMathMethod::GladTex,
-            Some("mathjax") => {
-                HtmlMathMethod::MathJax(url.unwrap_or(HtmlMathMethod::DEFAULT_MATHJAX_URL).into())
-            }
-            Some("webtex") => {
-                HtmlMathMethod::WebTex(url.unwrap_or(HtmlMathMethod::DEFAULT_WEBTEX_URL).into())
-            }
+            Some("mathjax") => HtmlMathMethod::MathJax(
+                url.unwrap_or(HtmlMathMethod::DEFAULT_MATHJAX_URL)
+                    .into_text(),
+            ),
+            Some("webtex") => HtmlMathMethod::WebTex(
+                url.unwrap_or(HtmlMathMethod::DEFAULT_WEBTEX_URL)
+                    .into_text(),
+            ),
             Some("katex") => {
-                HtmlMathMethod::KaTex(url.unwrap_or(HtmlMathMethod::DEFAULT_KATEX_URL).into())
+                HtmlMathMethod::KaTex(url.unwrap_or(HtmlMathMethod::DEFAULT_KATEX_URL).into_text())
             }
             _ => HtmlMathMethod::default(),
         }
@@ -497,13 +506,13 @@ impl<'a> Fields<'a, '_, '_> {
         if let Some(style) = self.text("syntax-highlighting")? {
             options.listings = style == "idiomatic";
             (options.highlight_method, options.highlight_style) = match style {
-                "default" => (HighlightMethod::Default, Some("pygments".into())),
+                "default" => (HighlightMethod::Default, Some("pygments".into_text())),
                 "none" => (HighlightMethod::None, None),
                 "idiomatic" => (HighlightMethod::Idiomatic, None),
                 style => (
-                    HighlightMethod::Style(style.into()),
+                    HighlightMethod::Style(style.into_text()),
                     Some(if style.ends_with(".theme") {
-                        style.into()
+                        style.into_text()
                     } else {
                         style.to_ascii_lowercase().into()
                     }),
@@ -540,8 +549,11 @@ fn integer(value: JsonValue<'_>, path: &str) -> Result<i64, String> {
     {
         Ok(number as i64)
     } else {
-        Err(format!(
-            "Error in {path}: parsing Int failed, value is either floating or will cause over or underflow {raw}"
+        Err(weavon_ast::join_text!(
+            "Error in ",
+            path,
+            ": parsing Int failed, value is either floating or will cause over or underflow ",
+            raw
         ))
     }
 }
@@ -552,10 +564,10 @@ fn path_key(path: &str, key: &str) -> String {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
     {
-        format!("{path}.{key}")
+        weavon_ast::join_text!(path, ".", key)
     } else {
         let escaped = key.replace('\\', "\\\\").replace('\'', "\\'");
-        format!("{path}['{escaped}']")
+        weavon_ast::join_text!(path, "['", escaped, "']")
     }
 }
 

@@ -122,7 +122,7 @@ _FORMAT_IDS_RE = re.compile(r"^format_ids!\s*\{(?P<body>.*?)^\}", re.S | re.M)
 _FORMAT_FOLLOW_RE = re.compile(r'\s*(?:==|!=|(?:\|\s*"[^"\n]*"\s*)*(?:=>|if\b))')
 _EQ_CALL_RE = re.compile(r"\.\s*eq(?:_ignore_ascii_case)?\s*\(\s*&?\s*$")
 _EQ_SOME_RE = re.compile(r"(?:==|!=)\s*Some\s*\(\s*$")
-_MATCHES_OPEN_RE = re.compile(r"\bmatches!\s*$")
+_MATCHES_OPEN_RE = re.compile(r"\b(?:matches|is_name)!\s*$")
 _CALL_OPEN_RE = re.compile(r"(?:\b[a-z_]\w*!?|[\])\"])\s*$")
 _PATTERN_END_RE = re.compile(r"\s*(?:=>|if\b|\|)")
 _NESTED_PATTERN_RE = re.compile(r'\s*(?:\)|,|\|\s*(?:"|_|\())')
@@ -463,7 +463,7 @@ def _enclosing_paren(file: RustFile, offset: int) -> tuple[int, int] | None:
 
 
 def _in_pattern(file: RustFile, offset: int) -> bool:
-    """Returns whether the literal at `offset` is in a `matches!` pattern or in a parenthesized pattern of an arm or a `let`."""
+    """Returns whether the literal at `offset` is in a pattern of `matches!`, `is_name!`, a match arm or a `let`."""
     group = _enclosing_paren(file, offset)
     while group is not None:
         open_, close = group

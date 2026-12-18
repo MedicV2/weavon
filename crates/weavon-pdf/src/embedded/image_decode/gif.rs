@@ -1,5 +1,7 @@
 //! GIF87a / GIF89a decoder.
 
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Context;
 
 use super::super::image::{ColorSpace, Failure, skip, skip_str};
@@ -140,11 +142,23 @@ fn decode_gif_image(
     if bytes.len().saturating_sub(pos) < 10 {
         return skip("the GIF image descriptor is truncated");
     }
-    let left = usize::from(u16::from_le_bytes([bytes[pos + 1], bytes[pos + 2]]));
-    let top = usize::from(u16::from_le_bytes([bytes[pos + 3], bytes[pos + 4]]));
-    let img_w = usize::from(u16::from_le_bytes([bytes[pos + 5], bytes[pos + 6]]));
-    let img_h = usize::from(u16::from_le_bytes([bytes[pos + 7], bytes[pos + 8]]));
-    let img_packed = bytes[pos + 9];
+    let left = usize::from(u16::from_le_bytes([
+        bytes.copy_at(pos + 1),
+        bytes.copy_at(pos + 2),
+    ]));
+    let top = usize::from(u16::from_le_bytes([
+        bytes.copy_at(pos + 3),
+        bytes.copy_at(pos + 4),
+    ]));
+    let img_w = usize::from(u16::from_le_bytes([
+        bytes.copy_at(pos + 5),
+        bytes.copy_at(pos + 6),
+    ]));
+    let img_h = usize::from(u16::from_le_bytes([
+        bytes.copy_at(pos + 7),
+        bytes.copy_at(pos + 8),
+    ]));
+    let img_packed = bytes.copy_at(pos + 9);
     pos += 10;
     let has_lct = (img_packed & 0x80) != 0;
     let interlaced = (img_packed & 0x40) != 0;
@@ -166,7 +180,10 @@ fn decode_gif_image(
     };
     pos += 1;
     if !(2..=8).contains(&min_code_size) {
-        return skip(format!("invalid GIF LZW code size {min_code_size}"));
+        return skip(weavon_ast::join_text!(
+            "invalid GIF LZW code size ",
+            min_code_size
+        ));
     }
     let expected_pixels = img_w.saturating_mul(img_h);
     if expected_pixels == 0 || expected_pixels > MAX_INPUT_PIXELS {
@@ -244,15 +261,15 @@ fn decode_gif_image(
                     let dst = dy * w + dx;
                     if transparent_idx == Some(idx) {
                         if let Some(a) = alpha.as_mut() {
-                            a[dst] = 0;
+                            *a.at_mut(dst) = 0;
                         }
                     } else {
                         let p = usize::from(idx) * 3;
                         if let Some(rgb) = palette.get(p..p + 3) {
-                            color[dst * 3..dst * 3 + 3].copy_from_slice(rgb);
+                            color.at_mut(dst * 3..dst * 3 + 3).copy_all(rgb);
                         }
                         if let Some(a) = alpha.as_mut() {
-                            a[dst] = 255;
+                            *a.at_mut(dst) = 255;
                         }
                     }
                 }
@@ -300,7 +317,7 @@ fn gif_lzw_decode(
     let mut prefix = [0u16; 4096];
     let mut suffix = [0u8; 4096];
     for i in 0..clear {
-        suffix[usize::from(i)] = i as u8;
+        *suffix.at_mut(usize::from(i)) = i as u8;
     }
     let mut out = Vec::with_capacity(max_pixels.min(262_144));
     let mut stack = Vec::with_capacity(4096);
@@ -358,10 +375,10 @@ fn gif_lzw_decode(
             if steps > 4096 {
                 return skip("cyclic GIF LZW dictionary");
             }
-            stack.push(suffix[usize::from(cur)]);
+            stack.push(suffix.copy_at(usize::from(cur)));
             cur = prefix[usize::from(cur)];
         }
-        first_char = suffix[usize::from(cur)];
+        first_char = suffix.copy_at(usize::from(cur));
         stack.push(first_char);
         for &pixel in stack.iter().rev() {
             if out.len() >= max_pixels {

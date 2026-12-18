@@ -214,7 +214,7 @@ impl<'a> Parser<'a> {
                 let word = self.word();
                 let text = std::str::from_utf8(word).map_err(|_| "a bad number")?;
                 if text.parse::<f64>().is_err() {
-                    return Err(format!("a bad number at byte {start}").into());
+                    return Err(weavon_ast::join_text!("a bad number at byte ", start).into());
                 }
                 // An integer pair before `R` is a reference.
                 if let Ok(number) = text.parse::<u32>() {
@@ -240,7 +240,7 @@ impl<'a> Parser<'a> {
                 b"true" => Ok(Obj::Bool(true)),
                 b"false" => Ok(Obj::Bool(false)),
                 b"null" => Ok(Obj::Null),
-                _ => Err(format!("an unexpected token at byte {}", self.pos).into()),
+                _ => Err(weavon_ast::join_text!("an unexpected token at byte ", self.pos).into()),
             },
         }
     }

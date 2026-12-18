@@ -1,5 +1,6 @@
 //! Streaming syntax-highlighted LaTeX code emission.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_highlight::{Registry, SliceSession, Syntax, TokenType, tokenize_slices};
 
 /// Lookup table for bytes needing LaTeX escaping in `Highlighting` / `\VERB`.
@@ -188,14 +189,14 @@ fn escape_into(output: &mut String, code: &str, inline: bool) -> bool {
             _ => unreachable!(),
         };
         if start < index {
-            output.push_str(&code[start..index]);
+            output.push_str(code.at(start..index));
         }
         output.push_str(escaped);
         start = index + 1;
         index += 1;
     }
     if start < bytes.len() {
-        output.push_str(&code[start..]);
+        output.push_str(code.at(start..));
     }
     all_ascii
 }

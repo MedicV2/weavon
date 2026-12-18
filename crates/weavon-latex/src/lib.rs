@@ -9,6 +9,8 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #![forbid(unsafe_code)]
 
+use weavon_core::shared::IntoText as _;
+
 mod beamer;
 mod blocks;
 mod highlight;
@@ -170,7 +172,7 @@ fn write(
     for diagnostic in writer.diagnostics {
         context.emit_diagnostic(diagnostic);
     }
-    Ok(text.into())
+    Ok(text.into_text())
 }
 
 fn finish_fragment(out: LatexSink, width: Option<usize>) -> String {
@@ -221,7 +223,7 @@ fn body_blocks(blocks: &[Block], cite_method: CiteMethod) -> Vec<&Block> {
 
 /// The error for a document that is nested deeper than the limit.
 pub(crate) fn too_deep() -> Error {
-    Error::Parse(Text::from(
+    Error::Parse(weavon_core::shared::text_from(
         "the document is nested too deeply for the LaTeX writer",
     ))
 }

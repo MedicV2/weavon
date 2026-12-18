@@ -1,6 +1,7 @@
 //! Backslash escapes for text in Markdown output.
 
 use std::fmt::Write;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
@@ -14,14 +15,14 @@ fn starts_with_entity(rest: &str) -> bool {
     let Some(end) = rest.bytes().take(40).position(|b| b == b';') else {
         return false;
     };
-    let body = &rest[..end];
+    let body = rest.at(..end);
     if let Some(number) = body.strip_prefix('#') {
         if let Some(hex) = number.strip_prefix(['x', 'X']) {
             return !hex.is_empty() && hex.chars().all(|c| c.is_ascii_hexdigit());
         }
         return !number.is_empty() && number.chars().all(|c| c.is_ascii_digit());
     }
-    weavon_core::shared::named_entity(&rest[..=end]).is_some()
+    weavon_core::shared::named_entity(rest.at(..=end)).is_some()
 }
 
 /// Returns `true` when the two characters `a` and `b` make a CriticMarkup
@@ -258,13 +259,13 @@ impl W<'_> {
             return escaped;
         }
         if raw == "-" || raw == "+" {
-            return format!("\\{raw}").into_text();
+            return weavon_ast::join_text!("\\", raw).into_text();
         }
         if raw == "%"
             && self.has(Extension::PandocTitleBlock)
             && self.has(Extension::AllSymbolsEscapable)
         {
-            return format!("\\{escaped}").into_text();
+            return weavon_ast::join_text!("\\", escaped).into_text();
         }
         if alone && let Some(escaped_ex) = escape_example_marker(raw) {
             return escaped_ex;
@@ -280,7 +281,7 @@ impl W<'_> {
                 .is_some_and(|b| matches!(b, b'.' | b')'))
         {
             return match escaped.split_at_checked(9) {
-                Some((digits, suffix)) => format!("{digits}\\{suffix}").into_text(),
+                Some((digits, suffix)) => weavon_ast::join_text!(digits, "\\", suffix).into_text(),
                 None => escaped,
             };
         }
@@ -306,7 +307,7 @@ fn marker_parts(text: &str, loose: bool) -> Option<(bool, &str, char)> {
     if delim != '.' && delim != ')' || open && delim != ')' {
         return None;
     }
-    let number = &body[..body.len() - 1];
+    let number = body.at(..body.len() - 1);
     let upper_period = delim == '.' && number.starts_with(|c: char| c.is_ascii_uppercase());
     let valid =
         (number.len() <= 9 && !number.is_empty() && number.chars().all(|c| c.is_ascii_digit()))
@@ -326,9 +327,9 @@ fn marker_parts(text: &str, loose: bool) -> Option<(bool, &str, char)> {
 pub(crate) fn ordered_marker(text: &str) -> Option<Text> {
     let (open, number, delim) = marker_parts(text, false)?;
     Some(if open {
-        format!("\\({number}\\{delim}").into_text()
+        weavon_ast::join_text!("\\(", number, "\\", delim).into_text()
     } else {
-        format!("{number}\\{delim}").into_text()
+        weavon_ast::join_text!(number, "\\", delim).into_text()
     })
 }
 
@@ -358,7 +359,7 @@ fn escape_example_marker(raw: &str) -> Option<Text> {
         return Some(text_from("@\\)"));
     }
     let label = raw.strip_prefix("(@")?.strip_suffix(')')?;
-    is_example_label(label).then(|| format!("\\(@{label}\\)").into_text())
+    is_example_label(label).then(|| weavon_ast::join_text!("\\(@", label, "\\)").into_text())
 }
 
 /// Returns `true` when `text` is an example list marker `(@label)`, `@.`, or `@)`.
@@ -373,7 +374,7 @@ fn is_example_marker(text: &str) -> bool {
 /// Returns `true` when this escaped text starts a list item or a block
 /// quote that can interrupt a paragraph.
 pub(crate) fn is_interrupting_marker(text: &str, in_list: bool) -> bool {
-    if text.starts_with('>') || matches!(text, "-" | "+" | "*" | "1." | "1)") {
+    if text.starts_with('>') || weavon_ast::is_name!(text, "-" | "+" | "*" | "1." | "1)") {
         return true;
     }
     if !in_list {

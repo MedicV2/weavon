@@ -115,7 +115,7 @@ impl Tokens {
                     .next()
                     .unwrap_or(left);
                 let right_word: String = next.chars().take_while(|c| c.is_alphanumeric()).collect();
-                let compound = format!("{left_word}-{right_word}").to_lowercase();
+                let compound = weavon_ast::join_text!(left_word, "-", right_word).to_lowercase();
                 let keep = next_char.is_some_and(char::is_uppercase)
                     || left_word.contains('-')
                     || lexicon.compounds.contains(&compound);

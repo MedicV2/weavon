@@ -1,6 +1,7 @@
 //! The decoding, the downscale and the encoding of PNG and BMP images.
 
 use super::*;
+use weavon::ast::slicing::CopyExt as _;
 
 /// Maximum single image dimension (width or height) accepted by the decoder.
 pub(crate) const MAX_IMAGE_DIM: u32 = 16_384;
@@ -270,7 +271,7 @@ pub(crate) fn decode_png_rgba8(bytes: &[u8]) -> Option<RgbaImage> {
         let (before, rest) = raw.split_at_mut(row_start);
         let (&mut filter_type, current) = rest.get_mut(..=stride)?.split_first_mut()?;
         let prev = if row > 0 {
-            Some(&before[row_start - stride..row_start])
+            Some(before.at(row_start - stride..row_start))
         } else {
             None
         };
@@ -282,7 +283,7 @@ pub(crate) fn decode_png_rgba8(bytes: &[u8]) -> Option<RgbaImage> {
     let width_usize = usize::try_from(width).ok()?;
 
     for row in 0..height_usize {
-        let line = &raw[row * (stride + 1) + 1..row * (stride + 1) + 1 + stride];
+        let line = raw.at(row * (stride + 1) + 1..row * (stride + 1) + 1 + stride);
         decode_png_row(
             line,
             width_usize,
@@ -541,13 +542,13 @@ pub(super) fn decode_bmp_rgba8(bytes: &[u8]) -> Option<RgbaImage> {
     for y in 0..h_usize {
         let src_y = if top_down { y } else { h_usize - 1 - y };
         let src_row = &bytes[pixel_offset + src_y * row_stride..][..w_usize * bytes_per_px];
-        let dst_row = &mut rgba[y * w_usize * 4..(y + 1) * w_usize * 4];
+        let dst_row = rgba.at_mut(y * w_usize * 4..(y + 1) * w_usize * 4);
         for x in 0..w_usize {
-            let b = src_row[x * bytes_per_px];
-            let g = src_row[x * bytes_per_px + 1];
-            let r = src_row[x * bytes_per_px + 2];
+            let b = src_row.copy_at(x * bytes_per_px);
+            let g = src_row.copy_at(x * bytes_per_px + 1);
+            let r = src_row.copy_at(x * bytes_per_px + 2);
             let a = if bytes_per_px == 4 {
-                let raw_a = src_row[x * bytes_per_px + 3];
+                let raw_a = src_row.copy_at(x * bytes_per_px + 3);
                 if raw_a != 0 {
                     any_nonzero_alpha = true;
                 }
@@ -555,10 +556,10 @@ pub(super) fn decode_bmp_rgba8(bytes: &[u8]) -> Option<RgbaImage> {
             } else {
                 255
             };
-            dst_row[x * 4] = r;
-            dst_row[x * 4 + 1] = g;
-            dst_row[x * 4 + 2] = b;
-            dst_row[x * 4 + 3] = a;
+            *dst_row.at_mut(x * 4) = r;
+            *dst_row.at_mut(x * 4 + 1) = g;
+            *dst_row.at_mut(x * 4 + 2) = b;
+            *dst_row.at_mut(x * 4 + 3) = a;
         }
     }
 
@@ -600,26 +601,26 @@ pub(crate) fn downscale_rgba(src: &RgbaImage, dst_w: u32, dst_h: u32) -> RgbaIma
                 let row_off = sy * sw * 4;
                 for sx in x0..x1 {
                     let off = row_off + sx * 4;
-                    let a = u64::from(src.data[off + 3]);
-                    sum_r += u64::from(src.data[off]) * a;
-                    sum_g += u64::from(src.data[off + 1]) * a;
-                    sum_b += u64::from(src.data[off + 2]) * a;
+                    let a = u64::from(src.data.copy_at(off + 3));
+                    sum_r += u64::from(src.data.copy_at(off)) * a;
+                    sum_g += u64::from(src.data.copy_at(off + 1)) * a;
+                    sum_b += u64::from(src.data.copy_at(off + 2)) * a;
                     sum_a += a;
                     count += 1;
                 }
             }
             let dst_off = (dy * dw + dx) * 4;
             if sum_a == 0 {
-                dst[dst_off] = 0;
-                dst[dst_off + 1] = 0;
-                dst[dst_off + 2] = 0;
-                dst[dst_off + 3] = 0;
+                *dst.at_mut(dst_off) = 0;
+                *dst.at_mut(dst_off + 1) = 0;
+                *dst.at_mut(dst_off + 2) = 0;
+                *dst.at_mut(dst_off + 3) = 0;
             } else {
                 let half_a = sum_a / 2;
-                dst[dst_off] = ((sum_r + half_a) / sum_a).min(255) as u8;
-                dst[dst_off + 1] = ((sum_g + half_a) / sum_a).min(255) as u8;
-                dst[dst_off + 2] = ((sum_b + half_a) / sum_a).min(255) as u8;
-                dst[dst_off + 3] = ((sum_a + count / 2) / count).min(255) as u8;
+                *dst.at_mut(dst_off) = ((sum_r + half_a) / sum_a).min(255) as u8;
+                *dst.at_mut(dst_off + 1) = ((sum_g + half_a) / sum_a).min(255) as u8;
+                *dst.at_mut(dst_off + 2) = ((sum_b + half_a) / sum_a).min(255) as u8;
+                *dst.at_mut(dst_off + 3) = ((sum_a + count / 2) / count).min(255) as u8;
             }
         }
     }
@@ -654,7 +655,7 @@ pub(crate) fn encode_png_best(image: &RgbaImage) -> Option<Vec<u8>> {
     let mut filtered = Vec::with_capacity(row_bytes + 1);
 
     for y in 0..h {
-        let rgba_row = &image.data[y * w * 4..(y + 1) * w * 4];
+        let rgba_row = image.data.at(y * w * 4..(y + 1) * w * 4);
         cur_row.clear();
         if opaque {
             for px in rgba_row.as_chunks::<4>().0 {
@@ -667,7 +668,11 @@ pub(crate) fn encode_png_best(image: &RgbaImage) -> Option<Vec<u8>> {
         filtered.clear();
         filtered.push(4); // Paeth scanline filter
         for (i, &cur) in cur_row.iter().enumerate() {
-            let a = if i >= bpp { cur_row[i - bpp] } else { 0 };
+            let a = if i >= bpp {
+                cur_row.copy_at(i - bpp)
+            } else {
+                0
+            };
             let b = prev_row.get(i).copied().unwrap_or(0);
             let c = if i >= bpp {
                 prev_row.get(i - bpp).copied().unwrap_or(0)
@@ -685,8 +690,8 @@ pub(crate) fn encode_png_best(image: &RgbaImage) -> Option<Vec<u8>> {
     out.extend_from_slice(&PNG_SIGNATURE);
 
     let mut ihdr = [0u8; 13];
-    ihdr[0..4].copy_from_slice(&image.width.to_be_bytes());
-    ihdr[4..8].copy_from_slice(&image.height.to_be_bytes());
+    ihdr.at_mut(0..4).copy_all(&image.width.to_be_bytes());
+    ihdr.at_mut(4..8).copy_all(&image.height.to_be_bytes());
     ihdr[8] = 8;
     ihdr[9] = color_type;
     write_png_chunk(&mut out, *b"IHDR", &ihdr)?;

@@ -1,6 +1,8 @@
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::fmt::Write;
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{
@@ -40,13 +42,13 @@ pub(super) fn write(
             &doc.meta,
             &options.variables,
             depth,
-            &mut |blocks| Ok(chomp(renderer.borrow_mut().blocks(blocks))),
-            &mut |items| Ok(renderer.borrow_mut().inlines(items)),
+            &mut |blocks| Ok(chomp(renderer.write_ref().blocks(blocks))),
+            &mut |items| Ok(renderer.write_ref().inlines(items)),
         )?
     } else {
         Default::default()
     };
-    let mut render = renderer.borrow_mut();
+    let mut render = renderer.write_ref();
     let sections;
     let blocks = if options.number_sections {
         sections =
@@ -624,7 +626,7 @@ impl Renderer<'_> {
             let mut rendered = Vec::new();
             let mut last_text = 0;
             while let Some(&width) = widths.get(column) {
-                if active[column] > 0 {
+                if active.copy_at(column) > 0 {
                     active[column] -= 1;
                     rendered.push(lblock(width, Doc::default()));
                     column += 1;

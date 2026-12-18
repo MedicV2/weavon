@@ -104,7 +104,7 @@ pub(crate) fn parse_marker(text: &str) -> Option<Marker> {
 }
 
 pub(crate) fn is_bare_marker(text: &str) -> bool {
-    let probe = format!("{} x", text.trim());
+    let probe = weavon_ast::join_text!(text.trim(), " x");
     parse_marker(&probe).is_some_and(|marker| &probe[marker.content_start..] == "x")
 }
 

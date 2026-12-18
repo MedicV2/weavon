@@ -26,8 +26,9 @@ pub(super) fn verify(
                 return Err(invalid());
             }
             if let Some(lines) = redact::findings(&SliceSource(saved), targets).map_err(failed)? {
-                return Err(failed(format!(
-                    "The redacted PDF did not pass verification. Nothing was written.\n{lines}"
+                return Err(failed(weavon::ast::join_text!(
+                    "The redacted PDF did not pass verification. Nothing was written.\n",
+                    lines
                 )));
             }
             return Ok(());

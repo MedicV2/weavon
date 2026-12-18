@@ -2,6 +2,8 @@
 //! is SHA-512 with other initial values and a shorter digest.
 
 use std::hint::black_box;
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 const K: [u64; 80] = [
     0x428a2f98d728ae22,
@@ -171,7 +173,9 @@ impl Sha512Hasher {
         if self.filled > 0 {
             let take = rest.len().min(128 - self.filled);
             let (head, tail) = rest.split_at(take);
-            self.pending[self.filled..self.filled + take].copy_from_slice(head);
+            self.pending
+                .at_mut(self.filled..self.filled + take)
+                .copy_all(head);
             self.filled += take;
             rest = tail;
             if self.filled < 128 {
@@ -184,7 +188,7 @@ impl Sha512Hasher {
         for block in blocks {
             compress(&mut self.state, block);
         }
-        self.pending[..tail.len()].copy_from_slice(tail);
+        self.pending.at_mut(..tail.len()).copy_all(tail);
         self.filled = tail.len();
     }
 
@@ -192,13 +196,15 @@ impl Sha512Hasher {
     pub fn finish(mut self) -> [u8; 64] {
         let bit_length = self.length.wrapping_mul(8);
         let filled = self.filled;
-        self.pending[filled] = 0x80;
-        self.pending[filled + 1..].fill(0);
+        *self.pending.at_mut(filled) = 0x80;
+        self.pending.at_mut(filled + 1..).fill(0);
         if filled >= 112 {
             compress(&mut self.state, &self.pending);
             self.pending = [0u8; 128];
         }
-        self.pending[112..].copy_from_slice(&bit_length.to_be_bytes());
+        self.pending
+            .at_mut(112..)
+            .copy_all(&bit_length.to_be_bytes());
         compress(&mut self.state, &self.pending);
         let mut digest = [0u8; 64];
         for (bytes, word) in digest.as_chunks_mut::<8>().0.iter_mut().zip(self.state) {

@@ -147,7 +147,7 @@ impl LatexWriter<'_> {
             2 => std::borrow::Cow::Borrowed("enumii"),
             3 => std::borrow::Cow::Borrowed("enumiii"),
             4 => std::borrow::Cow::Borrowed("enumiv"),
-            _ => std::borrow::Cow::Owned(format!("enum{}", roman(level))),
+            _ => std::borrow::Cow::Owned(weavon_ast::join_text!("enum", roman(level))),
         };
         let style = attributes.style;
         let delim = attributes.delim;

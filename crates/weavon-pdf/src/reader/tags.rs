@@ -255,17 +255,20 @@ impl Walker<'_, '_> {
     fn node(&mut self, object: &Object, page: Option<usize>, depth: usize) -> Walk<Option<Node>> {
         self.nodes += 1;
         if self.nodes > MAX_NODES {
-            return Err(WalkError::invalid(format!(
-                "the structure tree has more than {MAX_NODES} nodes"
+            return Err(WalkError::invalid(weavon_ast::join_text!(
+                "the structure tree has more than ",
+                MAX_NODES,
+                " nodes"
             )));
         }
         if self.nodes.is_multiple_of(1024) {
             self.document.check_deadline()?;
         }
         if depth > self.max_depth {
-            return Err(WalkError::invalid(format!(
-                "the structure tree is deeper than {} levels",
-                self.max_depth
+            return Err(WalkError::invalid(weavon_ast::join_text!(
+                "the structure tree is deeper than ",
+                self.max_depth,
+                " levels"
             )));
         }
         let object = self.visit(object)?;

@@ -162,8 +162,8 @@ impl<'a, 'b, 'c> Builder<'a, 'b, 'c> {
         weavon_data::push_wrap_i64(xml, "<a:tr h=\"", grid.row_height, "\">");
         let mut col = 0;
         for cell in &row.cells {
-            while col < grid.width && grid.covering[col].end > row_index {
-                self.merge_cell(xml, grid.covering[col], true, grid.native)?;
+            while col < grid.width && grid.covering.at(col).end > row_index {
+                self.merge_cell(xml, grid.covering.copy_at(col), true, grid.native)?;
                 col += 1;
             }
             if col == grid.width {
@@ -227,7 +227,7 @@ impl<'a, 'b, 'c> Builder<'a, 'b, 'c> {
         };
         xml.push_str("<a:tc");
         if grid.native {
-            grid.covering[col].attributes(xml, false);
+            grid.covering.at(col).attributes(xml, false);
         }
         xml.push_str("><a:txBody><a:bodyPr /><a:lstStyle />");
         let mut notes = Vec::new();

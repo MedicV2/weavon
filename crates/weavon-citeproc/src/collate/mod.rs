@@ -14,6 +14,7 @@ mod packed;
 
 pub use nordic::Nordic;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use std::cmp::Ordering;
 use std::collections::VecDeque;
@@ -92,7 +93,7 @@ impl Table {
         self.children
             .binary_search_by_key(&key, |&(k, _)| k)
             .ok()
-            .map(|i| self.children[i].1)
+            .map(|i| self.children.at(i).1)
     }
 
     fn value(&self, node: u32) -> Option<&[Element]> {
@@ -345,11 +346,11 @@ impl Collator {
             },
             upper_first: match keyword("kf") {
                 Some(value) => value.is_empty() || value == "upper",
-                None => matches!(language, "mt" | "da" | "cu"),
+                None => weavon_ast::is_name!(language, "mt" | "da" | "cu"),
             },
             normalize: keyword("kk") != Some("false"),
             spanish: language == "es",
-            nordic: match language {
+            nordic: weavon_ast::match_name! { language,
                 "sv" => Some(Nordic::Swedish),
                 "da" => Some(Nordic::Danish),
                 "nb" | "nn" => Some(Nordic::Norwegian),

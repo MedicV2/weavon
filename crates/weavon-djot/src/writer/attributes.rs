@@ -1,4 +1,5 @@
 use weavon_ast::Attr;
+use weavon_ast::slicing::EditExt as _;
 use weavon_layout::{self as layout, Doc};
 
 pub(super) fn block_attr(attr: &Attr) -> Doc {
@@ -8,7 +9,7 @@ pub(super) fn block_attr(attr: &Attr) -> Doc {
 pub(super) fn link_attributes(attr: &Attr, title: &str) -> Doc {
     let mut parts = attribute_parts(attr);
     if !title.is_empty() {
-        parts.insert(
+        parts.insert_at(
             0,
             weavon_data::concat3("title=\"", &escape_attribute(title), "\""),
         );

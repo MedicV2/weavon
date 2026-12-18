@@ -127,7 +127,7 @@ impl Html<'_> {
                 }
                 if let Some(index) = variable {
                     let mut attr = attr.clone();
-                    attr.classes.remove(index);
+                    attr.classes.remove_at(index);
                     let attrs = self.attrs(&attr);
                     self.inline_element("var", &attrs, |w| {
                         w.text(code);
@@ -234,7 +234,7 @@ impl Html<'_> {
             // The `csl-no-*` classes stay and add their styles before the pairs.
             let mut pairs = Vec::new();
             if !styles.is_empty() {
-                pairs.push((Text::from("style"), Text::from(styles)));
+                pairs.push((weavon_core::shared::text_from("style"), Text::from(styles)));
             }
             pairs.extend(attr.attributes.iter().cloned());
             let (attrs, later) =
@@ -270,7 +270,7 @@ impl Html<'_> {
                 .filter(|c| !is_csl_style_class(c))
                 .cloned()
                 .collect();
-            let mut pairs = vec![(Text::from("style"), Text::from(styles))];
+            let mut pairs = vec![(weavon_core::shared::text_from("style"), Text::from(styles))];
             pairs.extend(attr.attributes.iter().cloned());
             self.warn_later(|w| w.attrs(&Attr::new(attr.id.clone(), rest, pairs)))
         };
@@ -294,7 +294,7 @@ impl Html<'_> {
             .iter()
             .map(|(key, value)| {
                 let key = match key.as_str() {
-                    "author" | "date" => format!("data-{key}").into(),
+                    "author" | "date" => weavon_ast::join_text!("data-", key).into(),
                     _ => key.clone(),
                 };
                 (key, value.clone())
@@ -358,7 +358,7 @@ impl Html<'_> {
         let result = if self.in_cite && self.html5() && target.url.starts_with("#ref-") {
             let mut attr = attr.clone();
             attr.attributes
-                .insert(0, ("role".into(), "doc-biblioref".into()));
+                .insert_at(0, ("role".into(), "doc-biblioref".into()));
             self.link_body(&attr, content, target, depth)
         } else {
             self.link_body(attr, content, target, depth)
@@ -388,7 +388,7 @@ impl Html<'_> {
             // Pandoc encodes the link body as one text: its line ends are character references.
             let text = body.render(None).replace('\n', "&#10;");
             self.out.recycle(body);
-            let mut classes = vec![Text::from("email")];
+            let mut classes = vec![weavon_core::shared::text_from("email")];
             classes.extend(attr.classes.iter().cloned());
             let attrs = self.attrs(&Attr::new(
                 attr.id.clone(),
@@ -479,7 +479,7 @@ impl Html<'_> {
         let class_suffix: String = attr
             .classes
             .iter()
-            .map(|class| format!(" {class}"))
+            .map(|class| weavon_ast::join_text!(" ", class))
             .collect();
         let id = (!attr.id.is_empty()).then(|| self.prefixed(&attr.id));
         let pairs = attr
@@ -495,7 +495,7 @@ impl Html<'_> {
                     .replace('\\', "&#92;")
                     .replace('\n', "&#10;")
                     .replace('\r', "&#13;");
-                format!(" {key}=\"{value}\"")
+                weavon_ast::join_text!(" ", key, "=\"", value, "\"")
             })
             .collect();
         let js_escape = |text: &str| {
@@ -515,7 +515,7 @@ impl Html<'_> {
             let text = label.render(None);
             self.out.recycle(label);
             (
-                format!("'+'{}'+'", js_escape(&text)),
+                weavon_ast::join_text!("'+'", js_escape(&text), "'+'"),
                 format!("{text}{}", obfuscate(&format!(" ({address_text})"))),
             )
         };
@@ -585,7 +585,10 @@ impl Html<'_> {
         }
         let mut pairs: Vec<(Text, Text)> = Vec::new();
         if !styles.is_empty() {
-            pairs.push((Text::from("style"), styles.join(";").into()));
+            pairs.push((
+                weavon_core::shared::text_from("style"),
+                styles.join(";").into(),
+            ));
         }
         pairs.extend(
             attr.attributes
@@ -637,8 +640,8 @@ impl Html<'_> {
             }
             HtmlMathMethod::MathJax(_) => {
                 let text = match kind {
-                    MathType::InlineMath => format!("\\({tex}\\)"),
-                    MathType::DisplayMath => format!("\\[{tex}\\]"),
+                    MathType::InlineMath => weavon_ast::join_text!("\\(", tex, "\\)"),
+                    MathType::DisplayMath => weavon_ast::join_text!("\\[", tex, "\\]"),
                 };
                 self.open_str("span", &[("class", class)]);
                 self.quoted_text(&text);
@@ -714,9 +717,9 @@ impl Html<'_> {
         error: &weavon_math::MathError,
     ) {
         self.warnings
-            .borrow_mut()
+            .write_ref()
             .push(LogMessage::CouldNotConvertTexMath(
-                tex.into(),
+                tex.into_text(),
                 error.detail(tex).into(),
             ));
         let delimiter = match kind {
@@ -740,7 +743,7 @@ fn tracked_change_element(attr: &Attr) -> Option<&'static str> {
 
 /// Returns the element of a span class that Pandoc writes as its own element.
 fn special_span_element(class: &str) -> Option<&'static str> {
-    match class {
+    weavon_ast::match_name! { class,
         "smallcaps" => Some("span"),
         "underline" => Some("u"),
         "mark" => Some("mark"),
@@ -859,7 +862,7 @@ fn decode_references(text: &str) -> String {
         out.push_str(before);
         let decoded = reference.find(';').and_then(|end| {
             let name = reference.get(1..end)?;
-            let c = match name {
+            let c = weavon_ast::match_name! { name,
                 "lt" => '<',
                 "gt" => '>',
                 "amp" => '&',
@@ -897,7 +900,7 @@ pub(super) fn obfuscate(text: &str) -> String {
             if code % 2 == 1 {
                 format!("&#x{code:x};")
             } else {
-                format!("&#{code};")
+                weavon_ast::join_text!("&#", code, ";")
             }
         })
         .collect()

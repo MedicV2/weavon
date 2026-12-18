@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 pub(super) struct BodyStream<'c, 'a, 'b> {
@@ -49,7 +50,7 @@ impl BodySink for BodyStream<'_, '_, '_> {
         if handled && let Some(raw) = self.raw_xml.as_mut() {
             let para = view.para;
             raw.push(Some(Arc::<str>::from(
-                &view.text.source[para.raw_start..para.raw_end],
+                view.text.source.at(para.raw_start..para.raw_end),
             )));
         }
         Ok(handled)

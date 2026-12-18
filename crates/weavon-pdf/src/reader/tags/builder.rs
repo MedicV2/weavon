@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 // Blocks.
@@ -133,7 +134,7 @@ pub(super) fn first_page(node: &Node) -> Option<usize> {
 }
 
 pub(super) fn heading_level(tag: &str) -> Option<i64> {
-    match tag {
+    weavon_ast::match_name! { tag,
         "H" | "Title" => Some(1),
         "H1" => Some(1),
         "H2" => Some(2),
@@ -246,13 +247,13 @@ impl<'r> Builder<'r> {
                     .heading_ids
                     .binary_search_by_key(&(std::ptr::from_ref(elem) as usize), |&(k, _)| k)
                 {
-                    Ok(i) => Attr::new(self.heading_ids[i].1.as_str(), Vec::new(), Vec::new()),
+                    Ok(i) => Attr::new(self.heading_ids.at(i).1.as_str(), Vec::new(), Vec::new()),
                     Err(_) => Attr::default(),
                 };
                 vec![Block::header(level, attr, inlines)]
             };
         }
-        match elem.tag {
+        weavon_ast::match_name! { elem.tag,
             "Artifact" => Vec::new(),
             "L" => self.list(elem),
             "Table" => self.table(elem),
@@ -263,7 +264,7 @@ impl<'r> Builder<'r> {
                 } else {
                     vec![Block::BlockQuote(blocks)]
                 }
-            }
+            },
             "Code" => {
                 let runs = self.all_runs(&kids);
                 if runs.is_empty() {
@@ -271,7 +272,7 @@ impl<'r> Builder<'r> {
                 } else {
                     vec![Block::code_block(Attr::default(), code_text(&runs).into())]
                 }
-            }
+            },
             "Note" | "FENote" => {
                 let blocks = self.blocks(&kids);
                 if blocks.is_empty() {
@@ -288,7 +289,7 @@ impl<'r> Builder<'r> {
                 } else {
                     blocks
                 }
-            }
+            },
             "Div" => match self.figure(elem) {
                 Some(block) => vec![block],
                 None => self.blocks(&kids),
@@ -369,7 +370,7 @@ impl<'r> Builder<'r> {
                 Node::Annot(_) => {}
                 Node::Elem(elem) => {
                     let kids = elem_kids(elem);
-                    let wrap = match elem.tag {
+                    let wrap = weavon_ast::match_name! { elem.tag,
                         "Artifact" => continue,
                         "Figure" | "Formula" => {
                             let inner = self.pieces(&kids);
@@ -388,7 +389,7 @@ impl<'r> Builder<'r> {
                                 out.push(Piece::Wrap(Wrap::Plain, inner));
                             }
                             continue;
-                        }
+                        },
                         "Strong" => Wrap::Strong,
                         "Em" => Wrap::Emph,
                         "Code" => Wrap::Code,
@@ -404,7 +405,7 @@ impl<'r> Builder<'r> {
                                 })
                                 .unwrap_or_default();
                             Wrap::Link(uri)
-                        }
+                        },
                         _ => Wrap::Plain,
                     };
                     let inner = self.pieces(&kids);
@@ -424,7 +425,7 @@ impl<'r> Builder<'r> {
                 if name.starts_with('#') {
                     name.clone()
                 } else {
-                    format!("#{name}")
+                    weavon_ast::join_text!("#", name)
                 }
             }
             AnnotTarget::Explicit { page, y } => {
@@ -484,9 +485,9 @@ impl<'r> Builder<'r> {
                     }
                 }
                 if let Some((_, _, id)) = best {
-                    return format!("#{id}");
+                    return weavon_ast::join_text!("#", id);
                 }
-                format!("#page-{}", page + 1)
+                weavon_ast::join_text!("#page-", page + 1)
             }
         }
     }
@@ -588,15 +589,15 @@ impl<'r> Builder<'r> {
         let mut caption = Vec::new();
         for kid in &elem.kids {
             let Node::Elem(child) = kid else { continue };
-            let section = match child.tag {
+            let section = weavon_ast::match_name! { child.tag,
                 "TR" => {
                     rows.push((Section::Auto, child));
                     continue;
-                }
+                },
                 "Caption" => {
                     caption = self.blocks(&elem_kids(child));
                     continue;
-                }
+                },
                 "THead" => Section::Head,
                 "TBody" => Section::Body,
                 "TFoot" => Section::Foot,

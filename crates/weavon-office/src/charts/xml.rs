@@ -38,7 +38,7 @@ pub(crate) fn top_left() -> Option<Cell> {
 }
 
 pub(crate) fn rel_type(kind: &str) -> String {
-    format!("{REL_NS}/{kind}")
+    weavon_ast::join_text!(REL_NS, "/", kind)
 }
 
 /// A formula names a sheet without quotes only when the name cannot read
@@ -56,7 +56,7 @@ pub(crate) fn sheet_ref(name: &str) -> String {
     if plain {
         name.to_owned()
     } else {
-        format!("'{}'", name.replace('\'', "''"))
+        weavon_ast::join_text!("'", name.replace('\'', "''"), "'")
     }
 }
 
@@ -601,7 +601,7 @@ fn cell_name(col: usize, row: usize) -> String {
         .and_then(ColNo::new)
         .map(|col| col.to_string())
         .unwrap_or_default();
-    format!("{col}{row}")
+    weavon_ast::join_text!(col, row)
 }
 
 fn worksheet(rows: &[Vec<CellValue>]) -> String {
@@ -609,7 +609,7 @@ fn worksheet(rows: &[Vec<CellValue>]) -> String {
     let dimension = if rows.is_empty() || width == 0 {
         "A1".to_owned()
     } else {
-        format!("A1:{}", cell_name(width, rows.len()))
+        weavon_ast::join_text!("A1:", cell_name(width, rows.len()))
     };
     let mut data = String::new();
     for (idx, row) in rows.iter().enumerate() {
@@ -663,7 +663,10 @@ pub(crate) fn workbook(sheet: &str, rows: &[Vec<CellValue>]) -> Result<Vec<u8>, 
             ]),
         ),
         ("xl/worksheets/sheet1.xml", worksheet(rows)),
-        ("xl/styles.xml", format!("{XML_DECLARATION}{STYLES}")),
+        (
+            "xl/styles.xml",
+            weavon_ast::join_text!(XML_DECLARATION, STYLES),
+        ),
     ];
     let mut writer = ArchiveWriter::new();
     for (name, content) in &entries {

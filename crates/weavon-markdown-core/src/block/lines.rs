@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CellExt as _;
 
 /// Line byte-presence flags computed once in a single SWAR pass.
 /// Each bit is a conservative superset: if cleared, the corresponding byte(s)
@@ -498,7 +499,7 @@ pub fn dedent(s: &str, n: usize) -> &str {
 
 pub fn expand_tabs(line: &str, tab_stop: usize) -> Text {
     if !line.contains('\t') {
-        return Text::new(line);
+        return weavon_core::shared::text_from(line);
     }
     let mut out = Text::default();
     let mut col = 0usize;
@@ -609,7 +610,7 @@ impl Tokens {
     ) -> bool {
         self.fences
             .as_ref()
-            .is_some_and(|f| f.borrow().covers(search, c, from, n, end))
+            .is_some_and(|f| f.read_ref().covers(search, c, from, n, end))
     }
 
     /// Returns the last line of `all`, the slice of this index, that the
@@ -622,7 +623,7 @@ impl Tokens {
         let offset = self.offset;
         let reached = self
             .ensure_index()
-            .borrow_mut()
+            .write_ref()
             .reach(view, offset + j, rules);
         reached - offset
     }
@@ -636,7 +637,7 @@ impl Tokens {
         };
         let offset = self.offset;
         self.ensure_index()
-            .borrow_mut()
+            .write_ref()
             .bracket_region(view, offset + start, rules)
     }
 
@@ -650,7 +651,7 @@ impl Tokens {
             lines: all,
             at: self.offset,
         };
-        index.borrow_mut().read_through(view, self.offset + j);
+        index.write_ref().read_through(view, self.offset + j);
     }
 
     /// Advances the frontier to `j` without scanning lines `< j` that were
@@ -663,7 +664,7 @@ impl Tokens {
             lines: all,
             at: self.offset,
         };
-        index.borrow_mut().skip_to(view, self.offset + j);
+        index.write_ref().skip_to(view, self.offset + j);
     }
 
     /// Returns the tokens of `lines` when they are a part of this slice and
@@ -676,7 +677,7 @@ impl Tokens {
         let k = distance / size;
         let inside = distance % size == 0 && k + lines.len() <= self.len;
         let offset = self.offset + k;
-        (inside && index.borrow().frontier() >= offset).then(|| Tokens {
+        (inside && index.read_ref().frontier() >= offset).then(|| Tokens {
             index: Some(Rc::clone(index)),
             offset,
             base: lines.as_ptr() as usize,

@@ -50,7 +50,7 @@ pub(crate) fn babel_name(tag: &str) -> Option<&'static str> {
 }
 
 fn base_name(language: &str) -> Option<&'static str> {
-    let name = match language {
+    let name = weavon_ast::match_name! { language,
         "af" => "afrikaans",
         "am" => "amharic",
         "ar" => "arabic",
@@ -145,7 +145,7 @@ fn base_name(language: &str) -> Option<&'static str> {
 /// (setting `babeloptions` to `provide=*` when it is the main document
 /// language and omitting it from `babel-otherlangs`).
 pub(crate) fn babel_needs_provide(babel_name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         babel_name,
         "amharic"
             | "ancientgreek"

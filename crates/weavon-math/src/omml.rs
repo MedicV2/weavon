@@ -4,6 +4,7 @@ use crate::{
     render::{Unsupported, accent_char, column_alignment, has_limits},
     tree::{Aligns, Alphabet, Class, Exp, Row},
 };
+use weavon_ast::slicing::SliceExt as _;
 
 pub(crate) fn render(items: &[Exp], display: bool) -> Result<String, Unsupported> {
     let mut writer = Omml {
@@ -188,7 +189,7 @@ impl Omml {
             Exp::Middle(text) => self.symbol(Class::Ord, text),
             Exp::Accent { body, mark } => self.accent(body, mark.mathml),
             Exp::Space(space) => {
-                let text = match space.width.as_str() {
+                let text = weavon_ast::match_name! { space.width.as_str(),
                     "0.167em" => "\u{2009}",
                     "0.222em" => "\u{2005}",
                     "0.278em" | "0.444em" | "0.5em" => "\u{2004}",
@@ -361,14 +362,14 @@ impl Omml {
     }
 
     fn accent(&mut self, body: &Exp, mark: &str) {
-        let tag = match mark {
+        let tag = weavon_ast::match_name! { mark,
             "¯" | "_" => {
                 self.open("bar");
                 self.open("barPr");
                 self.property("pos", if mark == "_" { "bot" } else { "top" });
                 self.close("barPr");
                 "bar"
-            }
+            },
             "⏞" | "⎴" | "⏜" => {
                 self.open("groupChr");
                 self.open("groupChrPr");
@@ -377,7 +378,7 @@ impl Omml {
                 self.property("vertJc", "bot");
                 self.close("groupChrPr");
                 "groupChr"
-            }
+            },
             "⏟" | "⎵" | "⏝" => {
                 self.open("limLow");
                 self.argument("e", Some(body));
@@ -386,7 +387,7 @@ impl Omml {
                 self.close("lim");
                 self.close("limLow");
                 return;
-            }
+            },
             _ => {
                 self.open("acc");
                 self.open("accPr");
@@ -501,7 +502,7 @@ fn nary(exp: &Exp) -> Option<(&str, Option<&Exp>, Option<&Exp>, bool)> {
     let Exp::Sym(Class::Op, operator) = base.as_ref() else {
         return None;
     };
-    let stacked = match operator.as_str() {
+    let stacked = weavon_ast::match_name! { operator.as_str(),
         "∑" | "∏" | "∐" => true,
         "∫" | "∬" | "∭" | "∮" | "∯" | "∰" => false,
         _ => return None,
@@ -544,14 +545,17 @@ fn sized_pairs(items: &[Exp]) -> Vec<Sized<'_>> {
             match class {
                 Class::Open if text != "|" => opens.push(index),
                 Class::Close
-                    if matches!(text.as_str(), ")" | "]" | "}" | "⟩" | "⌋" | "⌉" | "⟧") =>
+                    if weavon_ast::is_name!(
+                        text.as_str(),
+                        ")" | "]" | "}" | "⟩" | "⌋" | "⌉" | "⟧"
+                    ) =>
                 {
                     if let Some(start) = opens.pop() {
-                        pairs[start] = Sized::Open {
+                        *pairs.at_mut(start) = Sized::Open {
                             close: text,
                             end: index,
                         };
-                        pairs[index] = Sized::Close {
+                        *pairs.at_mut(index) = Sized::Close {
                             empty: index == start + 1,
                         };
                     }

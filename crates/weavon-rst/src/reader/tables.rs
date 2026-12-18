@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Block, Cell, ColSpec, ColWidth, Row, Table, TableBody};
 use weavon_core::Error;
 
@@ -122,7 +123,7 @@ impl Parser<'_> {
         i: usize,
         depth: usize,
     ) -> Result<Option<(Block, usize)>> {
-        let text = input[i].text.trim_end();
+        let text = input.at(i).text.trim_end();
         if full_rule(text, b'-') && text.contains('-') {
             return self.grid(input, i, depth);
         }
@@ -180,7 +181,7 @@ impl Parser<'_> {
             let row_start = cursor;
             cursor += 1;
             while cursor < end && Some(cursor) != head_end {
-                let line = input[cursor];
+                let line = input.copy_at(cursor);
                 if line.indent() < layout[1].0
                     && !(line.blank()
                         && input
@@ -193,7 +194,7 @@ impl Parser<'_> {
             }
             let row_end = cursor;
             let mut spans = Vec::new();
-            if cursor < end && input[cursor].text.starts_with('-') {
+            if cursor < end && input.at(cursor).text.starts_with('-') {
                 let rule = border(input[cursor].text.trim_end(), '-');
                 if !rule.is_empty() && rule.first().map(|p| p.0) == Some(0) {
                     let mut col = 0;
@@ -219,7 +220,7 @@ impl Parser<'_> {
             if spans.is_empty() {
                 spans.extend((0..layout.len()).map(|i| (i, i + 1)));
             }
-            let mut positions: Vec<_> = spans.iter().map(|(i, _)| layout[*i].0).collect();
+            let mut positions: Vec<_> = spans.iter().map(|(i, _)| layout.at(*i).0).collect();
             positions.push(usize::MAX);
             let mut contents = vec![Vec::new(); spans.len()];
             for &line in input.get(row_start..row_end).unwrap_or_default() {
@@ -288,7 +289,7 @@ impl Parser<'_> {
             let mut position = 0;
             for c in text.chars() {
                 if c == '+' {
-                    boundaries[position] = true;
+                    *boundaries.at_mut(position) = true;
                 }
                 position += weavon_layout::real_length(c.encode_utf8(&mut [0; 4]));
             }
@@ -329,7 +330,7 @@ impl Parser<'_> {
         let mut all = Vec::<GridCell<'_>>::new();
         let mut active = vec![None::<usize>; columns];
         for (row_index, row) in rows.iter().enumerate() {
-            let first = row.content[0].text;
+            let first = row.content.at(0).text;
             let boundaries = cuts(first, &points);
             let bottom = cuts(row.bottom.text, &points);
             let mut row_cells = Vec::new();
@@ -337,10 +338,11 @@ impl Parser<'_> {
             while col < columns {
                 let left = col;
                 col += 1;
-                while col < columns && first.as_bytes().get(boundaries[col]) != Some(&b'|') {
+                while col < columns && first.as_bytes().get(boundaries.copy_at(col)) != Some(&b'|')
+                {
                     col += 1;
                 }
-                let existing = active[left].filter(|&i| all[i].end == col);
+                let existing = active.at(left).filter(|&i| all.at(i).end == col);
                 let index = existing.unwrap_or_else(|| {
                     let index = all.len();
                     all.push(GridCell {
@@ -352,10 +354,13 @@ impl Parser<'_> {
                     });
                     index
                 });
-                let cell = &mut all[index];
+                let cell = all.at_mut(index);
                 cell.span += 1;
-                let segment =
-                    weavon_core::shared::str_range(row.bottom.text, bottom[left], bottom[col]);
+                let segment = weavon_core::shared::str_range(
+                    row.bottom.text,
+                    bottom.copy_at(left),
+                    bottom.copy_at(col),
+                );
                 let closed =
                     segment.starts_with('+') && segment.bytes().all(|b| b"+-=".contains(&b));
                 active
@@ -375,9 +380,12 @@ impl Parser<'_> {
                     if closed && offset == row.content.len() {
                         continue;
                     }
-                    let cell = &mut all[index];
-                    let start = offsets[cell.start].saturating_add(1).min(line.text.len());
-                    let end = offsets[cell.end];
+                    let cell = all.at_mut(index);
+                    let start = offsets
+                        .at(cell.start)
+                        .saturating_add(1)
+                        .min(line.text.len());
+                    let end = offsets.copy_at(cell.end);
                     if let Some(text) = line.text.get(start..end) {
                         cell.content.push(line.with(text.trim_end()));
                     }

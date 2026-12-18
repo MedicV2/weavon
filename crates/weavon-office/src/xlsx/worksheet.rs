@@ -98,7 +98,7 @@ fn open_worksheet<'a>(
         }
     };
 
-    let (_, rel_id) = &sheet_entries[chosen_idx];
+    let (_, rel_id) = sheet_entries.at(chosen_idx);
     let rel = rels_map
         .get(rel_id.as_str())
         .ok_or_else(|| package.error("Missing sheet relationship"))?;
@@ -516,7 +516,7 @@ pub(super) fn extract_sheet_values_inner(
 }
 
 pub(super) fn parse_excel_bool(value: &str) -> Option<bool> {
-    match value.trim() {
+    weavon_ast::match_name! { value.trim(),
         "1" | "true" | "TRUE" => Some(true),
         "0" | "false" | "FALSE" => Some(false),
         _ => None,

@@ -1,4 +1,5 @@
 use super::text_commands::push_text_command_tokens;
+use weavon_ast::slicing::SliceExt as _;
 
 /// A parse failure: the character offset of the problem in the formula after
 /// macro expansion, and its description. Boxed to 8 bytes so `Parsed<T>` stays
@@ -346,11 +347,13 @@ pub(super) fn expecting(kind: Expect) -> String {
         Expect::Text => s.push_str(r#"text, "}", "\\", "{", "$", "$$", "\\(" or "\\[""#),
         Expect::TextStart => s.push_str(r#""}", text, "\\", "{", "$", "$$", "\\(" or "\\[""#),
         Expect::EofAfterTextWord => s.push_str(TEXT_AFTER_WORD),
-        Expect::EofAfterTextSymbol => s.push_str(&TEXT_AFTER_WORD["letter, ".len()..]),
-        Expect::EofAfterEmptyGroup => s.push_str(&TEXT_AFTER_WORD["letter, white space, ".len()..]),
+        Expect::EofAfterTextSymbol => s.push_str(TEXT_AFTER_WORD.at("letter, ".len()..)),
+        Expect::EofAfterEmptyGroup => {
+            s.push_str(TEXT_AFTER_WORD.at("letter, white space, ".len()..))
+        }
         Expect::EofAfterTextSpace => {
             s.push_str("space, ");
-            s.push_str(&TEXT_AFTER_WORD["letter, white space, ".len()..]);
+            s.push_str(TEXT_AFTER_WORD.at("letter, white space, ".len()..));
         }
         Expect::EofAfterSpaceCommand => {
             s.push_str(r#""}", text, "\\", "{", "$", "$$", "\\(" or "\\[""#);

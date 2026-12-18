@@ -70,7 +70,7 @@ impl Canvas {
         }
         out.push('\r');
         if lines > 1 {
-            out.push_str(&format!("\x1b[{}A", lines - 1));
+            out.push_str(&weavon::ast::join_text!("\x1b[", lines - 1, "A"));
         }
     }
 

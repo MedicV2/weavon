@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::CliResult;
+use weavon::ast::slicing::SliceExt as _;
 
 /// Pre-validated execution plan for one dataset row.
 pub(super) struct RowPlan {
@@ -68,7 +69,7 @@ pub(super) fn dry_run_results(
         match planned {
             PlannedRow::Failed(result) => dry_results.push(result.clone()),
             PlannedRow::Ready(plan) => {
-                let row = &rows[plan.index];
+                let row = rows.at(plan.index);
                 let render_res = compiled_doc.render_tracking(
                     RowContext {
                         row,
@@ -232,8 +233,11 @@ pub(super) fn plan_rows(
             Ok(plan) => plans.push(PlannedRow::Ready(plan)),
             Err(err) if keep_going => plans.push(PlannedRow::Failed(RowResult {
                 index,
-                relative: format!("row-{}", index + 1),
-                display_path: join_display_path(output_dir_display, &format!("row-{}", index + 1)),
+                relative: weavon::ast::join_text!("row-", index + 1),
+                display_path: join_display_path(
+                    output_dir_display,
+                    &weavon::ast::join_text!("row-", index + 1),
+                ),
                 format: explicit_to.unwrap_or("unknown").to_owned(),
                 bytes: 0,
                 error: Some(err.to_string()),

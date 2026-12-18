@@ -35,7 +35,7 @@ pub(super) struct Font {
 fn elapsed_format(code: &str) -> Option<NumFmtKind> {
     let section = code.split(';').next()?.trim().to_ascii_lowercase();
     let (unit, suffix) = section.strip_prefix('[')?.split_once(']')?;
-    let fields = match suffix {
+    let fields = weavon_ast::match_name! { suffix,
         "" => 0,
         ":mm" | ":ss" => 1,
         ":mm:ss" => 2,

@@ -30,8 +30,8 @@ pub fn rels_part_for(part: &str) -> String {
         return "_rels/.rels".to_owned();
     }
     match trimmed.rsplit_once('/') {
-        Some((dir, file)) => format!("{dir}/_rels/{file}.rels"),
-        None => format!("_rels/{trimmed}.rels"),
+        Some((dir, file)) => weavon_ast::join_text!(dir, "/_rels/", file, ".rels"),
+        None => weavon_ast::join_text!("_rels/", trimmed, ".rels"),
     }
 }
 

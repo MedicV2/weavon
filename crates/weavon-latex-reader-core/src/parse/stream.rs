@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The state of the guard of one parser loop: the consumed count at the
 /// start of its last round.
@@ -27,7 +28,7 @@ impl<'a, 'c> Parser<'a, 'c> {
     pub fn tok_text_cow(&self, tok: &Tok) -> std::borrow::Cow<'a, str> {
         if tok.span.is_source() {
             let start = tok.span.byte_start();
-            std::borrow::Cow::Borrowed(&self.input[start..start + tok.span.len()])
+            std::borrow::Cow::Borrowed(self.input.at(start..start + tok.span.len()))
         } else {
             std::borrow::Cow::Owned(tok.text(self.input, &self.pool).to_owned())
         }
@@ -45,7 +46,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         }
         if tok.span.is_source() {
             let start = tok.span.byte_start();
-            let text = &self.input[start..start + tok.span.len()];
+            let text = self.input.at(start..start + tok.span.len());
             Some(std::borrow::Cow::Borrowed(
                 text.strip_prefix('\\').unwrap_or(text),
             ))
@@ -690,7 +691,7 @@ pub fn match_environments(tokens: &[Tok], input: &str, pool: &TextPool) -> HashS
         if !begins && !tok.is_word("end", input, pool) {
             continue;
         }
-        let Some(name) = name_in(tokens[index + 1..].iter().take(64), input, pool) else {
+        let Some(name) = name_in(tokens.at(index + 1..).iter().take(64), input, pool) else {
             continue;
         };
         let stack = open.entry(name).or_default();

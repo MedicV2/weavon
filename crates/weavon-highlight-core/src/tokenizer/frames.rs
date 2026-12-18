@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::Range;
 use std::rc::Rc;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::regex;
 use crate::syntax::{Context, Re};
@@ -139,7 +140,7 @@ impl<'s, 'l> FrameStack<'s, 'l> {
         if let Some(frame) = self.overflow.last() {
             Some(frame)
         } else if self.inline_len > 0 {
-            self.inline[self.inline_len - 1].as_ref()
+            self.inline.at(self.inline_len - 1).as_ref()
         } else {
             None
         }
@@ -181,7 +182,7 @@ impl<'s, 'l> FrameStack<'s, 'l> {
     #[inline(always)]
     pub(super) fn context_at(&self, idx: usize) -> Option<&'s Context> {
         if idx < self.inline_len {
-            self.inline[idx].as_ref().map(|f| f.context)
+            self.inline.at(idx).as_ref().map(|f| f.context)
         } else {
             self.overflow.get(idx - self.inline_len).map(|f| f.context)
         }

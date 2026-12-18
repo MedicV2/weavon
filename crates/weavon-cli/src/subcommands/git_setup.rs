@@ -29,7 +29,7 @@ fn resolved_textconv() -> String {
     if super::doctor::find_program("weavon", &path_var).is_some() {
         "weavon extract --format markdown --".to_owned()
     } else if let Ok(exe) = std::env::current_exe() {
-        format!("{} extract --format markdown --", super::setup::quote(&exe))
+        weavon::ast::join_text!(super::setup::quote(&exe), " extract --format markdown --")
     } else {
         "weavon extract --format markdown --".to_owned()
     }
@@ -43,7 +43,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     while let Some(arg) = args.next_arg() {
         match arg {
             Arg::Positional(path) => return Err(args.extra(&path)),
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "--dir" => dir = PathBuf::from(args.value(&name, value)?),
                 "--global" | "--pre-commit" | "--dry-run" => {
                     args.flag(&name, value)?;
@@ -52,7 +52,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         "--pre-commit" => hook = true,
                         _ => dry = true,
                     }
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
         }
@@ -212,9 +212,9 @@ fn diff_attr<'a>(line: &'a str, pattern: &str) -> Option<&'a str> {
     {
         return None;
     }
-    fields
-        .rev()
-        .find(|attr| attr.starts_with("diff=") || matches!(*attr, "diff" | "-diff" | "!diff"))
+    fields.rev().find(|attr| {
+        attr.starts_with("diff=") || weavon::ast::is_name!(*attr, "diff" | "-diff" | "!diff")
+    })
 }
 
 fn pre_commit(path: &Path, dry: bool) -> CliResult<()> {
@@ -285,10 +285,12 @@ fn install_hook(path: &Path, dry: bool) -> CliResult<()> {
         }
         updated.push_str("exec \"$(dirname -- \"$0\")/pre-commit.weavon-original\" \"$@\"\n");
         if dry {
-            report(&format!(
-                "Move {} to {}\n",
+            report(&weavon::ast::join_text!(
+                "Move ",
                 path.display(),
-                backup.display()
+                " to ",
+                backup.display(),
+                "\n"
             ))?;
         }
     }
@@ -323,7 +325,11 @@ fn replace(path: &Path, text: &str, permissions: Option<fs::Permissions>) -> Cli
     if let Some(dir) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(dir).map_err(|err| path_error(dir, &err))?;
     }
-    let tmp = path.with_extension(format!("weavon-{}.tmp", std::process::id()));
+    let tmp = path.with_extension(weavon::ast::join_text!(
+        "weavon-",
+        std::process::id(),
+        ".tmp"
+    ));
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)

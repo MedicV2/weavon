@@ -34,7 +34,7 @@ const SLASH: Mark = Mark {
 };
 
 fn lookup_space(name: &str) -> Option<Space> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "\n" | " " | ":" | ">" => MEDIUM,
         "!" | "negthinspace" => NEGATIVE,
         "," | "thinspace" => THIN,
@@ -152,7 +152,7 @@ pub(super) fn lookup_alphabet(name: &str) -> Option<&'static Alphabet> {
 }
 
 fn lookup_text_style(name: &str) -> Option<&'static Alphabet> {
-    let idx = match name {
+    let idx = weavon_ast::match_name! { name,
         "textbf" => 1,
         "textit" => 9,
         "textsf" => 10,
@@ -164,7 +164,7 @@ fn lookup_text_style(name: &str) -> Option<&'static Alphabet> {
 
 /// The size commands: the name without `l` or `r` at its end, and the size.
 pub(super) fn lookup_size(name: &str) -> Option<&'static str> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "Big" => "180%",
         "Bigg" => "300%",
         "big" => "120%",
@@ -179,7 +179,7 @@ pub(super) fn delimiter_command(
     name: &str,
     is_accepted: fn(&str) -> bool,
 ) -> Option<(Class, &'static str)> {
-    match name {
+    weavon_ast::match_name! { name,
         "{" => Some((Class::Open, "{")),
         "}" => Some((Class::Close, "}")),
         "|" => Some((Class::Close, "\u{2225}")),
@@ -270,7 +270,7 @@ impl Parser {
         } else if self.size(name).is_some() {
             Parser::sized_command
         } else {
-            match name {
+            weavon_ast::match_name! { name,
                 "{" | "}" | "|" | "$" | "%" | "#" | "&" | "_" | "^" => Parser::escaped_command,
                 "ensuremath" => Parser::ensuremath_command,
                 "frac" | "dfrac" | "tfrac" | "binom" => Parser::fraction_command,
@@ -279,17 +279,17 @@ impl Parser {
                 "left" => Parser::left_command,
                 "text" | "mbox" | "textrm" | "textbf" | "textit" | "textsf" | "texttt" => {
                     Parser::text_style_command
-                }
+                },
                 "operatorname" => Parser::operatorname_command,
                 "mathop" => Parser::mathop_command,
                 "lVert" => Parser::bars_command,
                 "end" => Parser::end_command,
                 "mathbin" | "mathrel" | "mathord" | "mathpunct" | "mathopen" | "mathclose" => {
                     Parser::class_name_command
-                }
+                },
                 "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" => {
                     Parser::style_command_argument
-                }
+                },
                 "color" => Parser::color_command,
                 "boxed" | "cancel" | "bcancel" | "xcancel" | "phantom" => Parser::enclose_command,
                 "stackrel" | "overset" | "underset" => Parser::stack_command,
@@ -336,7 +336,7 @@ impl Parser {
     }
 
     fn escaped_command(&mut self, name: &str) -> Parsed<Option<Exp>> {
-        Ok(Some(match name {
+        Ok(Some(weavon_ast::match_name! { name,
             "{" => sym(Class::Open, "{"),
             "}" => sym(Class::Close, "}"),
             "|" => sym(Class::Close, "\u{2225}"),
@@ -357,7 +357,7 @@ impl Parser {
             return Ok(());
         }
         self.fail_expect(
-            &format!("unexpected control sequence \\{name}"),
+            &weavon_ast::join_text!("unexpected control sequence \\", name),
             Expect::Follow {
                 letter: false,
                 next: Follow::Brace,
@@ -366,7 +366,7 @@ impl Parser {
     }
 
     fn fraction_command(&mut self, name: &str) -> Parsed<Option<Exp>> {
-        Ok(Some(match name {
+        Ok(Some(weavon_ast::match_name! { name,
             "dfrac" => Exp::Display(true, Box::new(self.fraction(true)?)),
             "tfrac" => Exp::Display(false, Box::new(self.fraction(true)?)),
             "binom" => Exp::Fenced {
@@ -409,7 +409,7 @@ impl Parser {
     }
 
     fn text_style_command(&mut self, name: &str) -> Parsed<Option<Exp>> {
-        let style = match name {
+        let style = weavon_ast::match_name! { name,
             "text" | "mbox" | "textrm" => None,
             _ => lookup_text_style(name),
         };
@@ -468,7 +468,7 @@ impl Parser {
     fn end_command(&mut self, _name: &str) -> Parsed<Option<Exp>> {
         self.skip_space()?;
         let found = match self.peek() {
-            Some(c) => format!("unexpected {}", quoted(c)),
+            Some(c) => weavon_ast::join_text!("unexpected ", quoted(c)),
             None => "unexpected eof".to_string(),
         };
         self.fail_expect(&found, Expect::Space)
@@ -490,7 +490,7 @@ impl Parser {
 
     fn enclose_command(&mut self, name: &str) -> Parsed<Option<Exp>> {
         let body = Box::new(self.argument()?);
-        Ok(Some(match name {
+        Ok(Some(weavon_ast::match_name! { name,
             "phantom" => Exp::Phantom(body),
             "boxed" => Exp::Enclose("box", body),
             "cancel" => Exp::Enclose("updiagonalstrike", body),
@@ -701,7 +701,7 @@ impl Parser {
     /// `\mathbin` and the other commands that set the class of their
     /// argument.
     fn class_command(&mut self, name: &str) -> Parsed<Exp> {
-        let class = match name {
+        let class = weavon_ast::match_name! { name,
             "mathbin" => Class::Bin,
             "mathrel" => Class::Rel,
             "mathpunct" => Class::Punct,
@@ -719,7 +719,7 @@ impl Parser {
         self.skip_space()?;
         if matches!(self.peek(), None | Some('}')) {
             return self.fail_expect(
-                &format!("unexpected control sequence \\{name}"),
+                &weavon_ast::join_text!("unexpected control sequence \\", name),
                 Expect::Modulo,
             );
         }

@@ -191,8 +191,10 @@ pub(super) fn embed_face(
         data.standalone_sfnt()
             .map(std::borrow::Cow::into_owned)
             .map_err(|error| {
-                pdf_err(format!(
-                    "The embedded PDF engine cannot extract a font face: {error}."
+                pdf_err(weavon_ast::join_text!(
+                    "The embedded PDF engine cannot extract a font face: ",
+                    error,
+                    "."
                 ))
             })
     };
@@ -294,7 +296,7 @@ pub(super) fn embed_face(
         Program::OpenType => file.flate_stream(program_id, " /Subtype /OpenType", &program)?,
         Program::TrueType => file.flate_stream(
             program_id,
-            &format!(" /Length1 {}", program.len()),
+            &weavon_ast::join_text!(" /Length1 ", program.len()),
             &program,
         )?,
     }
@@ -319,7 +321,7 @@ pub(super) fn embed_face(
         to_unicode,
         widths: w_array(&widths, upem),
         kind,
-        name: format!("{tag}+{base}"),
+        name: weavon_ast::join_text!(tag, "+", base),
         bbox,
         ascent: scale(i64::from(metrics.ascender)),
         descent: scale(i64::from(metrics.descender)),

@@ -1,3 +1,6 @@
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::EditExt as _;
+
 mod blocks;
 mod inlines;
 mod lists;
@@ -38,12 +41,12 @@ pub(crate) fn write(
             &options.variables,
             max_depth,
             &mut |blocks| {
-                (State::new(format, options, &mut shared.borrow_mut(), columns, budget)
+                (State::new(format, options, &mut shared.write_ref(), columns, budget)
                     .blocks(blocks))
                 .map_err(Into::into)
             },
             &mut |xs| {
-                (State::new(format, options, &mut shared.borrow_mut(), columns, budget).inlines(xs))
+                (State::new(format, options, &mut shared.write_ref(), columns, budget).inlines(xs))
                     .map_err(Into::into)
             },
         )?)
@@ -76,7 +79,7 @@ pub(crate) fn write(
             && state.notes.is_empty()
             && (textile_code_end || matches!(doc.blocks.last(), Some(Block::Plain(_))))
     {
-        body.truncate(body.trim_end_matches('\n').len());
+        body.truncate_at(body.trim_end_matches('\n').len());
     }
     let trailing_lines = match format {
         Format::T2t if matches!(doc.blocks.last(), Some(Block::Figure(b)) if !b.1.long.is_empty()) => {
@@ -151,7 +154,7 @@ pub(crate) fn write(
                 && weavon_core::shared::str_from(&text, offset).starts_with("\n\n\n")
                 && weavon_core::shared::str_from(&text, offset + 3).starts_with(['=', '-'])
             {
-                text.remove(offset);
+                text.remove_at(offset);
             }
         } else if body_is_empty && let Some(offset) = text.rfind("\n\n\n\n\n vim:tw=") {
             text.replace_range(offset..offset + 3, "");

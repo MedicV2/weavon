@@ -276,7 +276,7 @@ fn number(source: &str, mode: NumberFormat, budget: &mut usize) -> Result<String
         .ok()
         .and_then(|n| n.checked_sub(fraction.len() as i64))
         .ok_or_else(budget_error)?;
-    let digits = format!("{whole}{fraction}");
+    let digits = weavon_ast::join_text!(whole, fraction);
     let digits = digits.trim_start_matches('0');
     if digits.is_empty() {
         let integer = match mode {
@@ -303,7 +303,7 @@ fn number(source: &str, mode: NumberFormat, budget: &mut usize) -> Result<String
     if integer {
         let point = usize::try_from(point).map_err(|_| budget_error())?;
         charge(budget, point.saturating_add(sign.len()))?;
-        let mut result = format!("{sign}{significant}");
+        let mut result = weavon_ast::join_text!(sign, significant);
         result.extend(std::iter::repeat_n('0', point - count));
         return Ok(result);
     }

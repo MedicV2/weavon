@@ -6,6 +6,7 @@
 
 use crate::error::FontError;
 use crate::face::tag;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::parse::{Op, encode_dict_int, encode_dict_int5, encode_op, op};
 
@@ -57,7 +58,7 @@ fn index<'b>(items: impl ExactSizeIterator<Item = &'b [u8]> + Clone) -> Result<V
     let mut offset = 1usize;
     let put = |out: &mut Vec<u8>, v: usize| {
         let bytes = (v as u32).to_be_bytes();
-        out.extend_from_slice(&bytes[4 - usize::from(off_size)..]);
+        out.extend_from_slice(bytes.at(4 - usize::from(off_size)..));
     };
     put(&mut out, offset);
     for item in items.clone() {

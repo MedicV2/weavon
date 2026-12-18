@@ -1,4 +1,6 @@
 use std::cmp::Reverse;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::walk::{Visitor, Walkable};
@@ -86,14 +88,15 @@ impl Index {
             }
             if before != Some('\\') || weavon_core::shared::str_to(text, offset).ends_with("\\\\") {
                 for (kind, delimiter) in DELIMITERS.iter().enumerate() {
-                    let opener = match *delimiter {
+                    let opener = weavon_ast::match_name! { *delimiter,
                         "`\"" => "\"`",
                         "`'" => "'`",
                         ">>" => "<<",
                         _ => delimiter,
                     };
                     if tail.starts_with(opener)
-                        && let Some(end) = next[kind]
+                        && let Some(end) = next
+                            .copy_at(kind)
                             .iter()
                             .flatten()
                             .copied()
@@ -106,11 +109,11 @@ impl Index {
                     }
                     let has_boundary = !weavon_core::shared::str_from(tail, delimiter.len())
                         .starts_with(char::is_alphanumeric);
-                    if match *delimiter {
+                    if weavon_ast::match_name! { *delimiter,
                         "+" => before != Some('+') && has_boundary,
                         "*" | "_" | "#" | "`" => {
                             before.is_some_and(|ch| !ch.is_whitespace()) && has_boundary
-                        }
+                        },
                         _ => true,
                     } {
                         next[kind].rotate_right(1);
@@ -363,7 +366,7 @@ impl State<'_> {
             });
         let i = style.map_or(start, |close| close + 1);
         for (kind, delimiter) in DELIMITERS.iter().enumerate() {
-            let opener = match *delimiter {
+            let opener = weavon_ast::match_name! { *delimiter,
                 "`\"" => "\"`",
                 "`'" => "'`",
                 ">>" => "<<",
@@ -373,7 +376,9 @@ impl State<'_> {
                 continue;
             }
             let inner = i + opener.len();
-            let Some(close) = index.closing[kind]
+            let Some(close) = index
+                .closing
+                .at(kind)
                 .get(i)
                 .copied()
                 .filter(|close| *close > inner && *close + delimiter.len() <= end)
@@ -381,7 +386,7 @@ impl State<'_> {
                 continue;
             };
             let value = weavon_core::shared::str_range(text, inner, close);
-            if matches!(*delimiter, "*" | "_" | "#" | "`")
+            if weavon_ast::is_name!(*delimiter, "*" | "_" | "#" | "`")
                 && (style.is_none() && before.is_some_and(char::is_alphanumeric)
                     || value.starts_with(char::is_whitespace)
                     || value.ends_with(char::is_whitespace))
@@ -424,17 +429,17 @@ impl State<'_> {
             } else {
                 attributes.clone()
             };
-            let nodes = match *delimiter {
+            let nodes = weavon_ast::match_name! { *delimiter,
                 "+" | "++" => plain_text(value),
                 "+++" => html_inlines(self.html(value, depth)?),
                 "`" | "``" => {
                     let parsed = self.inline_range(text, index, inner, close, depth + 1, false)?;
                     monospace(parsed)
-                }
+                },
                 ">>" => {
                     let (id, label) = value.split_once(',').unwrap_or((value, ""));
                     vec![self.xref(id, label, depth + 1)?]
-                }
+                },
                 _ => {
                     let contents =
                         self.inline_range(text, index, inner, close, depth + 1, false)?;
@@ -455,7 +460,7 @@ impl State<'_> {
                 }
             };
             let mut nodes = if let Some(mut wrapper) = wrapper {
-                wrapper.attributes.insert(
+                wrapper.attributes.insert_at(
                     0,
                     (
                         weavon_core::shared::text_from("wrapper"),
@@ -502,8 +507,8 @@ impl State<'_> {
         order.extend(stack.into_iter().rev().map(|(_, index)| index));
         let mut ids = vec![String::new(); headings.len()];
         for i in order {
-            let (_, base, generated, separator) = &headings[i];
-            ids[i] = if *generated {
+            let (_, base, generated, separator) = headings.at(i);
+            *ids.at_mut(i) = if *generated {
                 self.unique_id(base, separator)
             } else {
                 base.clone()

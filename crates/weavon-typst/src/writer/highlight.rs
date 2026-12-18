@@ -1,4 +1,5 @@
 use weavon_ast::SortCold as _;
+use weavon_core::shared::IntoText as _;
 
 use weavon_highlight::{Color, Registry, Style, TokenType};
 
@@ -19,7 +20,7 @@ impl Renderer<'_> {
                         Style::from_json(std::str::from_utf8(&bytes).map_err(|e| {
                             Error::App(weavon_core::shared::text_owned(e.to_string()))
                         })?)
-                        .map_err(|e| Error::App(e.into()))?
+                        .map_err(|e| Error::App(e.into_text()))?
                     };
                 let registry = if self.options.syntax_definitions.is_empty() {
                     None
@@ -31,7 +32,7 @@ impl Renderer<'_> {
                         })?;
                         registry
                             .add_definition(&file.path, text)
-                            .map_err(|e| Error::App(e.into()))?;
+                            .map_err(|e| Error::App(e.into_text()))?;
                     }
                     Some(registry)
                 };

@@ -158,7 +158,7 @@ fn ordered_id(attr: ListAttributes) -> i64 {
 }
 
 fn definition(out: &mut Xml, id: i64, marker: Marker) {
-    let nsid = format!("A{id}");
+    let nsid = weavon_ast::join_text!("A", id);
     let _ = write!(
         out,
         "<w:abstractNum w:abstractNumId=\"{id}\"><w:nsid w:val=\"{nsid:0>8}\" /><w:multiLevelType w:val=\"multilevel\" />"
@@ -191,9 +191,9 @@ fn definition(out: &mut Xml, id: i64, marker: Marker) {
                 };
                 let number = level + 1;
                 let label = match attr.delim {
-                    ListNumberDelim::OneParen => format!("%{number})"),
-                    ListNumberDelim::TwoParens => format!("(%{number})"),
-                    _ => format!("%{number}."),
+                    ListNumberDelim::OneParen => weavon_ast::join_text!("%", number, ")"),
+                    ListNumberDelim::TwoParens => weavon_ast::join_text!("(%", number, ")"),
+                    _ => weavon_ast::join_text!("%", number, "."),
                 };
                 let _ = write!(
                     out,

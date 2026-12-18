@@ -1,6 +1,8 @@
 //! `weavon lsp`: the Language Server Protocol server.
 
 use weavon::Result;
+#[cfg(feature = "server")]
+use weavon::ast::slicing::{CopyExt as _, SliceExt as _};
 
 #[cfg(not(feature = "server"))]
 #[inline(never)]
@@ -19,12 +21,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let (mut preview, mut port, mut format) = (false, 0, super::preview::Format::default());
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "--stdio" => args.flag(&name, value)?,
                 "--preview" => {
                     args.flag(&name, value)?;
                     preview = true;
-                }
+                },
                 "--port" => port = args.number(&name, value)?,
                 "--format" => format = super::preview::Format::parse(&args.value(&name, value)?)?,
                 _ => return Err(args.unknown(&name)),
@@ -39,7 +41,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 input: None,
                 from: None,
                 format: format.0,
-                addr: format!("127.0.0.1:{port}"),
+                addr: weavon::ast::join_text!("127.0.0.1:", port),
             })
             .map_err(fail)?,
         ),
@@ -103,13 +105,13 @@ impl<R: std::io::Read> std::io::Read for CrlfNormalizingLspReader<R> {
             self.pos = 0;
             std::io::Write::write_all(
                 &mut self.pending,
-                format!("Content-Length: {}\r\n\r\n", body.len()).as_bytes(),
+                weavon::ast::join_text!("Content-Length: ", body.len(), "\r\n\r\n").as_bytes(),
             )?;
             self.pending.extend_from_slice(body);
         }
-        let available = &self.pending[self.pos..];
+        let available = self.pending.at(self.pos..);
         let count = available.len().min(buf.len());
-        buf[..count].copy_from_slice(&available[..count]);
+        buf.at_mut(..count).copy_all(&available[..count]);
         self.pos += count;
         Ok(count)
     }

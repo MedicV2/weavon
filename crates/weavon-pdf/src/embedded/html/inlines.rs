@@ -1,6 +1,7 @@
 //! Inlines from the parts of a sequence: text, `<a href>`, `<img>` and
 //! `<br>`. A style tag stays a raw inline for the layout.
 
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Inline, Target, Text};
 use weavon_core::NodePath;
 use weavon_core::shared::{IntoText, text_from};
@@ -60,7 +61,7 @@ impl Converter<'_> {
                     let start = out.inlines.len();
                     words(text, &mut out.inlines);
                     if out.trim && start == 0 && out.inlines.first().is_some_and(is_space) {
-                        out.inlines.remove(0);
+                        out.inlines.remove_at(0);
                     }
                     if out.inlines.len() > start {
                         sequence.mark(tok, true);

@@ -131,7 +131,7 @@ fn set(
     v: &Node,
     path: &mut dyn FnMut(String) -> String,
 ) -> std::result::Result<(), KeyError> {
-    match key {
+    weavon::ast::match_name! { key,
         // Null removes an earlier value, so the format is guessed again.
         "from" | "reader" => s.from = text_value(decoded),
         "to" | "writer" => s.to = text_value(decoded),
@@ -146,7 +146,7 @@ fn set(
         "template" => {
             // A template turns on standalone output (`Settings::is_standalone`).
             s.template = opt_path(decoded, path);
-        }
+        },
         "variables" => set_variables(s, v)?,
         "wrap" => s.wrap = wrap_option(&decoded),
         "ascii" => s.ascii = flag(&decoded),
@@ -159,7 +159,7 @@ fn set(
             if let Decoded::Ints(values) = decoded {
                 s.number_offset = values;
             }
-        }
+        },
         "top-level-division" => s.top_level_division = top_level_division(&decoded),
         "extract-media" => s.extract_media = opt_path(decoded, path),
         "resource-path" => s.add_resource_path(paths(decoded, path)),
@@ -169,10 +169,10 @@ fn set(
         "include-after-body" => s.include_after_body.extend(paths(decoded, path)),
         "syntax-highlighting" | "highlight-style" => {
             s.syntax_highlighting = text_value(decoded).unwrap_or_default();
-        }
+        },
         "syntax-definition" | "syntax-definitions" => {
             s.syntax_definitions.extend(paths(decoded, path));
-        }
+        },
         "dpi" => s.dpi = decoded_int(&decoded),
         "eol" => s.eol = eol(&decoded),
         "columns" => s.columns = decoded_int(&decoded),
@@ -183,13 +183,13 @@ fn set(
             if let Decoded::Texts(list) | Decoded::OptTexts(Some(list)) = decoded {
                 s.pdf_engine_opts = list;
             }
-        }
+        },
         "reference-doc" => s.reference_doc = opt_path(decoded, path),
         "self-contained" => {
             let on = flag(&decoded);
             s.embed_resources = on;
             s.self_contained = on;
-        }
+        },
         "embed-resources" => s.embed_resources = flag(&decoded),
         "link-images" => s.link_images = flag(&decoded),
         "request-headers" => set_request_headers(s, v)?,
@@ -199,15 +199,15 @@ fn set(
             if let Decoded::Texts(list) = decoded {
                 s.indented_code_classes = list;
             }
-        }
+        },
         "default-image-extension" => {
             s.default_image_extension = text_value(decoded).unwrap_or_default()
-        }
+        },
         "citeproc" => {
             if flag(&decoded) {
                 s.filters.push(Filter::Citeproc);
             }
-        }
+        },
         "shift-heading-level-by" => s.shift_heading_level_by = decoded_int(&decoded),
         "track-changes" => s.track_changes = track_changes(&decoded),
         "strip-comments" => s.strip_comments = flag(&decoded),
@@ -215,7 +215,7 @@ fn set(
         "reference-location" => s.reference_location = reference_location(&decoded),
         "figure-caption-position" | "table-caption-position" => {
             set_caption_position(s, key, &decoded)
-        }
+        },
         // Pandoc takes each value other than `setext` as `atx`.
         "markdown-headings" => s.setext_headings = text_value(decoded).as_deref() == Some("setext"),
         "list-tables" => s.list_tables = flag(&decoded),
@@ -223,13 +223,13 @@ fn set(
             if flag(&decoded) {
                 s.syntax_highlighting = "idiomatic".to_owned();
             }
-        }
+        },
         "incremental" => s.incremental = flag(&decoded),
         "slide-level" => {
             if let Decoded::OptInt(level) = decoded {
                 s.slide_level = level;
             }
-        }
+        },
         "section-divs" => s.section_divs = flag(&decoded),
         "html-q-tags" => s.html_q_tags = flag(&decoded),
         "email-obfuscation" => s.email_obfuscation = email_obfuscation(&decoded),
@@ -249,10 +249,10 @@ fn set(
         "csl" => s.csl = opt_path(decoded, path),
         "citation-abbreviations" => {
             s.citation_abbreviations = opt_path(decoded, path);
-        }
+        },
         "html-math-method" | "math-method" => {
             s.html_math_method = html_math_method(v, s.native.mode.is_native())?;
-        }
+        },
         "trace" => s.trace = flag(&decoded),
         "dump-args" => s.dump_args = flag(&decoded),
         "ignore-args" => s.ignore_args = flag(&decoded),
@@ -314,7 +314,7 @@ fn wrap_option(decoded: &Decoded) -> WrapOption {
 }
 
 fn top_level_division(decoded: &Decoded) -> TopLevelDivision {
-    match decoded_name(decoded).as_str() {
+    weavon::ast::match_name! { decoded_name(decoded).as_str(),
         "section" => TopLevelDivision::TopLevelSection,
         "chapter" => TopLevelDivision::TopLevelChapter,
         "part" => TopLevelDivision::TopLevelPart,

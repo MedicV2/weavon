@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColWidth, Row, Table};
 use weavon_layout as layout;
 use weavon_layout::{Doc, literal};
@@ -106,7 +107,7 @@ impl<'a, 'd> State<'a, 'd> {
                         let prefix = if *header {
                             "_. "
                         } else {
-                            match aligns[i] {
+                            match aligns.copy_at(i) {
                                 Alignment::AlignLeft => "<. ",
                                 Alignment::AlignCenter => "=. ",
                                 Alignment::AlignRight => ">. ",
@@ -142,7 +143,7 @@ impl<'a, 'd> State<'a, 'd> {
                         &(row
                             .iter()
                             .enumerate()
-                            .map(|(i, s)| pad(s, widths[i], aligns[i]))
+                            .map(|(i, s)| pad(s, widths.copy_at(i), aligns.copy_at(i)))
                             .collect::<Vec<_>>()
                             .join("|")),
                         "|",
@@ -161,7 +162,7 @@ impl<'a, 'd> State<'a, 'd> {
                             if i + 1 == columns {
                                 s.clone()
                             } else {
-                                pad(s, widths[i], Alignment::AlignLeft)
+                                pad(s, widths.copy_at(i), Alignment::AlignLeft)
                             }
                         })
                         .collect::<Vec<_>>()
@@ -323,7 +324,7 @@ impl<'a, 'd> State<'a, 'd> {
                 _ => "left",
             };
             let mut content = Doc::default();
-            if spans[column] == 0
+            if spans.copy_at(column) == 0
                 && let Some(cell) = cells.next()
             {
                 let width = usize::try_from(cell.col_span.max(1)).unwrap_or(usize::MAX);

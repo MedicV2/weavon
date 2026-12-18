@@ -2,6 +2,7 @@
 //! blocks, as the CommonMark reference implementations do. Inline content
 //! stays raw text here; `convert` parses it later.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 mod containers;
 mod leaves;
@@ -75,7 +76,7 @@ impl Content {
                 if n >= t.len() {
                     *self = Self::Empty;
                 } else {
-                    *t = text_from(&t[n..]);
+                    *t = text_from(t.at(n..));
                 }
             }
         }
@@ -621,7 +622,7 @@ impl<'c> Parser<'c> {
         }
         self.tip = index;
         let start = match self.kind(index) {
-            Kind::CodeBlock(ci) if !self.code_blocks[*ci].fenced => self.offset,
+            Kind::CodeBlock(ci) if !self.code_blocks.at(*ci).fenced => self.offset,
             Kind::HtmlBlock(_) => self.offset,
             _ => self.next_nonspace,
         };

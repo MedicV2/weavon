@@ -1,6 +1,7 @@
 //! A taller version of the folded page in assets/weavon-logo.svg.
 
 use super::reader::Pose;
+use weavon::ast::slicing::SliceExt as _;
 
 const QUADRANTS: [char; 16] = [
     ' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
@@ -158,7 +159,7 @@ impl Page {
                 mask |= 1 << bit;
             }
         }
-        QUADRANTS[mask]
+        QUADRANTS.copy_at(mask)
     }
 }
 

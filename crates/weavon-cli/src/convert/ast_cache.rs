@@ -272,10 +272,12 @@ pub(super) fn read_cached_document(
     let reader_changed_context = !context.media.is_empty()
         || context.office_shadow.is_some()
         || context.state.resource_path.len() != resource_path_len_before;
-    let has_warning_or_error = context.log()[log_len_before..]
+    let has_warning_or_error = context
+        .log()
+        .at(log_len_before..)
         .iter()
         .any(|message| message.level() <= Verbosity::Warning)
-        || context.diagnostics()[diag_len_before..].iter().any(|d| {
+        || context.diagnostics().at(diag_len_before..).iter().any(|d| {
             matches!(
                 d.severity,
                 weavon::Severity::Warning | weavon::Severity::Error

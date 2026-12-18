@@ -182,7 +182,7 @@ pub fn read_decimal(text: &str) -> Option<f64> {
         None => digits(mantissa),
     };
     let exponent_ok = exponent.is_empty() || {
-        let rest = &exponent[1..];
+        let rest = exponent.at(1..);
         digits(rest.strip_prefix(['+', '-']).unwrap_or(rest))
     };
     if !(mantissa_ok && exponent_ok) {

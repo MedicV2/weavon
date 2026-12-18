@@ -36,7 +36,7 @@ const CELL_MARGINS: [Length; 4] = [
 ];
 
 fn side(local: &str) -> Option<usize> {
-    Some(match local {
+    Some(weavon_ast::match_name! { local,
         "top" => TOP,
         "left" | "start" => START,
         "bottom" => BOTTOM,
@@ -249,7 +249,7 @@ pub(super) fn sides(ns: &DocxNs, el: ElemRef<'_>) -> Sides {
 /// Reads one border line. `nil`, `none` and a missing `w:val` draw no line.
 fn border(ns: &DocxNs, el: ElemRef<'_>) -> Option<Border> {
     let attr = |name| el.attr_w(ns.w_uri, name);
-    let style = match attr("val")? {
+    let style = weavon_ast::match_name! { attr("val")?,
         "nil" | "none" => return None,
         "double" => BorderStyle::Double,
         "dotted" => BorderStyle::Dotted,

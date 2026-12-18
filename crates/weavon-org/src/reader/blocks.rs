@@ -3,6 +3,7 @@ mod greater;
 mod sections;
 
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Attr, Block, Format, Inline, MetaValue};
@@ -109,7 +110,7 @@ fn latex_env(line: &str) -> Option<&str> {
 
 /// Returns `true` for a LaTeX math environment, which Org reads as inline text.
 pub(super) fn math_environment(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name.trim_end_matches('*'),
         "equation"
             | "align"
@@ -169,7 +170,7 @@ fn planning_entries(mut line: &str) -> Vec<(&str, &str)> {
         }) {
             break;
         }
-        entries.push((key, &rest[..=end]));
+        entries.push((key, rest.at(..=end)));
         line = weavon_core::shared::str_from(rest, end + 1);
     }
     entries.sort_cold_by_key(|(key, _)| *key);
@@ -202,7 +203,7 @@ impl SourceWalk<'_> {
             tightness.push_blocks(
                 base + self.step_start,
                 base + self.index,
-                &self.output[self.step_len..],
+                self.output.at(self.step_len..),
             );
         }
     }
@@ -391,7 +392,7 @@ impl Parser<'_> {
                     }
                 }
                 walk.output
-                    .extend(lines[start..walk.index].iter().map(|line| raw_org(line)));
+                    .extend(lines.at(start..walk.index).iter().map(|line| raw_org(line)));
                 continue;
             }
             if let Some((key, value)) = directive(line) {
@@ -486,7 +487,7 @@ impl Parser<'_> {
         walk.selected = walk
             .selection
             .as_ref()
-            .is_none_or(|entries| entries[walk.index]);
+            .is_none_or(|entries| entries.copy_at(walk.index));
         if !walk.selected {
             walk.index += 1;
             return Ok(());
@@ -501,7 +502,7 @@ impl Parser<'_> {
             .get(walk.index)
             .and_then(|line| drawer(line))
             .is_some_and(|name| name.eq_ignore_ascii_case("properties"))
-            && let Some(end) = boundaries.drawers[walk.index]
+            && let Some(end) = boundaries.drawers.copy_at(walk.index)
         {
             attr = heading_properties(lines.get(walk.index + 1..end).unwrap_or_default());
             walk.index = end + 1;
@@ -530,7 +531,7 @@ impl Parser<'_> {
             if let Some((key, value)) = directive(lines.get(walk.index).copied().unwrap_or(""))
                 && super::directives::document_directive(key)
             {
-                self.keyword(lines[walk.index], key, value, depth, walk.index + 1)?;
+                self.keyword(lines.copy_at(walk.index), key, value, depth, walk.index + 1)?;
             }
             walk.index = boundaries.opaque_end(walk.index).unwrap_or(walk.index) + 1;
         }
@@ -687,7 +688,7 @@ impl Parser<'_> {
         depth: usize,
     ) -> Result<bool> {
         if let Some(name) = drawer(line)
-            && let Some(end) = boundaries.drawers[walk.index]
+            && let Some(end) = boundaries.drawers.copy_at(walk.index)
         {
             let name = name.to_uppercase();
             let settings = self.setting("d", "(not \"LOGBOOK\")");
@@ -770,7 +771,7 @@ impl Parser<'_> {
             && latex_env(line).is_some_and(|env| !math_environment(env))
         {
             if self.setting("tex", "t") != "nil" {
-                let text = lines[walk.index..=end].join("\n");
+                let text = lines.at(walk.index..=end).join("\n");
                 let text = text.trim_start_matches([' ', '\t']);
                 walk.output.push(Block::raw_block(
                     Format::new("latex"),

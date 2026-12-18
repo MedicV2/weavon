@@ -254,7 +254,7 @@ impl HtmlMathMethod {
     /// Returns the default URL of the math method with the name `method`
     /// (`mathjax`, `katex` or `webtex`), or `None` for a method without a URL.
     pub fn default_url(method: &str) -> Option<&'static str> {
-        match method {
+        weavon_ast::match_name! { method,
             "mathjax" => Some(Self::DEFAULT_MATHJAX_URL),
             "katex" => Some(Self::DEFAULT_KATEX_URL),
             "webtex" => Some(Self::DEFAULT_WEBTEX_URL),

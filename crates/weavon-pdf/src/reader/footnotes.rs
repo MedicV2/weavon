@@ -52,7 +52,7 @@ pub(crate) fn normalize_marker(raw: &str) -> Option<String> {
     if inner.is_empty() {
         return None;
     }
-    if matches!(inner, "*" | "**" | "†" | "‡" | "§" | "¶" | "∗") {
+    if weavon_ast::is_name!(inner, "*" | "**" | "†" | "‡" | "§" | "¶" | "∗") {
         let normalized = if inner == "∗" { "*" } else { inner };
         return Some(normalized.to_owned());
     }

@@ -18,7 +18,7 @@ pub use tokens::{
 /// writes in the short empty form, and the tags whose text it does not escape.
 pub const PANDOC: RenderOptions = RenderOptions {
     minimize: |name| {
-        matches!(
+        weavon_ast::is_name!(
             name,
             "br" | "col" | "hr" | "img" | "link" | "meta" | "path" | "rect" | "use"
         )

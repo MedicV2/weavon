@@ -115,7 +115,7 @@ impl FormatOptions {
             line_id_prefix: if id.is_empty() {
                 String::new()
             } else {
-                format!("{id}-")
+                weavon_ast::join_text!(id, "-")
             },
         }
     }
@@ -201,10 +201,12 @@ pub struct HtmlInline {
 impl HtmlInline {
     /// Writes the element as HTML.
     pub fn render(&self) -> String {
-        format!(
-            "<code{}>{}</code>",
+        weavon_ast::join_text!(
+            "<code",
             render_attributes(&self.attributes),
-            self.content
+            ">",
+            self.content,
+            "</code>"
         )
     }
 }
@@ -365,7 +367,7 @@ fn code_attributes(opts: &FormatOptions, classes: &[String]) -> HtmlAttributes {
     if start_zero != 0 {
         attributes.push((
             "style".to_string(),
-            format!("counter-reset: source-line {start_zero};"),
+            weavon_ast::join_text!("counter-reset: source-line ", start_zero, ";"),
         ));
     }
     attributes
@@ -461,8 +463,11 @@ fn render_attributes_into(out: &mut String, attributes: &[(String, String)]) {
 /// # Ok::<(), &str>(())
 /// ```
 pub fn style_css(style: &Style) -> String {
-    let color_decl =
-        |name: &str, color: Option<Color>| color.map_or(String::new(), |c| format!("{name}: {c};"));
+    let color_decl = |name: &str, color: Option<Color>| {
+        color.map_or(String::new(), |c| {
+            weavon_ast::join_text!(name, ": ", c, ";")
+        })
+    };
     let mut lines: Vec<String> = [
         "html { -webkit-text-size-adjust: 100%; }",
         "pre > code.sourceCode { white-space: pre; position: relative; }",
@@ -496,10 +501,10 @@ pub fn style_css(style: &Style) -> String {
     .to_vec();
     let mut number_colors = String::new();
     if let Some(c) = style.line_number_background_color {
-        number_colors.push_str(&format!("    background-color: {c};\n"));
+        number_colors.push_str(&weavon_ast::join_text!("    background-color: ", c, ";\n"));
     }
     if let Some(c) = style.line_number_color {
-        number_colors.push_str(&format!("    color: {c};\n"));
+        number_colors.push_str(&weavon_ast::join_text!("    color: ", c, ";\n"));
     }
     lines.push(format!("{number_colors}  }}"));
     lines.push(format!(
@@ -539,14 +544,14 @@ fn token_css(token_type: TokenType, style: &TokenStyle) -> String {
     let selector = if class.is_empty() {
         "code span".to_string()
     } else {
-        format!("code span.{class}")
+        weavon_ast::join_text!("code span.", class)
     };
     let mut decls = String::new();
     if let Some(c) = style.color {
-        decls.push_str(&format!("color: {c}; "));
+        decls.push_str(&weavon_ast::join_text!("color: ", c, "; "));
     }
     if let Some(c) = style.background {
-        decls.push_str(&format!("background-color: {c}; "));
+        decls.push_str(&weavon_ast::join_text!("background-color: ", c, "; "));
     }
     if style.bold {
         decls.push_str("font-weight: bold; ");

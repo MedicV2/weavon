@@ -225,7 +225,7 @@ fn index_text(dir: &str, stats: &UpdateStats, failed: usize) -> String {
         stats.unchanged
     );
     if failed > 0 {
-        text.push_str(&format!("{failed} files gave no text.\n"));
+        text.push_str(&weavon::ast::join_text!(failed, " files gave no text.\n"));
     }
     text
 }
@@ -287,21 +287,21 @@ fn grep_options(arguments: &[String]) -> Result<GrepOptions> {
             Arg::Positional(words) if query.is_none() => query = Some(words),
             Arg::Positional(path) if options.dir.is_none() => options.dir = Some(path),
             Arg::Positional(path) => return Err(args.extra(&path)),
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "--kind" => options.kind = Some(block_kind(&args.value(&name, value)?)?),
                 "--limit" => options.limit = args.number(&name, value)?,
                 "--index" => {
                     args.flag(&name, value)?;
                     options.stored = true;
-                }
+                },
                 "--any" => {
                     args.flag(&name, value)?;
                     options.mode = QueryMode::Any;
-                }
+                },
                 "--json" => {
                     args.flag(&name, value)?;
                     options.json = true;
-                }
+                },
                 "-i" | "--ignore-case" => args.flag(&name, value)?,
                 _ => return Err(args.unknown(&name)),
             },
@@ -314,7 +314,7 @@ fn grep_options(arguments: &[String]) -> Result<GrepOptions> {
 }
 
 fn block_kind(name: &str) -> Result<BlockKind> {
-    match name {
+    weavon::ast::match_name! { name,
         "title" => Ok(BlockKind::Title),
         "heading" => Ok(BlockKind::Heading),
         "body" => Ok(BlockKind::Body),
@@ -475,8 +475,12 @@ pub(super) fn read(arguments: &[String]) -> Result<i32> {
         && read.text.is_empty()
         && !read.is_complete()
     {
-        note(&format!(
-            "weavon read: {max_tokens} tokens hold no part of {input}. Give a larger --max-tokens."
+        note(&weavon::ast::join_text!(
+            "weavon read: ",
+            max_tokens,
+            " tokens hold no part of ",
+            input,
+            ". Give a larger --max-tokens."
         ));
     }
     let report = if json {
@@ -499,10 +503,12 @@ fn select(path: &str, text: DocumentText, part: &Part) -> Result<DocumentText> {
         _ => locator == named,
     };
     let range = match (text.blocks.first(), text.blocks.last()) {
-        (Some(first), Some(last)) => format!(
-            "Its parts are {} to {}.",
+        (Some(first), Some(last)) => weavon::ast::join_text!(
+            "Its parts are ",
             first.locator.as_str(),
-            last.locator.as_str()
+            " to ",
+            last.locator.as_str(),
+            "."
         ),
         _ => "It has no text.".to_owned(),
     };

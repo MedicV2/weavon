@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::opc::{self, Relationship};
@@ -279,7 +281,8 @@ impl Reference {
     }
 
     fn layout(&self, layout: Layout) -> &LayoutPart {
-        &self.layouts[self.selected_layout.unwrap_or_else(|| layout.index())]
+        self.layouts
+            .at(self.selected_layout.unwrap_or_else(|| layout.index()))
     }
 
     pub(super) fn select_layout(&mut self, name: Option<&str>) {
@@ -532,7 +535,7 @@ impl Reference {
             self.next_part_number.len() - 1
         };
         loop {
-            let number = self.next_part_number[idx].1;
+            let number = self.next_part_number.at(idx).1;
             self.next_part_number[idx].1 += 1;
             let path = weavon_data::concat4(prefix, &weavon_data::usize_str(number), ".", ext);
             if !self.parts.contains_key(&path) {
@@ -696,13 +699,13 @@ pub(super) fn append_main_children(
             if el.name.ns.as_deref() == Some(P) && el.name.local != "sldMasterIdLst")
             })
             .unwrap_or(children.len());
-        children.insert(note_index, parse_child(notes)?);
+        children.insert_at(note_index, parse_child(notes)?);
     }
     let slide_index = children.iter().position(|node| matches!(node, XmlNode::Element(el)
         if el.name.ns.as_deref() == Some(P)
             && !matches!(el.name.local.as_str(), "sldMasterIdLst" | "notesMasterIdLst" | "handoutMasterIdLst")))
         .unwrap_or(children.len());
-    children.insert(slide_index, parse_child(slides)?);
+    children.insert_at(slide_index, parse_child(slides)?);
     let bytes = if reference.imported {
         canonical_xml(&reference.main)
     } else {

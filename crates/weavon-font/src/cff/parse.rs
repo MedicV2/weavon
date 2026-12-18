@@ -8,6 +8,7 @@
 
 use crate::error::FontError;
 use crate::reader::{slice, u8_at, u16_at, u32_at};
+use weavon_ast::slicing::SliceExt as _;
 
 /// The table that a structure belongs to, for error messages and for the
 /// differences between `CFF ` and `CFF2`.
@@ -212,7 +213,7 @@ pub(super) fn encode_real(out: &mut Vec<u8>, v: f64) {
         nibbles.push(0xF);
     }
     out.push(30);
-    out.extend(nibbles.chunks(2).map(|p| (p[0] << 4) | p[1]));
+    out.extend(nibbles.chunks(2).map(|p| (p[0] << 4) | p.copy_at(1)));
 }
 
 /// A DICT operator: one byte, or `0x0C00 | b` for the two-byte form `12 b`.

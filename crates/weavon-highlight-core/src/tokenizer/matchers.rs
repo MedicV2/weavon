@@ -308,7 +308,9 @@ impl<'s, 'l> Tokenizer<'s, 'l> {
             work.set(work.get() + text.len());
             Some(text)
         })
-        .map_err(|err| format!("Dynamic regular expression exceeds its budget: {err}"))?
+        .map_err(|err| {
+            weavon_ast::join_text!("Dynamic regular expression exceeds its budget: ", err)
+        })?
         .map(|re| {
             Rc::new(Dynamic {
                 groups: (self.hooks.capturing_groups)(&re),

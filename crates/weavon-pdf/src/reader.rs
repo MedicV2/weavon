@@ -44,6 +44,7 @@ mod tags;
 pub(crate) mod text;
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{Block, Meta, MetaValue, Pandoc};
 use weavon_core::{Context, Diagnostic, ReaderOptions, Result};
@@ -173,10 +174,7 @@ pub fn read_pdf_with_fallback(
             if tree.dropped_text > 0 {
                 diagnostics.push(Diagnostic::warning(
                     PAGE_TRUNCATED_DIAGNOSTIC_CODE,
-                    format!(
-                        "the structure tree has more alternate text than the reader work limit; the reader drops {} alternate text(s) or link target(s)",
-                        tree.dropped_text
-                    ),
+                    weavon_ast::join_text!("the structure tree has more alternate text than the reader work limit; the reader drops ", tree.dropped_text, " alternate text(s) or link target(s)"),
                 ));
             }
             let built = tags::build(&tree, &contents, cells_left);
@@ -186,7 +184,7 @@ pub fn read_pdf_with_fallback(
             diagnostics.push(
                 Diagnostic::warning(
                     STRUCTURE_TREE_DIAGNOSTIC_CODE,
-                    format!("the reader ignores the structure tree: {message}"),
+                    weavon_ast::join_text!("the reader ignores the structure tree: ", message),
                 )
                 .with_help("The reader uses the page layout to find the blocks."),
             );
@@ -304,9 +302,10 @@ fn document_truncated_warning(index: usize, pages_after: usize) -> Diagnostic {
 fn page_truncated_warning(index: usize) -> Diagnostic {
     Diagnostic::warning(
         PAGE_TRUNCATED_DIAGNOSTIC_CODE,
-        format!(
-            "page {}: the page has more content than the limit; the reader keeps the text before the limit",
-            index + 1
+        weavon_ast::join_text!(
+            "page ",
+            index + 1,
+            ": the page has more content than the limit; the reader keeps the text before the limit"
         ),
     )
 }
@@ -325,7 +324,9 @@ fn is_bare_page_number_text(trimmed: &str) -> bool {
         });
         if !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_digit()) {
             saw_digit = true;
-        } else if stripped.is_empty() || matches!(lower.as_str(), "page" | "p." | "pp." | "of") {
+        } else if stripped.is_empty()
+            || weavon_ast::is_name!(lower.as_str(), "page" | "p." | "pp." | "of")
+        {
             continue;
         } else {
             return false;
@@ -372,7 +373,7 @@ fn only_margin_page_numbers(runs: &[&content::TextRun], media_box: [f64; 4]) -> 
         let mut spaced = String::new();
         for (idx, run) in line.iter().enumerate() {
             if idx > 0 {
-                if text::separator(line[idx - 1], run) == text::Separator::Space {
+                if text::separator(line.copy_at(idx - 1), run) == text::Separator::Space {
                     assembled.push(' ');
                 }
                 spaced.push(' ');
@@ -419,10 +420,7 @@ fn scanned_page(index: usize, page: &document::Page, content: &PageContent) -> O
 fn scanned_warning(info: &PdfPageInfo) -> Diagnostic {
     Diagnostic::warning(
         SCANNED_PAGE_DIAGNOSTIC_CODE,
-        format!(
-            "ScannedPageNeedsOcr: page {} contains images with no extractable text; supply a PdfPageFallback hook for OCR",
-            info.page_number
-        ),
+        weavon_ast::join_text!("ScannedPageNeedsOcr: page ", info.page_number, " contains images with no extractable text; supply a PdfPageFallback hook for OCR"),
     )
     .with_help(
         "The page is possibly a scanned image. Run OCR on the file, or call read_pdf_with_fallback with a PdfPageFallback hook.",

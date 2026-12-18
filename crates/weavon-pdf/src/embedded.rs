@@ -279,8 +279,10 @@ pub fn write_embedded_pdf_from_writer_options_with_assembly(
             warn_help(
                 context,
                 "W_PDF_PAPERSIZE_INVALID",
-                format!(
-                    "The embedded PDF engine does not recognize the papersize '{size_text}' and falls back to Letter."
+                weavon_ast::join_text!(
+                    "The embedded PDF engine does not recognize the papersize '",
+                    size_text,
+                    "' and falls back to Letter."
                 ),
                 "Use letter, a4, a3, a5, legal, or two dimensions such as 210mm x 297mm.",
             );
@@ -662,8 +664,10 @@ fn import_attachments(
                 )));
             }
             if remaining_objects == 0 {
-                return Err(pdf_err(format!(
-                    "The assembled PDF exceeds the {MAX_ASSEMBLY_OBJECTS}-object import limit."
+                return Err(pdf_err(weavon_ast::join_text!(
+                    "The assembled PDF exceeds the ",
+                    MAX_ASSEMBLY_OBJECTS,
+                    "-object import limit."
                 )));
             }
             let imported = page_import::import_all_pages(
@@ -781,14 +785,15 @@ fn verify_profile(
                     .checks
                     .iter()
                     .filter(|c| !c.passed)
-                    .map(|c| format!("{}: {}", c.id, c.message))
+                    .map(|c| weavon_ast::join_text!(c.id, ": ", c.message))
                     .collect();
                 warn_help(
                     context,
                     "W_PDF_UA_NONCOMPLIANT",
-                    format!(
-                        "The document does not satisfy PDF/UA-1 checks ({}); omitting the PDF/UA-1 claim from XMP metadata.",
-                        reasons.join("; ")
+                    weavon_ast::join_text!(
+                        "The document does not satisfy PDF/UA-1 checks (",
+                        reasons.join("; "),
+                        "); omitting the PDF/UA-1 claim from XMP metadata."
                     ),
                     "Start headings at H1 without skipping levels, provide alt text for figures, and verify with --pdf-check=pdfua-1.",
                 );
@@ -807,7 +812,7 @@ fn verify_profile(
                 .checks
                 .iter()
                 .filter(|c| !c.passed)
-                .map(|c| format!("{}: {}", c.id, c.message))
+                .map(|c| weavon_ast::join_text!(c.id, ": ", c.message))
                 .collect();
             let detail = reasons.join("; ");
             if explicit_standards {

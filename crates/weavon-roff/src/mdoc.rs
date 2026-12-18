@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Attr, Block, Cell, ColSpec, Inline, ListAttributes, Meta, MetaValue, Pandoc, QuoteType, Row,
     Table, TableBody, Target,
@@ -144,7 +145,7 @@ fn code(class: &str, text: String) -> Inline {
 }
 
 fn opening(s: &str) -> Option<(&'static str, &'static str, &'static str)> {
-    Some(match s {
+    Some(weavon_ast::match_name! { s,
         "Ao" => ("Ac", "⟨", "⟩"),
         "Bo" => ("Bc", "[", "]"),
         "Bro" => ("Brc", "{", "}"),
@@ -165,7 +166,7 @@ fn callable(s: &str) -> bool {
 }
 
 fn delimiter(s: &str) -> bool {
-    matches!(s, "." | "," | ":" | ";" | "!" | "?" | ")" | "]")
+    weavon_ast::is_name!(s, "." | "," | ":" | ";" | "!" | "?" | ")" | "]")
 }
 
 fn is_macro(arg: &Arg<'_>) -> bool {
@@ -197,7 +198,7 @@ impl<'a, 'text> InlineTokens<'a, 'text> {
                 } else if let Some(&(start, close)) = opens.last()
                     && token.text == close
                 {
-                    closes[start] = index;
+                    *closes.at_mut(start) = index;
                     opens.pop();
                 }
             }
@@ -464,11 +465,11 @@ impl<'a> Parser<'a> {
                 *index += usize::from(close < end);
                 surround(left, value, right)
             } else {
-                match name {
+                weavon_ast::match_name! { name,
                     "Ns" => {
                         glue = true;
                         continue;
-                    }
+                    },
                     "Sm" => {
                         if let Some(arg) = tokens.get(*index) {
                             if self.spacing
@@ -482,11 +483,11 @@ impl<'a> Parser<'a> {
                             *index += 1;
                         }
                         continue;
-                    }
+                    },
                     "Ap" => {
                         joint = true;
                         vec![Inline::Str(weavon_core::shared::text_from("’"))]
-                    }
+                    },
                     "Op" | "Aq" | "Bq" | "Brq" | "Pq" | "Dq" | "Sq" | "Qq" | "Pf" => {
                         let start = *index;
                         let content = if name == "Pf" {
@@ -497,7 +498,7 @@ impl<'a> Parser<'a> {
                             start.max(line.content_ends[end])
                         };
                         let value = self.inline_range(line, index, content, level + 1)?;
-                        match name {
+                        weavon_ast::match_name! { name,
                             "Op" | "Bq" => surround("[", value, "]"),
                             "Pq" => surround("(", value, ")"),
                             "Aq" => surround("⟨", value, "⟩"),
@@ -507,13 +508,13 @@ impl<'a> Parser<'a> {
                             "Pf" => value,
                             _ => vec![Inline::Quoted(QuoteType::DoubleQuote, value)],
                         }
-                    }
+                    },
                     _ => self.arguments_for(name, tokens, index),
                 }
             };
             let split = matches!(value.first(), Some(Inline::LineBreak));
             attach(&mut out, value, self.spacing && !joint && !glue && !split);
-            glue = matches!(name, "Ap" | "Pf" | "(" | "[");
+            glue = weavon_ast::is_name!(name, "Ap" | "Pf" | "(" | "[");
         }
         Ok(out)
     }
@@ -659,7 +660,7 @@ impl<'a> Parser<'a> {
                 )]
             }
             "Ux" | "Ox" | "Fx" | "Nx" | "Dx" | "Bx" | "At" => {
-                let system = match name {
+                let system = weavon_ast::match_name! { name,
                     "Ux" => "UNIX",
                     "Ox" => "OpenBSD",
                     "Fx" => "FreeBSD",
@@ -711,7 +712,8 @@ impl<'a> Parser<'a> {
         if kind == "-column" {
             return self.columns(level);
         }
-        let definitions = matches!(kind, "-tag" | "-hang" | "-ohang" | "-inset" | "-diag");
+        let definitions =
+            weavon_ast::is_name!(kind, "-tag" | "-hang" | "-ohang" | "-inset" | "-diag");
         let mut terms = Vec::new();
         let mut items = Vec::new();
         while let Some(line) = self.lines.get(self.i) {
@@ -881,18 +883,21 @@ impl<'a> Parser<'a> {
             if mac == "Sh" {
                 break;
             }
-            if !mac.is_empty() && !callable(mac) && !matches!(mac, "Pp" | "Bk" | "Ek" | "br") {
+            if !mac.is_empty()
+                && !callable(mac)
+                && !weavon_ast::is_name!(mac, "Pp" | "Bk" | "Ek" | "br")
+            {
                 break;
             }
             self.i += 1;
-            if matches!(mac, "Nm" | "Ft" | "Fn" | "In" | "br") && !line.is_empty() {
+            if weavon_ast::is_name!(mac, "Nm" | "Ft" | "Fn" | "In" | "br") && !line.is_empty() {
                 lines.push(std::mem::take(&mut line));
             }
             if matches!(mac, "In" | "Pp") && !lines.is_empty() {
                 out.push(Block::LineBlock(std::mem::take(&mut lines)));
             }
-            match mac {
-                "Pp" | "Bk" | "Ek" | "br" => {}
+            weavon_ast::match_name! { mac,
+                "Pp" | "Bk" | "Ek" | "br" => {},
                 "" => attach(&mut line, printed(text), true),
                 _ => {
                     let tokens = self.macro_tokens(source, mac, text, level)?;

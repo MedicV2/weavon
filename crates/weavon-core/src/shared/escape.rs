@@ -1,5 +1,7 @@
 //! Escapes of text for HTML and for a part of a URL.
 
+use weavon_ast::slicing::SliceExt as _;
+
 /// The quotation marks that [`escape_html_into`] replaces with a character reference.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quotes {
@@ -25,12 +27,12 @@ pub fn escape_html_into(text: &str, quotes: Quotes, out: &mut String) {
     let mut plain = 0;
     for (i, ch) in text.char_indices() {
         if let Some(entity) = reference(ch) {
-            out.push_str(&text[plain..i]);
+            out.push_str(text.at(plain..i));
             out.push_str(entity);
             plain = i + ch.len_utf8();
         }
     }
-    out.push_str(&text[plain..]);
+    out.push_str(text.at(plain..));
 }
 
 /// Returns `text` with the replacements of [`escape_html_into`].

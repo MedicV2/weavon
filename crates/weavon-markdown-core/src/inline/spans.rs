@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'s> Inl<'_, 's> {
@@ -19,7 +20,7 @@ impl<'s> Inl<'_, 's> {
             let limit = (from + 1 + 256).min(hi);
             let mut k = from + 1;
             while k < limit {
-                match bytes[k] {
+                match bytes.copy_at(k) {
                     b'>' => return (k + 1).min(hi),
                     b'<' => return k.min(hi),
                     b'"' | b'\'' => break,
@@ -110,8 +111,8 @@ impl<'s> Inl<'_, 's> {
             while offsets.get(j + 1).is_some_and(|start| *start <= byte) {
                 j += 1;
             }
-            let here = (j, byte - offsets[j]);
-            let to_pos = |(line, at): (usize, usize)| self.s.lo + offsets[line] + at;
+            let here = (j, byte - offsets.copy_at(j));
+            let to_pos = |(line, at): (usize, usize)| self.s.lo + offsets.copy_at(line) + at;
             if let Some(end) = tokens.end(view, here, rules) {
                 k = to_pos(end);
                 continue;
@@ -123,7 +124,7 @@ impl<'s> Inl<'_, 's> {
                         k += 1;
                         continue;
                     };
-                    let end_byte = offsets[end.0] + end.1;
+                    let end_byte = offsets.copy_at(end.0) + end.1;
                     let tag = text.get(byte..end_byte).unwrap_or("");
                     let lower = tag.to_ascii_lowercase();
                     if names_tag(&lower, "</span") {
@@ -172,7 +173,7 @@ impl<'s> Inl<'_, 's> {
         let hi = self.s.hi;
         let mut k = 0;
         while k < hi {
-            while k < hi && !BRACKET_SCAN[usize::from(bytes[k])] {
+            while k < hi && !BRACKET_SCAN[usize::from(bytes.copy_at(k))] {
                 k += 1;
             }
             if k >= hi {
@@ -263,7 +264,7 @@ impl<'s> Inl<'_, 's> {
         let limit = (open + 1 + 96).min(self.s.hi);
         let mut k = open + 1;
         while k < limit {
-            match bytes[k] {
+            match bytes.copy_at(k) {
                 b']' => return Some(k),
                 b'\\' | b'`' | b'<' | b'$' | b'[' => return None,
                 _ => k += 1,
@@ -530,7 +531,7 @@ impl<'s> Inl<'_, 's> {
         let limit = self.p.max_depth.saturating_sub(self.depth) + 1;
         let mut wrappers = Vec::new();
         attr.classes.retain(|class| {
-            let wrap = match class.as_str() {
+            let wrap = weavon_ast::match_name! { class.as_str(),
                 "smallcaps" => Inline::SmallCaps as fn(Vec<Inline>) -> Inline,
                 "underline" | "ul" => Inline::Underline,
                 _ => return true,

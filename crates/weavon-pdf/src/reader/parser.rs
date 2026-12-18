@@ -210,7 +210,9 @@ pub(crate) fn parse_error(message: impl Into<String>) -> BoxError {
 #[cold]
 #[inline(never)]
 fn parse_error_str(message: &str) -> BoxError {
-    BoxError(Box::new(Error::Parse(format!("PDF: {message}").into())))
+    BoxError(Box::new(Error::Parse(
+        weavon_ast::join_text!("PDF: ", message).into(),
+    )))
 }
 
 /// One token of PDF syntax.
@@ -370,7 +372,7 @@ impl<'a> Lexer<'a> {
         if !real && let Ok(value) = text.parse::<i64>() {
             return Token::Int(value);
         }
-        let value = match text {
+        let value = weavon_ast::match_name! { text,
             "" | "+" | "-" | "." | "+." | "-." => 0.0,
             _ => text.parse::<f64>().unwrap_or(0.0),
         };
@@ -548,9 +550,10 @@ impl<'a> Parser<'a> {
             Token::Keyword(b"false") => Object::Bool(false),
             Token::Keyword(b"null") => Object::Null,
             Token::Keyword(word) => {
-                return Err(parse_error(format!(
-                    "unexpected keyword `{}`",
-                    String::from_utf8_lossy(&word[..word.len().min(32)])
+                return Err(parse_error(weavon_ast::join_text!(
+                    "unexpected keyword `",
+                    String::from_utf8_lossy(&word[..word.len().min(32)]),
+                    "`"
                 )));
             }
             Token::ArrayClose | Token::DictClose => {
@@ -561,9 +564,10 @@ impl<'a> Parser<'a> {
 
     fn check_depth(&self, depth: usize) -> Result<()> {
         if depth >= self.max_depth {
-            return Err(parse_error(format!(
-                "objects nest deeper than {} levels",
-                self.max_depth
+            return Err(parse_error(weavon_ast::join_text!(
+                "objects nest deeper than ",
+                self.max_depth,
+                " levels"
             )));
         }
         Ok(())

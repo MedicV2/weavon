@@ -1,5 +1,7 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Format as RawFormat, Inline};
+use weavon_core::shared::IntoText as _;
 
 use super::{
     State, block_html, collect_delimited, expand_tabs, joined, paragraph_end, split_textile_html,
@@ -37,7 +39,7 @@ impl State<'_> {
                 }
                 let text = joined(body, lines.get(start..i).unwrap_or_default());
                 let text = text.trim_end_matches('\n');
-                let block = match name {
+                let block = weavon_ast::match_name! { name,
                     "bc" | "pre" => Block::code_block(
                         Attr::default(),
                         weavon_core::shared::text_owned(expand_tabs(
@@ -47,7 +49,7 @@ impl State<'_> {
                     ),
                     "bq" => {
                         Block::BlockQuote(vec![Block::Para(self.inline.parse(text, depth + 1)?)])
-                    }
+                    },
                     _ => {
                         let para = Block::Para(self.inline.parse(text, depth)?);
                         if attr.is_empty() {
@@ -67,7 +69,8 @@ impl State<'_> {
                     let (text, end) = collect_delimited(lines, i, body, "</pre>");
                     out.push(Block::code_block(
                         Attr::default(),
-                        expand_tabs(text.trim_matches('\n'), self.inline.options.tab_stop).into(),
+                        expand_tabs(text.trim_matches('\n'), self.inline.options.tab_stop)
+                            .into_text(),
                     ));
                     i = end.unwrap_or(lines.len());
                 } else {
@@ -98,7 +101,7 @@ impl State<'_> {
             {
                 out.push(Block::raw_block(
                     RawFormat::new("html"),
-                    weavon_core::shared::text_from(&line[..=end]),
+                    weavon_core::shared::text_from(line.at(..=end)),
                 ));
                 if !weavon_core::shared::str_from(line, end + 1)
                     .trim()

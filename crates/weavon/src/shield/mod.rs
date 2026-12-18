@@ -575,7 +575,11 @@ fn full_locator(source: Option<&str>, part: &str) -> Option<String> {
     let Some(name) = source else {
         return Some(part.to_owned());
     };
-    let part = format!("x#{part}").parse::<Locator>().ok()?.part().clone();
+    let part = weavon_ast::join_text!("x#", part)
+        .parse::<Locator>()
+        .ok()?
+        .part()
+        .clone();
     Locator::new(name, part)
         .ok()
         .map(|locator| locator.to_string())

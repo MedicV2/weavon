@@ -353,7 +353,7 @@ pub(crate) fn relay_stage(stage: &str, message: Option<&str>) {
     let Kind::Convert { input, output } = &board.kind else {
         return;
     };
-    let label = match stage {
+    let label = weavon::ast::match_name! { stage,
         "read" => format!("Reading {input}"),
         "include" => format!("Including the files of {input}"),
         "filter" => format!(

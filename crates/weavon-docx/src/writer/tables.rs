@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::Result;
 use weavon_ast::{Alignment, Attr, Block, Caption, ColWidth, Inline, Row, Table, Target};
@@ -260,7 +261,7 @@ impl Renderer<'_> {
         while column < active.len() {
             let span = active[column];
             if span.rows > 0 {
-                for entry in &mut active[column..column + span.cols] {
+                for entry in active.at_mut(column..column + span.cols) {
                     entry.rows -= 1;
                 }
                 open_cell(out, span.cols, Some("continue"));
@@ -268,7 +269,7 @@ impl Renderer<'_> {
                 column += span.cols;
                 continue;
             }
-            let align = table.col_specs[column].align;
+            let align = table.col_specs.at(column).align;
             let mut cell_flow = Flow {
                 plain_is_compact: true,
                 alignment: alignment(align),
@@ -289,7 +290,7 @@ impl Renderer<'_> {
                     .count();
                 let rows = span_width(cell.row_span, rows_left, 1);
                 if rows > 1 {
-                    active[column..column + cols].fill(Span {
+                    active.at_mut(column..column + cols).fill(Span {
                         rows: rows - 1,
                         cols,
                     });
@@ -555,7 +556,7 @@ impl Renderer<'_> {
                 0
             };
             let mut pieces = vec![Piece::Text(": ")];
-            pieces.extend(inlines[skip..].iter().map(Piece::Inline));
+            pieces.extend(inlines.at(skip..).iter().map(Piece::Inline));
             self.pieces(out, &pieces, flow.run, depth + 1)?;
             remainder
         } else {
@@ -632,14 +633,14 @@ fn wrap_label(blocks: &[Block], names: &[String]) -> Option<Vec<Block>> {
     if names.is_empty() || seq < start {
         return None;
     }
-    let mut label = inlines[start..=seq].to_vec();
+    let mut label = inlines.at(start..=seq).to_vec();
     for name in names.iter().rev() {
         label = vec![Inline::span(
             Attr::new(name.as_str(), vec![], vec![]),
             label,
         )];
     }
-    label.extend_from_slice(&inlines[seq + 1..]);
+    label.extend_from_slice(inlines.at(seq + 1..));
     let mut out = Vec::with_capacity(blocks.len());
     out.push(match first {
         Block::Para(_) => Block::Para(label),

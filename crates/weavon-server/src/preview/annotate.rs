@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon::SpanTable;
 use weavon::ast::source::{LineIndex, NodePath, SourceSpan};
@@ -73,7 +74,7 @@ impl AnnotationQueues {
         let idx = self.next_id;
         self.next_id += 1;
         if attr_id.is_empty() {
-            format!("wv-block-{}", idx)
+            weavon_ast::join_text!("wv-block-", idx)
         } else {
             attr_id.to_owned()
         }
@@ -353,31 +354,31 @@ fn inject_source_attributes(html: &str, queues: &mut AnnotationQueues) -> String
     let mut skip_footnotes: usize = 0;
 
     while let Some(lt) = rest.find('<') {
-        out.push_str(&rest[..lt]);
-        rest = &rest[lt..];
+        out.push_str(rest.at(..lt));
+        rest = rest.at(lt..);
 
         // Copy HTML comments verbatim.
         if rest.starts_with("<!--") {
             let end = rest.find("-->").map_or(rest.len(), |pos| pos + 3);
-            out.push_str(&rest[..end]);
-            rest = &rest[end..];
+            out.push_str(rest.at(..end));
+            rest = rest.at(end..);
             continue;
         }
         let Some(gt) = find_tag_end(rest) else {
             out.push_str(rest);
             return out;
         };
-        let tag_slice = &rest[..=gt];
-        let inner = &rest[1..gt];
-        rest = &rest[gt + 1..];
+        let tag_slice = rest.at(..=gt);
+        let inner = rest.at(1..gt);
+        rest = rest.at(gt + 1..);
 
         let trimmed = inner.trim_start();
         if let Some(closing) = trimmed.strip_prefix('/') {
             let name_end = closing
                 .find(|c: char| c.is_ascii_whitespace() || c == '/')
                 .unwrap_or(closing.len());
-            let name = closing[..name_end].to_ascii_lowercase();
-            match name.as_str() {
+            let name = closing.at(..name_end).to_ascii_lowercase();
+            weavon_ast::match_name! { name.as_str(),
                 "pre" => skip_pre = skip_pre.saturating_sub(1),
                 "svg" => skip_svg = skip_svg.saturating_sub(1),
                 "script" => skip_script = skip_script.saturating_sub(1),
@@ -397,9 +398,9 @@ fn inject_source_attributes(html: &str, queues: &mut AnnotationQueues) -> String
         let name_end = trimmed
             .find(|c: char| c.is_ascii_whitespace() || c == '/')
             .unwrap_or(trimmed.len());
-        let raw_name = &trimmed[..name_end];
+        let raw_name = trimmed.at(..name_end);
         let name = raw_name.to_ascii_lowercase();
-        let attrs_part = &trimmed[name_end..];
+        let attrs_part = trimmed.at(name_end..);
         let self_closing = inner.trim_end().ends_with('/');
 
         if skip_script > 0 {
@@ -488,15 +489,22 @@ fn inject_source_attributes(html: &str, queues: &mut AnnotationQueues) -> String
 
         if let Some(ann) = annotation {
             let prefix_len = 1 + (trimmed.as_ptr() as usize - inner.as_ptr() as usize) + name_end;
-            out.push_str(&tag_slice[..prefix_len]);
-            out.push_str(&format!(
-                " data-source-line=\"{}\" data-source-line-end=\"{}\"",
-                ann.start_line, ann.end_line
+            out.push_str(tag_slice.at(..prefix_len));
+            out.push_str(&weavon_ast::join_text!(
+                " data-source-line=\"",
+                ann.start_line,
+                "\" data-source-line-end=\"",
+                ann.end_line,
+                "\""
             ));
             if is_heading {
-                out.push_str(&format!(" data-wv-line=\"{}\"", ann.start_line));
+                out.push_str(&weavon_ast::join_text!(
+                    " data-wv-line=\"",
+                    ann.start_line,
+                    "\""
+                ));
             }
-            out.push_str(&tag_slice[prefix_len..]);
+            out.push_str(tag_slice.at(prefix_len..));
         } else {
             out.push_str(tag_slice);
         }
@@ -524,8 +532,8 @@ pub(super) fn annotate_headings_fallback(
     let mut idx = 0usize;
     while let Some(at) = rest.find("<h") {
         let tag = rest.as_bytes().get(at + 2..at + 4);
-        out.push_str(&rest[..at + 2]);
-        rest = &rest[at + 2..];
+        out.push_str(rest.at(..at + 2));
+        rest = rest.at(at + 2..);
         if let Some(&[level @ b'1'..=b'6', b' ' | b'>']) = tag
             && let Some(line) = lines.next()
         {
@@ -534,9 +542,9 @@ pub(super) fn annotate_headings_fallback(
                 " data-source-line=\"{}\" data-source-line-end=\"{}\" data-wv-line=\"{}\"",
                 line, line, line
             ));
-            rest = &rest[1..];
+            rest = rest.at(1..);
             entries.push(SourceMapEntry {
-                id: format!("wv-block-{}", idx),
+                id: weavon_ast::join_text!("wv-block-", idx),
                 kind: "heading",
                 tag: heading_tag(i64::from(level - b'0')),
                 start_line: line,

@@ -1,5 +1,7 @@
 //! VP8 lossy WebP decoder (RFC 6386 intra keyframe).
 
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Context;
 
 use super::super::image::{Failure, skip, skip_str};
@@ -80,8 +82,8 @@ impl<'a> BoolDec<'a> {
     fn read_tree(&mut self, tree: &[i8], probs: &[u8]) -> i8 {
         let mut i = 0i8;
         loop {
-            let bit = self.read_bool(probs[(i >> 1) as usize]);
-            i = tree[usize::from((i as u8) + bit)];
+            let bit = self.read_bool(probs.copy_at((i >> 1) as usize));
+            i = tree.copy_at(usize::from((i as u8) + bit));
             if i <= 0 {
                 return -i;
             }
@@ -150,9 +152,9 @@ pub(super) fn decode_vp8_lossy(
     for i in 0..num_parts {
         let len = if i + 1 < num_parts {
             let off = part0_end + i * 3;
-            usize::from(bytes[off])
-                | (usize::from(bytes[off + 1]) << 8)
-                | (usize::from(bytes[off + 2]) << 16)
+            usize::from(bytes.copy_at(off))
+                | (usize::from(bytes.copy_at(off + 1)) << 8)
+                | (usize::from(bytes.copy_at(off + 2)) << 16)
         } else {
             bytes.len().saturating_sub(part_start)
         };
@@ -179,7 +181,7 @@ pub(super) fn decode_vp8_lossy(
             context.check_deadline()?;
         }
         let mut left = Vp8Left::default();
-        let part = &mut parts[mby % num_parts];
+        let part = parts.at_mut(mby % num_parts);
 
         for mbx in 0..mb_w {
             let mb = frame.read_macroblock(&mut hdr, &header, &mut left, mbx);
@@ -195,13 +197,17 @@ pub(super) fn decode_vp8_lossy(
             context.check_deadline()?;
         }
         for x in 0..w {
-            let yv = frame.y_plane[y * y_stride + x];
+            let yv = frame.y_plane.copy_at(y * y_stride + x);
             let uv_idx = (y / 2) * uv_stride + (x / 2);
-            let (r, g, b) = ycbcr_to_rgb(yv, frame.u_plane[uv_idx], frame.v_plane[uv_idx]);
+            let (r, g, b) = ycbcr_to_rgb(
+                yv,
+                frame.u_plane.copy_at(uv_idx),
+                frame.v_plane.copy_at(uv_idx),
+            );
             let o = (y * w + x) * 3;
-            rgb[o] = r;
-            rgb[o + 1] = g;
-            rgb[o + 2] = b;
+            *rgb.at_mut(o) = r;
+            *rgb.at_mut(o + 1) = g;
+            *rgb.at_mut(o + 2) = b;
         }
     }
     Ok((width, height, rgb))
@@ -415,11 +421,11 @@ impl Vp8Frame {
         if y_mode == 4 {
             for r in 0..4 {
                 for c in 0..4 {
-                    let a = usize::from(self.above_bmode[mbx * 4 + c]);
+                    let a = usize::from(self.above_bmode.copy_at(mbx * 4 + c));
                     let l = usize::from(left.bmode[r]);
                     let m = hdr.read_tree(&VP8_BMODE_TREE, &tables.kf_bmode_probs[a][l]) as u8;
                     bmodes[r * 4 + c] = m;
-                    self.above_bmode[mbx * 4 + c] = m;
+                    *self.above_bmode.at_mut(mbx * 4 + c) = m;
                     left.bmode[r] = m;
                 }
             }
@@ -431,7 +437,7 @@ impl Vp8Frame {
                 _ => 0, // DC_PRED -> B_DC_PRED
             };
             for c in 0..4 {
-                self.above_bmode[mbx * 4 + c] = bm;
+                *self.above_bmode.at_mut(mbx * 4 + c) = bm;
                 left.bmode[c] = bm;
             }
         }
@@ -463,14 +469,14 @@ impl Vp8Frame {
         let mut y2 = [0i16; 16];
         if mb.y_mode != 4 {
             if !mb.skip_coeffs {
-                let ctx = usize::from(self.above_y2_nz[mbx] + left.y2_nz);
+                let ctx = usize::from(self.above_y2_nz.copy_at(mbx) + left.y2_nz);
                 let nz =
                     vp8_decode_block(part, &mut y2, 1, 0, ctx, coeff_probs, mb.q_y2dc, mb.q_y2ac);
-                self.above_y2_nz[mbx] = nz;
+                *self.above_y2_nz.at_mut(mbx) = nz;
                 left.y2_nz = nz;
                 vp8_iwht4x4(&mut y2);
             } else {
-                self.above_y2_nz[mbx] = 0;
+                *self.above_y2_nz.at_mut(mbx) = 0;
                 left.y2_nz = 0;
             }
         }
@@ -504,7 +510,7 @@ impl Vp8Frame {
                 if !mb.skip_coeffs {
                     let btype = if mb.y_mode == 4 { 3 } else { 0 };
                     let first = if mb.y_mode == 4 { 0 } else { 1 };
-                    let ctx = usize::from(self.above_y_nz[mbx * 4 + c] + left.y_nz[r]);
+                    let ctx = usize::from(self.above_y_nz.copy_at(mbx * 4 + c) + left.y_nz[r]);
                     let nz = vp8_decode_block(
                         part,
                         &mut blk,
@@ -515,7 +521,7 @@ impl Vp8Frame {
                         mb.q_ydc,
                         mb.q_yac,
                     );
-                    self.above_y_nz[mbx * 4 + c] = nz;
+                    *self.above_y_nz.at_mut(mbx * 4 + c) = nz;
                     left.y_nz[r] = nz;
                     if nz != 0 || blk[0] != 0 {
                         vp8_idct4x4_add(
@@ -527,7 +533,7 @@ impl Vp8Frame {
                         );
                     }
                 } else {
-                    self.above_y_nz[mbx * 4 + c] = 0;
+                    *self.above_y_nz.at_mut(mbx * 4 + c) = 0;
                     left.y_nz[r] = 0;
                     if blk[0] != 0 {
                         vp8_idct4x4_add(
@@ -564,7 +570,7 @@ impl Vp8Frame {
                 for c in 0..2 {
                     let mut blk = [0i16; 16];
                     if !mb.skip_coeffs {
-                        let ctx = usize::from(above_nz[mbx * 2 + c] + *lnz);
+                        let ctx = usize::from(above_nz.copy_at(mbx * 2 + c) + *lnz);
                         let nz = vp8_decode_block(
                             part,
                             &mut blk,
@@ -575,7 +581,7 @@ impl Vp8Frame {
                             mb.q_uvdc,
                             mb.q_uvac,
                         );
-                        above_nz[mbx * 2 + c] = nz;
+                        *above_nz.at_mut(mbx * 2 + c) = nz;
                         *lnz = nz;
                         if nz != 0 {
                             vp8_idct4x4_add(
@@ -587,7 +593,7 @@ impl Vp8Frame {
                             );
                         }
                     } else {
-                        above_nz[mbx * 2 + c] = 0;
+                        *above_nz.at_mut(mbx * 2 + c) = 0;
                         *lnz = 0;
                     }
                 }
@@ -629,8 +635,8 @@ fn vp8_decode_block(
         }
         let mut node = 2i8;
         let tok = loop {
-            let bit = part.read_bool(p[(node >> 1) as usize]);
-            node = VP8_COEFF_TREE[usize::from((node as u8) + bit)];
+            let bit = part.read_bool(p.copy_at((node >> 1) as usize));
+            node = VP8_COEFF_TREE.copy_at(usize::from((node as u8) + bit));
             if node <= 0 {
                 break -node;
             }
@@ -647,7 +653,7 @@ fn vp8_decode_block(
         } else {
             let cat = (tok - 5) as usize;
             let mut extra = 0i16;
-            for &cp in CAT_PROBS[cat] {
+            for &cp in CAT_PROBS.copy_at(cat) {
                 extra = (extra << 1) | i16::from(part.read_bool(cp));
             }
             CAT_BASE[cat] + extra
@@ -727,7 +733,7 @@ fn vp8_idct4x4_add(input: &[i16; 16], dst: &mut [u8], stride: usize, x0: usize, 
         ];
         let row = (y0 + r) * stride + x0;
         for (c, &v) in vals.iter().enumerate() {
-            dst[row + c] = (i64::from(dst[row + c]) + v).clamp(0, 255) as u8;
+            dst[row + c] = (i64::from(dst.copy_at(row + c)) + v).clamp(0, 255) as u8;
         }
     }
 }
@@ -739,13 +745,13 @@ fn vp8_predict_block(plane: &mut [u8], stride: usize, x0: usize, y0: usize, size
             let mut sh = 0u32;
             if y0 > 0 {
                 for x in 0..size {
-                    sum += u32::from(plane[(y0 - 1) * stride + x0 + x]);
+                    sum += u32::from(plane.copy_at((y0 - 1) * stride + x0 + x));
                 }
                 sh += if size == 16 { 4 } else { 3 };
             }
             if x0 > 0 {
                 for y in 0..size {
-                    sum += u32::from(plane[(y0 + y) * stride + x0 - 1]);
+                    sum += u32::from(plane.copy_at((y0 + y) * stride + x0 - 1));
                 }
                 if y0 > 0 {
                     sh += 1;
@@ -765,8 +771,8 @@ fn vp8_predict_block(plane: &mut [u8], stride: usize, x0: usize, y0: usize, size
         1 => {
             for y in 0..size {
                 for x in 0..size {
-                    plane[(y0 + y) * stride + x0 + x] = if y0 > 0 {
-                        plane[(y0 - 1) * stride + x0 + x]
+                    *plane.at_mut((y0 + y) * stride + x0 + x) = if y0 > 0 {
+                        plane.copy_at((y0 - 1) * stride + x0 + x)
                     } else {
                         127
                     };
@@ -776,7 +782,7 @@ fn vp8_predict_block(plane: &mut [u8], stride: usize, x0: usize, y0: usize, size
         2 => {
             for y in 0..size {
                 let left = if x0 > 0 {
-                    plane[(y0 + y) * stride + x0 - 1]
+                    plane.copy_at((y0 + y) * stride + x0 - 1)
                 } else {
                     129
                 };
@@ -785,7 +791,7 @@ fn vp8_predict_block(plane: &mut [u8], stride: usize, x0: usize, y0: usize, size
         }
         _ => {
             let tl = if x0 > 0 && y0 > 0 {
-                i32::from(plane[(y0 - 1) * stride + x0 - 1])
+                i32::from(plane.copy_at((y0 - 1) * stride + x0 - 1))
             } else if y0 > 0 {
                 129
             } else {
@@ -793,17 +799,17 @@ fn vp8_predict_block(plane: &mut [u8], stride: usize, x0: usize, y0: usize, size
             };
             for y in 0..size {
                 let l = if x0 > 0 {
-                    i32::from(plane[(y0 + y) * stride + x0 - 1])
+                    i32::from(plane.copy_at((y0 + y) * stride + x0 - 1))
                 } else {
                     129
                 };
                 for x in 0..size {
                     let t = if y0 > 0 {
-                        i32::from(plane[(y0 - 1) * stride + x0 + x])
+                        i32::from(plane.copy_at((y0 - 1) * stride + x0 + x))
                     } else {
                         127
                     };
-                    plane[(y0 + y) * stride + x0 + x] = (l + t - tl).clamp(0, 255) as u8;
+                    *plane.at_mut((y0 + y) * stride + x0 + x) = (l + t - tl).clamp(0, 255) as u8;
                 }
             }
         }
@@ -830,12 +836,12 @@ fn vp8_predict_4x4(
     let mut a = [127u8; 8];
     if !top_edge {
         for (i, slot) in a.iter_mut().enumerate().take(4) {
-            *slot = plane[(y0 - 1) * stride + x0 + i];
+            *slot = plane.copy_at((y0 - 1) * stride + x0 + i);
         }
         let a3 = a[3];
         for (i, slot) in a.iter_mut().enumerate().skip(4) {
             *slot = if x0 + i < stride {
-                plane[(y0 - 1) * stride + x0 + i]
+                plane.copy_at((y0 - 1) * stride + x0 + i)
             } else {
                 a3
             };
@@ -844,11 +850,11 @@ fn vp8_predict_4x4(
     let mut l = [129u8; 4];
     if !left_edge {
         for (i, slot) in l.iter_mut().enumerate() {
-            *slot = plane[(y0 + i) * stride + x0 - 1];
+            *slot = plane.copy_at((y0 + i) * stride + x0 - 1);
         }
     }
     let p = if !left_edge && !top_edge {
-        plane[(y0 - 1) * stride + x0 - 1]
+        plane.copy_at((y0 - 1) * stride + x0 - 1)
     } else if !top_edge {
         129
     } else {
@@ -912,7 +918,7 @@ fn vp8_predict_4x4(
             for (r, row) in blk.iter_mut().enumerate() {
                 for (c, cell) in row.iter_mut().enumerate() {
                     let k = 3 + c - r;
-                    *cell = avg3_u8(e[k], e[k + 1], e[k + 2]);
+                    *cell = avg3_u8(e.copy_at(k), e[k + 1], e.copy_at(k + 2));
                 }
             }
         }
@@ -989,6 +995,6 @@ fn vp8_predict_4x4(
     }
     for (r, blk_row) in blk.iter().enumerate() {
         let row = (y0 + r) * stride + x0;
-        plane[row..row + 4].copy_from_slice(blk_row);
+        plane.at_mut(row..row + 4).copy_all(blk_row);
     }
 }

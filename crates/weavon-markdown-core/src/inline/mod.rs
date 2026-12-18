@@ -1,5 +1,7 @@
 //! The inline phase: Pandoc's inline grammar for Markdown.
 
+use weavon_core::shared::IntoText as _;
+
 mod delimiters;
 mod find;
 mod links;
@@ -18,6 +20,7 @@ pub use text::{
     is_one_comment, merge, normalize, raw_content, unescape_cow,
 };
 use text::{SPECIAL_BYTE, drain_merged, join_in_place};
+use weavon_ast::slicing::SliceExt as _;
 
 pub use lookup::{Index, Tables, TablesCell, build_plain_table, build_seq_table};
 use lookup::{MAX_RETAINED_CODE_RUN_LENGTHS, SEQ_FAST_STOP, find_slot};
@@ -311,7 +314,7 @@ impl<'s> Inl<'_, 's> {
 
     #[inline]
     pub fn text(&self, from: usize, to: usize) -> Text {
-        Text::new(self.slice(from, to))
+        weavon_core::shared::text_from(self.slice(from, to))
     }
 
     /// Runs `f` on the whole buffer, so that a table holds for each window.
@@ -361,16 +364,16 @@ impl<'s> Inl<'_, 's> {
         const OLD_DASHES: u8 = 1 << 1;
         const CITATIONS: u8 = 1 << 2;
         const MARK: u8 = 1 << 3;
-        match bytes[k] {
-            b'.' => k + 2 >= hi || bytes[k + 1] != b'.' || bytes[k + 2] != b'.',
+        match bytes.copy_at(k) {
+            b'.' => k + 2 >= hi || bytes.copy_at(k + 1) != b'.' || bytes.copy_at(k + 2) != b'.',
             b'-' => {
-                let next = if k + 1 < hi { bytes[k + 1] } else { 0 };
+                let next = if k + 1 < hi { bytes.copy_at(k + 1) } else { 0 };
                 ((flags & CITATIONS) == 0 || next != b'@')
                     && ((flags & SMART) == 0
                         || (next != b'-' && ((flags & OLD_DASHES) == 0 || !next.is_ascii_digit())))
             }
-            b'!' => k + 1 >= hi || bytes[k + 1] != b'[',
-            b'=' => (flags & MARK) == 0 || k + 1 >= hi || bytes[k + 1] != b'=',
+            b'!' => k + 1 >= hi || bytes.copy_at(k + 1) != b'[',
+            b'=' => (flags & MARK) == 0 || k + 1 >= hi || bytes.copy_at(k + 1) != b'=',
             _ => false,
         }
     }
@@ -396,14 +399,14 @@ impl<'s> Inl<'_, 's> {
             let hi = self.s.hi;
             if allow_fast {
                 let seq_table = &self.p.seq_table;
-                let b = bytes[self.i];
+                let b = bytes.copy_at(self.i);
                 let cls = seq_table[usize::from(b)];
                 if cls == 0 || (cls == 1 && Self::is_plain_lookahead(bytes, self.i, hi, look_flags))
                 {
                     let start = self.i;
                     let mut k = start + 1;
                     loop {
-                        while k < hi && seq_table[usize::from(bytes[k])] == 0 {
+                        while k < hi && seq_table[usize::from(bytes.copy_at(k))] == 0 {
                             k += 1;
                         }
                         if k < hi
@@ -423,11 +426,11 @@ impl<'s> Inl<'_, 's> {
                     {
                         prev.push_str(slice);
                     } else {
-                        out.push(Inline::Str(Text::new(slice)));
+                        out.push(Inline::Str(weavon_core::shared::text_from(slice)));
                         prev_kind = 1;
                     }
                     if smart {
-                        let last_b = bytes[k - 1];
+                        let last_b = bytes.copy_at(k - 1);
                         if only_dot {
                             if last_b == b'.' && k < hi && matches!(bytes[k], b' ' | b'\t') {
                                 maybe_abbrev = true;
@@ -437,7 +440,7 @@ impl<'s> Inl<'_, 's> {
                         }
                     }
                     if k + 1 < hi {
-                        let sep = bytes[k];
+                        let sep = bytes.copy_at(k);
                         if sep == b' ' && !matches!(bytes[k + 1], b' ' | b'\t' | b'\n') {
                             self.i = k + 1;
                             crate::step(1);
@@ -714,22 +717,23 @@ impl<'s> Inl<'_, 's> {
             && self.p.can_read()
         {
             let bytes = self.s.bytes();
-            let b = bytes[self.i];
+            let b = bytes.copy_at(self.i);
             if !SEQ_FAST_STOP[usize::from(b)] {
                 let start = self.i;
                 let mut k = start + 1;
                 if self.ext(Extension::XCriticmarkup) {
-                    while k < hi && !SPECIAL_BYTE[usize::from(bytes[k])] && bytes[k] != b'{' {
+                    while k < hi && !SPECIAL_BYTE[usize::from(bytes.copy_at(k))] && bytes[k] != b'{'
+                    {
                         k += 1;
                     }
                 } else {
-                    while k < hi && !SPECIAL_BYTE[usize::from(bytes[k])] {
+                    while k < hi && !SPECIAL_BYTE[usize::from(bytes.copy_at(k))] {
                         k += 1;
                     }
                 }
                 self.i = k;
                 crate::step(1 + (k - start));
-                self.buf.push(Inline::Str(Text::new(
+                self.buf.push(Inline::Str(weavon_core::shared::text_from(
                     self.s.all.get(start..k).unwrap_or(""),
                 )));
                 return;
@@ -779,12 +783,12 @@ impl<'s> Inl<'_, 's> {
             }
             '"' if self.ext(Extension::Smart) && self.after_word() => {
                 self.i += 1;
-                return out.push(Inline::Str("\u{201d}".into()));
+                return out.push(Inline::Str("\u{201d}".into_text()));
             }
             '"' if self.ext(Extension::Smart) => {
                 if !(self.p.cold.inline_double_quoted)(self, out) {
                     self.i += 1;
-                    out.push(Inline::Str("\u{201d}".into()));
+                    out.push(Inline::Str("\u{201d}".into_text()));
                 }
                 return;
             }
@@ -800,7 +804,7 @@ impl<'s> Inl<'_, 's> {
             '-' if self.ext(Extension::Smart) => (self.p.cold.inline_dash)(self, out),
             '.' if self.ext(Extension::Smart) && self.starts_with("...") => {
                 self.i += 3;
-                out.push(Inline::Str("\u{2026}".into()));
+                out.push(Inline::Str("\u{2026}".into_text()));
                 true
             }
             '=' if self.ext(Extension::Mark) && self.starts_with("==") => {

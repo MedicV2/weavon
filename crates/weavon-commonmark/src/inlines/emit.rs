@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CellExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'e> Parser<'a, 'e> {
@@ -157,7 +158,7 @@ impl<'a, 'e> Parser<'a, 'e> {
         if let (Some(sink), Kind::Inline(inline, _)) = (self.env.spans, &kind)
             && !matches!(inline, Inline::Str(_) | Inline::Space | Inline::SoftBreak)
         {
-            sink.borrow_mut().push((
+            sink.write_ref().push((
                 weavon_core::NodeKind::of_inline(inline),
                 node.source.clone(),
             ));

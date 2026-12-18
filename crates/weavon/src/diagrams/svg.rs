@@ -7,6 +7,7 @@
 mod text;
 
 use crate::util::{cat3, push_parts, push_u64};
+use weavon_ast::slicing::SliceExt as _;
 
 pub(crate) use text::{label_lines, label_size, text_width};
 
@@ -509,7 +510,7 @@ impl Svg {
         }
         for (marker, attribute) in [(start, "marker-start"), (end, "marker-end")] {
             if let Some(marker) = marker {
-                self.markers[marker as usize] = true;
+                *self.markers.at_mut(marker as usize) = true;
                 let id = self.marker_id(marker);
                 push_parts(&mut self.body, &[" ", attribute, "=\"url(#", &id, ")\""]);
             }

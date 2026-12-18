@@ -6,6 +6,7 @@
 //! and the `uniXXXX` and `uXXXX` forms.
 
 use std::sync::OnceLock;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::cold_tables;
 
@@ -20,7 +21,7 @@ pub(crate) enum BaseEncoding {
 
 impl BaseEncoding {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        match name {
+        weavon_ast::match_name! { name,
             "StandardEncoding" => Some(Self::Standard),
             "WinAnsiEncoding" => Some(Self::WinAnsi),
             "MacRomanEncoding" | "MacExpertEncoding" => Some(Self::MacRoman),
@@ -192,7 +193,7 @@ pub(crate) fn glyph_text(name: &str) -> Option<String> {
         .glyphs
         .binary_search_by(|&(glyph, _)| glyph_name(t, glyph).cmp(base))
     {
-        return Some(t.glyphs[index].1.to_string());
+        return Some(t.glyphs.at(index).1.to_string());
     }
     // The Adobe Glyph List specification splits a name at each underscore
     // before it reads the `uni` and `u` forms of each component.

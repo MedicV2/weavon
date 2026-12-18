@@ -1,6 +1,7 @@
 //! RFC 3986 URI parsing and relative reference resolution.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 /// The parts of a URI reference (RFC 3986, section 3).
@@ -104,7 +105,7 @@ fn is_authority(authority: &str) -> bool {
             None => return false,
         },
         None => match host_port.split_once(':') {
-            Some((host, _)) => (is_uri_component(host, ""), &host_port[host.len()..]),
+            Some((host, _)) => (is_uri_component(host, ""), host_port.at(host.len()..)),
             None => (is_uri_component(host_port, ""), ""),
         },
     };
@@ -177,14 +178,14 @@ pub fn uri_parts(text: &str) -> Option<UriParts<'_>> {
             if !is_scheme {
                 return None;
             }
-            (Some(scheme), &rest[scheme.len() + 1..])
+            (Some(scheme), rest.at(scheme.len() + 1..))
         }
         None => (None, rest),
     };
     let (authority, path) = match rest.strip_prefix("//") {
         Some(rest) => {
             let end = rest.find('/').unwrap_or(rest.len());
-            (Some(&rest[..end]), &rest[end..])
+            (Some(rest.at(..end)), rest.at(end..))
         }
         None => (None, rest),
     };
@@ -284,9 +285,9 @@ pub fn resolve_against(base: &UriParts<'_>, reference: &str) -> Option<Text> {
         )
     } else {
         let merged = if base.authority.is_some() && base.path.is_empty() {
-            format!("/{}", reference.path)
+            weavon_ast::join_text!("/", reference.path)
         } else {
-            let directory = base.path.rfind('/').map_or("", |end| &base.path[..=end]);
+            let directory = base.path.rfind('/').map_or("", |end| base.path.at(..=end));
             format!("{directory}{}", reference.path)
         };
         (

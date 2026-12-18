@@ -17,7 +17,7 @@ impl<'a> Read<'a, '_> {
         let (mut el, mut depth) = (el, depth);
         while let Some(info) = el
             .elements()
-            .find(|child| matches!(name(child), "info" | "articleinfo" | "bookinfo"))
+            .find(|child| weavon_ast::is_name!(name(child), "info" | "articleinfo" | "bookinfo"))
         {
             self.check(depth)?;
             depth += 1;
@@ -81,9 +81,9 @@ impl<'a> Read<'a, '_> {
             .or_else(|| el.child_local("book-title-group"))
         {
             if name(el) != "book-part-meta"
-                && let Some(title) = group
-                    .elements()
-                    .find(|el| matches!(name(el), "article-title" | "book-title" | "title"))
+                && let Some(title) = group.elements().find(|el| {
+                    weavon_ast::is_name!(name(el), "article-title" | "book-title" | "title")
+                })
             {
                 let title = self.inlines(&title.children, depth)?;
                 if !title.is_empty() {

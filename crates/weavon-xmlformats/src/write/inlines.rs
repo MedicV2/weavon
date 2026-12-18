@@ -1,6 +1,8 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::FormatId;
 use weavon_core::shared::Dimension;
+use weavon_core::shared::IntoText as _;
 
 impl Write<'_> {
     pub(super) fn code(&mut self, a: &Attr, value: &str) -> Result<Doc> {
@@ -318,7 +320,7 @@ impl Write<'_> {
             Ok(math) => Some(literal(math)),
             Err(error) => {
                 self.context.report(LogMessage::CouldNotConvertTexMath(
-                    value.into(),
+                    value.into_text(),
                     error.detail(value).into(),
                 ));
                 None
@@ -387,7 +389,7 @@ impl Write<'_> {
                 (number) as u64,
                 "</p></title>",
             ));
-            self.notes[number - 1] = tagged(
+            *self.notes.at_mut(number - 1) = tagged(
                 "section",
                 &weavon_data::wrap_u64(" id=\"n", (number) as u64, "\""),
                 title + body,
@@ -400,7 +402,7 @@ impl Write<'_> {
                 "]</a>",
             )))
         } else {
-            self.notes[number - 1] = container(
+            *self.notes.at_mut(number - 1) = container(
                 "fn",
                 &self.id(&weavon_data::prefix_u64("fn", (number) as u64)),
                 literal(weavon_data::wrap_u64(
@@ -411,7 +413,10 @@ impl Write<'_> {
             );
             Ok(literal(weavon_data::concat5(
                 "<xref ref-type=\"fn\"",
-                &(self.attr("rid", &self.prefixed_id(&format!("fn{number}")))),
+                &(self.attr(
+                    "rid",
+                    &self.prefixed_id(&weavon_ast::join_text!("fn", number)),
+                )),
                 ">",
                 &weavon_data::usize_str(number),
                 "</xref>",

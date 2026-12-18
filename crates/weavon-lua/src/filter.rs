@@ -375,8 +375,9 @@ pub(crate) fn run_init(cx: &Cx, environment: &FilterEnvironment) -> Peek<()> {
         globals.raw_set(name, value)?;
     }
     match error {
-        Some(message) => Err(PeekError::throw(format!(
-            "Couldn't load 'init.lua':\n{message}"
+        Some(message) => Err(PeekError::throw(weavon_ast::join_text!(
+            "Couldn't load 'init.lua':\n",
+            message
         ))),
         None => Ok(()),
     }
@@ -783,7 +784,7 @@ pub(crate) fn open_error(path: &str, error: &std::io::Error) -> String {
             && error.kind() == std::io::ErrorKind::PermissionDenied
             && std::path::Path::new(path).is_dir());
     if is_dir {
-        return format!("cannot read {path}: Is a directory");
+        return weavon_ast::join_text!("cannot read ", path, ": Is a directory");
     }
     let reason = match error.kind() {
         std::io::ErrorKind::NotFound => "No such file or directory".to_owned(),
@@ -796,7 +797,7 @@ pub(crate) fn open_error(path: &str, error: &std::io::Error) -> String {
                 .to_owned()
         }
     };
-    format!("cannot open {path}: {reason}")
+    weavon_ast::join_text!("cannot open ", path, ": ", reason)
 }
 
 /// The result of a system function for the Lua wrapper of the prelude:
@@ -946,7 +947,7 @@ pub(crate) fn load_chunk(cx: &Cx, path: &str, source: &[u8], mode: Mode) -> Peek
         path
     };
     runtime::load_code(cx.lua, mode, source)
-        .set_name(format!("@{}", display))
+        .set_name(weavon_ast::join_text!("@", display))
         .into_function()
         .map_err(|error| PeekError::throw(runtime::message(&error)))
 }

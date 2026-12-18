@@ -4,6 +4,7 @@ mod latex;
 mod links;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Format, Inline, QuoteType, Target, Text};
 use weavon_core::{Error, Extension};
 
@@ -211,7 +212,7 @@ impl Parser<'_> {
         if c == '['
             && self.enabled(Extension::Citations)
             && let Some(close) = index.citation(pos)
-            && let Some(cite) = self.citation(&text[pos..=close], depth)?
+            && let Some(cite) = self.citation(text.at(pos..=close), depth)?
         {
             return Ok(token(close + 1, cite));
         }

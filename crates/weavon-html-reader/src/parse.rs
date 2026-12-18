@@ -9,6 +9,7 @@
 //! way, and a step budget stops input that needs more work than that.
 
 use std::collections::hash_map::Entry;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use weavon_archive::mathml::mathml_to_tex;
@@ -86,7 +87,7 @@ const FAILED_DEFINITION_PART: u8 = 8;
 /// them ends an open `p` element.
 #[inline]
 fn is_html_block_tag(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "!DOCTYPE"
             | "?xml"
@@ -154,7 +155,7 @@ fn is_html_block_tag(name: &str) -> bool {
 /// and `title`. Their close tag inside a `p` element makes the element fail.
 #[inline]
 fn is_other_block_tag(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "bibliolist"
             | "calloutlist"
@@ -206,7 +207,7 @@ fn is_other_block_tag(name: &str) -> bool {
 #[inline]
 fn is_either_name(name: &str) -> bool {
     name.starts_with(['?', '!'])
-        || matches!(
+        || weavon_ast::is_name!(
             name,
             "applet"
                 | "area"
@@ -230,7 +231,7 @@ fn is_either_name(name: &str) -> bool {
 /// The open tags that end an open `p` element.
 #[inline]
 fn closes_p(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "address"
             | "article"
@@ -272,13 +273,13 @@ fn is_block_name(name: &str) -> bool {
 
 #[inline]
 fn is_heading(name: &str) -> bool {
-    matches!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
+    weavon_ast::is_name!(name, "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
 }
 
 /// Returns true when the open tag `opening` ends an open element `open`.
 #[inline]
 fn closes(opening: &str, open: &str) -> bool {
-    match open {
+    weavon_ast::match_name! { open,
         "body" | "html" | "div" | "blockquote" | "ol" | "ul" => return false,
         "li" => return opening == "li",
         _ => {}
@@ -291,12 +292,12 @@ fn closes(opening: &str, open: &str) -> bool {
             "em" | "strong" | "code" | "span" | "i" | "b" | "br" | "img" | "small" | "sub" | "sup"
             | "u" | "s" | "q",
             _,
-        ) => matches!(
+        ) => weavon_ast::is_name!(
             open,
             "meta" | "option" | "style" | "script" | "textarea" | "title" | "select"
         ),
         ("a", "a") => true,
-        ("a", _) => matches!(
+        ("a", _) => weavon_ast::is_name!(
             open,
             "meta" | "option" | "style" | "script" | "textarea" | "title" | "select"
         ),
@@ -315,7 +316,10 @@ fn closes(opening: &str, open: &str) -> bool {
         ("tfoot", "tbody" | "thead" | "colgroup") => true,
         ("tbody", "tbody" | "tfoot" | "thead" | "colgroup") => true,
         _ if (is_heading(opening)
-            || matches!(opening, "dl" | "ol" | "ul" | "table" | "div" | "main" | "p"))
+            || weavon_ast::is_name!(
+                opening,
+                "dl" | "ol" | "ul" | "table" | "div" | "main" | "p"
+            ))
             && (is_heading(open) || open == "p") =>
         {
             true
@@ -340,7 +344,7 @@ fn next_definition_parts(input: &str, tokens: &CompactTokens) -> Vec<usize> {
         if is_part {
             part = index;
         }
-        next[index] = part;
+        *next.at_mut(index) = part;
     }
     next
 }
@@ -684,7 +688,7 @@ impl<'a> Parser<'a> {
         let tokens = &self.tokens.tokens;
         let scan_start = self.pos.saturating_add(1);
         let scan_end = scan_start.saturating_add(64).min(tokens.len());
-        for (offset, tok) in tokens[scan_start..scan_end].iter().enumerate() {
+        for (offset, tok) in tokens.at(scan_start..scan_end).iter().enumerate() {
             if tok.kind() == CompactKind::Close && self.tokens.resolve(self.input, tok.text) == name
             {
                 return Some(scan_start + offset);
@@ -795,11 +799,11 @@ impl<'a> Parser<'a> {
                 } else if matches!(name, "td" | "th") && is_block_name(tag) {
                     true
                 } else {
-                    match tag {
+                    weavon_ast::match_name! { tag,
                         "li" => matches!(name, "ul" | "ol"),
                         "dd" | "dt" => name == "dl",
                         "td" | "th" => name == "table",
-                        "tr" => matches!(name, "tbody" | "thead" | "tfoot" | "table"),
+                        "tr" => weavon_ast::is_name!(name, "tbody" | "thead" | "tfoot" | "table"),
                         "thead" | "tbody" | "tfoot" | "caption" | "colgroup" => name == "table",
                         "p" => is_html_block_tag(name),
                         _ => false,

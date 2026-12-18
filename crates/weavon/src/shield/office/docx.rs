@@ -34,25 +34,25 @@ impl RunStyle {
         let mut style = RunStyle::default();
         for element in properties.elements() {
             let value = element.attr_local("val");
-            match element.name.local.as_str() {
+            weavon_ast::match_name! { element.name.local.as_str(),
                 "vanish" | "specVanish" | "webHidden" => {
                     style.hidden = Some(value.is_none_or(|value| !is_off(value)));
-                }
+                },
                 "sz" => style.size = value.and_then(|size| size.parse().ok()),
                 "color" => {
                     style.color =
                         value.map(|value| parse_hex(value).map_or(Shade::Unknown, Shade::Known));
-                }
+                },
                 "shd" => {
                     if let Some(fill) = element.attr_local("fill").and_then(parse_hex) {
                         style.fill = Some(fill);
                     }
-                }
+                },
                 "highlight" => {
                     if let Some(fill) = value.and_then(highlight) {
                         style.fill = Some(fill);
                     }
-                }
+                },
                 _ => {}
             }
         }
@@ -61,11 +61,11 @@ impl RunStyle {
 }
 
 fn is_off(value: &str) -> bool {
-    matches!(value, "0" | "false" | "off")
+    weavon_ast::is_name!(value, "0" | "false" | "off")
 }
 
 fn highlight(name: &str) -> Option<Rgb> {
-    let hex = match name {
+    let hex = weavon_ast::match_name! { name,
         "black" => "000000",
         "blue" => "0000FF",
         "cyan" => "00FFFF",
@@ -315,15 +315,15 @@ impl Walker<'_, '_> {
     }
 
     fn element(&mut self, element: &XmlElement) {
-        match element.name.local.as_str() {
+        weavon_ast::match_name! { element.name.local.as_str(),
             "p" => self.paragraph(element),
             "r" => self.run(element),
-            "pPr" | "rPr" | "sectPr" | "tblPr" | "sdtPr" | "Fallback" => {}
+            "pPr" | "rPr" | "sectPr" | "tblPr" | "sdtPr" | "Fallback" => {},
             "del" | "moveFrom" => {
                 self.deleted += 1;
                 self.children(element);
                 self.deleted -= 1;
-            }
+            },
             "tc" => {
                 let fill = element
                     .child_local("tcPr")
@@ -337,7 +337,7 @@ impl Walker<'_, '_> {
                 if fill.is_some() {
                     self.fills.pop();
                 }
-            }
+            },
             "AlternateContent" => {
                 let shown = element
                     .child_local("Choice")
@@ -351,20 +351,20 @@ impl Walker<'_, '_> {
                         self.fallback -= 1;
                     }
                 }
-            }
+            },
             "fldSimple" => {
                 if let Some(instruction) = element.attr_local("instr") {
                     self.push_field(instruction);
                 }
                 self.children(element);
-            }
+            },
             "docPr" | "cNvPr" => {
                 for name in ["descr", "title"] {
                     if let Some(text) = element.attr_local(name) {
                         self.sink.hidden(rules::OFFICE_ATTR, &self.site, text);
                     }
                 }
-            }
+            },
             _ => self.children(element),
         }
     }
@@ -394,16 +394,16 @@ impl Walker<'_, '_> {
             .over(self.styles.defaults);
         let hides = self.hides(style);
         for child in run.elements() {
-            let text = match child.name.local.as_str() {
+            let text = weavon_ast::match_name! { child.name.local.as_str(),
                 "t" => child.text().to_string(),
                 "delText" => {
                     self.push(Channel::Deleted, &child.text());
                     continue;
-                }
+                },
                 "instrText" => {
                     self.push_field(&child.text());
                     continue;
-                }
+                },
                 "tab" | "ptab" => "\t".to_owned(),
                 "br" | "cr" => "\n".to_owned(),
                 "noBreakHyphen" => "-".to_owned(),

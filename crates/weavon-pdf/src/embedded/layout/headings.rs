@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 /// Returns the index of the heading block that holds `inlines` in the table
 /// of contents order.
@@ -110,7 +111,7 @@ impl<'d> Layout<'d, '_> {
             && let Err(i) = self.anchors.binary_search_by(|(k, _)| k.as_str().cmp(id))
         {
             let place = (self.page_index(), x + self.col_dx, y);
-            self.anchors.insert(i, (id.to_owned(), place));
+            self.anchors.insert_at(i, (id.to_owned(), place));
         }
     }
 

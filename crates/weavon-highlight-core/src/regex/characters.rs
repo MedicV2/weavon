@@ -289,7 +289,7 @@ impl CharPred {
 }
 
 pub fn category_mask(name: &str) -> u32 {
-    match name {
+    weavon_ast::match_name! { name,
         "L" => LETTER,
         "M" => MARK,
         "N" => NUMBER,

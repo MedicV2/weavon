@@ -20,8 +20,11 @@ pub fn fetch_resource(
 ) -> Result<(Vec<u8>, Text)> {
     let max_bytes = max_bytes.min(context.limits.max_resource_size);
     let limit = usize::try_from(max_bytes).unwrap_or(usize::MAX);
-    let too_large =
-        || Error::App(format!("{source}: the resource exceeds the size limit").into_text());
+    let too_large = || {
+        Error::App(
+            weavon_ast::join_text!(source, ": the resource exceeds the size limit").into_text(),
+        )
+    };
     if let Some(data) = data_payload(source) {
         let (header, payload) = data.split_once(',').unwrap_or((data, ""));
         let (mime, bytes) = if let Some(mime) = header.strip_suffix(";base64") {
@@ -45,7 +48,7 @@ pub fn fetch_resource(
             .as_deref()
             .and_then(|url| url.split_once(':'))
             .map_or("http", |(scheme, _)| scheme);
-        Some(format!("{scheme}:{source}"))
+        Some(weavon_ast::join_text!(scheme, ":", source))
     } else {
         weavon_core::resolve_resource_url(context.state.source_url.as_deref(), source)
     };
@@ -138,7 +141,7 @@ pub fn media_key(source: &str, mime: &str, contents: &[u8]) -> Text {
     }
     let digest = sha1_hex(contents);
     match crate::mime::preferred_extension(mime) {
-        Some(extension) => format!("{digest}.{extension}").into_text(),
+        Some(extension) => weavon_ast::join_text!(digest, ".", extension).into_text(),
         None => digest.into_text(),
     }
 }

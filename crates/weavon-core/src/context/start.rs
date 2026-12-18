@@ -124,11 +124,11 @@ pub fn find_on_absolute_path<H: Host + ?Sized>(
         .split(separator)
         .filter(|dir| !dir.is_empty() && std::path::Path::new(dir).is_absolute())
         .find_map(|dir| {
-            let file = format!("{dir}/{name}");
+            let file = weavon_ast::join_text!(dir, "/", name);
             if host.file_exists(&file) {
                 return Some(file);
             }
-            let exe = format!("{file}.exe");
+            let exe = weavon_ast::join_text!(file, ".exe");
             (cfg!(windows) && host.file_exists(&exe)).then_some(exe)
         })
 }

@@ -39,7 +39,7 @@ impl DataFormat {
                 .map(|(_, ext)| ext.to_ascii_lowercase())
                 .unwrap_or_default(),
         };
-        match name.as_str() {
+        weavon_ast::match_name! { name.as_str(),
             "csv" => Some(Self::Csv),
             "tsv" => Some(Self::Tsv),
             "xlsx" => Some(Self::Xlsx),
@@ -96,7 +96,7 @@ pub(super) fn decode_delimited(
         return Err(fail(
             context,
             "E_INCLUDE_DIRECTIVE",
-            format!("{path}: the CSV/TSV text contains a NUL character"),
+            weavon_ast::join_text!(path, ": the CSV/TSV text contains a NUL character"),
             "save the file as UTF-8 text",
         ));
     }
@@ -271,7 +271,7 @@ pub(super) fn parse_delimited(
             return Err(fail(
                 context,
                 code,
-                format!("{path}: {err}"),
+                weavon_ast::join_text!(path, ": ", err),
                 "check the CSV/TSV syntax or reduce the table size",
             ));
         }
@@ -318,7 +318,7 @@ pub(super) fn parse_xlsx(
                 fail(
                     context,
                     "E_INCLUDE_DIRECTIVE",
-                    format!("{path}: invalid Excel range `{range_str}`"),
+                    weavon_ast::join_text!(path, ": invalid Excel range `", range_str, "`"),
                     "use A1 notation such as `A1:D20` or `B2`",
                 )
             })?),
@@ -365,7 +365,7 @@ pub(super) fn parse_xlsx(
             } else {
                 "check that the file is a valid .xlsx workbook within table limits"
             };
-            fail(context, code, format!("{path}: {msg}"), help)
+            fail(context, code, weavon_ast::join_text!(path, ": ", msg), help)
         })?;
         let Some(first) = rows.first() else {
             return Ok(Vec::new());
@@ -398,7 +398,7 @@ fn select_column_indices_raw(
         let token = part.trim();
         if token.is_empty() {
             return Err((
-                format!("{path}: empty entry in `columns` attribute `{raw}`"),
+                weavon_ast::join_text!(path, ": empty entry in `columns` attribute `", raw, "`"),
                 "list comma-separated column names or 1-based column numbers",
             ));
         }
@@ -416,7 +416,7 @@ fn select_column_indices_raw(
             Some(idx) => selected.push(idx),
             None => {
                 return Err((
-                    format!("{path}: unknown column `{token}` in `columns`"),
+                    weavon_ast::join_text!(path, ": unknown column `", token, "` in `columns`"),
                     "use a column header name or a 1-based column index",
                 ));
             }
@@ -424,7 +424,7 @@ fn select_column_indices_raw(
     }
     if selected.is_empty() {
         return Err((
-            format!("{path}: `columns` must select at least one column"),
+            weavon_ast::join_text!(path, ": `columns` must select at least one column"),
             "specify one or more column names or 1-based indices",
         ));
     }

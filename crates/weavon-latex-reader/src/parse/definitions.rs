@@ -4,7 +4,7 @@ use weavon_core::shared::{IntoText, text_from};
 /// Macros handled directly by the <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> LaTeX reader whose template
 /// definitions must not be expanded.
 pub(super) fn is_ignored_macro_def(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "pandocbounded" | "pandocfootnotemark" | "pandocfootnotetext"
     )
@@ -70,8 +70,8 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             _ => match self.peek_raw() {
                 Some(tok) if tok.depth > 0 => Err(self.error_at_origin(
                     origin,
-                    &format!(
-                        "unexpected {}",
+                    &weavon_ast::join_text!(
+                        "unexpected ",
                         self.diagnostic_spelling(tok, self.scan().nth(1))
                     ),
                 )),
@@ -297,7 +297,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             );
         }
         if self.pending.is_empty()
-            && matches!(command, "newcommand" | "renewcommand" | "providecommand")
+            && weavon_ast::is_name!(command, "newcommand" | "renewcommand" | "providecommand")
         {
             self.after_newcommand_at = Some(self.position);
         }
@@ -505,7 +505,7 @@ pub(crate) fn is_definition(name: &str) -> bool {
     {
         return false;
     }
-    matches!(
+    weavon_ast::is_name!(
         name,
         "newcommand"
             | "renewcommand"
@@ -525,7 +525,7 @@ pub(crate) fn is_definition(name: &str) -> bool {
 
 /// The TeX primitives that define a macro with a parameter text.
 pub(super) fn is_def_word(name: &str) -> bool {
-    matches!(name, "def" | "gdef" | "edef" | "xdef")
+    weavon_ast::is_name!(name, "def" | "gdef" | "edef" | "xdef")
 }
 
 impl<'a, 'c> ColdRef<'_, 'a, 'c> {

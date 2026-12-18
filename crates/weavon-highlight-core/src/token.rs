@@ -197,7 +197,7 @@ impl TokenType {
 
     /// The name of the LaTeX macro of the token type, without the backslash.
     pub fn latex_macro(self) -> String {
-        format!("{}Tok", self.name())
+        weavon_ast::join_text!(self.name(), "Tok")
     }
 }
 

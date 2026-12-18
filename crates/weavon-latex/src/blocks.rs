@@ -1,6 +1,7 @@
 //! Block elements.
 
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{
     Attr, Block, Caption, Inline, ListAttributes, ListNumberDelim, ListNumberStyle, QuoteType, Text,
@@ -322,7 +323,7 @@ impl LatexWriter<'_> {
 
     fn listings_block_option(&self, key: &str, value: &str) -> String {
         if value.chars().all(char::is_alphanumeric) {
-            format!("{key}={value}")
+            weavon_ast::join_text!(key, "=", value)
         } else {
             format!("{key}={{{}}}", self.escape(StringContext::Text, value))
         }
@@ -359,7 +360,7 @@ impl LatexWriter<'_> {
         } else if self.options.listings {
             let mut options: Vec<String> = Vec::new();
             if let Some(language) = listings_language(attr) {
-                options.push(format!("language={language}"));
+                options.push(weavon_ast::join_text!("language=", language));
             }
             if attr.has_class("numberLines") {
                 options.push("numbers=left".into());
@@ -373,7 +374,7 @@ impl LatexWriter<'_> {
                 self.listings_block_option(key, value)
             }));
             if !attr.id.is_empty() {
-                options.push(format!("label={}", to_label(&attr.id)));
+                options.push(weavon_ast::join_text!("label=", to_label(&attr.id)));
             }
             if options.is_empty() {
                 self.out.text("\\begin{lstlisting}");
@@ -699,10 +700,10 @@ impl LatexWriter<'_> {
                             w.leave();
                             first
                         },
-                        &rest[..end],
+                        rest.at(..end),
                     )
                 })?;
-                w.write_blocks_after(&mut wrote, &rest[end..])
+                w.write_blocks_after(&mut wrote, rest.at(end..))
             };
             if wrap_csl {
                 let hanging = if attr.has_class("hanging-indent") {

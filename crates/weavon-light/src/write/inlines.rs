@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Format as RawFormat, Inline, MathType, QuoteType, Target, Text};
 use weavon_core::FormatId;
 use weavon_core::WrapOption;
@@ -44,7 +45,7 @@ impl<'a, 'd> State<'a, 'd> {
                         };
                     }
                     self.in_inline = prev_inline;
-                    let next = xs[end..].iter().find(|x| !is_empty_str(x));
+                    let next = xs.at(end..).iter().find(|x| !is_empty_str(x));
                     let tag = tag_before || self.muse_next_tag(next)? || muse_loose(&parts);
                     let (open, close) = match (!matches!(x, Inline::Strong(_)), tag) {
                         (true, true) => ("<em>", "</em>"),
@@ -110,7 +111,7 @@ impl<'a, 'd> State<'a, 'd> {
                         index += 1;
                     }
                     // Like emphasis, code next to a word takes a tag.
-                    let next = xs[index..].iter().find(|x| !is_empty_str(x));
+                    let next = xs.at(index..).iter().find(|x| !is_empty_str(x));
                     out += literal(if tag_before || muse_emph_tag(next) {
                         weavon_data::concat3("<code>", &text, "</code>")
                     } else {
@@ -777,8 +778,8 @@ fn escape(format: Format, s: &str) -> Cow<'_, str> {
         return Cow::Borrowed(s);
     };
     let mut out = String::with_capacity(s.len());
-    out.push_str(&s[..start]);
-    for c in s[start..].chars() {
+    out.push_str(s.at(..start));
+    for c in s.at(start..).chars() {
         match escape_of(format, c) {
             Some(Escaped::Text(text)) => out.push_str(text),
             Some(Escaped::NumericReference) => {
@@ -798,7 +799,7 @@ fn escape(format: Format, s: &str) -> Cow<'_, str> {
 /// text, scanning left to right.
 pub(super) fn t2t_escape(s: &str) -> Cow<'_, str> {
     const PAIRS: [&str; 5] = ["--", "**", "//", "__", "``"];
-    let at = |i: usize| PAIRS.iter().any(|pair| s[i..].starts_with(pair));
+    let at = |i: usize| PAIRS.iter().any(|pair| s.at(i..).starts_with(pair));
     if !s.char_indices().any(|(i, _)| at(i)) {
         return Cow::Borrowed(s);
     }
@@ -807,7 +808,7 @@ pub(super) fn t2t_escape(s: &str) -> Cow<'_, str> {
     while let Some((i, c)) = chars.next() {
         if at(i) {
             out.push_str("%%");
-            out.push_str(&s[i..i + 2]);
+            out.push_str(s.at(i..i + 2));
             out.push_str("%%");
             chars.next();
         } else {

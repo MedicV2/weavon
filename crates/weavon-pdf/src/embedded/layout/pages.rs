@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 impl<'d> Layout<'d, '_> {
     // Geometry.
@@ -98,7 +99,7 @@ impl<'d> Layout<'d, '_> {
 
     #[inline(never)]
     pub(super) fn page_mut(&mut self, index: usize) -> &mut PageBuf {
-        &mut self.pages[index]
+        self.pages.at_mut(index)
     }
 
     pub(super) fn page(&mut self) -> &mut PageBuf {
@@ -111,7 +112,7 @@ impl<'d> Layout<'d, '_> {
     #[inline(never)]
     pub(super) fn fg(&mut self, mark: Mark) -> &mut String {
         let index = self.page;
-        let page = &mut self.pages[index];
+        let page = self.pages.at_mut(index);
         self.tags.mark(&mut page.fg, index, mark);
         &mut page.fg
     }

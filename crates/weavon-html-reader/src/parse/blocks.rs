@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a> Parser<'a> {
@@ -81,7 +82,7 @@ impl<'a> Parser<'a> {
                 "footnote" | "rearnote" => Some(Self::epub_note),
                 "footnotes" | "rearnotes" => Some(Self::epub_notes_division),
                 "toc" => Some(Self::epub_contents),
-                _ if matches!(name, "section" | "aside" | "nav" | "article")
+                _ if weavon_ast::is_name!(name, "section" | "aside" | "nav" | "article")
                     && kinds.contains("chapter") =>
                 {
                     Some(Self::epub_chapter)
@@ -385,7 +386,7 @@ impl<'a> Parser<'a> {
             "section" | "header" | "aside" => attr.classes.insert(0, text_from(name)),
             "main" if attr.get("role").is_none() => {
                 attr.attributes
-                    .insert(0, ("role".into_text(), "main".into_text()));
+                    .insert_at(0, ("role".into_text(), "main".into_text()));
             }
             _ => {}
         }
@@ -655,7 +656,7 @@ impl<'a> Parser<'a> {
                                     // The close tag of a block: the title has no value.
                                     Some(CompactTokenView::Close(name))
                                         if is_block_name(name)
-                                            && !matches!(
+                                            && !weavon_ast::is_name!(
                                                 name,
                                                 "title" | "script" | "style" | "?xml"
                                             ) =>

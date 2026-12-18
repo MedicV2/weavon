@@ -259,9 +259,9 @@ pub trait Host: Send {
         files::validate_relative_media_path(rel_path)?;
         let root = files::media_root(root_dir)?;
         let full = if root.ends_with(files::SEPARATORS) {
-            format!("{root}{rel_path}")
+            weavon_ast::join_text!(root, rel_path)
         } else {
-            format!("{root}/{rel_path}")
+            weavon_ast::join_text!(root, "/", rel_path)
         };
         if let Some((parent, _)) = full.rsplit_once('/')
             && !parent.is_empty()
@@ -309,9 +309,10 @@ pub trait Host: Send {
         if body.len() as u64 > request.max_bytes {
             return Err(Error::Http {
                 url: crate::shared::text_from(request.url),
-                message: crate::shared::text_owned(format!(
-                    "the response exceeds {} bytes",
-                    request.max_bytes
+                message: crate::shared::text_owned(weavon_ast::join_text!(
+                    "the response exceeds ",
+                    request.max_bytes,
+                    " bytes"
                 )),
             });
         }

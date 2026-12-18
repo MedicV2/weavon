@@ -224,7 +224,8 @@ impl<'a> StreamScanner<'a> {
         loop {
             if fields.len() >= max_fields {
                 return Err(Error::App(
-                    format!("row exceeds the maximum field limit of {max_fields}").into(),
+                    weavon_ast::join_text!("row exceeds the maximum field limit of ", max_fields)
+                        .into(),
                 ));
             }
             let text = match self.options.quote {

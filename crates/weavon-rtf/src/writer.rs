@@ -1,7 +1,11 @@
+use weavon_ast::slicing::CellExt as _;
+use weavon_core::shared::IntoText as _;
+
 mod lists;
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::media::{decode_data_uri, image_size_and_mime};
@@ -91,7 +95,7 @@ pub(crate) fn write(
             depth,
             &mut |blocks| {
                 let mut out = String::new();
-                let mut renderer = renderer.borrow_mut();
+                let mut renderer = renderer.write_ref();
                 if let [Block::Para(items)] = blocks
                     && ["title", "author", "date"].iter().any(|key| {
                         matches!(doc.meta.get(key), Some(MetaValue::MetaBlocks(value))
@@ -107,7 +111,7 @@ pub(crate) fn write(
             },
             &mut |inlines| {
                 let mut out = String::new();
-                renderer.borrow_mut().inlines(&mut out, inlines, 0)?;
+                renderer.write_ref().inlines(&mut out, inlines, 0)?;
                 Ok(Doc::literal(out))
             },
         )?
@@ -417,7 +421,7 @@ impl Renderer<'_> {
                 covered -= 1;
                 continue;
             }
-            if spans[index] > 0 {
+            if spans.copy_at(index) > 0 {
                 spans[index] -= 1;
                 out.push_str("{\\cell}\n");
                 continue;
@@ -427,7 +431,7 @@ impl Renderer<'_> {
                     .unwrap_or(0)
                     .min(spans.len() - index - 1);
                 let rows_left = usize::try_from(cell.row_span.saturating_sub(1)).unwrap_or(0);
-                spans[index..=index + covered].fill(rows_left);
+                spans.at_mut(index..=index + covered).fill(rows_left);
                 out.push('{');
                 let Paragraph { list, marker, .. } = p;
                 let p = Paragraph {
@@ -526,7 +530,7 @@ impl Renderer<'_> {
                         Err(error) => {
                             self.context.report(LogMessage::CouldNotConvertTexMath(
                                 tex.clone(),
-                                error.detail(tex).into(),
+                                error.detail(tex).into_text(),
                             ));
                             let marker = if *kind == MathType::DisplayMath {
                                 "$$"
@@ -650,7 +654,7 @@ impl Renderer<'_> {
         }
         Err(last
             .map(Into::into)
-            .unwrap_or_else(|| Error::ResourceNotFound(url.into()).into()))
+            .unwrap_or_else(|| Error::ResourceNotFound(url.into_text()).into()))
     }
 
     fn image(&mut self, out: &mut String, attr: &Attr, target: &Target) -> Result<()> {

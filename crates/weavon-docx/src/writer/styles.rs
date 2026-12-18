@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::fmt::Write;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use crate::Result;
@@ -194,18 +195,18 @@ impl Styles {
                     r#"<w:pPr><w:keepNext /><w:outlineLvl w:val="{outline}" /></w:pPr><w:rPr><w:b /></w:rPr>"#
                 )
             };
-            let id = format!("Heading{level}");
+            let id = weavon_ast::join_text!("Heading", level);
             styles.standard(
                 Kind::Paragraph,
                 &id,
-                &format!("heading {level}"),
+                &weavon_ast::join_text!("heading ", level),
                 &properties,
                 reference.is_none(),
             );
             if !native && level < 10 {
                 styles.linked_character(
                     &id,
-                    &format!("Heading {level}"),
+                    &weavon_ast::join_text!("Heading ", level),
                     &properties,
                     reference.is_none(),
                 );
@@ -281,11 +282,11 @@ impl Styles {
     fn linked_character(&mut self, id: &str, name: &str, properties: &str, fallback: bool) {
         let run = properties
             .find("<w:rPr>")
-            .map_or("", |start| &properties[start..]);
+            .map_or("", |start| properties.at(start..));
         self.styled(
             Kind::Character,
-            &format!("{id}Char"),
-            &format!("{name} Char"),
+            &weavon_ast::join_text!(id, "Char"),
+            &weavon_ast::join_text!(name, " Char"),
             Some("DefaultParagraphFont"),
             &format!(r#"<w:link w:val="{id}" />{run}"#),
             fallback,
@@ -326,7 +327,7 @@ impl Styles {
         let mut id = stem.clone();
         let mut suffix = 1;
         while !self.ids.insert(id.clone()) {
-            id = format!("{stem}{suffix}");
+            id = weavon_ast::join_text!(stem, suffix);
             suffix += 1;
         }
         let base = match kind {
@@ -444,7 +445,7 @@ impl Styles {
             let properties = if properties.is_empty() {
                 "<w:rPr />".to_owned()
             } else {
-                format!("<w:rPr>{}</w:rPr>", properties.into_string()?)
+                weavon_ast::join_text!("<w:rPr>", properties.into_string()?, "</w:rPr>")
             };
             definition(
                 &mut self.extra,
@@ -577,7 +578,7 @@ fn set_default_language(root: &mut XmlElement, language: &DefaultLanguage) {
 }
 
 fn native_paragraph(id: &str) -> Option<&'static str> {
-    let idx = match id {
+    let idx = weavon_ast::match_name! { id,
         "Normal" | "BodyText" | "FirstParagraph" => 0,
         "Title" => 1,
         "Subtitle" => 2,

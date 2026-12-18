@@ -29,7 +29,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let (mut http, mut sandbox) = (None, false);
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "--http" => http = Some(args.value(&name, value)?),
                 "--token" => {
                     let token = args.value(&name, value)?;
@@ -37,11 +37,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         return Err(crate::opt_err("weavon mcp: --token cannot be empty"));
                     }
                     config.token = Some(token);
-                }
+                },
                 "--root" => config.root = Some(args.value(&name, value)?.into()),
                 "--timeout" => {
                     config.timeout = Duration::from_secs(args.number(&name, value)? as u64)
-                }
+                },
                 "--max-input" => {
                     let mebibytes = args.number(&name, value)? as u64;
                     if mebibytes == 0 {
@@ -53,14 +53,14 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         )));
                     }
                     config.max_input = mebibytes << 20;
-                }
+                },
                 "--max-memory" => {
                     let value = args.value(&name, value)?;
                     let limit = MemoryLimit::parse_mib(&value).map_err(|message| {
                         crate::opt_err_fmt(format_args!("weavon mcp: {message}"))
                     })?;
                     config.max_memory = Some(limit);
-                }
+                },
                 "--sandbox" | "--allow-write" | "--allow-network" => {
                     args.flag(&name, value)?;
                     match name.as_str() {
@@ -68,7 +68,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         "--allow-write" => config.allow_write = true,
                         _ => config.allow_network = true,
                     }
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
             Arg::Positional(input) => return Err(args.extra(&input)),
@@ -106,7 +106,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         "weavon mcp: listening on http://{}/mcp",
         handle.local_addr()
     ));
-    super::document::note(&format!("weavon mcp: root={root_label} auth={auth_label}"));
+    super::document::note(&weavon::ast::join_text!(
+        "weavon mcp: root=",
+        root_label,
+        " auth=",
+        auth_label
+    ));
     if !has_token {
         super::document::note(
             "weavon mcp: warning: no auth token set; local processes can read files under root (set WEAVON_MCP_TOKEN or pass --sandbox)",

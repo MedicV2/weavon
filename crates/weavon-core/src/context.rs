@@ -969,10 +969,11 @@ impl Context {
 
     /// Reads a file and reports a failure as a Pandoc input and output error.
     pub fn read_file(&mut self, path: &str) -> Result<Vec<u8>> {
-        self.inner
-            .host
-            .read_file(path)
-            .map_err(|error| Error::Io(crate::shared::text_owned(format!("{path}: {error}"))))
+        self.inner.host.read_file(path).map_err(|error| {
+            Error::Io(crate::shared::text_owned(weavon_ast::join_text!(
+                path, ": ", error
+            )))
+        })
     }
 
     /// Reads a file of at most `max_bytes` bytes, as
@@ -982,6 +983,10 @@ impl Context {
         self.inner
             .host
             .read_file_limited(path, max_bytes)
-            .map_err(|error| Error::Io(crate::shared::text_owned(format!("{path}: {error}"))))
+            .map_err(|error| {
+                Error::Io(crate::shared::text_owned(weavon_ast::join_text!(
+                    path, ": ", error
+                )))
+            })
     }
 }

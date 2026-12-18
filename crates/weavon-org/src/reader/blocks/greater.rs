@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Attr, Block, Caption, Format, Inline, MetaValue};
 
 use super::{Boundaries, comment, fixed, heading, lookup_pos};
@@ -151,7 +152,7 @@ impl Parser<'_> {
                     attr.classes = class.split_whitespace().map(Into::into).collect();
                     attr.attributes.retain(|(key, _)| key != "class");
                 }
-                if matches!(
+                if weavon_ast::is_name!(
                     kind.as_str(),
                     "note" | "tip" | "important" | "caution" | "warning"
                 ) {
@@ -159,7 +160,7 @@ impl Parser<'_> {
                         &(weavon_core::shared::str_to(&kind, 1).to_ascii_uppercase()),
                         weavon_core::shared::str_from(&kind, 1),
                     );
-                    body.insert(
+                    body.insert_at(
                         0,
                         Block::div(
                             Attr::new("", vec![weavon_core::shared::text_from("title")], vec![]),
@@ -322,7 +323,7 @@ pub(in crate::reader) fn language(lang: &str, attr: &mut Attr) {
         ]);
         return;
     }
-    let mapped = match lang {
+    let mapped = weavon_ast::match_name! { lang,
         "C" => "c",
         "R" => "r",
         "emacs-lisp" | "lisp" => "commonlisp",

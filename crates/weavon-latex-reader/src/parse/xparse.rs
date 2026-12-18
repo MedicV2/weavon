@@ -1,6 +1,7 @@
 //! LaTeX document command and environment signatures.
 
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 const MAX_ARGUMENTS: usize = 9;
@@ -58,7 +59,7 @@ pub(super) enum Redefinition {
 pub(super) fn definition_kind(name: &str) -> Option<Definition> {
     use Definition::*;
     use Redefinition::*;
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "NewDocumentCommand" | "NewExpandableDocumentCommand" => Command(New),
         "ProvideDocumentCommand" | "ProvideExpandableDocumentCommand" => Command(Provide),
         "RenewDocumentCommand"
@@ -139,19 +140,19 @@ impl SignatureExt for Signature {
                 continue;
             }
             let text = token.text(input, pool);
-            let kind = match text {
+            let kind = weavon_ast::match_name! { text,
                 "+" => {
                     long = true;
                     continue;
-                }
+                },
                 "!" => {
                     adjacent = true;
                     continue;
-                }
+                },
                 "=" => {
                     spec_argument(&mut tokens)?;
                     continue;
-                }
+                },
                 ">" => {
                     if let Some(processor) =
                         Processor::read(spec_argument(&mut tokens)?, input, pool)
@@ -162,7 +163,7 @@ impl SignatureExt for Signature {
                         processors.push(processor);
                     }
                     continue;
-                }
+                },
                 "m" => ParameterKind::Mandatory,
                 "o" | "O" => ParameterKind::Delimited(
                     TokenPattern::Kind(Kind::Other('[')),
@@ -207,7 +208,7 @@ impl SignatureExt for Signature {
                         .collect::<Vec<_>>();
                     count += entries.len().saturating_sub(1);
                     ParameterKind::Embellishments(entries)
-                }
+                },
                 _ => return None,
             };
             count += 1;
@@ -286,7 +287,7 @@ impl ProcessorExt for Processor {
         let mut tokens = tokens.into_iter().filter(|tok| !blank(tok));
         let first = tokens.next()?;
         let word = first.word(input, pool)?;
-        match word {
+        weavon_ast::match_name! { word,
             "TrimSpaces" => Some(Self::Trim),
             "ReverseBoolean" => Some(Self::Reverse),
             "SplitList" | "SplitArgument" => {
@@ -309,7 +310,7 @@ impl ProcessorExt for Processor {
                     TokenPattern::from_tok(token, input, pool),
                     count,
                 ))
-            }
+            },
             _ => None,
         }
     }
@@ -453,7 +454,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                             let braced = self.braced(vec![target_tok])?;
                             begin.extend(braced);
                             let mut end = vec![self.word_token("end")?];
-                            end.extend_from_slice(&begin[1..]);
+                            end.extend_from_slice(begin.at(1..));
                             EnvironmentMacro {
                                 parameters: 0,
                                 default: None,
@@ -562,14 +563,14 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     let mut values = vec![None; markers.len()];
                     loop {
                         let next = markers.iter().enumerate().position(|(index, (kind, _))| {
-                            values[index].is_none()
+                            values.at(index).is_none()
                                 && self.marker_gap(kind, parameter.adjacent).is_some()
                         });
                         let Some(index) = next else {
                             break;
                         };
                         self.take_marker(&markers[index].0, parameter.adjacent);
-                        values[index] = Some(self.argument_tokens().unwrap_or_default());
+                        *values.at_mut(index) = Some(self.argument_tokens().unwrap_or_default());
                     }
                     for (value, (_, default)) in values.into_iter().zip(markers) {
                         let arg = Argument::or_default(value, default, self)?;
@@ -591,12 +592,12 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             .collect();
         for (index, (entry, processors)) in entries.into_iter().enumerate() {
             if let Argument::Default(default) = entry {
-                arguments[index] = substitute(&default, &arguments, self.expansion_limit())
+                *arguments.at_mut(index) = substitute(&default, &arguments, self.expansion_limit())
                     .ok_or_else(|| self.budget_spent("document argument"))?
                     .0;
             }
             for processor in processors.iter().rev() {
-                self.process_argument(processor, &mut arguments[index])?;
+                self.process_argument(processor, arguments.at_mut(index))?;
             }
         }
         Ok(Some(arguments))
@@ -671,7 +672,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             let Some(delimiter) = start_text.chars().next() else {
                 return Ok(Vec::new());
             };
-            let mut part = start_text[delimiter.len_utf8()..].to_owned();
+            let mut part = start_text.at(delimiter.len_utf8()..).to_owned();
             let mut text = Text::default();
             // The closing character can be inside a token, for example a
             // comment. Tokenize only the suffix that follows it.
@@ -768,7 +769,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     }
 
     fn word_token(&mut self, word: &str) -> R<Tok> {
-        self.synthetic(Kind::Word, &format!("\\{word}"))
+        self.synthetic(Kind::Word, &weavon_ast::join_text!("\\", word))
     }
 
     fn boolean(&mut self, value: bool) -> R<Vec<Tok>> {
@@ -792,7 +793,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
     }
 
     pub(super) fn expand_document_helper(&mut self, name: &str, depth: u32) -> R<bool> {
-        let (condition, true_branch, false_branch) = match name {
+        let (condition, true_branch, false_branch) = weavon_ast::match_name! { name,
             "IfNoValueTF" => ("NoValue", true, true),
             "IfNoValueT" => ("NoValue", true, false),
             "IfNoValueF" => ("NoValue", false, true),

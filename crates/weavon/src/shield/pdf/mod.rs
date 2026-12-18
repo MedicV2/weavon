@@ -182,9 +182,10 @@ impl<'a> Document<'a> {
             if count > limits.max_archive_entries {
                 sink.incomplete(
                     &Site::default(),
-                    format!(
-                        "The PDF has more than {} objects, so the scan did not read the rest.",
-                        limits.max_archive_entries
+                    weavon_ast::join_text!(
+                        "The PDF has more than ",
+                        limits.max_archive_entries,
+                        " objects, so the scan did not read the rest."
                     ),
                 );
                 break;
@@ -286,7 +287,7 @@ impl<'a> Document<'a> {
             .collect();
         for (number, stream) in streams {
             let position = self.offsets.get(&number).copied().unwrap_or(0);
-            let site = Site::part(format!("obj {number}"));
+            let site = Site::part(weavon_ast::join_text!("obj ", number));
             let Some(data) = self.stream_data(sink, &stream, &site) else {
                 continue;
             };
@@ -397,7 +398,11 @@ impl<'a> Document<'a> {
                 Err(error) => {
                     sink.incomplete(
                         site,
-                        format!("The scan could not decode the stream, because {error}."),
+                        weavon_ast::join_text!(
+                            "The scan could not decode the stream, because ",
+                            error,
+                            "."
+                        ),
                     );
                     return None;
                 }
@@ -443,7 +448,11 @@ impl<'a> Document<'a> {
 
     fn walk(&self, sink: &mut Sink<'_>) {
         for (number, _, dict) in self.dictionaries() {
-            self.dictionary(sink, &Site::part(format!("obj {number}")), dict);
+            self.dictionary(
+                sink,
+                &Site::part(weavon_ast::join_text!("obj ", number)),
+                dict,
+            );
         }
     }
 
@@ -460,14 +469,18 @@ impl<'a> Document<'a> {
         if let Some((name, severity)) = kind {
             let snippet = match script {
                 Some(Object::String(bytes)) => text_string(bytes),
-                _ => format!("/S /{name}"),
+                _ => weavon_ast::join_text!("/S /", name),
             };
             sink.push(
                 rules::PDF_ACTIVE,
                 severity,
                 site,
                 &snippet,
-                format!("The PDF has a {name} action, which runs when a reader opens the file or activates a link."),
+                weavon_ast::join_text!(
+                    "The PDF has a ",
+                    name,
+                    " action, which runs when a reader opens the file or activates a link."
+                ),
             );
         }
         if action == Some("URI")
@@ -502,7 +515,7 @@ impl<'a> Document<'a> {
             {
                 continue;
             }
-            let site = Site::part(format!("obj {number}"));
+            let site = Site::part(weavon_ast::join_text!("obj ", number));
             for key in ["V", "DV"] {
                 match self.value(dict, key) {
                     Some(Object::String(value)) => {
@@ -538,7 +551,7 @@ impl<'a> Document<'a> {
         for (number, object, dict) in self.dictionaries() {
             match self.value(dict, "Type").and_then(Object::name) {
                 Some("Metadata") if matches!(object, Object::Stream(..)) => {
-                    let site = Site::part(format!("obj {number}"));
+                    let site = Site::part(weavon_ast::join_text!("obj ", number));
                     if let Some(data) = self.stream_data(sink, object, &site) {
                         let text = xmp::text(sink, &String::from_utf8_lossy(&data));
                         check(sink, rules::PDF_META, &site, &text);
@@ -571,7 +584,7 @@ impl<'a> Document<'a> {
     }
 
     fn embedded_file(&self, sink: &mut Sink<'_>, number: u32, object: &Object) {
-        let site = Site::part(format!("obj {number}"));
+        let site = Site::part(weavon_ast::join_text!("obj ", number));
         let Some(data) = self.stream_data(sink, object, &site) else {
             return;
         };
@@ -609,7 +622,7 @@ impl<'a> Document<'a> {
             if get(dict, "Filter").is_none() && find(raw, b"BT").is_none() {
                 continue;
             }
-            let site = Site::part(format!("obj {number}"));
+            let site = Site::part(weavon_ast::join_text!("obj ", number));
             match sink.stages.pdf_content {
                 Some(content) => {
                     let text = (content.loose_text)(self, sink, object, &site);
@@ -698,8 +711,8 @@ impl<'a> Document<'a> {
             return;
         }
         for (index, page) in pages.iter().enumerate() {
-            let site = Site::part(format!("obj {}", page.number))
-                .with_locator(Some(format!("p{}", index + 1)));
+            let site = Site::part(weavon_ast::join_text!("obj ", page.number))
+                .with_locator(Some(weavon_ast::join_text!("p", index + 1)));
             match sink.stages.pdf_content {
                 Some(content) => (content.page)(self, sink, page, &site),
                 None => sink.missing(Stage::PdfContent, &site),

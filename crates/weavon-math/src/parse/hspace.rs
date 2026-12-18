@@ -7,6 +7,7 @@
 use super::Parser;
 use super::failure::{Expect, Follow, Parsed, WidthPart};
 use crate::tree::{Exp, Space};
+use weavon_ast::slicing::SliceExt as _;
 
 /// The most em quads in the inline text of one space. The inline list
 /// cannot show a wider space, so its formula is a difference from the
@@ -156,7 +157,7 @@ impl Width {
         let sign = if self.negative { "-" } else { "" };
         let em = self.em();
         if em.is_infinite() {
-            return format!("{sign}Infinityem");
+            return weavon_ast::join_text!(sign, "Infinityem");
         }
         let shortest = em.to_string();
         let (whole, fraction) = shortest.split_once('.').unwrap_or((shortest.as_str(), ""));
@@ -181,7 +182,8 @@ impl Width {
             }
         }
         let point = digits.len() - 3;
-        let decimals = digits[point..]
+        let decimals = digits
+            .at(point..)
             .iter()
             .rposition(|&d| d != 0)
             .map_or(1, |last| last + 1);
@@ -190,7 +192,7 @@ impl Width {
         out.push_str(sign);
         out.extend(digits[..point].iter().map(digit));
         out.push('.');
-        out.extend(digits[point..point + decimals].iter().map(digit));
+        out.extend(digits.at(point..point + decimals).iter().map(digit));
         out.push_str("em");
         out
     }

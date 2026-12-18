@@ -28,7 +28,7 @@ impl Step {
         let (keep, name) = value
             .strip_prefix('-')
             .map_or((true, value), |name| (false, name));
-        let track = match name {
+        let track = weavon::ast::match_name! { name,
             "body" => Track::Body,
             "notes" => Track::Notes,
             "comments" => Track::Comments,

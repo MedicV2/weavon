@@ -76,7 +76,7 @@ impl W<'_> {
                         if line.is_empty() {
                             String::new()
                         } else {
-                            format!("{pad}{line}")
+                            weavon_ast::join_text!(pad, line)
                         }
                     })
                     .collect();
@@ -103,15 +103,15 @@ impl W<'_> {
             String::new()
         } else if attr_ext {
             if attr.id.is_empty() && attr.attributes.is_empty() && attr.classes.len() == 1 {
-                format!(" {}", attr.classes[0])
+                weavon_ast::join_text!(" ", attr.classes[0])
             } else {
-                format!(" {}", self.attr_text(&self.prefixed(attr)))
+                weavon_ast::join_text!(" ", self.attr_text(&self.prefixed(attr)))
             }
         } else {
             // A known language comes after a space. Another class is
             // written with no space, as Pandoc does.
             match attr.classes.iter().find(|class| is_language(class)) {
-                Some(language) => format!(" {language}"),
+                Some(language) => weavon_ast::join_text!(" ", language),
                 None => attr
                     .classes
                     .first()
@@ -128,7 +128,7 @@ impl W<'_> {
             empty()
         };
         attributes
-            + literal(format!("{fence}{info}"))
+            + literal(weavon_ast::join_text!(fence, info))
             + cr()
             + literal(text)
             + cr()

@@ -6,6 +6,7 @@ mod reader;
 mod writer;
 
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_core::{FormatId, Reader, TemplateWriter, Writer};
 
@@ -50,7 +51,7 @@ pub(crate) fn u64_str(mut n: u64) -> String {
     let mut i = buf.len();
     loop {
         i -= 1;
-        buf[i] = b'0' + (n % 10) as u8;
+        *buf.at_mut(i) = b'0' + (n % 10) as u8;
         n /= 10;
         if n == 0 {
             break;

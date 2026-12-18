@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use crate::schema::{
@@ -79,21 +80,16 @@ pub(crate) fn read(
     })?;
     let root = tape.root();
     let root = object(root).map_err(|_| {
-        decoding(&format!(
-            "Error in $: parsing Notebook failed, expected Object, but encountered {}",
+        decoding(&weavon_ast::join_text!(
+            "Error in $: parsing Notebook failed, expected Object, but encountered ",
             root.type_name()
         ))
     })?;
     let version = optional(&root, "nbformat")
         .map(|value| {
             integer(value).map_err(|_| match value.kind() {
-                JsonKind::Number(source) => decoding(&format!(
-                    "Error in $.nbformat: parsing Int failed, value is either floating or will cause over or underflow {source}"
-                )),
-                _ => decoding(&format!(
-                    "Error in $.nbformat: parsing Int failed, expected Number, but encountered {}",
-                    value.type_name()
-                )),
+                JsonKind::Number(source) => decoding(&weavon_ast::join_text!("Error in $.nbformat: parsing Int failed, value is either floating or will cause over or underflow ", source)),
+                _ => decoding(&weavon_ast::join_text!("Error in $.nbformat: parsing Int failed, expected Number, but encountered ", value.type_name())),
             })
         })
         .transpose()?
@@ -201,7 +197,7 @@ impl Notebook<'_> {
                 if kind == "heading" {
                     let level = integer(required(cell, "level")?)?.clamp(1, 6) as usize;
                     source = format!("{} {source}", "#".repeat(level));
-                    attr.classes[1] = "markdown".into_text();
+                    *attr.classes.at_mut(1) = "markdown".into_text();
                 }
                 let mut options = self.options.clone();
                 options.standalone = false;
@@ -303,7 +299,7 @@ impl Notebook<'_> {
             || self.options.output_format.as_deref() == Some(FormatId::Ipynb.as_str());
         let none = self.options.ipynb_output == IpynbOutput::None;
         let mut attr = Attr::new("", vec!["output".into_text(), kind.into_text()], vec![]);
-        let blocks = match kind {
+        let blocks = weavon_ast::match_name! { kind,
             "stream" | "error" => {
                 let text = if kind == "stream" {
                     attr.classes
@@ -333,7 +329,7 @@ impl Notebook<'_> {
                         },
                     )]
                 }
-            }
+            },
             "execute_result" | "display_data" => {
                 if kind == "execute_result" {
                     let count = required(
@@ -435,7 +431,7 @@ impl Notebook<'_> {
                     blocks.push(block);
                 }
                 blocks
-            }
+            },
             _ => return Err(invalid()),
         };
         Ok(Block::div(attr, blocks))
@@ -479,7 +475,7 @@ fn is_json(mime: &str) -> bool {
 }
 
 fn raw_format(mime: &str) -> Option<&str> {
-    match mime {
+    weavon_ast::match_name! { mime,
         "text/html" => Some("html"),
         "text/latex" | "application/pdf" => Some("latex"),
         "text/markdown" => Some("markdown"),

@@ -206,7 +206,11 @@ impl<W: Write> NdjsonWriter<W> {
         json.raw("\n");
         self.out
             .write_all(json.as_str().as_bytes())
-            .map_err(|error| Error::Io(format!("cannot write a provenance record: {error}").into()))
+            .map_err(|error| {
+                Error::Io(
+                    weavon_ast::join_text!("cannot write a provenance record: ", error).into(),
+                )
+            })
     }
 }
 

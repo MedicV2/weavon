@@ -1,5 +1,6 @@
 //! `weavon help [COMMAND | --all]` in native mode.
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::IntoText;
 use weavon::{Error, Result};
 
@@ -17,13 +18,13 @@ pub(crate) fn run(arguments: &[String]) -> Result<i32> {
         write_stdout_text(&info::native_help_all())?;
         return Ok(0);
     }
-    if matches!(topic, "help" | "-h" | "--help") {
+    if weavon::ast::is_name!(topic, "help" | "-h" | "--help") {
         write_stdout_text("Usage: weavon help [COMMAND | --all]\n\n")?;
         write_stdout_text(&info::native_help())?;
         return Ok(0);
     }
     if matches!(topic, "licenses" | "licences") {
-        return licenses::run(&arguments[1..]);
+        return licenses::run(arguments.at(1..));
     }
     if topic == "version" {
         write_stdout(

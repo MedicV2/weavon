@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Matched multi-line bracket spans for one non-blank paragraph region, cached
 /// in `TokenIndex` coordinates and shared across nested containers so later
@@ -318,7 +319,7 @@ impl TokenIndex {
                             if idx >= max_close.len() {
                                 max_close.resize(idx + 1, 0);
                             }
-                            if j > max_close[idx] {
+                            if j > max_close.copy_at(idx) {
                                 max_close[idx] = j;
                             }
                             if j > max_close_all {

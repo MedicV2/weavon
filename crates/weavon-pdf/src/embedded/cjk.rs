@@ -46,26 +46,26 @@ impl TextAutospace {
     /// Parses a CSS `text-autospace` value or boolean metadata flag.
     pub(super) fn parse(value: &str) -> Option<Self> {
         let lower = value.trim().to_ascii_lowercase();
-        match lower.as_str() {
+        weavon_ast::match_name! { lower.as_str(),
             "normal" | "true" | "yes" | "on" | "1" | "auto" => return Some(Self::Normal),
             "no-autospace" | "none" | "false" | "no" | "off" | "0" => {
                 return Some(Self::NoAutospace);
-            }
+            },
             _ => {}
         }
         let mut alpha = false;
         let mut numeric = false;
         let mut any = false;
         for tok in lower.split_whitespace() {
-            match tok {
+            weavon_ast::match_name! { tok,
                 "ideograph-alpha" => {
                     alpha = true;
                     any = true;
-                }
+                },
                 "ideograph-numeric" => {
                     numeric = true;
                     any = true;
-                }
+                },
                 "normal" => return Some(Self::Normal),
                 "no-autospace" => return Some(Self::NoAutospace),
                 _ => {}
@@ -126,7 +126,7 @@ pub(super) enum TextSpacingTrim {
 impl TextSpacingTrim {
     /// Parses a CSS `text-spacing-trim` value or boolean metadata flag.
     pub(super) fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { value.trim().to_ascii_lowercase().as_str(),
             "normal" | "auto" | "true" | "yes" | "on" | "1" => Some(Self::Normal),
             "space-all" | "none" | "false" | "no" | "off" | "0" => Some(Self::SpaceAll),
             "space-first" => Some(Self::SpaceFirst),
@@ -155,7 +155,7 @@ impl TextSpacingTrim {
 
 /// Parses a CSS `line-break` value (`loose`, `normal`, `strict`, `auto`).
 pub(super) fn parse_line_break(value: &str) -> Option<LineBreakStrictness> {
-    match value.trim().to_ascii_lowercase().as_str() {
+    weavon_ast::match_name! { value.trim().to_ascii_lowercase().as_str(),
         "loose" => Some(LineBreakStrictness::Loose),
         "normal" | "auto" => Some(LineBreakStrictness::Normal),
         "strict" => Some(LineBreakStrictness::Strict),

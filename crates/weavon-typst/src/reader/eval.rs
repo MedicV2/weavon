@@ -3,6 +3,7 @@ mod expressions;
 mod markup;
 
 pub(super) use expressions::decode_string;
+use weavon_ast::slicing::SliceExt as _;
 
 use std::ops::Deref;
 use std::rc::Rc;
@@ -447,7 +448,7 @@ impl<'a> Value<'a> {
     fn text(&self) -> String {
         match self {
             Self::Bool(b) => b.to_string(),
-            Self::Number(n, unit) => format!("{n}{unit}"),
+            Self::Number(n, unit) => weavon_ast::join_text!(n, unit),
             Self::Float(n) if *n == f64::INFINITY => "Infinity".into(),
             Self::Float(n) if *n == f64::NEG_INFINITY => "-Infinity".into(),
             Self::Float(n) => format!("{n:?}"),
@@ -565,8 +566,8 @@ impl<'a> Evaluator<'a, '_> {
     ) -> Result<Option<Rule<'a>>> {
         for index in (0..self.rules.len()).rev() {
             self.work(cost, pos)?;
-            if matches(&self.rules[index]) {
-                return Ok(Some(self.rules[index].clone()));
+            if matches(self.rules.at(index)) {
+                return Ok(Some(self.rules.at(index).clone()));
             }
         }
         Ok(None)
@@ -595,9 +596,9 @@ impl<'a> Evaluator<'a, '_> {
 
     fn lookup(&mut self, name: &str, pos: usize) -> Result<Option<Value<'a>>> {
         for index in (0..self.scopes.len()).rev() {
-            let cost = 1 + self.scopes[index].levels.len() / 4 + name.len() / 64;
+            let cost = 1 + self.scopes.at(index).levels.len() / 4 + name.len() / 64;
             self.work(cost, pos)?;
-            if let Some(value) = self.scopes[index].get(name) {
+            if let Some(value) = self.scopes.at(index).get(name) {
                 return Ok(Some(value.clone()));
             }
         }

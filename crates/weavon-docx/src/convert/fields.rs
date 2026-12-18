@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use crate::Result;
@@ -41,7 +42,12 @@ impl<'a, 'b> Converter<'a, 'b> {
         let max_depth = self.context.limits.max_nesting_depth;
         if field_depth > max_depth {
             return Err(Error::Parse(
-                format!("DOCX field nesting exceeded limit of {max_depth} levels").into_text(),
+                weavon_ast::join_text!(
+                    "DOCX field nesting exceeded limit of ",
+                    max_depth,
+                    " levels"
+                )
+                .into_text(),
             )
             .into());
         }
@@ -59,8 +65,12 @@ impl<'a, 'b> Converter<'a, 'b> {
                 RawInline::FldBegin => {
                     if stack.len() >= max_depth {
                         return Err(Error::Parse(
-                            format!("DOCX field nesting exceeded limit of {max_depth} levels")
-                                .into_text(),
+                            weavon_ast::join_text!(
+                                "DOCX field nesting exceeded limit of ",
+                                max_depth,
+                                " levels"
+                            )
+                            .into_text(),
                         )
                         .into());
                     }
@@ -198,7 +208,7 @@ impl<'a, 'b> Converter<'a, 'b> {
         }
 
         if upper.starts_with("XE ") {
-            let args = split_field_args(trimmed[3..].trim());
+            let args = split_field_args(trimmed.at(3..).trim());
             if let Some(entry) = args.first() {
                 return vec![RawInline::Inline(Inline::span(
                     Attr::new(
@@ -289,9 +299,9 @@ impl<'a, 'b> Converter<'a, 'b> {
         } else {
             &mut shadow.live_fields
         };
-        let key = format!(
-            "{}-{}",
+        let key = weavon_ast::join_text!(
             if zotero { "zotero" } else { "field" },
+            "-",
             fields.len() + 1
         );
         fields.insert(key.as_str().into_text(), Arc::from(instruction));
@@ -495,7 +505,7 @@ pub(super) fn is_caption_label(instr: &str) -> bool {
 }
 
 fn parse_hyperlink_instr(instr: &str) -> Option<(Text, Text)> {
-    let rest = instr.trim()[9..].trim();
+    let rest = instr.trim().at(9..).trim();
     let tokens = split_field_args(rest);
     let mut url: Option<Text> = None;
     let mut anchor: Option<Text> = None;

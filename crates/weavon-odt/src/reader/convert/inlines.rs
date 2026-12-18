@@ -3,6 +3,7 @@ use weavon_archive::mathml::mathml_to_tex;
 use weavon_archive::media::{base64_decode, image_size_and_mime, is_safe_media_path};
 use weavon_archive::xml::{self, XmlBudget, XmlElement, XmlNode, XmlOptions};
 use weavon_ast::{Attr, Citation, CitationMode, Inline, MathType, Target};
+use weavon_core::shared::IntoText as _;
 use weavon_core::shared::{auto_identifier, percent_decode, stringify, text_owned};
 use weavon_core::{CompatMode, Error, Extensions, MediaItem};
 
@@ -286,9 +287,9 @@ impl<'a, 'b> Converter<'a, 'b> {
         {
             let reading = self.convert_inlines(reading, depth)?;
             if !reading.is_empty() {
-                out.push(Inline::Str("(".into()));
+                out.push(Inline::Str("(".into_text()));
                 out.extend(reading);
-                out.push(Inline::Str(")".into()));
+                out.push(Inline::Str(")".into_text()));
             }
         }
         Ok(())
@@ -687,7 +688,7 @@ fn space_count(el: &XmlElement) -> usize {
 }
 
 fn ext_for_mime(mime: &str) -> &'static str {
-    match mime {
+    weavon_ast::match_name! { mime,
         "image/jpeg" | "image/jpg" => "jpg",
         "image/png" => "png",
         "image/gif" => "gif",

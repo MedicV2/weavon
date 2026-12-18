@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Splits a single-font `Fonts::show` output (`BT ... /Fn sz Tf <hex> Tj ET\n`
 /// or `[...] TJ ET\n`) into `(prefix_including_Tf_space, font_spec, glyph_body)`
@@ -308,7 +309,7 @@ fn write_cjk_glyph_run(
     let mut cand_q = 0i32;
     let mut votes = 0i32;
     for i in 0..fast_gids.len().saturating_sub(1) {
-        let gap = fast_gids[i + 1].1 - (fast_gids[i].1 + fast_gids[i].2);
+        let gap = fast_gids.at(i + 1).1 - (fast_gids[i].1 + fast_gids[i].2);
         let q = (gap * 1000.0).round() as i32;
         if votes == 0 {
             cand_q = q;
@@ -322,7 +323,7 @@ fn write_cjk_glyph_run(
     let mut cand_sum = 0.0f64;
     let mut cand_matches = 0usize;
     for i in 0..fast_gids.len().saturating_sub(1) {
-        let gap = fast_gids[i + 1].1 - (fast_gids[i].1 + fast_gids[i].2);
+        let gap = fast_gids.at(i + 1).1 - (fast_gids[i].1 + fast_gids[i].2);
         let q = (gap * 1000.0).round() as i32;
         if (q - cand_q).abs() <= 2 {
             cand_sum += gap;
@@ -362,7 +363,7 @@ fn write_cjk_glyph_run(
     let mut any_adjust = false;
     for i in 0..fast_gids.len().saturating_sub(1) {
         pdf_cursor += fast_gids[i].2 + tc_scaled;
-        let target = fast_gids[i + 1].1;
+        let target = fast_gids.at(i + 1).1;
         let adjust = (-(target - pdf_cursor) / denom * 1000.0).round() as i32;
         if adjust != 0 {
             any_adjust = true;
@@ -441,7 +442,7 @@ fn write_merged_tj(
         fg.push_str(prefix);
         fg.push('[');
         if cjk_precise {
-            let mut pdf_cursor = parts[0].1 + parts[0].2;
+            let mut pdf_cursor = parts.at(0).1 + parts.at(0).2;
             for (idx, &(body, _, _, raw_scaled, _)) in parts.iter().enumerate() {
                 if idx > 0 {
                     fg.push(' ');

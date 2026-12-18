@@ -1,5 +1,7 @@
 //! Splits a block that is over the token limit into smaller parts.
 
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Table};
 use weavon_core::shared::IntoText;
 use weavon_core::{Context, Error, Result};
@@ -63,7 +65,7 @@ fn split_chars_with_atomic(text: &str, max_tokens: usize, atomic_max_tokens: usi
                 counter = next_counter;
             }
             current.push_str(cluster);
-            if matches!(cluster, "。" | "！" | "？" | "；")
+            if weavon_ast::is_name!(cluster, "。" | "！" | "？" | "；")
                 && counter.tokens().saturating_mul(3) >= max_tokens.saturating_mul(2)
             {
                 parts.push(std::mem::take(&mut current));
@@ -111,7 +113,7 @@ fn split_code_line(
         let mut best_rendered = None;
         while hi < remaining {
             let end_byte = byte_end(start_cluster + hi);
-            let rendered = render_code(&line[start_byte..end_byte], context)?;
+            let rendered = render_code(line.at(start_byte..end_byte), context)?;
             if estimate_tokens(&rendered) <= max_tokens {
                 best_len = hi;
                 best_rendered = Some(rendered);
@@ -125,7 +127,7 @@ fn split_code_line(
         while lo <= hi {
             let mid = lo + (hi - lo) / 2;
             let end_byte = byte_end(start_cluster + mid);
-            let rendered = render_code(&line[start_byte..end_byte], context)?;
+            let rendered = render_code(line.at(start_byte..end_byte), context)?;
             if estimate_tokens(&rendered) <= max_tokens {
                 best_len = mid;
                 best_rendered = Some(rendered);
@@ -138,7 +140,7 @@ fn split_code_line(
             Some(rendered) => rendered,
             None => {
                 let end_byte = byte_end(start_cluster + 1);
-                render_code(&line[start_byte..end_byte], context)?
+                render_code(line.at(start_byte..end_byte), context)?
             }
         };
         parts.push(rendered);
@@ -366,14 +368,14 @@ fn split_oversized_table_group(
         return Ok(split_lines_preserving_breaks(rendered, max_tokens));
     }
     headers.resize(col_count, String::new());
-    let header_block = format!(
-        "{}\n{}",
+    let header_block = weavon_ast::join_text!(
         format_pipe_row(&headers),
+        "\n",
         format_pipe_separator(col_count)
     );
     let with_header = |cells: &[String]| format!("{header_block}\n{}", format_pipe_row(cells));
     let mut probe = vec![String::new(); col_count];
-    probe[0].push('a');
+    probe.at_mut(0).push('a');
     if estimate_tokens(&with_header(&probe)) > max_tokens {
         return Ok(split_lines_preserving_breaks(rendered, max_tokens));
     }
@@ -390,7 +392,12 @@ fn split_oversized_table_group(
         *total_bytes = total_bytes.saturating_add(part.len());
         if *total_bytes > byte_limit {
             return Err(Error::App(
-                format!("The chunks exceed the output limit of {byte_limit} bytes.").into_text(),
+                weavon_ast::join_text!(
+                    "The chunks exceed the output limit of ",
+                    byte_limit,
+                    " bytes."
+                )
+                .into_text(),
             ));
         }
         parts.push(part);
@@ -418,16 +425,16 @@ fn split_oversized_table_group(
         for (col_idx, cell_text) in row_cells.into_iter().enumerate() {
             let units = markdown_units(&cell_text);
             for unit in units {
-                let prev_len = current[col_idx].len();
+                let prev_len = current.at(col_idx).len();
                 if prev_len > 0 {
-                    current[col_idx].push(' ');
+                    current.at_mut(col_idx).push(' ');
                 }
-                current[col_idx].push_str(unit);
+                current.at_mut(col_idx).push_str(unit);
                 if estimate_tokens(&with_header(&current)) <= max_tokens {
                     has_content = true;
                     continue;
                 }
-                current[col_idx].truncate(prev_len);
+                current.at_mut(col_idx).truncate_at(prev_len);
                 flush(
                     &mut current,
                     &mut has_content,
@@ -435,19 +442,19 @@ fn split_oversized_table_group(
                     &mut total_bytes,
                     context,
                 )?;
-                current[col_idx].push_str(unit);
+                current.at_mut(col_idx).push_str(unit);
                 if estimate_tokens(&with_header(&current)) <= max_tokens {
                     has_content = true;
                     continue;
                 }
-                current[col_idx].clear();
+                current.at_mut(col_idx).clear();
                 // Split a single oversized token across continuation pipe rows
                 // on grapheme-cluster boundaries.
                 for cluster in grapheme_clusters(unit) {
-                    let before = current[col_idx].len();
-                    current[col_idx].push_str(cluster);
+                    let before = current.at(col_idx).len();
+                    current.at_mut(col_idx).push_str(cluster);
                     if before > 0 && estimate_tokens(&with_header(&current)) > max_tokens {
-                        current[col_idx].truncate(before);
+                        current.at_mut(col_idx).truncate_at(before);
                         has_content = true;
                         flush(
                             &mut current,
@@ -456,7 +463,7 @@ fn split_oversized_table_group(
                             &mut total_bytes,
                             context,
                         )?;
-                        current[col_idx].push_str(cluster);
+                        current.at_mut(col_idx).push_str(cluster);
                     }
                     has_content = true;
                 }
@@ -484,24 +491,24 @@ pub(super) fn markdown_units(text: &str) -> Vec<&str> {
     let bytes = text.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
-        while i < bytes.len() && text[i..].starts_with(char::is_whitespace) {
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
+        while i < bytes.len() && text.at(i..).starts_with(char::is_whitespace) {
+            i += text.at(i..).chars().next().map_or(1, char::len_utf8);
         }
         if i >= bytes.len() {
             break;
         }
         let start = i;
-        while i < bytes.len() && !text[i..].starts_with(char::is_whitespace) {
+        while i < bytes.len() && !text.at(i..).starts_with(char::is_whitespace) {
             if bytes[i] == b'['
                 && let Some(link_end) = match_markdown_link(text, i)
             {
                 i = link_end;
                 continue;
             }
-            i += text[i..].chars().next().map_or(1, char::len_utf8);
+            i += text.at(i..).chars().next().map_or(1, char::len_utf8);
         }
         if i > start {
-            units.push(&text[start..i]);
+            units.push(text.at(start..i));
         }
     }
     units
@@ -599,7 +606,7 @@ fn markdown_safe_grapheme_offsets(text: &str) -> Vec<usize> {
             pos = link_end;
             continue;
         }
-        if let Some(cluster) = grapheme_clusters(&text[pos..]).next() {
+        if let Some(cluster) = grapheme_clusters(text.at(pos..)).next() {
             pos += cluster.len();
         } else {
             break;
@@ -651,9 +658,9 @@ pub(super) fn split_words(text: &str, target_tokens: usize, unit_max_tokens: usi
         let candidate = if current.is_empty() {
             word.to_owned()
         } else if spaced {
-            format!("{current} {word}")
+            weavon_ast::join_text!(current, " ", word)
         } else {
-            format!("{current}{word}")
+            weavon_ast::join_text!(current, word)
         };
         if !current.is_empty() && estimate_tokens(&candidate) > target_tokens {
             parts.push(std::mem::take(&mut current));

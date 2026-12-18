@@ -137,7 +137,7 @@ fn set_reader(
     key: &str,
     value: &Value,
 ) -> Peek<()> {
-    match key {
+    weavon_ast::match_name! { key,
         "abbreviations" => {
             let Value::Table(set) = value else {
                 return Err(PeekError::throw(format!(
@@ -153,11 +153,11 @@ fn set_reader(
                 }
             }
             options.abbreviations = items.into();
-        }
+        },
         "columns" => options.columns = integral(cx, value)?,
         "default_image_extension" => {
             options.default_image_extension = cx.text(value).map_err(PeekError::thrown)?;
-        }
+        },
         "extensions" => (options.extensions, *names) = extensions(cx, value)?,
         "indented_code_classes" => options.indented_code_classes = text_list(cx, value)?,
         "standalone" => options.standalone = truthy(value),
@@ -166,7 +166,7 @@ fn set_reader(
         "track_changes" => {
             options.track_changes = named(&TRACK_CHANGES, "track changes", value)
                 .map_err(|_| PeekError::throw("all choices failed".into()))?;
-        }
+        },
         _ => return Err(unknown_property()),
     }
     Ok(())
@@ -292,8 +292,9 @@ fn set_writer(
             }
             Value::Table(_) => {
                 let json = crate::json::encode_to_string(cx, value)?;
-                let style = weavon_highlight::Style::from_json(&json)
-                    .map_err(|err| PeekError::throw(format!("failed to decode: {err}")))?;
+                let style = weavon_highlight::Style::from_json(&json).map_err(|err| {
+                    PeekError::throw(weavon_ast::join_text!("failed to decode: ", err))
+                })?;
                 if same_style(o, &style) {
                     return Ok(());
                 }
@@ -307,8 +308,8 @@ fn set_writer(
                 o.listings = false;
             }
             value => {
-                return Err(PeekError::throw(format!(
-                    "failed to decode: Unknown highlighting method {}",
+                return Err(PeekError::throw(weavon_ast::join_text!(
+                    "failed to decode: Unknown highlighting method ",
                     cx.text(value)
                         .unwrap_or_else(|_| weavon_core::shared::text_from(json_kind(value)))
                 )));
@@ -356,8 +357,9 @@ fn math_method(cx: &Cx, value: &Value) -> Peek<HtmlMathMethod> {
         return Ok(method);
     }
     let shown = crate::json::encode_to_string(cx, value)?;
-    Err(PeekError::throw(format!(
-        "failed to decode: Unknown HTML math method {shown}"
+    Err(PeekError::throw(weavon_ast::join_text!(
+        "failed to decode: Unknown HTML math method ",
+        shown
     )))
 }
 

@@ -132,14 +132,14 @@ pub(in super::super) fn is_bundled_core_family(role: Role, family: &str) -> bool
     let key = normalize_font_key(family);
     match role {
         Role::Main | Role::MainBold => {
-            matches!(key.as_str(), "arimo" | "arimoregular" | "arimobold")
+            weavon_ast::is_name!(key.as_str(), "arimo" | "arimoregular" | "arimobold")
         }
         Role::Mono => matches!(key.as_str(), "cousine" | "cousineregular"),
         Role::Fallback
         | Role::FallbackBold
         | Role::StyledFallback
         | Role::StyledFallbackBold
-        | Role::Family => matches!(
+        | Role::Family => weavon_ast::is_name!(
             key.as_str(),
             "arimo" | "arimoregular" | "arimobold" | "cousine" | "cousineregular"
         ),
@@ -203,7 +203,10 @@ pub(in super::super) fn resolve_system_font_family(
         if let Some(home) = context.host().environment_variable("HOME")
             && !home.is_empty()
         {
-            dirs.push(format!("{}/Library/Fonts", home.trim_end_matches('/')));
+            dirs.push(weavon_ast::join_text!(
+                home.trim_end_matches('/'),
+                "/Library/Fonts"
+            ));
         }
         dirs.push("/Library/Fonts".to_owned());
         dirs.push("/System/Library/Fonts".to_owned());
@@ -219,8 +222,8 @@ pub(in super::super) fn resolve_system_font_family(
             && !home.is_empty()
         {
             let base = home.trim_end_matches('/');
-            dirs.push(format!("{base}/.local/share/fonts"));
-            dirs.push(format!("{base}/.fonts"));
+            dirs.push(weavon_ast::join_text!(base, "/.local/share/fonts"));
+            dirs.push(weavon_ast::join_text!(base, "/.fonts"));
         }
         dirs.push("/usr/local/share/fonts".to_owned());
         dirs.push("/usr/share/fonts".to_owned());
@@ -230,7 +233,10 @@ pub(in super::super) fn resolve_system_font_family(
         if let Some(windir) = context.host().environment_variable("WINDIR")
             && !windir.is_empty()
         {
-            dirs.push(format!("{}/Fonts", windir.trim_end_matches(['/', '\\'])));
+            dirs.push(weavon_ast::join_text!(
+                windir.trim_end_matches(['/', '\\']),
+                "/Fonts"
+            ));
         }
     }
 
@@ -253,7 +259,7 @@ pub(in super::super) fn resolve_system_font_family(
                 break;
             }
             let name = entry.as_str();
-            let path = format!("{dir_prefix}/{name}");
+            let path = weavon_ast::join_text!(dir_prefix, "/", name);
             if context.host().path_kind(&path, true).ok() == Some(PathKind::Directory) {
                 if depth < 3 {
                     stack.push((path, depth + 1));
@@ -263,7 +269,7 @@ pub(in super::super) fn resolve_system_font_family(
             let Some((stem, ext)) = name.rsplit_once('.') else {
                 continue;
             };
-            if !matches!(
+            if !weavon_ast::is_name!(
                 ext.to_ascii_lowercase().as_str(),
                 "ttf" | "otf" | "ttc" | "otc"
             ) {
@@ -602,7 +608,9 @@ pub(super) fn read_faces(
         .map_err(|error| FontLoadError {
             reason: match error.kind() {
                 std::io::ErrorKind::NotFound => "the file is not found or not permitted".to_owned(),
-                std::io::ErrorKind::FileTooLarge => format!("the file is larger than {max} bytes"),
+                std::io::ErrorKind::FileTooLarge => {
+                    weavon_ast::join_text!("the file is larger than ", max, " bytes")
+                }
                 _ => error.to_string(),
             },
             missing: error.kind() == std::io::ErrorKind::NotFound,
@@ -663,8 +671,10 @@ pub(super) fn read_faces(
             file.path.clone()
         };
         if face.is_bitmap_only() {
-            let reason = format!(
-                "The font file {name} is a bitmap-only color/bitmap font (sbix/CBDT/CBLC) without embeddable vector outlines (glyf/CFF) and cannot be embedded in PDF."
+            let reason = weavon_ast::join_text!(
+                "The font file ",
+                name,
+                " is a bitmap-only color/bitmap font (sbix/CBDT/CBLC) without embeddable vector outlines (glyf/CFF) and cannot be embedded in PDF."
             );
             if explicit {
                 return Err(FontLoadError {

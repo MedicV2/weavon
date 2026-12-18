@@ -66,7 +66,7 @@ pub(super) fn human(report: &LossReport, color: bool) -> TerminalText {
         let categories: Vec<String> = summary
             .categories
             .iter()
-            .map(|(category, count)| format!("{} {}", category.as_str(), count))
+            .map(|(category, count)| weavon_ast::join_text!(category.as_str(), " ", count))
             .collect();
         let _ = writeln!(out, "Categories: {}", categories.join(", "));
     }

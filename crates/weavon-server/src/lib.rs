@@ -109,7 +109,7 @@ impl ServerConfig {
             if !http::is_valid_cors_origin(origin) {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidInput,
-                    format!("Invalid CORS origin `{origin}`."),
+                    weavon_ast::join_text!("Invalid CORS origin `", origin, "`."),
                 ));
             }
         }

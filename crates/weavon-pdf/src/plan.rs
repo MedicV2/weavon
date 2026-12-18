@@ -141,9 +141,10 @@ impl PdfPlan {
 pub fn validate_pdf_engine(program: &str) -> Result<()> {
     Engine::from_program(program).map(|_| ()).ok_or_else(|| {
         Error::Option(
-            format!(
-                "Argument of --pdf-engine must be one of\n\t{}\n",
-                PDF_ENGINES.join("\n\t")
+            weavon_ast::join_text!(
+                "Argument of --pdf-engine must be one of\n\t",
+                PDF_ENGINES.join("\n\t"),
+                "\n"
             )
             .into(),
         )
@@ -172,7 +173,8 @@ pub fn resolve_pdf_plan(writer: Option<&str>, program: Option<&str>) -> Result<P
             (Some(program), Some(engine)) => (program, engine),
             (Some(program), None) => {
                 return Err(Error::App(
-                    format!("pdf-engine {} not known", program_stem(program)).into(),
+                    weavon_ast::join_text!("pdf-engine ", program_stem(program), " not known")
+                        .into(),
                 ));
             }
             (None, _) => family.default_program(),
@@ -189,16 +191,22 @@ pub fn resolve_pdf_plan(writer: Option<&str>, program: Option<&str>) -> Result<P
     let (program, engine) = match (program, explicit_engine) {
         (Some(program), Some(engine)) if family == Some(engine.family()) => (program, engine),
         (Some(program), _) => {
-            return Err(Error::App(weavon_core::shared::text_owned(format!(
-                "pdf-engine {program} is not compatible with output format {base}"
-            ))));
+            return Err(Error::App(weavon_core::shared::text_owned(
+                weavon_ast::join_text!(
+                    "pdf-engine ",
+                    program,
+                    " is not compatible with output format ",
+                    base
+                ),
+            )));
         }
         (None, _) if base == FormatId::Pdf => {
             return Err(Error::App(weavon_core::shared::text_from("pdf writer")));
         }
         (None, _) => family.map(Family::default_program).ok_or_else(|| {
-            Error::App(weavon_core::shared::text_owned(format!(
-                "cannot produce pdf output from {base}"
+            Error::App(weavon_core::shared::text_owned(weavon_ast::join_text!(
+                "cannot produce pdf output from ",
+                base
             )))
         })?,
     };

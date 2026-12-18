@@ -2,6 +2,7 @@
 //! standard output and standard error go to bounded buffers, and no host
 //! file, directory, socket, clock or random source is reachable.
 
+use weavon_ast::slicing::CopyExt as _;
 use weavon_core::Text;
 
 use crate::WasmError;
@@ -89,13 +90,19 @@ pub(crate) fn link(module: &str, name: &str, ty: &FuncType) -> Res<HostFn> {
     use ValType::{I32, I64};
     if module != PREVIEW1 {
         if module.starts_with("wasi") {
-            return Err(WasmError::UnsupportedFeature(format!(
-                "the WASI interface {module}"
+            return Err(WasmError::UnsupportedFeature(weavon_ast::join_text!(
+                "the WASI interface ",
+                module
             )));
         }
-        return Err(WasmError::Link(format!("unknown import {module}::{name}")));
+        return Err(WasmError::Link(weavon_ast::join_text!(
+            "unknown import ",
+            module,
+            "::",
+            name
+        )));
     }
-    let (host, params): (HostFn, &[ValType]) = match name {
+    let (host, params): (HostFn, &[ValType]) = weavon_ast::match_name! { name,
         "args_get" => (HostFn::ArgsGet, &[I32, I32]),
         "args_sizes_get" => (HostFn::ArgsSizesGet, &[I32, I32]),
         "environ_get" => (HostFn::EnvironGet, &[I32, I32]),
@@ -115,7 +122,7 @@ pub(crate) fn link(module: &str, name: &str, ty: &FuncType) -> Res<HostFn> {
                 return wrong_type(name);
             }
             return Ok(HostFn::ProcExit);
-        }
+        },
         _ => {
             if ty.results != [I32] || ty.params.iter().any(|ty| ty.is_ref()) {
                 return wrong_type(name);
@@ -135,19 +142,22 @@ pub(crate) fn link(module: &str, name: &str, ty: &FuncType) -> Res<HostFn> {
 }
 
 fn wrong_type<T>(name: &str) -> Res<T> {
-    Err(WasmError::Link(format!(
-        "wrong type for {PREVIEW1}::{name}"
+    Err(WasmError::Link(weavon_ast::join_text!(
+        "wrong type for ",
+        PREVIEW1,
+        "::",
+        name
     )))
 }
 
 fn put(memory: &mut [u8], at: u64, bytes: &[u8]) -> Res<()> {
-    slice_mut(memory, at, bytes.len() as u64)?.copy_from_slice(bytes);
+    slice_mut(memory, at, bytes.len() as u64)?.copy_all(bytes);
     Ok(())
 }
 
 fn get_u32(memory: &[u8], at: u64) -> Res<u32> {
     let mut word = [0u8; 4];
-    word.copy_from_slice(slice(memory, at, 4)?);
+    word.copy_all(slice(memory, at, 4)?);
     Ok(u32::from_le_bytes(word))
 }
 

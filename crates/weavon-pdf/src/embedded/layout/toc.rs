@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::IntoText;
 
 impl<'d> Layout<'d, '_> {
@@ -352,7 +353,7 @@ impl<'d> Layout<'d, '_> {
         };
         leader.extra_advance = (available - leader.width).max(0.0);
         line.width = before + leader.width + leader.extra_advance + page_width;
-        line.segs.insert(index, leader);
+        line.segs.insert_at(index, leader);
         line.justified = false;
         line.tz = 100.0;
         line

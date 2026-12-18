@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 pub(super) fn matrix_of(operands: &[Object]) -> Option<Matrix> {
     if operands.len() < 6 {
@@ -193,7 +194,9 @@ impl Interpreter<'_, '_> {
             Some("Image") => {
                 let (key, size) = if self.geometry.is_some() {
                     let key = match entry {
-                        Object::Ref(number, generation) => format!("{number} {generation} R"),
+                        Object::Ref(number, generation) => {
+                            weavon_ast::join_text!(number, " ", generation, " R")
+                        }
                         _ => name.to_owned(),
                     };
                     let mut pixels = |key| -> Result<u32> {
@@ -236,7 +239,7 @@ impl Interpreter<'_, '_> {
                                 && let Err(i) =
                                     self.cache.forms.binary_search_by_key(&id, |&(k, _)| k)
                             {
-                                self.cache.forms.insert(i, (id, Rc::clone(&data)));
+                                self.cache.forms.insert_at(i, (id, Rc::clone(&data)));
                             }
                             data
                         }

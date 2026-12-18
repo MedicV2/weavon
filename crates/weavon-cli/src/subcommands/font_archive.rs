@@ -2,6 +2,7 @@
 //! release, for `weavon setup --fonts`.
 
 use std::io::Read as _;
+use weavon::ast::slicing::SliceExt as _;
 
 use weavon_archive::zip::{Archive, ArchiveLimits};
 
@@ -16,9 +17,13 @@ pub(super) fn extract(bytes: &[u8], url: &str, member: &str, max: u64) -> Result
         flate2::read::GzDecoder::new(bytes)
             .take(max.saturating_add(1))
             .read_to_end(&mut tar)
-            .map_err(|error| format!("the archive does not decompress: {error}"))?;
+            .map_err(|error| weavon::ast::join_text!("the archive does not decompress: ", error))?;
         if tar.len() as u64 > max {
-            return Err(format!("the archive is larger than {max} bytes"));
+            return Err(weavon::ast::join_text!(
+                "the archive is larger than ",
+                max,
+                " bytes"
+            ));
         }
         tar_member(&tar, member)
     } else if url.ends_with(".zip") {
@@ -60,7 +65,7 @@ fn tar_member(tar: &[u8], member: &str) -> Result<Vec<u8>, String> {
 /// The path of a ustar header: the prefix field, a slash and the name field.
 fn tar_name(header: &[u8]) -> String {
     let field = |range: std::ops::Range<usize>| {
-        let bytes = &header[range];
+        let bytes = header.at(range);
         let len = bytes
             .iter()
             .position(|&byte| byte == 0)
@@ -76,7 +81,7 @@ fn tar_name(header: &[u8]) -> String {
     if prefix.is_empty() {
         name
     } else {
-        format!("{prefix}/{name}")
+        weavon::ast::join_text!(prefix, "/", name)
     }
 }
 

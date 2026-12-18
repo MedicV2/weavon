@@ -11,6 +11,7 @@ pub mod config;
 pub mod hints;
 pub mod trust;
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::citations_lock::ResolveCitationsMode;
 use weavon::{CompatMode, DiagnosticFormat, Result};
 
@@ -27,7 +28,7 @@ pub const OFFLINE_VARIABLE: &str = "WEAVON_OFFLINE";
 /// Returns `true` when an environment value requests offline mode.
 pub fn offline_env_enabled(value: Option<&str>) -> bool {
     value.is_some_and(|raw| {
-        matches!(
+        weavon::ast::is_name!(
             raw.trim().to_ascii_lowercase().as_str(),
             "1" | "true" | "yes" | "on"
         )
@@ -388,7 +389,7 @@ pub fn machine_diagnostics(args: &[String]) -> Option<DiagnosticFormat> {
 /// A value of the wrong form gives [`weavon::Error::Option`].
 pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
     let value = action.value.clone().unwrap_or_default();
-    match action.name {
+    weavon::ast::match_name! { action.name,
         "help-all" => native.help_all = true,
         "diagnostics" => {
             native.diagnostics = Some(DiagnosticFormat::parse(&value).ok_or_else(|| {
@@ -396,7 +397,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                     "Unknown --diagnostics value '{value}'. The values are human, json and sarif."
                 ))
             })?);
-        }
+        },
         "filter-api" => native.filter_api = Some(parse_filter_api(&value)?),
         "loss-report" => {
             native.loss_report = Some(match action.value.as_deref() {
@@ -407,7 +408,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                     ))
                 })?,
             });
-        }
+        },
         "loss-report-file" => {
             // The file name gives the form when `--loss-report` gives none:
             // `.json` gives JSON and `.sarif` gives SARIF.
@@ -421,7 +422,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
             };
             native.loss_report.get_or_insert(format);
             native.loss_report_file = Some(value);
-        }
+        },
         "depfile" => {
             if value.is_empty()
                 || value == "-"
@@ -433,7 +434,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 ));
             }
             native.depfile = Some(crate::convert::Depfile::new(value));
-        }
+        },
         "clean" | "clean-markup" => native.clean = true,
         "main-content" => native.main_content = true,
         "password" | "password-env" => {
@@ -459,7 +460,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 option: action.name,
                 password: weavon::Password::new(password),
             });
-        }
+        },
         "base-url" => native.base_url = Some(value),
         "envelope" => native.envelope = true,
         "profile" => native.profile = Some(value),
@@ -471,7 +472,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
             let limit = weavon::memory::MemoryLimit::parse_mib(&value)
                 .map_err(|message| crate::opt_err(&message))?;
             native.max_memory = Some(limit);
-        }
+        },
         "keep-going" => native.keep_going = true,
         "emit-llms-txt" => native.emit_llms_txt = true,
         "config" => native.config = Some(value),
@@ -484,7 +485,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                     "Unknown --resolve-citations value '{value}'. The values are off, lockfile and update."
                 ))
             })?;
-        }
+        },
         "citations-lockfile" => native.citations_lockfile = Some(value),
         "diagram-cache" => native.diagram_cache = Some(value),
         "cache-dir" => native.cache_dir = Some(value),
@@ -502,13 +503,13 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 return Err(crate::opt_err("--pdf-prepend requires a file path."));
             }
             native.pdf_prepend.push(value);
-        }
+        },
         "pdf-append" => {
             if value.trim().is_empty() {
                 return Err(crate::opt_err("--pdf-append requires a file path."));
             }
             native.pdf_append.push(value);
-        }
+        },
         "pdf-watermark" => {
             let trimmed = value.trim();
             if trimmed.is_empty() {
@@ -517,7 +518,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 ));
             }
             native.pdf_watermark = Some(trimmed.to_owned());
-        }
+        },
         "pdf-bates" => {
             if weavon_pdf::BatesSpec::parse(&value).is_none() {
                 return Err(crate::opt_err_fmt(format_args!(
@@ -525,7 +526,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
                 )));
             }
             native.pdf_bates = Some(value.trim().to_owned());
-        }
+        },
         "pdf-check" => {
             let (standard, explicit) = match action.value.as_deref() {
                 None => (
@@ -536,7 +537,7 @@ pub fn apply(native: &mut NativeSettings, action: &NativeAction) -> Result<()> {
             };
             native.pdf_check = Some(standard);
             native.pdf_check_explicit = explicit;
-        }
+        },
         _ => {}
     }
     Ok(())
@@ -566,7 +567,7 @@ pub(crate) fn parse_pdf_preset(value: &str) -> Result<String> {
 /// Normalizes one `--pdf-standard` token (`a-2b`/`pdfa-2b`, `a-2u`/`pdfa-2u`,
 /// `ua-1`/`pdfua-1`, or `none`) to its canonical short form.
 fn normalize_pdf_standard_token(token: &str) -> Option<&'static str> {
-    match token {
+    weavon::ast::match_name! { token,
         "none" => Some("none"),
         "a-2b" | "pdfa-2b" | "pdf/a-2b" => Some("a-2b"),
         "a-2u" | "pdfa-2u" | "pdf/a-2u" => Some("a-2u"),
@@ -764,7 +765,7 @@ pub(crate) fn parse_pdf_standard(value: &str) -> Result<String> {
         };
         tokens.push(canonical);
     }
-    if tokens.len() == 1 && tokens[0] == "none" {
+    if tokens.len() == 1 && tokens.copy_at(0) == "none" {
         return Ok("none".to_owned());
     }
     for token in &tokens {

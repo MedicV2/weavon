@@ -26,7 +26,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 let target = if name == "hyperref" {
                     if let Some(label) = self.bracket_tokens() {
                         self.require_link_text()?;
-                        format!("#{}", self.tokens_text(&label))
+                        weavon_ast::join_text!("#", self.tokens_text(&label))
                     } else {
                         let url = self.argument_text()?;
                         self.as_ref().require_group_arg(true, true)?;
@@ -40,7 +40,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                     let label = self.argument_text()?;
                     if name == "hyperlink" {
                         self.require_text_argument()?;
-                        format!("#{label}")
+                        weavon_ast::join_text!("#", label)
                     } else {
                         self.require_link_text()?;
                         label.into_string()
@@ -144,10 +144,10 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 let mut attr = Attr::default();
                 let mut alt = text_from("image");
                 for (key, value) in options.iter().flat_map(|text| key_value_options(text)) {
-                    match key {
+                    weavon_ast::match_name! { key,
                         "width" | "height" => {
                             attr.attributes.push((text_from(key), dimension(value)))
-                        }
+                        },
                         "alt" => alt = text_from(value),
                         _ => {}
                     }
@@ -432,7 +432,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 | Kind::Sup => {
                     if let Some(tok) = self.peek_raw() {
                         let shown = self.tok_first_text(tok);
-                        return Err(self.error_at(tok, &format!("unexpected {shown}")));
+                        return Err(
+                            self.error_at(tok, &weavon_ast::join_text!("unexpected ", shown))
+                        );
                     }
                 }
                 _ => {
@@ -552,7 +554,7 @@ pub(super) fn section_reference(attr: &Attr, numbers: &HashMap<Text, Text>) -> O
             .find(|(name, _)| name == key)
             .map(|(_, value)| value)
     };
-    if !matches!(
+    if !weavon_ast::is_name!(
         value("reference-type")?.as_str(),
         "ref" | "ref+label" | "ref+Label"
     ) {
@@ -573,10 +575,10 @@ pub(super) enum Star {
 }
 
 pub(super) fn citation_star(name: &str) -> Star {
-    match name {
+    weavon_ast::match_name! { name,
         "cite" | "Cite" | "parencite" | "Parencite" | "autocite" | "Autocite" => {
             Star::SuppressAuthor
-        }
+        },
         "textcite" | "Textcite" | "citeauthor" | "citeyear" => Star::NotInRaw,
         _ => Star::Kept,
     }
@@ -587,12 +589,12 @@ pub(super) fn citation_mode(name: &str) -> Option<CitationMode> {
     if !matches!(name.as_bytes().first(), Some(b'c' | b'C')) && !name.ends_with("cite") {
         return None;
     }
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "cite" | "citep" | "citealp" | "parencite" | "autocite" | "Cite" | "Parencite"
         | "Autocite" => CitationMode::NormalCitation,
         "citet" | "citealt" | "textcite" | "Textcite" | "Citet" | "Citep" | "citeauthor" => {
             CitationMode::AuthorInText
-        }
+        },
         "citeyear" | "citeyearpar" => CitationMode::SuppressAuthor,
         _ => return None,
     })
@@ -604,7 +606,7 @@ pub(super) fn multi_citation_mode(name: &str) -> Option<CitationMode> {
     if !name.ends_with("cites") && name != "Cites" {
         return None;
     }
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "cites" | "Cites" | "parencites" | "Parencites" | "autocites" | "Autocites"
         | "supercites" | "footcites" => CitationMode::NormalCitation,
         "textcites" | "Textcites" => CitationMode::AuthorInText,

@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::face::{Face, GlyphId};
 use crate::facedata::FaceData;
@@ -525,7 +526,7 @@ fn itemize(
         while char_cursor < chars.len() && chars[char_cursor].0.start < cluster_range.end {
             char_cursor += 1;
         }
-        let group = &chars[group_start..char_cursor];
+        let group = chars.at(group_start..char_cursor);
         if group.is_empty() {
             continue;
         }
@@ -652,7 +653,7 @@ fn apply_arabic_joining(
             let Some(item_idx) = char_to_item.get(k).copied().flatten() else {
                 return Joining::U;
             };
-            let item = &items[item_idx];
+            let item = items.at(item_idx);
             if item.glyph.0 == 0 {
                 return Joining::U;
             }

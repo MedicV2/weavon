@@ -76,7 +76,7 @@ fn parse(arguments: &[String]) -> Result<WatchOptions> {
                 .or_else(|| iter.next().cloned())
                 .ok_or_else(|| option_error(&weavon_data::concat2(&*name, " needs a value.")))
         };
-        match name {
+        weavon::ast::match_name! { name,
             "--once" => options.once = true,
             "--interval" => {
                 let text = value(name)?;
@@ -88,7 +88,7 @@ fn parse(arguments: &[String]) -> Result<WatchOptions> {
                     ))
                 })?;
                 options.interval = Duration::from_millis(millis).max(MIN_INTERVAL);
-            }
+            },
             "--max-rebuilds" => {
                 let text = value(name)?;
                 let count = text.parse().map_err(|_| {
@@ -99,7 +99,7 @@ fn parse(arguments: &[String]) -> Result<WatchOptions> {
                     ))
                 })?;
                 options.max_rebuilds = Some(count);
-            }
+            },
             _ => options.rest.push(arg.clone()),
         }
     }
@@ -286,8 +286,10 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         Event::Success
                     });
                     progress.update(|status| {
-                        status.label =
-                            format!("Watching {}", crate::terminal::count_of(files, "file"));
+                        status.label = weavon::ast::join_text!(
+                            "Watching ",
+                            crate::terminal::count_of(files, "file")
+                        );
                         status.waiting = true;
                     });
                 }
@@ -391,14 +393,15 @@ fn build(rest: &[String], previous: &Snapshot, progress: &mut Option<Progress>) 
     } else if let Some(progress) = progress.as_ref() {
         progress.react(Event::Poke);
         progress.begin(|status| {
-            status.label = format!("Rebuilding {}", crate::terminal::file_name(&output));
+            status.label =
+                weavon::ast::join_text!("Rebuilding ", crate::terminal::file_name(&output));
             status.waiting = false;
         });
     } else {
         *progress = Progress::start(
             Kind::Watch,
             Status {
-                label: format!("Building {}", crate::terminal::file_name(&output)),
+                label: weavon::ast::join_text!("Building ", crate::terminal::file_name(&output)),
                 ..Status::default()
             },
         );

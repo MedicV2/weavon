@@ -210,7 +210,7 @@ pub(crate) fn serve_child(arguments: &[String]) -> i32 {
     match served {
         Ok(()) => 0,
         Err(error) => {
-            let _ = crate::stderr::text(&format!("weavon: worker: {error}\n"));
+            let _ = crate::stderr::text(&weavon::ast::join_text!("weavon: worker: ", error, "\n"));
             1
         }
     }

@@ -270,7 +270,7 @@ impl Host for ScopedNativeHost {
         if matches!(given.components().next(), Some(Component::Prefix(_))) && !given.has_root() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{path}: a path with a drive needs a root"),
+                weavon_ast::join_text!(path, ": a path with a drive needs a root"),
             ));
         }
         // `absolute` keeps the plain form of a Windows path, without the
@@ -282,7 +282,10 @@ impl Host for ScopedNativeHost {
             } else {
                 io::ErrorKind::NotFound
             };
-            return Err(io::Error::new(kind, format!("{path}: not a directory")));
+            return Err(io::Error::new(
+                kind,
+                weavon_ast::join_text!(path, ": not a directory"),
+            ));
         }
         self.working_dir = Some(path_text(&absolute)?);
         Ok(())
@@ -526,7 +529,7 @@ fn read_pipe<R: Read + Send + 'static>(
                     if bytes.len() as u64 > limit {
                         return Err(io::Error::new(
                             io::ErrorKind::FileTooLarge,
-                            format!("{name} exceeds {limit} bytes."),
+                            weavon_ast::join_text!(name, " exceeds ", limit, " bytes."),
                         ));
                     }
                 }
@@ -590,7 +593,7 @@ fn stop(child: &mut Child, group_leader: bool) {
 fn timed_out(program: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
-        format!("{program}: the process did not end before the deadline"),
+        weavon_ast::join_text!(program, ": the process did not end before the deadline"),
     )
 }
 

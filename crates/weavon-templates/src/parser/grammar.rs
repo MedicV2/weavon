@@ -857,7 +857,7 @@ impl Parser<'_> {
             .into_iter()
             .collect();
         a.step(self.not_followed_by(Self::letter, |c| show_char(*c)))?;
-        let pipe = match name.as_str() {
+        let pipe = weavon_ast::match_name! { name.as_str(),
             "uppercase" => Pipe::Uppercase,
             "lowercase" => Pipe::Lowercase,
             "pairs" => Pipe::Pairs,
@@ -882,7 +882,7 @@ impl Parser<'_> {
                 let left = a.step(self.p_border())?;
                 let right = a.step(self.p_border())?;
                 Pipe::Block(align, width, left, right)
-            }
+            },
             _ => {
                 a.step(self.fail::<()>(format!("Unknown pipe {name}")))?;
                 Pipe::Chomp

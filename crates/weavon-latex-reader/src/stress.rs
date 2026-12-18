@@ -130,11 +130,11 @@ fn openers() -> Vec<String> {
 fn cases() -> Vec<String> {
     let mut cases = Vec::new();
     for open in openers() {
-        cases.push(format!("x {open}"));
-        cases.push(format!("{open} x"));
+        cases.push(weavon_ast::join_text!("x ", open));
+        cases.push(weavon_ast::join_text!(open, " x"));
         for close in CLOSERS {
-            cases.push(format!("{open} x {close} y"));
-            cases.push(format!("{open}{close}"));
+            cases.push(weavon_ast::join_text!(open, " x ", close, " y"));
+            cases.push(weavon_ast::join_text!(open, close));
         }
     }
     cases

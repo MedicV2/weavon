@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 #[derive(Default)]
 pub(super) struct Entries {
@@ -28,10 +29,10 @@ impl Entries {
         } else {
             self.len += 1;
             if index < self.dense.len() {
-                self.dense[index] = Some(entry);
+                *self.dense.at_mut(index) = Some(entry);
             } else if index <= dense_limit(self.len) {
                 self.dense.resize(index + 1, None);
-                self.dense[index] = Some(entry);
+                *self.dense.at_mut(index) = Some(entry);
             } else {
                 self.sparse.insert(id, entry);
             }
@@ -163,7 +164,7 @@ impl<'a> Document<'a> {
         {
             prev.1 = found;
         } else {
-            self.endstreams.insert(pos, (start, found));
+            self.endstreams.insert_at(pos, (start, found));
         }
         Ok(found)
     }
@@ -196,8 +197,10 @@ impl<'a> Document<'a> {
                 return Err(parse_error("the cross-reference /Prev chain has a cycle"));
             }
             if visited.len() > MAX_XREF_SECTIONS {
-                return Err(parse_error(format!(
-                    "the cross-reference /Prev chain has more than {MAX_XREF_SECTIONS} sections"
+                return Err(parse_error(weavon_ast::join_text!(
+                    "the cross-reference /Prev chain has more than ",
+                    MAX_XREF_SECTIONS,
+                    " sections"
                 )));
             }
             let section = match self.read_section_at(offset) {

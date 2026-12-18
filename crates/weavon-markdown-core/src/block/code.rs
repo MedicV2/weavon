@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CellExt as _;
 use weavon_core::shared::text_from;
 
 pub fn fence_open(s: &str) -> Option<(char, usize, usize, &str)> {
@@ -117,7 +118,7 @@ impl Parser {
             j += 1;
         }
         if !closed {
-            let mut failures = fences.tokens.ensure_fences().borrow_mut();
+            let mut failures = fences.tokens.ensure_fences().write_ref();
             failures.record(FenceSearch::Block, c, from, n, end);
             return None;
         }

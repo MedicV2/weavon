@@ -102,9 +102,10 @@ pub fn handshake_key<'a>(header: impl Fn(&str) -> Option<&'a str>) -> Option<&'a
 
 /// Returns the `101 Switching Protocols` response for a key.
 pub fn handshake_response(key: &str) -> String {
-    format!(
-        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {}\r\n\r\n",
-        accept_key(key)
+    weavon_ast::join_text!(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ",
+        accept_key(key),
+        "\r\n\r\n"
     )
 }
 

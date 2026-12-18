@@ -14,6 +14,7 @@
 
 use crate::error::FontError;
 use crate::face::tag;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::parse::{FdSelect, Index, Kind};
 
@@ -783,18 +784,18 @@ fn expand(op: &[u8], a: &[i32], out: &mut Vec<Seg>) -> Option<()> {
         [24] => {
             (n >= 8 && (n - 2).is_multiple_of(6)).then_some(())?;
             curves(&a[..n - 2], out);
-            lines(&a[n - 2..], out);
+            lines(a.at(n - 2..), out);
         }
         [25] => {
             (n >= 8 && (n - 6).is_multiple_of(2)).then_some(())?;
             lines(&a[..n - 6], out);
-            curves(&a[n - 6..], out);
+            curves(a.at(n - 6..), out);
         }
         [26] | [27] => {
             let extra = n % 4;
             (n >= 4 && extra <= 1).then_some(())?;
             let mut first = if extra == 1 { a[0] } else { 0 };
-            for c in a[extra..].as_chunks::<4>().0 {
+            for c in a.at(extra..).as_chunks::<4>().0 {
                 out.push(Seg::Curve(if op == [26] {
                     [first, c[0], c[1], c[2], 0, c[3]]
                 } else {

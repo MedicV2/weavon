@@ -1,4 +1,6 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::walk::query_inlines;
 use weavon_ast::{Attr, Block, Inline, MathType, QuoteType, Target};
 use weavon_core::shared::stringify;
@@ -223,7 +225,7 @@ impl Writer<'_> {
                     } else {
                         self.blocks(blocks, depth + 1)?
                     };
-                    content.truncate(content.trim_end_matches('\n').len());
+                    content.truncate_at(content.trim_end_matches('\n').len());
                     let newlines = self.doku_note_newlines(blocks);
                     content.extend(std::iter::repeat_n('\n', newlines));
                     (self.doku_quote_depth, self.doku_list_depth) = state;
@@ -233,7 +235,7 @@ impl Writer<'_> {
                     let index = self.notes.len();
                     self.notes.push(String::new());
                     let content = self.blocks(blocks, depth + 1)?;
-                    self.notes[index] = content;
+                    *self.notes.at_mut(index) = content;
                     weavon_data::wrap_u64("[", (index + 1) as u64, "]")
                 }
                 Wiki::Creole => String::new(),
@@ -548,11 +550,11 @@ fn image_pixels(value: &str, dpi: i64) -> Option<String> {
     {
         return None;
     }
-    let factor = match unit.trim_start() {
+    let factor = weavon_ast::match_name! { unit.trim_start(),
         "" | "px" => {
             let integer = integer.trim_start_matches('0');
             return Some(if integer.is_empty() { "0" } else { integer }.into());
-        }
+        },
         "in" | "inch" => 1.0,
         "cm" => 2.54,
         "mm" => 25.4,

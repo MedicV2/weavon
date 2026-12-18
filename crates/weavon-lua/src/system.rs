@@ -172,7 +172,7 @@ pub(crate) fn call(
                 .map_err(|e| {
                     let err = ghc_error(
                         Some(&program),
-                        &format!("{}: posix_spawnp", operation),
+                        &weavon_ast::join_text!(operation, ": posix_spawnp"),
                         &e,
                         false,
                     );
@@ -199,8 +199,8 @@ pub(crate) fn call(
             Ok(vec![Value::Integer(picoseconds)])
         }
         "xdg" => xdg(cx, os, &call),
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown function {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown function ",
             other
         ))),
     }
@@ -242,8 +242,9 @@ fn remove_directory(call: &Call, host: &mut dyn Host, os: &Os) -> Peek<Vec<Value
             )
         })?;
         if !meta.file_type().is_dir() {
-            return Err(PeekError::throw(format!(
-                "{directory}: removeDirectoryRecursive: inappropriate type (not a directory)"
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                directory,
+                ": removeDirectoryRecursive: inappropriate type (not a directory)"
             )));
         }
         remove_dir_tree(std::path::Path::new(&path))
@@ -267,7 +268,13 @@ fn rename(call: &Call, host: &mut dyn Host) -> Peek<Vec<Value>> {
         let err = io::Error::new(io::ErrorKind::NotADirectory, "Not a directory");
         return Err(ghc_error(
             None,
-            &format!("renameDirectory:renamePath:rename '{}' to '{}'", old, new),
+            &weavon_ast::join_text!(
+                "renameDirectory:renamePath:rename '",
+                old,
+                "' to '",
+                new,
+                "'"
+            ),
             &err,
             false,
         ));
@@ -379,13 +386,15 @@ fn with_temporary_directory(call: &Call, host: &mut dyn Host, os: &mut Os) -> Pe
         weavon_core::shared::text_owned(canonical)
     });
     if parent.contains('\0') || template.contains('\0') {
-        let candidate = format!(
-            "{}/{}-0000000000000000",
+        let candidate = weavon_ast::join_text!(
             parent.trim_end_matches('/'),
-            template
+            "/",
+            template,
+            "-0000000000000000"
         );
-        let message = format!(
-            "{candidate}: createDirectory: invalid argument (POSIX filepaths must not contain internal NUL octets.)"
+        let message = weavon_ast::join_text!(
+            candidate,
+            ": createDirectory: invalid argument (POSIX filepaths must not contain internal NUL octets.)"
         );
         return Err(crate::runtime::trigger_fatal(lua, message));
     }
@@ -427,8 +436,8 @@ fn exists(call: &Call, host: &mut dyn Host, os: &Os) -> Peek<Vec<Value>> {
             meta.file_type().is_symlink() && std::fs::metadata(&path).is_ok()
         }
         Some(other) => {
-            return Err(PeekError::throw(format!(
-                "Unsupported filesystem object type: {}",
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                "Unsupported filesystem object type: ",
                 other
             )));
         }
@@ -543,7 +552,7 @@ fn process_options(cx: &Cx, value: &Value) -> Peek<ProcessOptions> {
 }
 
 fn within_field<T>(name: &str, result: Peek<T>) -> Peek<T> {
-    retrieving(&format!("raw field '{}'", name), result)
+    retrieving(&weavon_ast::join_text!("raw field '", name, "'"), result)
 }
 
 /// The message of an input or output error as GHC shows it:
@@ -582,7 +591,9 @@ fn ghc_error(
             }
         }
     };
-    let prefix = path.map(|path| format!("{}: ", path)).unwrap_or_default();
+    let prefix = path
+        .map(|path| weavon_ast::join_text!(path, ": "))
+        .unwrap_or_default();
     PeekError::throw(format!("{prefix}{operation}: {kind} ({reason})"))
 }
 
@@ -639,7 +650,7 @@ fn xdg(cx: &Cx, os: &Os, call: &Call) -> Peek<Vec<Value>> {
             .flat_map(char::to_lowercase)
             .collect();
         let key = wanted.strip_prefix("xdg").unwrap_or(&wanted).to_string();
-        match key.as_str() {
+        weavon_ast::match_name! { key.as_str(),
             "config" | "data" | "cache" | "state" | "datadirs" | "configdirs" => Ok(key),
             _ => Err(PeekError::failure(format!(
                 "Expected 'cache', 'config', 'data', or 'state', got: {}",
@@ -666,13 +677,13 @@ fn xdg(cx: &Cx, os: &Os, call: &Call) -> Peek<Vec<Value>> {
     let single = |name: &str, default: &str, variable: &mut dyn FnMut(&str) -> Option<String>| {
         let base = match variable(name) {
             Some(value) if value.starts_with('/') => value,
-            _ => format!("{}/{}", home, default),
+            _ => weavon_ast::join_text!(home, "/", default),
         };
         match &file {
             Some(file) if file.starts_with('/') => file.clone(),
-            Some(file) if !file.is_empty() => {
-                weavon_core::shared::text_owned(format!("{}/{}", base.trim_end_matches('/'), file))
-            }
+            Some(file) if !file.is_empty() => weavon_core::shared::text_owned(
+                weavon_ast::join_text!(base.trim_end_matches('/'), "/", file),
+            ),
             _ => weavon_core::shared::text_owned(base),
         }
     };
@@ -691,7 +702,7 @@ fn xdg(cx: &Cx, os: &Os, call: &Call) -> Peek<Vec<Value>> {
             _ => defaults.iter().map(|d| d.to_string()).collect::<Vec<_>>(),
         }
     };
-    let result = match key.as_str() {
+    let result = weavon_ast::match_name! { key.as_str(),
         "config" => single("XDG_CONFIG_HOME", ".config", &mut variable),
         "data" => single("XDG_DATA_HOME", ".local/share", &mut variable),
         "cache" => single("XDG_CACHE_HOME", ".cache", &mut variable),
@@ -702,11 +713,11 @@ fn xdg(cx: &Cx, os: &Os, call: &Call) -> Peek<Vec<Value>> {
                 &mut variable,
             );
             return Ok(vec![push::list(lua, &dirs, |lua, d| push::text(lua, d))?]);
-        }
+        },
         "configdirs" => {
             let dirs = list("XDG_CONFIG_DIRS", &["/etc/xdg"], &mut variable);
             return Ok(vec![push::list(lua, &dirs, |lua, d| push::text(lua, d))?]);
-        }
+        },
         _ => single("XDG_STATE_HOME", ".local/state", &mut variable),
     };
     Ok(vec![push::text(lua, &result)?])
@@ -716,11 +727,14 @@ fn xdg(cx: &Cx, os: &Os, call: &Call) -> Peek<Vec<Value>> {
 fn check_nul_posix(path: &str, op: Option<&str>) -> Peek<()> {
     if path.contains('\0') {
         let mid = match op {
-            Some(op) => format!("{op}:checkForInteriorNuls"),
+            Some(op) => weavon_ast::join_text!(op, ":checkForInteriorNuls"),
             None => "checkForInteriorNuls".to_string(),
         };
-        return Err(PeekError::throw(format!(
-            "{path}: {mid}: invalid argument (POSIX filepaths must not contain internal NUL octets.)"
+        return Err(PeekError::throw(weavon_ast::join_text!(
+            path,
+            ": ",
+            mid,
+            ": invalid argument (POSIX filepaths must not contain internal NUL octets.)"
         )));
     }
     Ok(())
@@ -729,8 +743,9 @@ fn check_nul_posix(path: &str, op: Option<&str>) -> Peek<()> {
 /// Checks for interior NUL bytes on binary-file operations (`read_file`/`write_file`, I-LUA-18).
 fn check_nul_binary_file(path: &str) -> Peek<()> {
     if path.contains('\0') {
-        return Err(PeekError::throw(format!(
-            "{path}: withBinaryFile: invalid argument (FilePaths must not contain internal NUL code units.)"
+        return Err(PeekError::throw(weavon_ast::join_text!(
+            path,
+            ": withBinaryFile: invalid argument (FilePaths must not contain internal NUL code units.)"
         )));
     }
     Ok(())

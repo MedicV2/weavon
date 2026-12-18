@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Block, Inline, ListAttributes, ListNumberStyle};
 
 use super::{Dialect, Lines, Parser, indent, pipe_line};
@@ -34,7 +35,7 @@ impl Parser {
                     )
                 } else {
                     let (prefix, rest) = text.split_once(". ")?;
-                    kind = Some(match prefix {
+                    kind = Some(weavon_ast::match_name! { prefix,
                         "1" => ListNumberStyle::DefaultStyle,
                         "a" => ListNumberStyle::LowerAlpha,
                         "A" => ListNumberStyle::UpperAlpha,
@@ -47,8 +48,8 @@ impl Parser {
             }
             Dialect::Vim => {
                 let (prefix, rest) = text.split_once(char::is_whitespace)?;
-                match prefix {
-                    "*" | "-" => {}
+                weavon_ast::match_name! { prefix,
+                    "*" | "-" => {},
                     "#" => kind = Some(ListNumberStyle::DefaultStyle),
                     _ => {
                         if !vim_ordered_marker(prefix) {
@@ -276,7 +277,7 @@ impl Parser {
         }
         for (_, definitions) in &mut out {
             if definitions.len() > 1 && definitions.first().is_some_and(Vec::is_empty) {
-                definitions.remove(0);
+                definitions.remove_at(0);
             }
         }
         Ok(Block::DefinitionList(out))

@@ -8,6 +8,7 @@
 use super::error::ParseError;
 use super::graph::{Direction, Edge, Graph, Limits, Shape};
 use super::svg::{Marker, Stroke};
+use weavon_ast::slicing::SliceExt as _;
 
 /// Statements that the parser skips.
 const SKIPPED: &str = "click accTitle accDescr direction";
@@ -26,7 +27,7 @@ pub(crate) fn parse_flowchart(
     words.next();
     if let Some(word) = words.next() {
         graph.direction = Direction::parse(word)
-            .ok_or_else(|| format!("unknown flowchart direction '{word}'"))?;
+            .ok_or_else(|| weavon_ast::join_text!("unknown flowchart direction '", word, "'"))?;
     }
     let mut open_groups: Vec<usize> = Vec::new();
     let mut parse_statement = |line_number: usize, statement: &str| -> Result<(), ParseError> {
@@ -53,7 +54,7 @@ pub(crate) fn parse_flowchart(
         }
         if first == "classDef" || first == "class" || first == "style" || first == "linkStyle" {
             let rest = statement.get(first.len()..).unwrap_or("");
-            match first {
+            weavon_ast::match_name! { first,
                 "classDef" => graph.styles.class_def(rest),
                 "class" => graph.styles.assign_class(rest),
                 "style" => graph.styles.direct(rest),
@@ -201,7 +202,7 @@ fn parse_node(graph: &mut Graph, cursor: &mut Cursor, groups: &[usize]) -> crate
     }
     if end == 0 {
         let shown: String = rest.chars().take(12).collect();
-        return Err(format!("expected a node at '{shown}'").into());
+        return Err(weavon_ast::join_text!("expected a node at '", shown, "'").into());
     }
     let id = rest.get(..end).unwrap_or("");
     cursor.at += end;
@@ -209,8 +210,8 @@ fn parse_node(graph: &mut Graph, cursor: &mut Cursor, groups: &[usize]) -> crate
     graph.place_in_groups(groups, index);
     for &(ref open_b, ref close_b, len, shape) in SHAPES {
         let n = usize::from(len);
-        let open = std::str::from_utf8(&open_b[..n]).unwrap_or("");
-        let close = std::str::from_utf8(&close_b[..n]).unwrap_or("");
+        let open = std::str::from_utf8(open_b.at(..n)).unwrap_or("");
+        let close = std::str::from_utf8(close_b.at(..n)).unwrap_or("");
         if cursor.eat(open) {
             let label = read_label(cursor, close)?;
             if let Some(node) = graph.nodes.get_mut(index) {
@@ -255,7 +256,7 @@ fn read_label(cursor: &mut Cursor, close: &str) -> crate::StrResult<String> {
             cursor.at += before.len() + close.len();
             Ok(unescape_entities(&label))
         }
-        None => Err(format!("a node label has no closing '{close}'").into()),
+        None => Err(weavon_ast::join_text!("a node label has no closing '", close, "'").into()),
     }
 }
 
@@ -276,7 +277,7 @@ fn unescape_entities(text: &str) -> String {
             .unwrap_or_default();
         let decoded = window.iter().position(|&b| b == b';').and_then(|end| {
             let name = after.get(..end)?;
-            let c = match name {
+            let c = weavon_ast::match_name! { name,
                 "quot" => Some('"'),
                 "amp" => Some('&'),
                 "lt" => Some('<'),
@@ -327,7 +328,8 @@ fn parse_link(cursor: &mut Cursor) -> crate::StrResult<Option<Link>> {
     let mut text_label = None;
     let mut body = first.to_owned();
     // `-- text -->`, `== text ==>` and `-. text .->`.
-    let opens_text = matches!(first, "--" | "==" | "-.") && cursor.rest().starts_with(' ');
+    let opens_text =
+        weavon_ast::is_name!(first, "--" | "==" | "-.") && cursor.rest().starts_with(' ');
     let mut head = None;
     if opens_text && !cursor.rest().trim_start().starts_with(['>', '|']) {
         let closers: &[&str] = match first {
@@ -416,7 +418,7 @@ fn parse_chain(graph: &mut Graph, statement: &str, groups: &[usize]) -> crate::S
         }
         let Some(link) = parse_link(&mut cursor)? else {
             let shown: String = cursor.rest().chars().take(16).collect();
-            return Err(format!("unexpected text '{shown}'").into());
+            return Err(weavon_ast::join_text!("unexpected text '", shown, "'").into());
         };
         let next = parse_list(graph, &mut cursor, groups)?;
         for &from in &previous {

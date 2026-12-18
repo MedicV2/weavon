@@ -158,7 +158,7 @@ impl<'a> XmlWriter<'a> {
 
     fn leaf(&mut self, name: &str, attrs: Attributes<'_>, text: &str) -> Result<()> {
         if text.is_empty()
-            && !matches!(
+            && !weavon_ast::is_name!(
                 name,
                 "CodeBlock" | "RawBlock" | "Code" | "Math" | "RawInline" | "MetaString"
             )

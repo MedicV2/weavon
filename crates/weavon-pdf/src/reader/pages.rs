@@ -198,7 +198,13 @@ impl<'a> PdfPages<'a> {
         let unit = user_unit(&mut self.document, &page)?;
         let boxes = page_boxes(&mut self.document, &page, unit)?;
         let (width, height) = boxes.display_size();
-        let no_size = || pdf_err(format!("page {}: the page has no size", number.get()));
+        let no_size = || {
+            pdf_err(weavon_ast::join_text!(
+                "page ",
+                number.get(),
+                ": the page has no size"
+            ))
+        };
         let visible = Rect::new(0.0, 0.0, width, height).ok_or_else(no_size)?;
         let page_to_display = Transform2D::new([unit as f32, 0.0, 0.0, unit as f32, 0.0, 0.0])
             .and_then(|scale| scale.multiply(boxes.pdf_to_display_transform()))

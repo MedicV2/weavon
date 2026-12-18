@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{
@@ -419,7 +420,8 @@ impl<'s> State<'_, 's> {
             Block::HorizontalRule
         } else if let Some(offset) = quote(line.text) {
             let mut quotes = vec![quote_line(line, offset)];
-            let mut lazy = !quotes[0].text.trim().is_empty() && !block_start(quotes[0].text.trim());
+            let mut lazy =
+                !quotes[0].text.trim().is_empty() && !block_start(quotes.at(0).text.trim());
             while let Some(next) = lines.get(cursor).copied() {
                 let next = next.trim();
                 if let Some(offset) = quote(next.text) {
@@ -446,17 +448,17 @@ impl<'s> State<'_, 's> {
             while !quotes.is_empty() && quotes.iter().all(|line| quote(line.trim().text).is_some())
             {
                 self.check_depth(depth + 2 + chain.len())?;
-                let first = quotes[0].trim();
-                let last = quotes[quotes.len() - 1];
+                let first = quotes.at(0).trim();
+                let last = quotes.copy_at(quotes.len() - 1);
                 chain.push(self.position(first, last));
                 for index in 0..quotes.len() {
-                    let trimmed = quotes[index].trim();
+                    let trimmed = quotes.at(index).trim();
                     if let Some(offset) = quote(trimmed.text) {
                         let mut inside = quote_line(trimmed, offset);
                         if let Some(next) = quotes.get(index + 1) {
                             inside.quote_end = Some((next.number, next.trim().column));
                         }
-                        quotes[index] = inside;
+                        *quotes.at_mut(index) = inside;
                     }
                 }
             }

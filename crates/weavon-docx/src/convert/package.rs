@@ -153,7 +153,9 @@ pub(super) fn map_open_error(err: ArchiveOpenError) -> Error {
             | ArchiveError::TotalTooLarge { .. }
             | ArchiveError::CompressionRatioExceeded { .. },
         ) => Error::Parse(err.to_string().into_text()),
-        _ => Error::Some(format!("couldn't unpack docx container: {err}").into_text()),
+        _ => {
+            Error::Some(weavon_ast::join_text!("couldn't unpack docx container: ", err).into_text())
+        }
     }
 }
 
@@ -180,7 +182,7 @@ pub(super) fn map_xml_error(err: XmlParseError) -> Error {
             .into_text(),
         ),
         XmlError::Depth(limit) => {
-            Error::Parse(format!("DOCX XML nesting exceeded limit of {limit} levels").into_text())
+            Error::Parse(weavon_ast::join_text!("DOCX XML nesting exceeded limit of ", limit, " levels").into_text())
         }
         XmlError::EntityBudget => Error::Parse("DOCX XML entity expansion exceeded limit".into_text()),
         XmlError::DomBudget => Error::Parse("DOCX XML DOM allocation exceeded limit".into_text()),

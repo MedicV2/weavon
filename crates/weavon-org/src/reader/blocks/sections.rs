@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Inline, ListAttributes};
 use weavon_core::Extension;
 use weavon_core::shared::auto_identifier;
@@ -51,14 +52,14 @@ impl Parser<'_> {
                 .any(|tag| self.select.iter().any(|item| item == tag));
             if tagged {
                 for (_, index, _) in ancestors.iter().rev() {
-                    if entries[*index] {
+                    if entries.copy_at(*index) {
                         break;
                     }
-                    entries[*index] = true;
+                    *entries.at_mut(*index) = true;
                 }
             }
             let active = tagged || ancestors.last().is_some_and(|(_, _, active)| *active);
-            entries[position] = active;
+            *entries.at_mut(position) = active;
             ancestors.push((level, position, active));
         }
         entries

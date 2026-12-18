@@ -6,6 +6,7 @@
 //! The notes draw after the body, at the foot of each page.
 
 use std::collections::VecDeque;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::*;
 
@@ -158,7 +159,7 @@ impl Footnotes<'_> {
         if self.pages.len() <= page {
             self.pages.resize_with(page + 1, PageNotes::default);
         }
-        &mut self.pages[page]
+        self.pages.at_mut(page)
     }
 }
 

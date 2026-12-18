@@ -5,6 +5,7 @@ mod tables;
 mod uri;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Pandoc, Text};
 use weavon_core::{Context, Error, WrapOption, WriterOptions};
 use weavon_layout::{Doc, Parts, Stream, literal, nest, vcat, vsep};
@@ -66,7 +67,7 @@ impl Writer<'_> {
         let mut last_note_open = false;
         while notes.len() < self.notes.len() {
             let number = notes.len() + 1;
-            let (blocks, depth) = std::mem::take(&mut self.notes[number - 1]);
+            let (blocks, depth) = std::mem::take(self.notes.at_mut(number - 1));
             last_note_open = blocks::ends_open(&blocks);
             let body = self.blocks(&blocks, depth)?;
             notes.push(

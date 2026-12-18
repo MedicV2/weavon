@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, Inline, Row, Table};
 use weavon_layout::{self as layout, Doc};
 
@@ -98,7 +99,7 @@ impl<'a> Render<'a> {
             for line_index in 0..height {
                 let mut out = String::from("|");
                 for (index, (width, alignment)) in widths.iter().zip(&aligns).enumerate() {
-                    let value = cell_lines[index].get(line_index).copied().unwrap_or("");
+                    let value = cell_lines.at(index).get(line_index).copied().unwrap_or("");
                     let pad = width.saturating_sub(layout::literal(value).offset());
                     let left = match alignment {
                         Alignment::AlignRight => pad,
@@ -224,7 +225,7 @@ fn rectangular_rows<'a>(rows: &[&'a Row], columns: usize) -> Vec<Vec<Option<&'a 
             let mut cells = vec![None; columns];
             let mut column = 0;
             for cell in &row.cells {
-                while column < columns && occupied_until[column] > index {
+                while column < columns && occupied_until.copy_at(column) > index {
                     column += 1;
                 }
                 if column == columns {
@@ -233,7 +234,7 @@ fn rectangular_rows<'a>(rows: &[&'a Row], columns: usize) -> Vec<Vec<Option<&'a 
                 let width = usize::try_from(cell.col_span.max(1)).unwrap_or(usize::MAX);
                 let next = column.saturating_add(width).min(columns);
                 let height = usize::try_from(cell.row_span.max(1)).unwrap_or(usize::MAX);
-                cells[column] = Some(cell);
+                *cells.at_mut(column) = Some(cell);
                 occupied_until
                     .get_mut(column..next)
                     .unwrap_or_default()

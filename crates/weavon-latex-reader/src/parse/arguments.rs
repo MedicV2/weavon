@@ -108,12 +108,18 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
                     match graphics_option_misfit(tokens.clone(), |tok| self.ends_input(tok)) {
                         Some(Misfit::Token(tok)) => {
                             let shown = self.tok_first_text(tok);
-                            return Err(self.error_at(tok, &format!("unexpected {shown}")));
+                            return Err(
+                                self.error_at(tok, &weavon_ast::join_text!("unexpected ", shown))
+                            );
                         }
                         Some(Misfit::KeyStart(tok)) => {
                             let (line, column) = self.tok_position(tok);
-                            let message = format!(
-                                "unexpected Tok (line {line}, column {column}) Symbol \"=\""
+                            let message = weavon_ast::join_text!(
+                                "unexpected Tok (line ",
+                                line,
+                                ", column ",
+                                column,
+                                ") Symbol \"=\""
                             );
                             return self.stop_at(line, column + 1, &message);
                         }
@@ -219,7 +225,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         {
             shown.push_str(self.tok_text(space));
         }
-        Err(self.error_at(tok, &format!("unexpected {shown}")))
+        Err(self.error_at(tok, &weavon_ast::join_text!("unexpected ", shown)))
     }
 
     /// Checks that a subsequent required `{...}` group argument follows.
@@ -268,7 +274,7 @@ impl<'a, 'c> ColdRef<'_, 'a, 'c> {
         {
             shown.push_str(self.tok_text(space));
         }
-        Err(self.error_at(tok, &format!("unexpected {shown}")))
+        Err(self.error_at(tok, &weavon_ast::join_text!("unexpected ", shown)))
     }
 
     /// True when `tok` is a macro or a conditional that the parser expands.

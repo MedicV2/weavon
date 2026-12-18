@@ -2,6 +2,7 @@
 //! and `lookupAbbreviation` of `Citeproc.Types` (`citeproc` 0.14.1.1).
 
 use weavon_ast::Inline;
+use weavon_ast::slicing::EditExt as _;
 
 use crate::json::{DecodeError, Json, text};
 use crate::output;
@@ -15,7 +16,7 @@ pub struct Abbreviations(Vec<(Variable, Vec<(Variable, String)>)>);
 fn upsert_sorted<K: Ord, V>(entries: &mut Vec<(K, V)>, key: K, value: V) {
     match entries.binary_search_by(|(k, _)| k.cmp(&key)) {
         Ok(idx) => entries[idx].1 = value,
-        Err(idx) => entries.insert(idx, (key, value)),
+        Err(idx) => entries.insert_at(idx, (key, value)),
     }
 }
 

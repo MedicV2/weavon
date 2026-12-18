@@ -67,7 +67,7 @@ pub fn scientific_stop() -> Error {
 }
 
 fn parse_error(error: &json::JsonError) -> Error {
-    Error::Parse(format!("JSON parse error: {error}").into_text())
+    Error::Parse(weavon_ast::join_text!("JSON parse error: ", error).into_text())
 }
 
 /// Pandoc gives the JSON parser the source text with a final newline and one

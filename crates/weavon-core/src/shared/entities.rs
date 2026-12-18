@@ -68,7 +68,7 @@ fn table() -> &'static EntityTable {
 /// assert_eq!(named_entity("nosuch;"), None);
 /// ```
 pub fn named_entity(name: &str) -> Option<&'static str> {
-    match name {
+    weavon_ast::match_name! { name,
         "amp;" | "amp" | "AMP;" | "AMP" => return Some("&"),
         "lt;" | "lt" | "LT;" | "LT" => return Some("<"),
         "gt;" | "gt" | "GT;" | "GT" => return Some(">"),

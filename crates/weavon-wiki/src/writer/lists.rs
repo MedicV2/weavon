@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Block, Inline, ListAttributes, MathType};
 
 use super::doku_lists::DokuList;
@@ -83,7 +84,7 @@ impl Writer<'_> {
                 weavon_data::push3(&mut out, "<dd>", content.trim_end_matches('\n'), "</dd>\n");
             }
         }
-        out.truncate(out.trim_end_matches('\n').len());
+        out.truncate_at(out.trim_end_matches('\n').len());
         out.push_str("</dl>\n");
         Ok(out)
     }
@@ -260,7 +261,7 @@ impl Writer<'_> {
             out.push_str(content.trim_end_matches('\n'));
             out.push_str("</li>\n");
         }
-        out.truncate(out.trim_end_matches('\n').len());
+        out.truncate_at(out.trim_end_matches('\n').len());
         weavon_data::push3(&mut out, "</", tag, ">\n");
         Ok(out)
     }

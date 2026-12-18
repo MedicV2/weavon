@@ -18,6 +18,8 @@
 //! `context.media` has its bytes or when it is a `data:` URI, so that no
 //! writer fetches or reads an image that the checks did not see.
 
+use weavon::ast::slicing::EditExt as _;
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::IntoText;
 mod html_metadata;
 
@@ -103,7 +105,7 @@ pub(crate) fn fetch_page(url: &str, context: &mut Context) -> Result<ClippedPage
     if !response.is_success() {
         return Err(Error::Http {
             url: url.into_text(),
-            message: format!("HTTP error {}", response.status).into_text(),
+            message: weavon::ast::join_text!("HTTP error ", response.status).into_text(),
         });
     }
     let final_url = if response.final_url.is_empty() {
@@ -177,7 +179,7 @@ fn parse_media_type(header: &str) -> String {
 }
 
 fn format_from_media_type(media_type: &str, url: &str, body: &[u8]) -> String {
-    match media_type {
+    weavon::ast::match_name! { media_type,
         "text/markdown" | "text/x-markdown" => "markdown".to_owned(),
         "application/json" | "text/json" => {
             let sniffed = weavon::sniff_format(body).format;
@@ -186,14 +188,14 @@ fn format_from_media_type(media_type: &str, url: &str, body: &[u8]) -> String {
             } else {
                 "json".to_owned()
             }
-        }
+        },
         "application/x-ipynb+json" => "ipynb".to_owned(),
         "text/csv" => "csv".to_owned(),
         "text/tab-separated-values" => "tsv".to_owned(),
         "application/epub+zip" => "epub".to_owned(),
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => {
             "docx".to_owned()
-        }
+        },
         "application/x-latex" | "text/x-tex" => "latex".to_owned(),
         _ => {
             let path = url.split(['?', '#']).next().unwrap_or(url);
@@ -349,8 +351,10 @@ fn fetch_article_images(
             continue;
         }
         let skipped = if index >= MAX_CLIPPED_IMAGES {
-            Some(format!(
-                "the article has more than {MAX_CLIPPED_IMAGES} images"
+            Some(weavon::ast::join_text!(
+                "the article has more than ",
+                MAX_CLIPPED_IMAGES,
+                " images"
             ))
         } else if budget.bytes_left == 0 {
             Some("the images of the article exceed 64 MiB".to_owned())
@@ -431,7 +435,7 @@ fn fetch_image(
         other => other.to_string(),
     })?;
     if !response.is_success() {
-        return Err(format!("HTTP status {}", response.status));
+        return Err(weavon::ast::join_text!("HTTP status ", response.status));
     }
     if u64::try_from(response.body.len()).unwrap_or(u64::MAX) > request.max_bytes {
         return Err("the image exceeds the clipper limit".into());
@@ -484,7 +488,7 @@ fn detect_image_mime(header: Option<&str>, url: &str, bytes: &[u8]) -> String {
 fn strip_remote_attrs(attr: &mut weavon::ast::Attr) {
     attr.attributes.retain(|(key, value)| {
         let lower = key.to_ascii_lowercase();
-        if matches!(
+        if weavon::ast::is_name!(
             lower.as_str(),
             "src"
                 | "srcset"
@@ -542,12 +546,12 @@ fn neutralize_unstored_images(doc: &mut Pandoc, context: &Context) {
             while i < inlines.len() {
                 match inlines.get_mut(i) {
                     Some(Inline::RawInline(raw)) if is_html_raw_format(raw.0.0.as_str()) => {
-                        inlines.remove(i);
+                        inlines.remove_at(i);
                         continue;
                     }
                     Some(Inline::Image(img)) => {
                         if !self.keeps(img.2.url.as_str()) {
-                            let removed = inlines.remove(i);
+                            let removed = inlines.remove_at(i);
                             if let Inline::Image(img) = removed {
                                 let alt = img.1;
                                 let count = alt.len();
@@ -669,18 +673,18 @@ fn strip_http_scheme(url: &str) -> Option<&str> {
 fn extract_host(authority: &str) -> Option<&str> {
     if let Some(rest) = authority.strip_prefix('[') {
         let end = rest.find(']')?;
-        let after = &rest[end + 1..];
+        let after = rest.at(end + 1..);
         if !after.is_empty() && !after.starts_with(':') {
             return None;
         }
-        Some(&rest[..end])
+        Some(rest.at(..end))
     } else {
         Some(authority.split(':').next().unwrap_or(authority))
     }
 }
 
 fn is_blocked_metadata_hostname(host: &str) -> bool {
-    matches!(
+    weavon::ast::is_name!(
         host,
         "metadata.google.internal"
             | "metadata.goog"

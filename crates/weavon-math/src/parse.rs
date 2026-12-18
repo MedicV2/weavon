@@ -207,16 +207,16 @@ fn quoted(c: char) -> String {
     match (c, escape(c)) {
         ('\\', _) => "\"\\\\\"".to_string(),
         ('"', _) => "\"\\\"\"".to_string(),
-        (_, Some(name)) => format!("\"\\{name}\""),
-        (c, None) => format!("\"{c}\""),
+        (_, Some(name)) => weavon_ast::join_text!("\"\\", name, "\""),
+        (c, None) => weavon_ast::join_text!("\"", c, "\""),
     }
 }
 
 /// A character as the oracle shows it in a message at the top level.
 fn char_literal(c: char) -> String {
     match escape(c) {
-        Some(name) => format!("'\\{name}'"),
-        None => format!("'{c}'"),
+        Some(name) => weavon_ast::join_text!("'\\", name, "'"),
+        None => weavon_ast::join_text!("'", c, "'"),
     }
 }
 
@@ -264,14 +264,14 @@ impl Parser {
     fn found(&self) -> String {
         match self.peek() {
             None => "unexpected eof".to_string(),
-            Some(c) => format!("unexpected {}", quoted(c)),
+            Some(c) => weavon_ast::join_text!("unexpected ", quoted(c)),
         }
     }
 
     fn unexpected<T>(&self) -> Parsed<T> {
         match self.peek() {
             None => self.fail("unexpected eof"),
-            Some(c) => self.fail(format!("unexpected '{c}'")),
+            Some(c) => self.fail(weavon_ast::join_text!("unexpected '", c, "'")),
         }
     }
 
@@ -412,7 +412,9 @@ impl Parser {
                     self.pos = start;
                     self.unexpected()
                 }
-                Some(c) => self.fail_expect(&format!("unexpected {}", quoted(c)), expect),
+                Some(c) => {
+                    self.fail_expect(&weavon_ast::join_text!("unexpected ", quoted(c)), expect)
+                }
             };
         }
         Ok(true)
@@ -608,27 +610,33 @@ impl Parser {
     /// The error of a character `c` that cannot stand in a list.
     fn list_stray<T>(&self, stop: Stop, start: bool, before: usize, c: char) -> Parsed<T> {
         match stop {
-            Stop::End if start => {
-                self.fail_expect(&format!("unexpected {}", char_literal(c)), Expect::EndStart)
-            }
-            Stop::End => {
-                self.fail_expect(&format!("unexpected {}", char_literal(c)), Expect::EndAfter)
-            }
-            Stop::Dollar => self.fail_expect(&format!("unexpected {}", quoted(c)), Expect::Dollar),
+            Stop::End if start => self.fail_expect(
+                &weavon_ast::join_text!("unexpected ", char_literal(c)),
+                Expect::EndStart,
+            ),
+            Stop::End => self.fail_expect(
+                &weavon_ast::join_text!("unexpected ", char_literal(c)),
+                Expect::EndAfter,
+            ),
+            Stop::Dollar => self.fail_expect(
+                &weavon_ast::join_text!("unexpected ", quoted(c)),
+                Expect::Dollar,
+            ),
             Stop::Brace | Stop::OperatorName => self.fail_expect(
-                &format!("unexpected {}", quoted(c)),
+                &weavon_ast::join_text!("unexpected ", quoted(c)),
                 self.braced(stop, start, before),
             ),
             Stop::Cell {
                 later: false,
                 opening,
             } if start => self.fail_expect(
-                &format!("unexpected {}", quoted(c)),
+                &weavon_ast::join_text!("unexpected ", quoted(c)),
                 Expect::RowStart(self.row_start(opening, before)),
             ),
-            Stop::Cell { later: true, .. } | Stop::Right { later: true } => {
-                self.fail_expect(&format!("unexpected {}", quoted(c)), Expect::LaterCell)
-            }
+            Stop::Cell { later: true, .. } | Stop::Right { later: true } => self.fail_expect(
+                &weavon_ast::join_text!("unexpected ", quoted(c)),
+                Expect::LaterCell,
+            ),
             _ => self.unexpected(),
         }
     }
@@ -796,15 +804,16 @@ impl Parser {
             self.pos += len;
             self.skip_space()?;
             return self.fail_expect(
-                &format!("unexpected control sequence \\{name}"),
+                &weavon_ast::join_text!("unexpected control sequence \\", name),
                 Expect::Space,
             );
         }
         match self.peek() {
             None => self.fail_expect("unexpected eof", Expect::Script),
-            Some(c) if is_stray(c) => {
-                self.fail_expect(&format!("unexpected {}", quoted(c)), Expect::Script)
-            }
+            Some(c) if is_stray(c) => self.fail_expect(
+                &weavon_ast::join_text!("unexpected ", quoted(c)),
+                Expect::Script,
+            ),
             Some('^' | '_') => {
                 self.enter()?;
                 let result = self.scripts_on(sym(Class::Ord, ""));
@@ -890,7 +899,7 @@ impl Parser {
     fn unknown<T>(&mut self, name: &str) -> Parsed<T> {
         self.skip_space()?;
         self.fail_expect(
-            &format!("unexpected control sequence \\{name}"),
+            &weavon_ast::join_text!("unexpected control sequence \\", name),
             Expect::Space,
         )
     }

@@ -2,6 +2,7 @@
 //! its inlines.
 
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 impl<'a, 'c> Parser<'a, 'c> {
     /// Skips the spaces, comments and line ends before a `[`: Pandoc
@@ -263,14 +264,14 @@ fn option_ends(tokens: &[Tok]) -> Vec<u32> {
             Kind::Open => open.push(index),
             Kind::Close => {
                 if let Some(start) = open.pop() {
-                    ends[start] = index as u32;
+                    *ends.at_mut(start) = index as u32;
                 }
             }
             _ => {}
         }
     }
     for index in (0..tokens.len()).rev() {
-        let close = ends[index];
+        let close = ends.copy_at(index);
         let next = match tokens[index].literal_kind() {
             Kind::Other(']') => {
                 ends[index] = index as u32;

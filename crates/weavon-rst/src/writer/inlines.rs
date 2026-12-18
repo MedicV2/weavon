@@ -1,5 +1,7 @@
 use crate::CrateResult as Result;
 use std::borrow::Cow;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Format, Inline, MathType, QuoteType, Target};
 use weavon_core::shared::stringify;
 use weavon_core::{Extension, FormatId, LogMessage, WrapOption};
@@ -332,7 +334,7 @@ impl Writer<'_> {
             outer_tail_space |= matches!(ils.get(tail - 1), Some(Inline::Space));
             tail -= 1;
         }
-        let trimmed = &ils[lead..tail];
+        let trimmed = ils.at(lead..tail);
         if trimmed.is_empty() {
             return Ok(Doc::default());
         }
@@ -354,7 +356,7 @@ impl Writer<'_> {
             let at_end = index == trimmed.len();
             let at_breakout = !at_end && is_breakout(&trimmed[index]);
             if at_end || at_breakout {
-                let seg = &trimmed[seg_start..index];
+                let seg = trimmed.at(seg_start..index);
                 let mut s = 0;
                 let mut lead_space = false;
                 let mut lead_soft = false;
@@ -387,7 +389,7 @@ impl Writer<'_> {
                         _ => break,
                     }
                 }
-                let body_slice = &seg[s..e];
+                let body_slice = seg.at(s..e);
                 if !body_slice.is_empty() {
                     if prev_breakout {
                         docs.push(if lead_space { space() } else { literal("\\ ") });
@@ -425,7 +427,7 @@ impl Writer<'_> {
                     }
                 }
                 if at_breakout {
-                    docs.push(self.inline(&trimmed[index], depth + 1)?);
+                    docs.push(self.inline(trimmed.at(index), depth + 1)?);
                     prev_breakout = true;
                     seg_start = index + 1;
                 }
@@ -508,7 +510,7 @@ impl Writer<'_> {
             if slot == self.images.len() {
                 self.last_image_open = open;
             }
-            self.images.insert(slot, definition.above(vcat(options)));
+            self.images.insert_at(slot, definition.above(vcat(options)));
             if let Some((_, slot)) = self.image_ids.iter_mut().find(|(k, _)| k == name.as_str()) {
                 *slot = image;
             } else {

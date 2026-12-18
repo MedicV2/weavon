@@ -97,7 +97,11 @@ fn scan_jpeg(bytes: &[u8], mut leaks: Option<&mut Vec<String>>) -> Option<Vec<u8
                 } else if marker == 0xfe {
                     out.push("JPEG COM comment segment".to_owned());
                 } else {
-                    out.push(format!("JPEG APP{} metadata segment", marker - 0xe0));
+                    out.push(weavon_ast::join_text!(
+                        "JPEG APP",
+                        marker - 0xe0,
+                        " metadata segment"
+                    ));
                 }
             } else {
                 removed.push((start, pos));
@@ -263,7 +267,7 @@ fn png_metadata_leaks(bytes: &[u8], leaks: &mut Vec<String>) {
         let kind = &[*k0, *k1, *k2, *k3];
         if matches!(kind, b"tEXt" | b"iTXt" | b"zTXt" | b"eXIf" | b"tIME") {
             let name = std::str::from_utf8(kind).unwrap_or("meta");
-            leaks.push(format!("PNG {name} metadata chunk"));
+            leaks.push(weavon_ast::join_text!("PNG ", name, " metadata chunk"));
         }
         if kind == b"IEND" {
             break;

@@ -1,6 +1,7 @@
 //! Lookups in the compressed math symbol tables.
 
 use std::{io::Read, sync::OnceLock};
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::tree::Class;
 
@@ -161,10 +162,9 @@ impl Table {
         }
         let mut symbols = Vec::with_capacity(sym_count);
         let mut diff_i = 0usize;
-        for i in 0..sym_count {
-            let flag = sym_flags[i];
+        for (i, &flag) in sym_flags.iter().enumerate() {
             let cls = class(flag & 0x7F)?;
-            let mathml = sym_mathml[i];
+            let mathml = sym_mathml.copy_at(i);
             let inline = if flag & 0x80 != 0 {
                 mathml
             } else {
@@ -172,7 +172,7 @@ impl Table {
                 diff_i += 1;
                 sp
             };
-            symbols.push((sym_names[i], cls, mathml, inline));
+            symbols.push((sym_names.copy_at(i), cls, mathml, inline));
         }
         if diff_i != sym_inline_diff.len() {
             return None;

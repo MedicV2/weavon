@@ -32,7 +32,7 @@ pub(super) fn bottom_up_inlines(
                     if let Some(changed) = walked {
                         let vec = out.get_or_insert_with(|| {
                             let mut v = Vec::with_capacity(items.len());
-                            v.extend_from_slice(&items[..idx]);
+                            v.extend_from_slice(items.at(..idx));
                             v
                         });
                         vec.push(changed);
@@ -44,7 +44,7 @@ pub(super) fn bottom_up_inlines(
                     check_inlines_at(cx, &new, level)?;
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(items.len());
-                        v.extend_from_slice(&items[..idx]);
+                        v.extend_from_slice(items.at(..idx));
                         v
                     });
                     vec.extend(new);
@@ -54,7 +54,7 @@ pub(super) fn bottom_up_inlines(
                 if let Some(changed) = walked {
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(items.len());
-                        v.extend_from_slice(&items[..idx]);
+                        v.extend_from_slice(items.at(..idx));
                         v
                     });
                     vec.push(changed);
@@ -105,7 +105,7 @@ pub(super) fn bottom_up_blocks(
                     if let Some(changed) = walked {
                         let vec = out.get_or_insert_with(|| {
                             let mut v = Vec::with_capacity(items.len());
-                            v.extend_from_slice(&items[..idx]);
+                            v.extend_from_slice(items.at(..idx));
                             v
                         });
                         vec.push(changed);
@@ -117,7 +117,7 @@ pub(super) fn bottom_up_blocks(
                     check_blocks_at(cx, &new, level)?;
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(items.len());
-                        v.extend_from_slice(&items[..idx]);
+                        v.extend_from_slice(items.at(..idx));
                         v
                     });
                     vec.extend(new);
@@ -127,7 +127,7 @@ pub(super) fn bottom_up_blocks(
                 if let Some(changed) = walked {
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(items.len());
-                        v.extend_from_slice(&items[..idx]);
+                        v.extend_from_slice(items.at(..idx));
                         v
                     });
                     vec.push(changed);
@@ -189,7 +189,7 @@ pub(super) fn top_down_inlines(
                     check_inline_at(cx, &changed, level)?;
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(active.len());
-                        v.extend_from_slice(&active[..idx]);
+                        v.extend_from_slice(active.at(..idx));
                         v
                     });
                     vec.push(changed);
@@ -214,7 +214,7 @@ pub(super) fn top_down_inlines(
                 check_inlines_at(cx, &new, level)?;
                 let vec = out.get_or_insert_with(|| {
                     let mut v = Vec::with_capacity(active.len());
-                    v.extend_from_slice(&active[..idx]);
+                    v.extend_from_slice(active.at(..idx));
                     v
                 });
                 vec.extend(new);
@@ -265,7 +265,7 @@ pub(super) fn top_down_blocks(
                     check_block_at(cx, &changed, level)?;
                     let vec = out.get_or_insert_with(|| {
                         let mut v = Vec::with_capacity(active.len());
-                        v.extend_from_slice(&active[..idx]);
+                        v.extend_from_slice(active.at(..idx));
                         v
                     });
                     vec.push(changed);
@@ -290,7 +290,7 @@ pub(super) fn top_down_blocks(
                 check_blocks_at(cx, &new, level)?;
                 let vec = out.get_or_insert_with(|| {
                     let mut v = Vec::with_capacity(active.len());
-                    v.extend_from_slice(&active[..idx]);
+                    v.extend_from_slice(active.at(..idx));
                     v
                 });
                 vec.extend(new);

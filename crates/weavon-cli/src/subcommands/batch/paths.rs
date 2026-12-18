@@ -58,7 +58,10 @@ pub(in crate::subcommands) fn resolve_real_path(path: &Path) -> std::io::Result<
                         if symlinks > MAX_SYMLINKS {
                             return Err(std::io::Error::new(
                                 std::io::ErrorKind::InvalidInput,
-                                format!("{}: too many levels of symbolic links", path.display()),
+                                weavon::ast::join_text!(
+                                    path.display(),
+                                    ": too many levels of symbolic links"
+                                ),
                             ));
                         }
                         let target = std::fs::read_link(&resolved)?;

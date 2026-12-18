@@ -106,9 +106,10 @@ impl<'a> RawEntry<'a> {
             (OffsetSlot::Zip64At(at), _) => (at, offset.to_le_bytes().to_vec()),
             (OffsetSlot::Fixed, None) => {
                 return self.with_zip64_offset(offset).ok_or_else(|| {
-                    write_error(format!(
-                        "the central header of ZIP entry '{}' has no room for a ZIP64 offset",
-                        String::from_utf8_lossy(self.name)
+                    write_error(weavon_ast::join_text!(
+                        "the central header of ZIP entry '",
+                        String::from_utf8_lossy(self.name),
+                        "' has no room for a ZIP64 offset"
                     ))
                 });
             }
@@ -183,7 +184,7 @@ impl<'a> Archive<'a> {
         let entry = self
             .entries
             .get(index)
-            .ok_or_else(|| corrupt("", format!("no entry at index {index}")))?;
+            .ok_or_else(|| corrupt("", weavon_ast::join_text!("no entry at index ", index)))?;
         let name = entry.name.unwrap_or("");
         if self.layout != Layout::Directory {
             return Err(corrupt(

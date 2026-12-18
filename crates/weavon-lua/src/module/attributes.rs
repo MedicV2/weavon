@@ -1,6 +1,7 @@
 //! The operations of `AttributeList` objects.
 
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 pub(super) fn attributes(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
     let lua = cx.lua;
@@ -49,8 +50,8 @@ pub(super) fn attributes(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
             set_attribute_list(&object, SAttributeList::new(cx, updated)?);
             Ok(Vec::new())
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown operation {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown operation ",
             other
         ))),
     }
@@ -95,7 +96,7 @@ fn set_attribute(
             let position = pairs.iter().position(|(k, _)| *k == name);
             match (position, new) {
                 (Some(index), None) => {
-                    pairs.remove(index);
+                    pairs.remove_at(index);
                 }
                 (Some(index), Some(Attribute::Value(text))) => {
                     if let Some(pair) = pairs.get_mut(index) {
@@ -117,7 +118,7 @@ fn set_attribute(
             if let Some(index) = position {
                 match new {
                     None => {
-                        pairs.remove(index);
+                        pairs.remove_at(index);
                     }
                     Some(Attribute::Pair(k, v)) => {
                         if let Some(pair) = pairs.get_mut(index) {

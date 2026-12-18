@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Parses `background-color` (`transparent` clears the fill; invalid or
 /// multi-token values return `None` so earlier declarations remain intact).
@@ -11,7 +12,7 @@ pub(super) fn parse_background_color(value: &str) -> Option<Option<Rgb>> {
 }
 
 pub(super) fn is_bg_position_token(lower: &str) -> bool {
-    if matches!(lower, "left" | "right" | "top" | "bottom" | "center") {
+    if weavon_ast::is_name!(lower, "left" | "right" | "top" | "bottom" | "center") {
         return true;
     }
     if let Some(pct) = lower.strip_suffix('%') {
@@ -21,7 +22,7 @@ pub(super) fn is_bg_position_token(lower: &str) -> bool {
 }
 
 pub(super) fn is_bg_size_token(lower: &str) -> bool {
-    if matches!(lower, "cover" | "contain" | "auto") {
+    if weavon_ast::is_name!(lower, "cover" | "contain" | "auto") {
         return true;
     }
     if let Some(pct) = lower.strip_suffix('%') {
@@ -36,7 +37,7 @@ pub(super) fn is_bg_image_fn(lower: &str) -> bool {
     if let Some((name, _)) = lower.split_once('(')
         && lower.ends_with(')')
     {
-        return matches!(
+        return weavon_ast::is_name!(
             name,
             "url"
                 | "image-set"
@@ -56,7 +57,7 @@ pub(super) fn is_background_shorthand_token(token: &str) -> bool {
     if is_bg_image_fn(&lower) {
         return true;
     }
-    if matches!(
+    if weavon_ast::is_name!(
         lower.as_str(),
         "none"
             | "no-repeat"
@@ -96,8 +97,8 @@ pub(super) fn parse_background_shorthand(value: &str) -> Option<Option<Rgb>> {
             if saw_slash || i == 0 || i + 1 >= tokens.len() {
                 return None;
             }
-            let prev = tokens[i - 1].to_ascii_lowercase();
-            let next = tokens[i + 1].to_ascii_lowercase();
+            let prev = tokens.at(i - 1).to_ascii_lowercase();
+            let next = tokens.at(i + 1).to_ascii_lowercase();
             if !is_bg_position_token(&prev) || !is_bg_size_token(&next) {
                 return None;
             }
@@ -201,7 +202,7 @@ pub(in super::super) fn parse_color(value: &str) -> Option<Rgb> {
         let [r, g, b] = parts;
         return Some([r.clamp(0.0, 1.0), g.clamp(0.0, 1.0), b.clamp(0.0, 1.0)]);
     }
-    let rgb = match value.as_str() {
+    let rgb = weavon_ast::match_name! { value.as_str(),
         "black" => [0u8, 0, 0],
         "white" => [255, 255, 255],
         "red" => [255, 0, 0],

@@ -27,7 +27,10 @@ impl<'a> Evaluator<'a, '_> {
                 "*" => number(a * b),
                 "/" if !float && unit.is_empty() && b == 0. => {
                     return Err(self
-                        .fail(pos, &format!("Can't / VInteger {a} and VInteger {b}"))
+                        .fail(
+                            pos,
+                            &weavon_ast::join_text!("Can't / VInteger ", a, " and VInteger ", b),
+                        )
                         .into());
                 }
                 "/" if unit.is_empty() && (a / b).fract() != 0. => Value::Float(a / b),
@@ -343,7 +346,7 @@ impl<'a> Evaluator<'a, '_> {
             Value::Builtin(ref word) if word == "auto" => (0., ""),
             _ => (0., ""),
         };
-        let em = match unit {
+        let em = weavon_ast::match_name! { unit,
             "em" | "fr" => n,
             "pt" => n / 10.,
             _ => 0.,

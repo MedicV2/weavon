@@ -187,10 +187,12 @@ pub(super) fn write_outlines(
         if index.is_multiple_of(4096) {
             context.check_deadline()?;
         }
-        let mut body = format!(
-            "<< /Title {} /Parent {} 0 R",
+        let mut body = weavon_ast::join_text!(
+            "<< /Title ",
             text_string(&outline.title),
-            parent.get(index).copied().flatten().map_or(root, id_of)
+            " /Parent ",
+            parent.get(index).copied().flatten().map_or(root, id_of),
+            " 0 R"
         );
         if let Some(before) = prev.get(index).copied().flatten() {
             let _ = write!(body, " /Prev {} 0 R", id_of(before));

@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Attr, Block, Inline, Meta, MetaValue, Pandoc, Row, Target};
 use weavon_core::shared::stringify;
 use weavon_core::{LogMessage, SourcePos};
@@ -336,7 +337,7 @@ impl Resolver<'_, '_> {
                             }
                         };
                         let content = if inlines.len() == 1 {
-                            inlines.remove(0)
+                            inlines.remove_at(0)
                         } else {
                             Inline::span(Attr::default(), inlines)
                         };
@@ -466,7 +467,7 @@ fn promote(blocks: &mut Vec<Block>) -> Meta {
                 .filter(|block| matches!(block, Block::Header(h) if h.0 == b.0))
                 .count()
                 == 1
-            && let Block::Header(b) = blocks.remove(0)
+            && let Block::Header(b) = blocks.remove_at(0)
         {
             let (_, _, inlines) = *b;
             meta.0.insert(
@@ -479,7 +480,7 @@ fn promote(blocks: &mut Vec<Block>) -> Meta {
         }
     }
     if matches!(blocks.first(), Some(Block::Div(b)) if b.0.has_class("\0rst-fields"))
-        && let Block::Div(mut b) = blocks.remove(0)
+        && let Block::Div(mut b) = blocks.remove_at(0)
         && let Some(Block::DefinitionList(items)) = b.1.pop()
     {
         let mut authors = Vec::new();
@@ -541,7 +542,7 @@ fn promote(blocks: &mut Vec<Block>) -> Meta {
 
 fn author(mut inlines: Vec<Inline>) -> MetaValue {
     if matches!(inlines.first(), Some(Inline::Space)) {
-        inlines.remove(0);
+        inlines.remove_at(0);
     }
     if matches!(inlines.last(), Some(Inline::Space)) {
         inlines.pop();

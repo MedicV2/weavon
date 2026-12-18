@@ -58,12 +58,12 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
         match arg {
             Arg::Positional(path) if input.is_none() => input = Some(path),
             Arg::Positional(path) => return Err(args.extra(&path)),
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "-f" | "--from" => read.from = Some(args.value(&name, value)?),
                 "-t" | "--to" => to = Some(args.value(&name, value)?),
                 "-o" | "--output" => output = Some(args.value(&name, value)?),
                 "--profile" => {
-                    rule.profile = match args.value(&name, value)?.as_str() {
+                    rule.profile = weavon::ast::match_name! { args.value(&name, value)?.as_str(),
                         "pii" => RedactProfile::Pii,
                         "secrets" => RedactProfile::Secrets,
                         "metadata" => RedactProfile::Metadata,
@@ -74,7 +74,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             ));
                         }
                     };
-                }
+                },
                 "--term" => rule.terms.push(args.value(&name, value)?),
                 "--terms-file" => {
                     let path = args.value(&name, value)?;
@@ -91,7 +91,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             .filter(|s| !s.is_empty())
                             .map(str::to_owned),
                     );
-                }
+                },
                 "--pattern" => rule.patterns.push(args.value(&name, value)?),
                 "--replacement" => rule.replacement = Some(args.value(&name, value)?),
                 "--report" => {
@@ -100,7 +100,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                         "json" => true,
                         _ => return Err(crate::opt_err("Use text or json with --report.")),
                     });
-                }
+                },
                 "--ignore-case"
                 | "--case-insensitive"
                 | "--typed-placeholders"
@@ -108,14 +108,14 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                 | "--scrub-metadata"
                 | "--verify" => {
                     args.flag(&name, value)?;
-                    match name.as_str() {
+                    weavon::ast::match_name! { name.as_str(),
                         "--ignore-case" | "--case-insensitive" => rule.case_insensitive = true,
                         "--typed-placeholders" => rule.typed_placeholders = true,
                         "--scrub-metadata" => rule.scrub_metadata = true,
                         "--verify" => verify = true,
                         _ => dry_run = true,
                     }
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
         }
@@ -145,9 +145,10 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     outcome.removed_metadata_values.extend(extra_metadata);
     let report = &outcome.report;
     if report.skipped_images != 0 && report_format != Some(true) {
-        note(&format!(
-            "Warning: Omitted {} malformed images during redaction.",
-            report.skipped_images
+        note(&weavon::ast::join_text!(
+            "Warning: Omitted ",
+            report.skipped_images,
+            " malformed images during redaction."
         ));
     }
     if dry_run {
@@ -359,7 +360,13 @@ fn write_staged_temp_file(dest: &str, bytes: &[u8]) -> CliResult<StagedOutput> {
     let pid = std::process::id();
     for _ in 0..128 {
         let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
-        let candidate = parent.join(format!(".weavon-redact-verify-{pid}-{seq}.tmp"));
+        let candidate = parent.join(weavon::ast::join_text!(
+            ".weavon-redact-verify-",
+            pid,
+            "-",
+            seq,
+            ".tmp"
+        ));
         let mut opts = std::fs::OpenOptions::new();
         opts.write(true).create_new(true);
         #[cfg(unix)]
@@ -490,7 +497,7 @@ fn load_images(doc: &mut Pandoc, input: &str, context: &mut Context) {
             total += contents.len() as u64;
             let key: weavon::Text = loop {
                 index += 1;
-                let name = format!("media/redacted-{index}.{ext}");
+                let name = weavon::ast::join_text!("media/redacted-", index, ".", ext);
                 if context.media.get(&name).is_none() {
                     break name.into_text();
                 }
@@ -512,7 +519,7 @@ fn load_images(doc: &mut Pandoc, input: &str, context: &mut Context) {
 }
 
 fn image_extension(mime: &str) -> Option<&'static str> {
-    match mime {
+    weavon::ast::match_name! { mime,
         "image/jpeg" => Some("jpg"),
         "image/png" => Some("png"),
         "image/gif" => Some("gif"),
@@ -555,9 +562,10 @@ fn embed_images(doc: &mut Pandoc, context: &Context) {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"/+.-".contains(&b))
         {
-            image.2.url = format!(
-                "data:{};base64,{}",
+            image.2.url = weavon::ast::join_text!(
+                "data:",
                 item.mime_type,
+                ";base64,",
                 base64_encode(&item.contents)
             )
             .into_text();

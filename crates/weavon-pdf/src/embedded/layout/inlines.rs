@@ -492,13 +492,13 @@ impl<'d> Layout<'d, '_> {
                 }
                 Event::Close(name) => {
                     if !st.hidden && st.ruby.is_some() {
-                        match name.as_str() {
+                        weavon_ast::match_name! { name.as_str(),
                             "ruby" => {
                                 if let Some(mut acc) = st.ruby.take() {
                                     self.flush_ruby(&mut acc, out)?;
                                 }
                                 continue;
-                            }
+                            },
                             "rt" => {
                                 if let Some(acc) = st.ruby.as_mut() {
                                     acc.in_rt = false;
@@ -507,13 +507,13 @@ impl<'d> Layout<'d, '_> {
                                     }
                                 }
                                 continue;
-                            }
+                            },
                             "rp" => {
                                 if let Some(acc) = st.ruby.as_mut() {
                                     acc.in_rp = false;
                                 }
                                 continue;
-                            }
+                            },
                             "rb" => continue,
                             _ => {}
                         }

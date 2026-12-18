@@ -1,6 +1,7 @@
 //! Reads the collation columns that the build script packs.
 
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::{Element, Node, Table, child_key};
 
@@ -103,9 +104,9 @@ pub(super) fn parse(data: &[u8]) -> Option<Table> {
             for &cp in cps {
                 let key = child_key(cur, cp);
                 cur = if let Ok(i) = table.children.binary_search_by_key(&key, |&(k, _)| k) {
-                    table.children[i].1
+                    table.children.at(i).1
                 } else if let Ok(i) = extra_children.binary_search_by_key(&key, |&(k, _)| k) {
-                    extra_children[i].1
+                    extra_children.at(i).1
                 } else {
                     let child = u32::try_from(table.nodes.len()).ok()?;
                     table.nodes.push(Node::default());

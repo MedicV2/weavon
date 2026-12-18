@@ -135,7 +135,7 @@ impl<'s> State<'_, 's> {
                         ..line
                     };
                     cells.push(Cell {
-                        align: table.col_specs[index].align,
+                        align: table.col_specs.at(index).align,
                         content: vec![Block::Plain(self.inline_content(
                             &[cell],
                             depth + 1,

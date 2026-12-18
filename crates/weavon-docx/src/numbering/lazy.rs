@@ -51,11 +51,11 @@ fn try_parse_lazy_borrowed(
     // Skip leading whitespace and XML declaration / PIs.
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'?' {
-            let rel = source[pos + 2..].find("?>")?;
+            let rel = source.at(pos + 2..).find("?>")?;
             pos += 4 + rel;
             continue;
         }
@@ -74,9 +74,9 @@ fn try_parse_lazy_borrowed(
             if w_uri.is_some() {
                 return false;
             }
-            w_uri = Some(&bytes[vs..ve]);
+            w_uri = Some(bytes.at(vs..ve));
         } else if key == b"xmlns" || key.starts_with(b"xmlns:") {
-            other_ns_uris.push(&bytes[vs..ve]);
+            other_ns_uris.push(bytes.at(vs..ve));
         }
         true
     })?;
@@ -122,7 +122,7 @@ impl<'s> NumberingScan<'s> {
             return style_to_num;
         }
         for &(num_id, entry) in &self.raw_nums {
-            let abs_id = &source[entry.abs_start as usize..entry.abs_end as usize];
+            let abs_id = source.at(entry.abs_start as usize..entry.abs_end as usize);
             if let Some(levels) = self.abstract_nums.get(abs_id) {
                 for (ilvl, lvl) in levels {
                     if let Some(ps) = &lvl.p_style {
@@ -180,7 +180,7 @@ fn scan_numbering_children(
     let mut scan = NumberingScan::default();
     loop {
         pos = skip_ws(bytes, pos);
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return None;
         }
         if bytes[pos + 1] == b'/' {
@@ -208,7 +208,7 @@ fn scan_numbering_children(
                 let (next_pos, entry_opt) = parse_num_body(bytes, p + 1, child_max_depth)?;
                 pos = next_pos;
                 if let Some(entry) = entry_opt {
-                    scan.push_num(&source[id_start..id_end], entry);
+                    scan.push_num(source.at(id_start..id_end), entry);
                 }
                 continue;
             }
@@ -230,7 +230,8 @@ fn scan_numbering_children(
                 )?;
             }
             if let Some((s, e)) = abs_id_span {
-                scan.abstract_nums.insert(text_from(&source[s..e]), levels);
+                scan.abstract_nums
+                    .insert(text_from(source.at(s..e)), levels);
             }
         } else if tag_name == b"w:num" {
             let (after_open, empty, num_id_span) =
@@ -242,7 +243,7 @@ fn scan_numbering_children(
             let (next_pos, entry_opt) = parse_num_body(bytes, pos, child_max_depth)?;
             pos = next_pos;
             if let (Some((ns_s, ns_e)), Some(entry)) = (num_id_span, entry_opt) {
-                scan.push_num(&source[ns_s..ns_e], entry);
+                scan.push_num(source.at(ns_s..ns_e), entry);
             }
         } else {
             let (after_open, empty) = scan_tag_attrs(bytes, after_name, false, |_, _, _| true)?;

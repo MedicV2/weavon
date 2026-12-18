@@ -8,6 +8,7 @@
 //! starts a new line.
 
 use weavon_ast::Pandoc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::show_string;
 
 use crate::value::{Builder, TooDeep, Value};
@@ -34,7 +35,7 @@ fn measure(value: &Value, table: &mut Vec<usize>) -> usize {
         Value::Char(c) => show_string(&c.to_string()).len(),
         Value::Num { negative, digits } => usize::from(*negative) + digits.len(),
     };
-    table[slot] = width;
+    *table.at_mut(slot) = width;
     width
 }
 
@@ -107,13 +108,13 @@ impl Renderer {
     }
 
     fn take(&mut self) -> usize {
-        let width = self.widths[self.next];
+        let width = self.widths.copy_at(self.next);
         self.next += 1;
         width
     }
 
     fn emit(&mut self, value: &Value, following_width: usize) {
-        let width = self.widths[self.next];
+        let width = self.widths.copy_at(self.next);
         let group = match value {
             Value::Con(_, args) => !args.is_empty(),
             Value::Rec(..) => true,
@@ -188,7 +189,7 @@ impl Renderer {
     }
 
     fn field(&mut self, field: &str, value: &Value) {
-        let width = field.len() + 3 + self.widths[self.next];
+        let width = field.len() + 3 + self.widths.copy_at(self.next);
         if self.fits(width) {
             self.flat_field(field, value);
             self.column += width;

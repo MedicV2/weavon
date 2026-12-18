@@ -9,6 +9,7 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::EditExt as _;
 
 use weavon_ast::Inline;
 
@@ -655,7 +656,7 @@ impl Engine<'_> {
                         slot.1 = None;
                     }
                 }
-                Err(i) => self.notes.insert(i, (note, Some(item.id.clone()))),
+                Err(i) => self.notes.insert_at(i, (note, Some(item.id.clone()))),
             }
         }
         let prev_pos = self
@@ -695,7 +696,7 @@ impl Engine<'_> {
                     slot.1 = cited;
                 }
             }
-            Err(i) => self.last_cited.insert(i, (item.id.clone(), cited)),
+            Err(i) => self.last_cited.insert_at(i, (item.id.clone(), cited)),
         }
     }
 

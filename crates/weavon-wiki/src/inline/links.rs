@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Inline, Target};
 use weavon_core::shared::stringify;
 
@@ -59,7 +60,7 @@ impl Parser<'_> {
 
     pub(super) fn doku_link(&mut self, scan: &Scan<'_>, r: Region, depth: usize) -> Result<Parsed> {
         let fields = scan.split(r.body, r.close, "|");
-        let name = weavon_core::shared::str_range(scan.text, r.body, fields[0].1).trim();
+        let name = weavon_core::shared::str_range(scan.text, r.body, fields.at(0).1).trim();
         let label = fields.get(1).copied();
         let url = doku_target(name);
         let label = if let Some((start, stop)) = label.filter(|(a, b)| a != b) {
@@ -86,7 +87,7 @@ impl Parser<'_> {
         depth: usize,
     ) -> Result<Parsed> {
         let fields = scan.split(r.body, r.close, "|");
-        let name = weavon_core::shared::str_range(scan.text, r.body, fields[0].1).trim();
+        let name = weavon_core::shared::str_range(scan.text, r.body, fields.at(0).1).trim();
         let label = fields.get(1).copied();
         if let Some(image) =
             self.media_image(scan, r, name, fields.get(1..).unwrap_or_default(), depth)?
@@ -161,7 +162,7 @@ impl Parser<'_> {
     ) -> Result<Option<Inline>> {
         if !name.starts_with(':')
             && let Some((prefix, file)) = name.split_once(':')
-            && matches!(
+            && weavon_ast::is_name!(
                 prefix.to_ascii_lowercase().as_str(),
                 "file" | "image" | "archivo"
             )

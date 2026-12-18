@@ -7,6 +7,7 @@
 use crate::CliResult;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::IntoText;
 
 use weavon::ast::json::{JsonKind, JsonTape, JsonValue};
@@ -327,7 +328,7 @@ fn cell_to_value(text: &str) -> MergeValue {
 fn next_fallback_col_name(start: usize, used: &mut HashSet<String>) -> String {
     let mut n = start.max(1);
     loop {
-        let candidate = format!("col_{n}");
+        let candidate = weavon::ast::join_text!("col_", n);
         if used.insert(candidate.clone()) {
             return candidate;
         }
@@ -423,7 +424,7 @@ fn load_delimited(
             let mut next_col = cols.len() + 1;
             for cell in fields.iter().skip(cols.len()) {
                 let key = loop {
-                    let candidate = format!("col_{next_col}");
+                    let candidate = weavon::ast::join_text!("col_", next_col);
                     next_col += 1;
                     if !header_set.contains(&candidate) && !row.contains_key(&candidate) {
                         break candidate;
@@ -526,7 +527,7 @@ fn select_json_wrapper_key<'t>(root: JsonValue<'t>, path: &str) -> CliResult<&'t
         }
     }
     if array_keys.len() == 1 {
-        return Ok(array_keys[0]);
+        return Ok(array_keys.copy_at(0));
     }
     Err(crate::parse_err_fmt(format_args!(
         "weavon merge: '{path}': expected a JSON array of objects or a top-level object with a 'rows' / 'records' array."

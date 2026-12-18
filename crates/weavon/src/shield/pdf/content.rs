@@ -707,22 +707,22 @@ impl<'d, 'a, 's, 'o> Interpreter<'d, 'a, 's, 'o> {
         } else {
             &self.state.fill_space
         };
-        let (space, color) = match operator {
+        let (space, color) = weavon_ast::match_name! { operator,
             "g" | "G" => {
                 let space = Space::Device(Base::Gray);
                 let color = space.color(numbers);
                 (space, color)
-            }
+            },
             "rg" | "RG" => {
                 let space = Space::Device(Base::Rgb);
                 let color = space.color(numbers);
                 (space, color)
-            }
+            },
             "k" | "K" => {
                 let space = Space::Device(Base::Cmyk);
                 let color = space.color(numbers);
                 (space, color)
-            }
+            },
             "sc" | "scn" | "SC" | "SCN" => {
                 let color = if operands
                     .iter()
@@ -733,7 +733,7 @@ impl<'d, 'a, 's, 'o> Interpreter<'d, 'a, 's, 'o> {
                     current.color(numbers)
                 };
                 (current.clone(), color)
-            }
+            },
             "cs" | "CS" => {
                 let space = operands
                     .first()
@@ -741,7 +741,7 @@ impl<'d, 'a, 's, 'o> Interpreter<'d, 'a, 's, 'o> {
                     .map_or(Space::Other, |name| self.space(name, resources));
                 let color = space.initial();
                 (space, color)
-            }
+            },
             _ => return false,
         };
         if stroke {
@@ -861,8 +861,10 @@ impl<'d, 'a, 's, 'o> Interpreter<'d, 'a, 's, 'o> {
                 if !font.readable {
                     self.sink.incomplete(
                         self.site,
-                        format!(
-                            "The font {name} has no map to Unicode, so the scan could not read its text."
+                        weavon_ast::join_text!(
+                            "The font ",
+                            name,
+                            " has no map to Unicode, so the scan could not read its text."
                         ),
                     );
                 }

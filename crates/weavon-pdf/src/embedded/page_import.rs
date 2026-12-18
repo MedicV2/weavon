@@ -545,7 +545,11 @@ pub(super) fn import_all_pages(
         }
 
         if raw_pages.len() >= max_pages {
-            return Err(format!("the PDF exceeds the {max_pages}-page limit"));
+            return Err(weavon_ast::join_text!(
+                "the PDF exceeds the ",
+                max_pages,
+                "-page limit"
+            ));
         }
         let media_box = parse_box(&mut source, inherited.media_box.as_deref())?
             .ok_or("a page in the PDF has no valid /MediaBox")?;

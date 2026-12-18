@@ -158,7 +158,7 @@ impl State<'_> {
             }
             items.push(item);
         }
-        let style = match attributes.style() {
+        let style = weavon_ast::match_name! { attributes.style(),
             "arabic" => ListNumberStyle::Decimal,
             "loweralpha" => ListNumberStyle::LowerAlpha,
             "upperalpha" => ListNumberStyle::UpperAlpha,
@@ -400,7 +400,7 @@ pub(super) fn callouts(text: &str) -> String {
 }
 
 pub(super) fn ordered_style(style: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         style,
         "arabic" | "loweralpha" | "upperalpha" | "lowerroman" | "upperroman"
     )

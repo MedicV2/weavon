@@ -372,7 +372,7 @@ impl Entry {
         for &name in fields {
             if let Some(val) = field(value, input_field(name)) {
                 let val = if name == "role" {
-                    match val.as_str() {
+                    weavon_ast::match_name! { val.as_str(),
                         "author" => "aut".into(),
                         "editor" => "edt".into(),
                         "translator" => "trl".into(),

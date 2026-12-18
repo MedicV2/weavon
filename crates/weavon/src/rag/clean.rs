@@ -321,7 +321,7 @@ pub fn resolve_url(base: &str, reference: &str) -> String {
             None if scheme.is_empty() && !path.is_empty() => "",
             None => "/",
         };
-        format!("{dir}{ref_path}")
+        weavon_ast::join_text!(dir, ref_path)
     };
     let mut normalized = if joined.is_empty() {
         String::new()

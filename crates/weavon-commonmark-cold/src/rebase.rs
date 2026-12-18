@@ -7,7 +7,7 @@ use crate::schemes::is_scheme;
 /// an absolute path and a URI with a known scheme stay as they are.
 pub fn rebase_path(dir: Option<&str>, path: String) -> String {
     match dir {
-        Some(dir) if is_relative(&path) => format!("{dir}/{path}"),
+        Some(dir) if is_relative(&path) => weavon_ast::join_text!(dir, "/", path),
         _ => path,
     }
 }
@@ -19,7 +19,9 @@ pub fn rebase_path_cow<'a>(
     path: std::borrow::Cow<'a, str>,
 ) -> std::borrow::Cow<'a, str> {
     match dir {
-        Some(dir) if is_relative(&path) => std::borrow::Cow::Owned(format!("{dir}/{path}")),
+        Some(dir) if is_relative(&path) => {
+            std::borrow::Cow::Owned(weavon_ast::join_text!(dir, "/", path))
+        }
         _ => path,
     }
 }

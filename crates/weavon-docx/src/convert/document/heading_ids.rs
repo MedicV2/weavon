@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 struct DocxIdSet {
@@ -35,13 +36,13 @@ impl DocxIdSet {
             let mut pos = digits.len();
             loop {
                 pos -= 1;
-                digits[pos] = b'0' + (n % 10) as u8;
+                *digits.at_mut(pos) = b'0' + (n % 10) as u8;
                 n /= 10;
                 if n == 0 {
                     break;
                 }
             }
-            if let Ok(s) = std::str::from_utf8(&digits[pos..]) {
+            if let Ok(s) = std::str::from_utf8(digits.at(pos..)) {
                 candidate.push_str(s);
             }
             if self.used.insert(candidate.clone()) {
@@ -381,7 +382,7 @@ fn try_fast_ascii_identifier(inlines: &[Inline], extensions: Extensions, out: &m
 
     fn flush(buf: &[u8], len: &mut usize, out: &mut Text) {
         if *len > 0 {
-            if let Ok(chunk) = std::str::from_utf8(&buf[..*len]) {
+            if let Ok(chunk) = std::str::from_utf8(buf.at(..*len)) {
                 out.push_str(chunk);
             }
             *len = 0;
@@ -412,14 +413,14 @@ fn try_fast_ascii_identifier(inlines: &[Inline], extensions: Extensions, out: &m
                         if *len == buf.len() {
                             flush(buf, len, out);
                         }
-                        buf[*len] = b'-';
+                        *buf.at_mut(*len) = b'-';
                         *len += 1;
                         *need_dash = false;
                     }
                     if *len == buf.len() {
                         flush(buf, len, out);
                     }
-                    buf[*len] = lb;
+                    *buf.at_mut(*len) = lb;
                     *len += 1;
                     *in_word = true;
                 }
@@ -489,9 +490,9 @@ fn try_fast_ascii_identifier(inlines: &[Inline], extensions: Extensions, out: &m
         return false;
     }
     if out.is_empty() {
-        let slice = &buf[..len];
+        let slice = buf.at(..len);
         if let Some(start) = slice.iter().position(u8::is_ascii_lowercase)
-            && let Ok(chunk) = std::str::from_utf8(&slice[start..])
+            && let Ok(chunk) = std::str::from_utf8(slice.at(start..))
         {
             out.push_str(chunk);
         }

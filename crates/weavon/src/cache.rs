@@ -85,7 +85,7 @@ impl FileKey {
         if !metadata.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{}: not a regular file", path.display()),
+                weavon_ast::join_text!(path.display(), ": not a regular file"),
             ));
         }
         Ok(FileKey {
@@ -558,7 +558,7 @@ impl BatchCache {
         let slot = ParsedKey {
             file: key,
             ty: TypeId::of::<Template>(),
-            settings: format!("tpl:depth={max_depth}"),
+            settings: weavon_ast::join_text!("tpl:depth=", max_depth),
         };
         let cache_key = CacheKey::Parsed(slot.clone());
         if let Some(template) = self.get_parsed_arc::<Template>(&cache_key) {
@@ -767,8 +767,9 @@ impl BatchCache {
             context.limits.max_nesting_depth
         );
         self.get_or_parse_keyed_with_context(path, &settings, context, |bytes, ctx| {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| Error::App(format!("{path}: CSL style is not valid UTF-8").into()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                Error::App(weavon_ast::join_text!(path, ": CSL style is not valid UTF-8").into())
+            })?;
             let cleaned = clean_template_text(text);
             weavon_citeproc::parse_style(ctx, &cleaned)
         })
@@ -787,13 +788,15 @@ impl BatchCache {
         path: &str,
         context: &mut Context,
     ) -> Result<Arc<weavon_citeproc::Locale>> {
-        let settings = format!("csl-locale:depth={}", context.limits.max_nesting_depth);
+        let settings =
+            weavon_ast::join_text!("csl-locale:depth=", context.limits.max_nesting_depth);
         self.get_or_parse_keyed_with_context(path, &settings, context, |bytes, ctx| {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| Error::App(format!("{path}: CSL locale is not valid UTF-8").into()))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                Error::App(weavon_ast::join_text!(path, ": CSL locale is not valid UTF-8").into())
+            })?;
             let cleaned = clean_template_text(text);
             weavon_citeproc::parse_locale(&cleaned, ctx.limits.max_nesting_depth)
-                .map_err(|err| Error::App(format!("{path}: {err}").into()))
+                .map_err(|err| Error::App(weavon_ast::join_text!(path, ": ", err).into()))
         })
     }
 
@@ -823,11 +826,13 @@ fn compile_template(
     load: &mut dyn FnMut(&str) -> Result<String>,
 ) -> Result<Template> {
     Template::compile(name, text, max_depth, load).map_err(|error| match error {
-        CompileError::Syntax(text) => Error::Template(format!("'{text}'").into_text()),
-        CompileError::Partial(error) => error,
-        CompileError::TooDeep => {
-            Error::Template(format!("'{name}': the template is nested too deeply").into_text())
+        CompileError::Syntax(text) => {
+            Error::Template(weavon_ast::join_text!("'", text, "'").into_text())
         }
+        CompileError::Partial(error) => error,
+        CompileError::TooDeep => Error::Template(
+            weavon_ast::join_text!("'", name, "': the template is nested too deeply").into_text(),
+        ),
     })
 }
 

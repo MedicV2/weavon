@@ -250,14 +250,19 @@ pub(crate) fn link(module: &str, name: &str, ty: &FuncType) -> Res<HostFn> {
             "a plugin imports only from the module {MODULE}, not {module}::{name}"
         )));
     }
-    let (function, params, result): (PluginFn, &[ValType], ValType) = match name {
+    let (function, params, result): (PluginFn, &[ValType], ValType) = weavon_ast::match_name! { name,
         "input_size" => (PluginFn::InputSize, &[], I64),
         "read_at" => (PluginFn::ReadAt, &[I64, I32, I32], I32),
         "write" => (PluginFn::Write, &[I32, I32], I32),
         _ => return Err(WasmError::Link(format!("unknown import {MODULE}::{name}"))),
     };
     if ty.params != params || ty.results != [result] {
-        return Err(WasmError::Link(format!("wrong type for {MODULE}::{name}")));
+        return Err(WasmError::Link(weavon_ast::join_text!(
+            "wrong type for ",
+            MODULE,
+            "::",
+            name
+        )));
     }
     Ok(HostFn::Plugin(function))
 }

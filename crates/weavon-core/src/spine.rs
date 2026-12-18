@@ -147,7 +147,7 @@ impl NativeAnchor {
         let relative = !document.contains('\\')
             && document
                 .split('/')
-                .all(|segment| !matches!(segment, "" | "." | ".."));
+                .all(|segment| !weavon_ast::is_name!(segment, "" | "." | ".."));
         if !relative {
             return Err(AnchorError::DocumentPath { document });
         }
@@ -360,7 +360,7 @@ impl fmt::Display for RevisionChange {
             let analysis = &revision.analysis;
             let fingerprint = analysis
                 .fingerprint
-                .map(|fingerprint| format!(" with fingerprint {fingerprint}"))
+                .map(|fingerprint| weavon_ast::join_text!(" with fingerprint ", fingerprint))
                 .unwrap_or_default();
             format!(
                 "SHA-256 {} and analysis {}{fingerprint}",

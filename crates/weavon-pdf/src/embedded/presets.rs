@@ -26,15 +26,17 @@ impl PdfPreset {
     /// Reads a preset name: `article`, `report`, `book`, `letter`, `resume`
     /// or `slides`.
     pub fn parse(text: &str) -> Option<Self> {
-        Some(match text.trim().to_ascii_lowercase().as_str() {
-            "article" => PdfPreset::Article,
-            "report" => PdfPreset::Report,
-            "book" => PdfPreset::Book,
-            "letter" => PdfPreset::Letter,
-            "resume" | "cv" => PdfPreset::Resume,
-            "slides" | "beamer" => PdfPreset::Slides,
-            _ => return None,
-        })
+        Some(
+            weavon_ast::match_name! { text.trim().to_ascii_lowercase().as_str(),
+                "article" => PdfPreset::Article,
+                "report" => PdfPreset::Report,
+                "book" => PdfPreset::Book,
+                "letter" => PdfPreset::Letter,
+                "resume" | "cv" => PdfPreset::Resume,
+                "slides" | "beamer" => PdfPreset::Slides,
+                _ => return None,
+            },
+        )
     }
 
     /// Returns the default options with the settings of the preset.
@@ -132,7 +134,7 @@ impl PdfStandard {
             .or_else(|| text.strip_prefix("pdf"))
             .unwrap_or(&text);
         let compact: String = text.chars().filter(|c| *c != '-' && *c != '_').collect();
-        Some(match compact.as_str() {
+        Some(weavon_ast::match_name! { compact.as_str(),
             "a2b" => PdfStandard::A2b,
             "a2u" | "a2a" | "a" => PdfStandard::A2u,
             "ua1" | "ua" => PdfStandard::Ua1,
@@ -164,12 +166,14 @@ pub enum PdfFallbackMode {
 impl PdfFallbackMode {
     /// Reads a mode: `off`, `fragment` or `document`.
     pub fn parse(text: &str) -> Option<Self> {
-        Some(match text.trim().to_ascii_lowercase().as_str() {
-            "off" | "none" | "false" | "no" => PdfFallbackMode::Off,
-            "fragment" | "fragments" => PdfFallbackMode::Fragment,
-            "document" | "full" => PdfFallbackMode::Document,
-            _ => return None,
-        })
+        Some(
+            weavon_ast::match_name! { text.trim().to_ascii_lowercase().as_str(),
+                "off" | "none" | "false" | "no" => PdfFallbackMode::Off,
+                "fragment" | "fragments" => PdfFallbackMode::Fragment,
+                "document" | "full" => PdfFallbackMode::Document,
+                _ => return None,
+            },
+        )
     }
 }
 

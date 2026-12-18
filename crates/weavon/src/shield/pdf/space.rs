@@ -97,7 +97,7 @@ impl Space {
 }
 
 fn family(name: &str) -> Option<Space> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "DeviceGray" | "G" | "CalGray" => Space::Device(Base::Gray),
         "DeviceRGB" | "RGB" | "CalRGB" => Space::Device(Base::Rgb),
         "DeviceCMYK" | "CMYK" => Space::Device(Base::Cmyk),

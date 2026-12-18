@@ -1,6 +1,8 @@
 //! Cold HTML table grid builder: span clipping, column widths, row-head
 //! detection, and Pandoc `Table` normalization.
 
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::walk::query_inlines;
 use weavon_ast::{
     Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, Inline, Row, Table, TableBody,
@@ -45,7 +47,7 @@ pub fn parse_col_width(width_attr: Option<&str>, style_attr: Option<&str>) -> Wi
         ),
     };
     match text.as_deref() {
-        Some(text) if text.ends_with('%') => read_decimal(&text[..text.len() - 1])
+        Some(text) if text.ends_with('%') => read_decimal(text.at(..text.len() - 1))
             .map_or(Width::Unknown, |value| Width::Fraction(value / 100.0)),
         Some(text) if relative_allowed && text.ends_with('*') => {
             let factor = read_integer(&text[..text.len() - 1]).unwrap_or(1);
@@ -60,11 +62,13 @@ pub fn build_cell(clean: &[(&str, &str)], attr: Attr, content: Vec<Block>) -> Ce
     let find = |name: &str| clean.iter().find(|(k, _)| *k == name).map(|(_, v)| *v);
     let span = |name: &str| find(name).and_then(read_integer).unwrap_or(1);
     let (row_span, col_span) = (span("rowspan"), span("colspan"));
-    let alignment = |name: &str| match name {
-        "left" => Some(Alignment::AlignLeft),
-        "right" => Some(Alignment::AlignRight),
-        "center" => Some(Alignment::AlignCenter),
-        _ => None,
+    let alignment = |name: &str| {
+        weavon_ast::match_name! { name,
+            "left" => Some(Alignment::AlignLeft),
+            "right" => Some(Alignment::AlignRight),
+            "center" => Some(Alignment::AlignCenter),
+            _ => None,
+        }
     };
     let mut align = find("align").and_then(alignment);
     let mut style_out: Option<Text> = None;
@@ -313,7 +317,7 @@ fn body(attr: Attr, rows: Vec<ReadRow>, column_count: usize) -> TableBody {
         .take_while(|row| row.1.iter().all(|cell| cell.is_header))
         .count();
     let mut rows = rows;
-    let body_rows = rows.split_off(head_count);
+    let body_rows = rows.split_from(head_count);
     let row_head = row_head_columns(&body_rows, column_count);
     TableBody {
         attr,

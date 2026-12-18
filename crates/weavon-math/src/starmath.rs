@@ -1,8 +1,11 @@
 //! Converts the shared TeX expression tree to StarMath.
 
+use weavon_ast::slicing::EditExt as _;
+
 mod kind;
 
 use std::fmt::Write as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use self::kind::{Kind, kind, unnamed_operator};
 use crate::render::{
@@ -26,7 +29,7 @@ fn list_with_kind(items: &[Exp], display: bool) -> Result<(String, Option<Kind>)
     let mut previous: Option<Kind> = None;
     let mut forced = false;
     for (index, item) in items.iter().enumerate() {
-        let (value, mut kind) = match fences[index] {
+        let (value, mut kind) = match fences.copy_at(index) {
             Some(fence) if fence.left => (fence_text(item, fence, display)?, Kind::LeftFence),
             Some(fence) => (fence_text(item, fence, display)?, Kind::RightFence),
             None => (expression(item, display)?, kind(item, display)),
@@ -103,7 +106,7 @@ fn fence_text(item: &Exp, fence: Fence<'_>, display: bool) -> Result<String, Uns
         let brace = if fence.scripted { "{" } else { "" };
         return Ok(format!("{brace}left {} ", delimiter(fence.text, true)));
     }
-    let mut out = format!(" right {}", delimiter(fence.text, false));
+    let mut out = weavon_ast::join_text!(" right ", delimiter(fence.text, false));
     if let Exp::Scripts { sub, sup, .. } = item {
         out.push('}');
         script_suffix(&mut out, sub.as_deref(), sup.as_deref(), display)?;
@@ -117,7 +120,7 @@ fn fence_symbol(item: &Exp) -> Option<(&str, bool)> {
     match item {
         Exp::Sym(_, symbol) => Some((symbol.as_str(), false)),
         Exp::Scripts { base, .. } => match &**base {
-            Exp::Sym(_, symbol) if matches!(symbol.as_str(), "|" | "∣" | "‖" | "∥") => {
+            Exp::Sym(_, symbol) if weavon_ast::is_name!(symbol.as_str(), "|" | "∣" | "‖" | "∥") => {
                 Some((symbol.as_str(), true))
             }
             _ => None,
@@ -163,12 +166,12 @@ fn paired_fences(items: &[Exp]) -> Vec<Option<Fence<'_>>> {
         };
         if let Some((start, left)) = opening {
             let right = if left == "{" { symbol } else { left };
-            matches[start] = Some(Fence {
+            *matches.at_mut(start) = Some(Fence {
                 left: true,
                 text: left,
                 scripted,
             });
-            matches[index] = Some(Fence {
+            *matches.at_mut(index) = Some(Fence {
                 left: false,
                 text: right,
                 scripted,
@@ -201,7 +204,7 @@ fn expression(item: &Exp, display: bool) -> Result<String, Unsupported> {
         Exp::Fenced { open, body, close } => {
             fenced(open.as_deref(), body, close.as_deref(), display)
         }
-        Exp::Middle(text) => Ok(format!("mline {}", delimiter(text, true))),
+        Exp::Middle(text) => Ok(weavon_ast::join_text!("mline ", delimiter(text, true))),
         Exp::Accent { body, mark } => accented(body, mark.mathml, display),
         Exp::Stack { base, under, over } => stack(base, under.as_deref(), over.as_deref(), display),
         Exp::Space(space) => Ok(match space.width.as_str() {
@@ -215,7 +218,7 @@ fn expression(item: &Exp, display: bool) -> Result<String, Unsupported> {
         Exp::Limits(body) | Exp::Sized(_, body) => expression(body, display),
         Exp::Display(on, body) => expression(body, *on),
         Exp::Enclose(notation, body) => enclosed(notation, body, display),
-        Exp::Phantom(body) => Ok(format!("phantom {}", argument(body, display)?)),
+        Exp::Phantom(body) => Ok(weavon_ast::join_text!("phantom ", argument(body, display)?)),
         Exp::Table {
             aligns,
             rows,
@@ -228,7 +231,7 @@ fn group(items: &[Exp], display: bool) -> Result<String, Unsupported> {
     // A group that starts with a space, as `\pmod` and `\bmod` give, keeps a
     // space after its brace.
     if let [Exp::Space(space), tail @ ..] = items
-        && !matches!(space.width.as_str(), "1.0em" | "2.0em" | "-0.167em")
+        && !weavon_ast::is_name!(space.width.as_str(), "1.0em" | "2.0em" | "-0.167em")
     {
         Ok(format!("{{ {}}}", group_list(tail, display)?))
     } else {
@@ -265,7 +268,7 @@ fn root(body: &Exp, index: Option<&Exp>, display: bool) -> Result<String, Unsupp
     let body = operand(body, display)?;
     match index {
         Some(index) => Ok(format!("nroot {} {body}", operand(index, display)?)),
-        None => Ok(format!("sqrt {body}")),
+        None => Ok(weavon_ast::join_text!("sqrt ", body)),
     }
 }
 
@@ -290,9 +293,9 @@ fn accented(body: &Exp, mark: &str, display: bool) -> Result<String, Unsupported
     let name = accent(mark).ok_or(Unsupported)?;
     let body_text = argument(body, display)?;
     if matches!(name, "underbrace" | "overbrace") {
-        Ok(format!("{body_text} {name}"))
+        Ok(weavon_ast::join_text!(body_text, " ", name))
     } else {
-        Ok(format!("{name} {body_text}"))
+        Ok(weavon_ast::join_text!(name, " ", body_text))
     }
 }
 
@@ -316,18 +319,18 @@ fn stack(
 
 fn text_item(style: Option<&Alphabet>, text: &str) -> String {
     match style.map(|style| (style.wrap, style.other)) {
-        Some((Wrap::Strong, _)) => format!("bold {}", braced(quote(text))),
+        Some((Wrap::Strong, _)) => weavon_ast::join_text!("bold ", braced(quote(text))),
         Some((Wrap::Emph, _)) if text.chars().count() > 1 => format!("ital {{{text}}}"),
-        Some((Wrap::Emph, _)) => format!("ital {text}"),
-        Some((_, "sans-serif")) => format!("font sans {}", quote(text)),
-        Some((_, "monospace")) => format!("font fixed {}", quote(text)),
+        Some((Wrap::Emph, _)) => weavon_ast::join_text!("ital ", text),
+        Some((_, "sans-serif")) => weavon_ast::join_text!("font sans ", quote(text)),
+        Some((_, "monospace")) => weavon_ast::join_text!("font fixed ", quote(text)),
         _ => quote(text),
     }
 }
 
 /// The TeX command of an enclosure that Pandoc writes in TeX.
 fn enclose_command(notation: &str) -> Option<&'static str> {
-    match notation {
+    weavon_ast::match_name! { notation,
         "box" => Some("boxed"),
         "updiagonalstrike" => Some("cancel"),
         "downdiagonalstrike" => Some("bcancel"),
@@ -363,7 +366,7 @@ fn table(
                 body if cells_in_mrow && cell.len() > 1 => braced(body),
                 body => body,
             };
-            cells.push(format!("{align}{body}"));
+            cells.push(weavon_ast::join_text!(align, body));
         }
         rendered.push(cells.join(" # "));
     }
@@ -373,7 +376,7 @@ fn table(
 /// The accents that Pandoc writes in TeX: StarMath has `acute` and
 /// `grave`, but Pandoc does not use them.
 fn tex_accent(mark: &str) -> Option<&'static str> {
-    match mark {
+    weavon_ast::match_name! { mark,
         "\u{0301}" | "´" => Some("acute"),
         "\u{0300}" | "`" => Some("grave"),
         "\u{030a}" | "˚" => Some("mathring"),
@@ -441,7 +444,7 @@ fn styled(style: &Alphabet, items: &[Exp], display: bool) -> Result<String, Unsu
             } else {
                 alphabet
             };
-            return Ok(format!("nitalic {alphabet}"));
+            return Ok(weavon_ast::join_text!("nitalic ", alphabet));
         }
         let prefix = match style.ident {
             "script" => "ital",
@@ -469,7 +472,7 @@ fn styled(style: &Alphabet, items: &[Exp], display: bool) -> Result<String, Unsu
     } else {
         body
     };
-    Ok(format!("{prefix} {body}"))
+    Ok(weavon_ast::join_text!(prefix, " ", body))
 }
 
 fn scripts(
@@ -517,7 +520,7 @@ fn scripts(
     };
     if limits {
         let (name, centered) = match base {
-            Exp::Sym(_, text) => match text.as_str() {
+            Exp::Sym(_, text) => weavon_ast::match_name! { text.as_str(),
                 "∑" => ("sum", false),
                 "∏" => ("prod", false),
                 "⋃" => ("oper ∪", false),
@@ -547,7 +550,7 @@ fn scripts(
             }
         }
     } else {
-        out.truncate(out.trim_end().len());
+        out.truncate_at(out.trim_end().len());
         script_suffix(&mut out, sub, sup, display)?;
     }
     Ok(out)
@@ -577,7 +580,7 @@ fn script_suffix(
 }
 
 fn quote(text: &str) -> String {
-    format!("\"{}\"", text.replace('"', "\\\""))
+    weavon_ast::join_text!("\"", text.replace('"', "\\\""), "\"")
 }
 
 fn braced(body: String) -> String {
@@ -620,15 +623,15 @@ fn operand(item: &Exp, display: bool) -> Result<String, Unsupported> {
 }
 
 fn function(text: &str) -> String {
-    if matches!(
+    if weavon_ast::is_name!(
         text,
         "sin" | "cos" | "cot" | "sinh" | "cosh" | "exp" | "ln" | "log"
     ) {
         text.into()
     } else if text.chars().all(char::is_alphabetic) {
-        format!("func {text}")
+        weavon_ast::join_text!("func ", text)
     } else {
-        format!("func {}", quote(text))
+        weavon_ast::join_text!("func ", quote(text))
     }
 }
 
@@ -649,7 +652,7 @@ fn symbol(text: &str) -> String {
 }
 
 fn accent(mark: &str) -> Option<&'static str> {
-    Some(match mark {
+    Some(weavon_ast::match_name! { mark,
         "\u{0302}" => "hat",
         "\u{203e}" => "bar",
         "\u{2192}" => "vec",
@@ -679,11 +682,11 @@ fn tex_fragment(item: &Exp) -> Result<String, Unsupported> {
         Exp::Num(value) => Ok(value.to_string()),
         Exp::Sym(_, value) => match value.as_str() {
             "−" => Ok("-".into()),
-            "#" | "$" | "%" | "&" | "_" | "{" | "}" => Ok(format!("\\{value}")),
+            "#" | "$" | "%" | "&" | "_" | "{" | "}" => Ok(weavon_ast::join_text!("\\", value)),
             _ if value.is_ascii() => Ok(value.to_string()),
             _ => crate::symbols::symbols()
                 .find(|&(_, _, mathml, _)| mathml == value.as_str())
-                .map(|(name, ..)| format!("\\{name}"))
+                .map(|(name, ..)| weavon_ast::join_text!("\\", name))
                 .ok_or(Unsupported),
         },
         Exp::Group(items) => items.iter().map(tex_fragment).collect(),

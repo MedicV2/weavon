@@ -34,7 +34,10 @@ pub(crate) fn compile_expression(
     if parser.pos == pattern.len() {
         Ok(re)
     } else {
-        Err(format!("parse error at byte position {}", parser.pos))
+        Err(weavon_ast::join_text!(
+            "parse error at byte position ",
+            parser.pos
+        ))
     }
 }
 
@@ -123,8 +126,12 @@ enum Flavor {
 }
 
 pub(super) fn too_large() -> String {
-    format!(
-        "pattern too large: more than {MAX_TREE_NODES} nodes or deeper than {MAX_TREE_DEPTH} levels"
+    weavon_ast::join_text!(
+        "pattern too large: more than ",
+        MAX_TREE_NODES,
+        " nodes or deeper than ",
+        MAX_TREE_DEPTH,
+        " levels"
     )
 }
 
@@ -462,7 +469,11 @@ impl<'a> Parser<'a> {
             return Ok(None);
         }
         if self.nesting >= MAX_NESTING {
-            return Err(format!("pattern nests deeper than {MAX_NESTING} groups"));
+            return Err(weavon_ast::join_text!(
+                "pattern nests deeper than ",
+                MAX_NESTING,
+                " groups"
+            ));
         }
         self.nesting += 1;
         let r = self.p_group_body();

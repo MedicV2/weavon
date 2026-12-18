@@ -1,5 +1,7 @@
 //! XML character class checks.
 
+use weavon_ast::slicing::SliceExt as _;
+
 pub(super) fn is_xml_whitespace(text: &str) -> bool {
     text.bytes()
         .all(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
@@ -84,7 +86,7 @@ fn check_xml_word(bytes: &[u8], base: usize, chunk: [u8; 8]) -> Result<(), (usiz
 #[cold]
 #[inline(never)]
 fn check_nonchar_ef(bytes: &[u8], i: usize) -> Option<(usize, char)> {
-    if i + 2 < bytes.len() && bytes[i + 1] == 0xBF && matches!(bytes[i + 2], 0xBE | 0xBF) {
+    if i + 2 < bytes.len() && bytes.copy_at(i + 1) == 0xBF && matches!(bytes[i + 2], 0xBE | 0xBF) {
         let ch = if bytes[i + 2] == 0xBE {
             '\u{FFFE}'
         } else {
@@ -99,7 +101,7 @@ fn check_nonchar_ef(bytes: &[u8], i: usize) -> Option<(usize, char)> {
 #[inline(never)]
 fn check_xml_char_slice(bytes: &[u8], mut i: usize, end: usize) -> Option<(usize, char)> {
     while i < end {
-        let b = bytes[i];
+        let b = bytes.copy_at(i);
         if b < 0x20 {
             if !matches!(b, 0x09 | 0x0A | 0x0D) {
                 return Some((i, char::from(b)));

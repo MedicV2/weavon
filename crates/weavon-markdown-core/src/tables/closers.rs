@@ -14,10 +14,10 @@ pub(super) fn find_comment_end_checked(
         }
         let end = (offset + 256).min(bytes.len());
         let search_end = (end + 2).min(bytes.len());
-        let window = &bytes[offset..search_end];
+        let window = bytes.at(offset..search_end);
         let mut i = 0;
         while i + 2 < window.len() {
-            if window[i] == b'-' && window[i + 1] == b'-' && window[i + 2] == b'>' {
+            if window.copy_at(i) == b'-' && window[i + 1] == b'-' && window[i + 2] == b'>' {
                 crate::step(offset - from + i + 3);
                 return Ok(Some(offset + i + 3));
             }
@@ -44,7 +44,7 @@ pub(super) fn closing_double_dollar(
         }
         steps += 1;
         crate::step(1);
-        match bytes[p] {
+        match bytes.copy_at(p) {
             b'\\' => {
                 p = (p + 2).min(bytes.len());
             }
@@ -100,7 +100,7 @@ impl InlineDollarCache {
                 }
                 b'}' => {
                     if let Some(open) = stack.pop() {
-                        close_brace[open] = u32::try_from(p + 1).unwrap_or(0);
+                        *close_brace.at_mut(open) = u32::try_from(p + 1).unwrap_or(0);
                     }
                     p += 1;
                 }
@@ -145,7 +145,7 @@ pub(super) fn closing_inline_dollar(
         if b != b'$'
             && let Some(c) = cache.as_mut()
         {
-            if c.dead[p] {
+            if c.dead.copy_at(p) {
                 return Ok(None);
             }
             c.dead[p] = true;
@@ -171,8 +171,8 @@ pub(super) fn closing_inline_dollar(
                     Some(c) => c,
                     None => cache.insert(InlineDollarCache::build(line, parser)?),
                 };
-                c.dead[p] = true;
-                let next = c.close_brace[p] as usize;
+                *c.dead.at_mut(p) = true;
+                let next = c.close_brace.copy_at(p) as usize;
                 if next == 0 {
                     return Ok(None);
                 }
@@ -217,9 +217,9 @@ pub(super) fn closing_backslash_math(
         }
         steps += 1;
         crate::step(1);
-        if bytes[p] == b'\\' {
+        if bytes.copy_at(p) == b'\\' {
             if slashes == 1 {
-                if bytes[p + 1] == close {
+                if bytes.copy_at(p + 1) == close {
                     return Ok(Some(p + 2));
                 }
                 p = (p + 2).min(bytes.len());
@@ -303,7 +303,7 @@ pub(super) fn html_tag_end_checked(
     // Reject immediately if no closing `>` exists anywhere in the rest of the line,
     // advancing `next_gt` monotonically so repeated unclosed `<tag` scans stay O(N).
     if *next_gt < p {
-        match find_gt_checked(&bytes[p..], parser)? {
+        match find_gt_checked(bytes.at(p..), parser)? {
             Some(rel) => *next_gt = p + rel,
             None => {
                 *no_more_gt = true;

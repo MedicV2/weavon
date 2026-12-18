@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Component, Path};
 use weavon::ast::SortCold as _;
+use weavon::ast::slicing::EditExt as _;
 use weavon::shared::{IntoText, text_from};
 
 use weavon::ast::{Inline, Meta, MetaValue, Pandoc};
@@ -233,7 +234,7 @@ pub(super) fn apply_metadata(doc: &mut Pandoc, from_files: Meta, settings: &Sett
             .map(|(k, v)| (k.as_str(), v.clone())),
     ) {
         let value = if values.len() == 1 {
-            values.remove(0)
+            values.remove_at(0)
         } else {
             MetaValue::MetaList(values)
         };
@@ -603,7 +604,7 @@ fn report_citeproc_style(doc: &Pandoc, settings: &Settings, context: &mut Contex
             .map(ToOwned::to_owned)
             .collect();
         dirs.into_iter().find_map(|dir| {
-            let path = format!("{dir}/csl/{name}");
+            let path = weavon::ast::join_text!(dir, "/csl/", name);
             context.host().file_exists(&path).then_some(path)
         })
     });
@@ -719,7 +720,7 @@ fn find_citation_resource(
         .map(ToOwned::to_owned)
         .collect();
     for dir in dirs {
-        let path = format!("{dir}/csl/{name}");
+        let path = weavon::ast::join_text!(dir, "/csl/", name);
         if context.host().file_exists(&path) {
             return Some(path);
         }

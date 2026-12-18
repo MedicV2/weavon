@@ -63,8 +63,10 @@ pub(super) fn check_source_budget(
     max_peak: usize,
 ) -> Result<(), Failure> {
     if needed_bytes.is_none_or(|bytes| bytes > max_peak) {
-        return skip(format!(
-            "the image exceeds the {max_peak}-byte decode working memory limit"
+        return skip(weavon_ast::join_text!(
+            "the image exceeds the ",
+            max_peak,
+            "-byte decode working memory limit"
         ));
     }
     Ok(())

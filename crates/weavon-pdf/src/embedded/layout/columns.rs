@@ -5,12 +5,12 @@ use super::*;
 pub(super) fn column_gap(attr: &Attr) -> f64 {
     let mut found: Option<f64> = None;
     for (key, value) in &attr.attributes {
-        match key.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { key.to_ascii_lowercase().as_str(),
             "gap" | "column-gap" => {
                 if let Some(pts) = parse_non_negative_points(value) {
                     found = Some(pts);
                 }
-            }
+            },
             "style" => {
                 for decl in value.split(';') {
                     let Some((name, val)) = decl.split_once(':') else {
@@ -25,7 +25,7 @@ pub(super) fn column_gap(attr: &Attr) -> f64 {
                         found = Some(pts);
                     }
                 }
-            }
+            },
             _ => {}
         }
     }

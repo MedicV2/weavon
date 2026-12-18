@@ -8,6 +8,7 @@ use std::process::{self, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon::memory::{ALLOCATION_FAILURE, MEMORY_EXIT_CODE, MemoryLimit, STOP_MARK};
 
@@ -169,8 +170,9 @@ fn accept(
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 if let Some(status) = process.try_wait()? {
-                    return Err(io::Error::other(format!(
-                        "the conversion process ended before it connected: {status}"
+                    return Err(io::Error::other(weavon_ast::join_text!(
+                        "the conversion process ended before it connected: ",
+                        status
                     )));
                 }
                 if Instant::now() >= deadline {
@@ -252,7 +254,7 @@ impl Child {
         let port = listener.local_addr()?.port();
         let mut process = Command::new(program)
             .args([WORKER_ARGUMENT, kind, &limit.bytes().to_string()])
-            .env(CHANNEL_VARIABLE, format!("{port} {key}"))
+            .env(CHANNEL_VARIABLE, weavon_ast::join_text!(port, " ", key))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -332,8 +334,9 @@ impl Child {
             match replies.recv_timeout(wait) {
                 Ok(Err(error)) if error.kind() == io::ErrorKind::InvalidData => {
                     let _ = self.end(Duration::ZERO);
-                    return Outcome::Failed(format!(
-                        "the conversion process sent a bad reply: {error}"
+                    return Outcome::Failed(weavon_ast::join_text!(
+                        "the conversion process sent a bad reply: ",
+                        error
                     ));
                 }
                 Ok(frame) => break frame.ok().flatten(),
@@ -409,7 +412,10 @@ pub(crate) fn run_once(
     }
     match Child::start(program, limit, kind, settings, max_payload) {
         Ok(mut child) => child.run(job, deadline, &|| false),
-        Err(error) => Outcome::Failed(format!("the conversion process did not start: {error}")),
+        Err(error) => Outcome::Failed(weavon_ast::join_text!(
+            "the conversion process did not start: ",
+            error
+        )),
     }
 }
 
@@ -457,12 +463,12 @@ fn failure(status: io::Result<ExitStatus>, stderr: &[u8]) -> String {
     let end = match status {
         Ok(status) => status.code().map_or_else(
             || "the conversion process stopped".to_owned(),
-            |code| format!("the conversion process ended with code {code}"),
+            |code| weavon_ast::join_text!("the conversion process ended with code ", code),
         ),
-        Err(error) => format!("the conversion process did not end: {error}"),
+        Err(error) => weavon_ast::join_text!("the conversion process did not end: ", error),
     };
     match last_line {
-        Some(line) => format!("{end}: {line}"),
+        Some(line) => weavon_ast::join_text!(end, ": ", line),
         None => end,
     }
 }
@@ -474,7 +480,7 @@ fn read_tail(mut stream: impl Read) -> Vec<u8> {
         if read == 0 {
             break;
         }
-        tail.extend_from_slice(&buffer[..read]);
+        tail.extend_from_slice(buffer.at(..read));
         if tail.len() > 2 * STDERR_TAIL {
             tail.drain(..tail.len() - STDERR_TAIL);
         }

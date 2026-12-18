@@ -1,9 +1,13 @@
 //! The conversion of a document tree to HTML.
 
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Attr, Block, Caption, Format, Inline, ListAttributes, ListNumberStyle, MathType, Pandoc,
     QuoteType, Target,
 };
+use weavon_core::shared::IntoText as _;
 use weavon_core::{
     Context, Error, Extension, HighlightMethod, HtmlMathMethod, LogMessage, ObfuscationMethod,
     ReferenceLocation, Result, Text, WrapOption, WriterOptions,
@@ -96,7 +100,7 @@ pub(crate) fn write_with_slides(
         let untitled = Block::header(
             slides.level,
             Attr::default(),
-            vec![Inline::Str("\0".into())],
+            vec![Inline::Str("\0".into_text())],
         );
         let blocks = slides.prepare(&doc.blocks, &untitled, writer.max_depth)?;
         if options.number_sections && blocks.iter().any(|block| std::ptr::eq(*block, &untitled)) {
@@ -201,7 +205,7 @@ pub(crate) fn write_epub_chapter(
         }
         let end = after_open.find(|c: char| c == '>' || c.is_ascii_whitespace() || c == '/');
         let Some(end) = end else { break };
-        match &after_open[..end] {
+        weavon_ast::match_name! { &after_open[..end],
             "math" => chapter.has_math = true,
             "svg" => chapter.has_svg = true,
             "script" => chapter.has_script = true,
@@ -359,7 +363,7 @@ fn finish_output(out: Sink, width: Option<usize>, context: &Context) -> Result<T
     };
     context.check_deadline()?;
     text.map(Text::from)
-        .ok_or_else(|| Error::App("The HTML output exceeds the output limit.".into()))
+        .ok_or_else(|| Error::App("The HTML output exceeds the output limit.".into_text()))
 }
 
 /// The differential check of the test builds: the streaming sink and the
@@ -578,7 +582,7 @@ impl Html<'_> {
     /// Returns the next depth, or an error when the document is too deep.
     pub(crate) fn enter(&self, depth: usize) -> Result<usize> {
         if depth >= self.max_depth {
-            return Err(Error::App(Text::from(
+            return Err(Error::App(weavon_core::shared::text_from(
                 "The document is nested too deeply for the HTML writer.",
             )));
         }
@@ -642,7 +646,7 @@ impl Html<'_> {
             }
             if !seen.insert(key.as_str()) {
                 self.warnings
-                    .borrow_mut()
+                    .write_ref()
                     .push(LogMessage::DuplicateAttribute(key.clone(), value.clone()));
                 continue;
             }
@@ -656,7 +660,7 @@ impl Html<'_> {
             && !is_html5_attribute(key)
             && !(self.version == Version::Epub3 && key == "epub:type")
         {
-            format!("data-{key}")
+            weavon_ast::join_text!("data-", key)
         } else {
             key.to_owned()
         }
@@ -674,9 +678,9 @@ impl Html<'_> {
     /// Returns the `href` of a link to an identifier in this document.
     pub(crate) fn fragment_href(&self, id: &str) -> String {
         if self.revealjs() {
-            format!("#/{id}")
+            weavon_ast::join_text!("#/", id)
         } else {
-            self.url(&format!("#{}", self.prefixed(id)))
+            self.url(&weavon_ast::join_text!("#", self.prefixed(id)))
         }
     }
 
@@ -729,16 +733,16 @@ impl Html<'_> {
     /// Computes a value with the warnings of the computation kept back, so
     /// that the caller can report them later with `report_later`.
     pub(crate) fn warn_later<T>(&self, compute: impl FnOnce(&Self) -> T) -> (T, Vec<LogMessage>) {
-        let mark = self.warnings.borrow().len();
+        let mark = self.warnings.read_ref().len();
         let value = compute(self);
-        let later = self.warnings.borrow_mut().split_off(mark);
+        let later = self.warnings.write_ref().split_from(mark);
         (value, later)
     }
 
     /// Reports the warnings that `warn_later` kept back.
     pub(crate) fn report_later(&self, later: Vec<LogMessage>) {
         if !later.is_empty() {
-            self.warnings.borrow_mut().extend(later);
+            self.warnings.write_ref().extend(later);
         }
     }
 
@@ -978,14 +982,14 @@ fn ascii_references(text: &str) -> String {
         if bytes[i] < 0x80 {
             i += 1;
         } else {
-            out.push_str(&text[start..i]);
-            let ch = text[i..].chars().next().unwrap_or('\0');
+            out.push_str(text.at(start..i));
+            let ch = text.at(i..).chars().next().unwrap_or('\0');
             let _ = write!(out, "&#x{:X};", u32::from(ch));
             i += ch.len_utf8();
             start = i;
         }
     }
-    out.push_str(&text[start..]);
+    out.push_str(text.at(start..));
     out
 }
 

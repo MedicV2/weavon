@@ -113,7 +113,7 @@ impl LayoutPart {
             .chain(&root.ns_decls)
         {
             if let Some(prefix) = prefix
-                && !matches!(prefix.as_ref(), "a" | "r" | "p")
+                && !weavon_ast::is_name!(prefix.as_ref(), "a" | "r" | "p")
                 && declared.insert(prefix.as_ref())
             {
                 part.namespaces.push((prefix.clone(), uri.clone()));
@@ -150,7 +150,7 @@ impl Placeholder {
             children: Vec::new(),
         }
         .write_to(&mut before_properties);
-        before_properties.truncate(before_properties.len() - " />".len());
+        before_properties.truncate_at(before_properties.len() - " />".len());
         before_properties.push('>');
 
         let mut target = &mut before_properties;

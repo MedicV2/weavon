@@ -11,6 +11,7 @@ use std::io::{self, BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStderr, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
+use weavon::ast::slicing::SliceExt as _;
 
 use weavon::memory::{ALLOCATION_FAILURE, MEMORY_EXIT_CODE, MemoryLimit, STOP_MARK};
 
@@ -222,9 +223,9 @@ fn forward(stderr: ChildStderr, drawing: bool) -> Unforwarded {
             unforwarded.stop_marked = true;
         } else if let Some(at) = stage {
             if at > 0 {
-                crate::stderr::child(&line[..at]);
+                crate::stderr::child(line.at(..at));
             }
-            relay(&line[at + STAGE_MARK.len()..]);
+            relay(line.at(at + STAGE_MARK.len()..));
         } else if unforwarded.from_allocation_failure.is_empty()
             && !line.starts_with(ALLOCATION_FAILURE.as_bytes())
         {

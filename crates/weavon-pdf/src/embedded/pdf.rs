@@ -134,9 +134,10 @@ impl PdfFile {
     #[inline(never)]
     fn check(&self) -> Result<()> {
         if self.buf.len() as u64 > self.limit {
-            return Err(pdf_err(format!(
-                "The PDF output exceeds {} bytes.",
-                self.limit
+            return Err(pdf_err(weavon_ast::join_text!(
+                "The PDF output exceeds ",
+                self.limit,
+                " bytes."
             )));
         }
         Ok(())
@@ -188,8 +189,12 @@ impl PdfFile {
         entries: fmt::Arguments<'_>,
         data: &[u8],
     ) -> Result<()> {
-        let compressed = deflate(data)
-            .map_err(|error| pdf_err(format!("The stream compression failed: {error}")))?;
+        let compressed = deflate(data).map_err(|error| {
+            pdf_err(weavon_ast::join_text!(
+                "The stream compression failed: ",
+                error
+            ))
+        })?;
         self.stream_fmt(
             id,
             format_args!(" /Filter /FlateDecode{entries}"),
@@ -263,7 +268,7 @@ pub(super) fn assemble(
         entries: font_entries,
         maps,
     } = &fonts;
-    let mut resource_dict = format!("<< /Font <<{font_entries} >>");
+    let mut resource_dict = weavon_ast::join_text!("<< /Font <<", font_entries, " >>");
     if let Some(gs_id) = watermark_gs_id {
         let _ = write!(
             resource_dict,
@@ -382,12 +387,12 @@ pub(super) fn assemble(
         }
         body.push_str(" ] >>");
         file.object(dests_id, &body)?;
-        format!(" /Names << /Dests {dests_id} 0 R >>")
+        weavon_ast::join_text!(" /Names << /Dests ", dests_id, " 0 R >>")
     };
     let mut lang = String::new();
     push_literal(&mut lang, lang_code.as_bytes());
     let outlines = outline_root.map_or(String::new(), |root| {
-        format!(" /Outlines {root} 0 R /PageMode /UseOutlines")
+        weavon_ast::join_text!(" /Outlines ", root, " 0 R /PageMode /UseOutlines")
     });
     let mark_info = if has_attachments && !profile.ua {
         ""
@@ -539,8 +544,10 @@ fn write_annots(
         });
         let [x1, y1, x2, y2] = annot.rect;
         let target = match &annot.action {
-            Action::Uri(uri) => format!("/A << /S /URI /URI {} >>", uri_string(uri)),
-            Action::Dest { page, x, y } => format!("/Dest {}", dest(*page, *x, *y)),
+            Action::Uri(uri) => {
+                weavon_ast::join_text!("/A << /S /URI /URI ", uri_string(uri), " >>")
+            }
+            Action::Dest { page, x, y } => weavon_ast::join_text!("/Dest ", dest(*page, *x, *y)),
         };
         let contents_text = if annot.contents.is_empty() {
             match &annot.action {
@@ -550,9 +557,9 @@ fn write_annots(
         } else {
             annot.contents.as_str()
         };
-        let contents = format!(" /Contents {}", text_string(contents_text));
+        let contents = weavon_ast::join_text!(" /Contents ", text_string(contents_text));
         let parent = tagged.as_ref().map_or(String::new(), |tagged| {
-            format!(" /StructParent {}", tagged.key)
+            weavon_ast::join_text!(" /StructParent ", tagged.key)
         });
         file.object_fmt(
             id,
@@ -640,7 +647,7 @@ fn write_page_tree(
             .get(index)
             .copied()
             .unwrap_or((rendered.width, rendered.height));
-        let media_box = format!("[0 0 {} {}]", Num(pw), Num(ph));
+        let media_box = weavon_ast::join_text!("[0 0 ", Num(pw), " ", Num(ph), "]");
         let mut annots = String::new();
         for id in page_annots {
             let _ = write!(annots, " {id} 0 R");
@@ -648,7 +655,7 @@ fn write_page_tree(
         let annots = if annots.is_empty() {
             String::new()
         } else {
-            format!(" /Annots [{} ]", annots)
+            weavon_ast::join_text!(" /Annots [", annots, " ]")
         };
         file.object_fmt(
             page_id,

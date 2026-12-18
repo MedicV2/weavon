@@ -72,7 +72,13 @@ pub(super) fn parse_jpeg(bytes: &[u8]) -> std::result::Result<Image, Failure> {
         1 => ColorSpace::Gray,
         3 => ColorSpace::Rgb,
         4 => ColorSpace::Cmyk,
-        _ => return skip(format!("the JPEG file has {components} color components")),
+        _ => {
+            return skip(weavon_ast::join_text!(
+                "the JPEG file has ",
+                components,
+                " color components"
+            ));
+        }
     };
     Ok(Image {
         width,
@@ -95,9 +101,10 @@ pub(super) fn parse_frame(segment: &[u8]) -> std::result::Result<(u32, u32, u8),
         return skip("the JPEG frame header is truncated");
     }
     if segment[0] != 8 {
-        return skip(format!(
-            "the JPEG file has {}-bit samples, and only 8-bit samples are supported",
-            segment[0]
+        return skip(weavon_ast::join_text!(
+            "the JPEG file has ",
+            segment[0],
+            "-bit samples, and only 8-bit samples are supported"
         ));
     }
     let height = u32::from(u16::from_be_bytes([segment[1], segment[2]]));

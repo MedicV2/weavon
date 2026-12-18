@@ -263,7 +263,7 @@ impl Reader<'_, '_, '_, '_> {
             "uc" => self.state.fallback = index,
             "par" | "line" | "sect" | "page" | "row" | "cell" => {
                 self.character(at, end, '\n', false);
-                if matches!(name, "par" | "sect" | "page")
+                if weavon_ast::is_name!(name, "par" | "sect" | "page")
                     && self.state.destination == Destination::Text
                 {
                     self.flush();

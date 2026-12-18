@@ -13,6 +13,7 @@
 
 use std::collections::HashSet;
 use std::fmt::Write;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use crate::Result;
@@ -558,7 +559,7 @@ fn xsd_date_time(value: &str) -> Option<String> {
         .is_none_or(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
     let valid_zone = match zone.as_bytes() {
         [] | [b'Z'] => true,
-        [b'+' | b'-', ..] => fields(&zone[1..], ':', &[2, 2])
+        [b'+' | b'-', ..] => fields(zone.at(1..), ':', &[2, 2])
             .is_some_and(|[hours, minutes, ..]| (hours, minutes) <= (14, 0) && minutes < 60),
         _ => false,
     };

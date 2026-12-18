@@ -1,5 +1,6 @@
 //! Converts presentation MathML to TeX.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Limits;
 
 use crate::xml::{self, XmlElement, XmlLimits, XmlOptions};
@@ -83,9 +84,9 @@ impl MmlCtx {
         if depth > self.max_depth {
             return;
         }
-        match el.name.local.as_str() {
+        weavon_ast::match_name! { el.name.local.as_str(),
             "semantics" => self.parse_semantics(el, depth, out),
-            "annotation" | "annotation-xml" | "none" | "maligngroup" | "malignmark" => {}
+            "annotation" | "annotation-xml" | "none" | "maligngroup" | "malignmark" => {},
             "mrow" | "mstyle" | "mpadded" | "math" => self.parse_row(el, depth, out),
             "mi" => self.parse_mi(el, out),
             "mn" => self.parse_mn(el, out),
@@ -175,24 +176,24 @@ impl MmlCtx {
     fn parse_msup(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let base = self.parse_single_as_toks(elems[0], depth + 1);
-            let sup = self.render_argument(elems[1], depth + 1);
-            let base_str = wrap_script_base(&base, elems[0]);
+            let base = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
+            let sup = self.render_argument(elems.copy_at(1), depth + 1);
+            let base_str = wrap_script_base(&base, elems.copy_at(0));
             let suffix = if sup == "'" {
                 sup
             } else {
                 format!("^{{{sup}}}")
             };
-            out.push(Tok::Raw(format!("{base_str}{suffix}")));
+            out.push(Tok::Raw(weavon_ast::join_text!(base_str, suffix)));
         }
     }
 
     fn parse_msub(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let base = self.parse_single_as_toks(elems[0], depth + 1);
-            let sub = self.render_argument(elems[1], depth + 1);
-            let base_str = wrap_script_base(&base, elems[0]);
+            let base = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
+            let sub = self.render_argument(elems.copy_at(1), depth + 1);
+            let base_str = wrap_script_base(&base, elems.copy_at(0));
             out.push(Tok::Raw(format!("{base_str}_{{{sub}}}")));
         }
     }
@@ -200,10 +201,10 @@ impl MmlCtx {
     fn parse_msubsup(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 3 {
-            let base = self.parse_single_as_toks(elems[0], depth + 1);
-            let sub = self.render_argument(elems[1], depth + 1);
-            let sup = self.render_argument(elems[2], depth + 1);
-            let base_str = wrap_script_base(&base, elems[0]);
+            let base = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
+            let sub = self.render_argument(elems.copy_at(1), depth + 1);
+            let sup = self.render_argument(elems.copy_at(2), depth + 1);
+            let base_str = wrap_script_base(&base, elems.copy_at(0));
             out.push(Tok::Raw(format!("{base_str}_{{{sub}}}^{{{sup}}}")));
         }
     }
@@ -211,8 +212,8 @@ impl MmlCtx {
     fn parse_mfrac(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let num = self.render_argument(elems[0], depth + 1);
-            let den = self.render_argument(elems[1], depth + 1);
+            let num = self.render_argument(elems.copy_at(0), depth + 1);
+            let den = self.render_argument(elems.copy_at(1), depth + 1);
             out.push(Tok::Raw(format!("\\frac{{{num}}}{{{den}}}")));
         }
     }
@@ -225,8 +226,8 @@ impl MmlCtx {
     fn parse_mroot(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let body = self.render_argument(elems[0], depth + 1);
-            let deg = self.render_argument(elems[1], depth + 1);
+            let body = self.render_argument(elems.copy_at(0), depth + 1);
+            let deg = self.render_argument(elems.copy_at(1), depth + 1);
             out.push(Tok::Raw(format!("\\sqrt[{deg}]{{{body}}}")));
         }
     }
@@ -234,13 +235,13 @@ impl MmlCtx {
     fn parse_mover(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let base_toks = self.parse_single_as_toks(elems[0], depth + 1);
-            let over_text = elems[1].all_text();
+            let base_toks = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
+            let over_text = elems.at(1).all_text();
             if let Some(cmd) = over_accent_cmd(over_text.trim()) {
                 let base = strip_outer_braces(render_tokens(&base_toks));
                 out.push(Tok::Raw(format!("{cmd}{{{base}}}")));
             } else {
-                let over = self.render_argument(elems[1], depth + 1);
+                let over = self.render_argument(elems.copy_at(1), depth + 1);
                 let tex = if matches!(base_toks.as_slice(), [Tok::Op(_) | Tok::Func(_)]) {
                     format!("{}\\limits^{{{over}}}", render_tokens(&base_toks))
                 } else {
@@ -255,10 +256,10 @@ impl MmlCtx {
     fn parse_munder(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 2 {
-            let base_toks = self.parse_single_as_toks(elems[0], depth + 1);
+            let base_toks = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
             let base = strip_outer_braces(render_tokens(&base_toks));
-            let under_text = elems[1].all_text();
-            if elems[1].name.local == "mo" && matches!(under_text.trim(), "⏟" | "_") {
+            let under_text = elems.at(1).all_text();
+            if elems.at(1).name.local == "mo" && matches!(under_text.trim(), "⏟" | "_") {
                 let command = if under_text.trim() == "_" {
                     "underline"
                 } else {
@@ -266,7 +267,7 @@ impl MmlCtx {
                 };
                 out.push(Tok::Raw(format!("\\{command}{{{base}}}")));
             } else {
-                let under = self.render_argument(elems[1], depth + 1);
+                let under = self.render_argument(elems.copy_at(1), depth + 1);
                 let tex = if matches!(base_toks.as_slice(), [Tok::Op(_) | Tok::Func(_)]) {
                     format!("{base}\\limits_{{{under}}}")
                 } else {
@@ -280,10 +281,10 @@ impl MmlCtx {
     fn parse_munderover(&mut self, el: &XmlElement, depth: usize, out: &mut Vec<Tok>) {
         let elems: Vec<&XmlElement> = el.elements().collect();
         if elems.len() >= 3 {
-            let base_toks = self.parse_single_as_toks(elems[0], depth + 1);
+            let base_toks = self.parse_single_as_toks(elems.copy_at(0), depth + 1);
             let base = strip_outer_braces(render_tokens(&base_toks));
-            let under = self.render_argument(elems[1], depth + 1);
-            let over = self.render_argument(elems[2], depth + 1);
+            let under = self.render_argument(elems.copy_at(1), depth + 1);
+            let over = self.render_argument(elems.copy_at(2), depth + 1);
             if matches!(base_toks.as_slice(), [Tok::Op(_) | Tok::Func(_)]) {
                 out.push(Tok::Raw(format!("{base}\\limits_{{{under}}}^{{{over}}}")));
             } else {
@@ -446,7 +447,7 @@ impl MmlCtx {
         }
         let variant = el.attr_local("mathvariant");
         if is_known_func(trimmed) {
-            let function = format!("\\{trimmed}");
+            let function = weavon_ast::join_text!("\\", trimmed);
             out.push(Tok::Func(if variant == Some("normal") {
                 format!("{{{function}}}")
             } else {
@@ -480,7 +481,7 @@ impl MmlCtx {
         let mut parts = crate::cold_tables::get(crate::cold_tables::MATHML_MO).split('\0');
         while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
             if k == trimmed {
-                let (tag, tex) = (v.as_bytes()[0], v[1..].to_owned());
+                let (tag, tex) = (v.as_bytes().copy_at(0), v.at(1..).to_owned());
                 out.push(match tag {
                     1 => Tok::Bin(tex),
                     2 => Tok::Rel(tex),
@@ -501,7 +502,7 @@ impl MmlCtx {
                 let tex = tex_delim(trimmed).to_owned();
                 if el.attr_local("stretchy") == Some("false") {
                     out.push(Tok::Raw(tex));
-                } else if matches!(trimmed, "(" | "[" | "{" | "⟨" | "〈") {
+                } else if weavon_ast::is_name!(trimmed, "(" | "[" | "{" | "⟨" | "〈") {
                     out.push(Tok::Open(tex));
                 } else {
                     out.push(Tok::Close(tex));
@@ -513,7 +514,7 @@ impl MmlCtx {
             }
             other => {
                 if is_known_func(other) {
-                    out.push(Tok::Func(format!("\\{other}")));
+                    out.push(Tok::Func(weavon_ast::join_text!("\\", other)));
                 } else if other.chars().count() > 1 && other.chars().any(char::is_alphabetic) {
                     let name = escape_tex_text(other).replace(' ', "\\ ");
                     out.push(Tok::Func(format!("\\operatorname{{{name}}}")));
@@ -537,7 +538,7 @@ fn resolve_row_fence(tokens: &mut Vec<Tok>) {
                 depth -= 1;
                 if depth == 0 {
                     if index + 1 == rest.len() {
-                        let tex = format_fence(left, right, &rest[..index], false);
+                        let tex = format_fence(left, right, rest.at(..index), false);
                         *tokens = vec![Tok::Raw(tex)];
                     }
                     return;
@@ -573,7 +574,7 @@ fn math_space(width: &str) -> String {
     let (name, sign) = width
         .strip_prefix("negative")
         .map_or((width, 1.0), |name| (name, -1.0));
-    let mu = match name {
+    let mu = weavon_ast::match_name! { name,
         "veryverythinmathspace" => sign,
         "verythinmathspace" => sign * 2.0,
         "thinmathspace" => sign * 3.0,
@@ -606,7 +607,7 @@ fn numeric_math_space(width: &str) -> f64 {
     {
         return 0.0;
     }
-    let mu_per_unit = match unit {
+    let mu_per_unit = weavon_ast::match_name! { unit,
         "mu" => 1.0,
         "em" => 18.0,
         "ex" => 7.2,
@@ -622,7 +623,9 @@ fn numeric_math_space(width: &str) -> f64 {
 
 fn wrap_script_base(tokens: &[Tok], element: &XmlElement) -> String {
     let rendered = render_tokens(tokens);
-    if tokens.len() == 1 && !matches!(element.name.local.as_str(), "msup" | "msub" | "msubsup") {
+    if tokens.len() == 1
+        && !weavon_ast::is_name!(element.name.local.as_str(), "msup" | "msub" | "msubsup")
+    {
         rendered
     } else {
         format!("{{{}}}", strip_outer_braces(rendered))
@@ -639,7 +642,7 @@ fn render_tokens(tokens: &[Tok]) -> String {
                 (Tok::Bin(_) | Tok::Rel(_), _) => true,
                 (_, Tok::Bin(_) | Tok::Rel(_)) => true,
                 (Tok::Space(_), _) => !out.is_empty() && text.starts_with(char::is_alphanumeric),
-                (_, _) if matches!(p.text(), "\\{" | "\\_" | "\\parallel") => true,
+                (_, _) if weavon_ast::is_name!(p.text(), "\\{" | "\\_" | "\\parallel") => true,
                 (_, _) if text == "\\parallel" => true,
                 _ => command_needs_space(p.text(), text),
             };
@@ -674,7 +677,7 @@ fn strip_outer_braces(mut s: String) -> String {
             }
         }
         if wraps_all && depth == 0 {
-            s = s[1..s.len() - 1].to_owned();
+            s = s.at(1..s.len() - 1).to_owned();
         } else {
             break;
         }
@@ -690,7 +693,7 @@ fn command_needs_space(previous: &str, next: &str) -> bool {
 }
 
 fn mathvariant_cmd(variant: Option<&str>) -> Option<&'static str> {
-    match variant? {
+    weavon_ast::match_name! { variant?,
         "bold" => Some("\\mathbf"),
         "bold-italic" => Some("\\mathbf"),
         "italic" => Some("\\mathit"),
@@ -705,7 +708,7 @@ fn mathvariant_cmd(variant: Option<&str>) -> Option<&'static str> {
 }
 
 fn over_accent_cmd(s: &str) -> Option<&'static str> {
-    match s {
+    weavon_ast::match_name! { s,
         "^" | "\u{0302}" | "\u{02C6}" => Some("\\hat"),
         "~" | "\u{0303}" | "\u{02DC}" => Some("\\tilde"),
         "\u{0304}" | "\u{203E}" => Some("\\bar"),
@@ -745,7 +748,7 @@ pub fn tex_delim(d: &str) -> &str {
 
 /// Returns `true` if `s` is the name of a TeX operator such as `sin` or `log`.
 pub fn is_known_func(s: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         s,
         "arccos"
             | "arcsin"

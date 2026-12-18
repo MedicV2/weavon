@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 /// Parsed header and DOM budget delta for a direct zero-arena `<w:p>` paragraph.
 pub(crate) struct FastPara {
@@ -101,7 +102,7 @@ impl<'s> FastText<'s> {
             self.decoded
         };
         (
-            &buf[start..start + len],
+            buf.at(start..start + len),
             (len_and_flags & FastRun::ASCII_BIT) != 0,
         )
     }
@@ -109,7 +110,7 @@ impl<'s> FastText<'s> {
     #[inline(always)]
     pub(crate) fn slice(self, start: u32, len: u32) -> &'s str {
         let start = start as usize;
-        &self.source[start..start + len as usize]
+        self.source.at(start..start + len as usize)
     }
 }
 
@@ -208,7 +209,7 @@ pub(super) fn scan_wt_run_close(
     let mut p = start;
     let mut non_ascii: u64 = 0;
     if len - p >= 8 {
-        let (chunks, _) = bytes[p..].as_chunks::<8>();
+        let (chunks, _) = bytes.at(p..).as_chunks::<8>();
         for &chunk in chunks {
             let w = u64::from_ne_bytes(chunk);
             let m = swar_eq_mask(w, 0x3C3C_3C3C_3C3C_3C3C)
@@ -285,7 +286,7 @@ fn scan_wt_run_close_entities(
         if p - start > max_decoded {
             return Err(XmlError::DomBudget);
         }
-        decoded.push_str(&source[start..p]);
+        decoded.push_str(source.at(start..p));
     }
     let len = bytes.len();
     let mut copy_start = p;
@@ -297,14 +298,14 @@ fn scan_wt_run_close_entities(
                     if p > copy_start {
                         if (decoded.len() - dec_start).saturating_add(p - copy_start) > max_decoded
                         {
-                            decoded.truncate(dec_start);
+                            decoded.truncate_at(dec_start);
                             return Err(XmlError::DomBudget);
                         }
-                        decoded.push_str(&source[copy_start..p]);
+                        decoded.push_str(source.at(copy_start..p));
                     }
                     let tl = decoded.len() - dec_start;
                     if decoded.len() > MAX_INDEX || tl > FastRun::LEN_MASK as usize {
-                        decoded.truncate(dec_start);
+                        decoded.truncate_at(dec_start);
                         return Ok(None);
                     }
                     return Ok(Some((
@@ -315,40 +316,40 @@ fn scan_wt_run_close_entities(
                         p + 12,
                     )));
                 }
-                decoded.truncate(dec_start);
+                decoded.truncate_at(dec_start);
                 return Ok(None);
             }
             if b == b'&' {
                 if p > copy_start {
                     if (decoded.len() - dec_start).saturating_add(p - copy_start) > max_decoded {
-                        decoded.truncate(dec_start);
+                        decoded.truncate_at(dec_start);
                         return Err(XmlError::DomBudget);
                     }
-                    decoded.push_str(&source[copy_start..p]);
+                    decoded.push_str(source.at(copy_start..p));
                 }
                 let semi_limit = (p + 32).min(len);
                 let mut semi = p + 1;
                 while semi < semi_limit && bytes[semi] != b';' {
                     if bytes[semi] == b'<' || bytes[semi] == b'&' {
-                        decoded.truncate(dec_start);
+                        decoded.truncate_at(dec_start);
                         return Ok(None);
                     }
                     semi += 1;
                 }
                 if semi >= semi_limit || bytes[semi] != b';' {
-                    decoded.truncate(dec_start);
+                    decoded.truncate_at(dec_start);
                     return Ok(None);
                 }
-                let name = &source[p + 1..semi];
+                let name = source.at(p + 1..semi);
                 let Some(Ok(ch)) = xml_scan::predefined_or_char_reference(name) else {
-                    decoded.truncate(dec_start);
+                    decoded.truncate_at(dec_start);
                     return Ok(None);
                 };
                 if !ch.is_ascii() {
                     non_ascii = 1;
                 }
                 if (decoded.len() - dec_start).saturating_add(ch.len_utf8()) > max_decoded {
-                    decoded.truncate(dec_start);
+                    decoded.truncate_at(dec_start);
                     return Err(XmlError::DomBudget);
                 }
                 decoded.push(ch);
@@ -357,7 +358,7 @@ fn scan_wt_run_close_entities(
                 continue;
             }
             if b == b'\r' {
-                decoded.truncate(dec_start);
+                decoded.truncate_at(dec_start);
                 return Ok(None);
             }
         } else if b >= 0x80 {
@@ -365,7 +366,7 @@ fn scan_wt_run_close_entities(
         }
         p += 1;
     }
-    decoded.truncate(dec_start);
+    decoded.truncate_at(dec_start);
     Ok(None)
 }
 
@@ -445,7 +446,7 @@ pub(super) fn parse_fast_i64(bytes: &[u8]) -> Option<i64> {
         return None;
     }
     let (neg, digits) = if bytes[0] == b'-' {
-        (true, &bytes[1..])
+        (true, bytes.at(1..))
     } else {
         (false, bytes)
     };

@@ -1,3 +1,5 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 mod source;
 
@@ -128,7 +130,7 @@ impl Reference {
         } else {
             data_dirs
                 .iter()
-                .map(|dir| format!("{dir}/reference.docx"))
+                .map(|dir| weavon_ast::join_text!(dir, "/reference.docx"))
                 .find(|path| is_file(context, path))
         };
         let mut reference = Self {
@@ -184,7 +186,7 @@ impl Reference {
                 context,
                 &mut |name, context| {
                     for dir in &data_dirs {
-                        let path = format!("{dir}/docx/{name}");
+                        let path = weavon_ast::join_text!(dir, "/docx/", name);
                         if is_file(context, &path) {
                             let limit = context
                                 .limits
@@ -372,7 +374,7 @@ impl Reference {
             let mut out = budget.xml();
             write_pretty(&mut out, &section);
             let mut text = out.into_string()?;
-            text.truncate(text.trim_end_matches('\n').len());
+            text.truncate_at(text.trim_end_matches('\n').len());
             self.section = text;
         }
         Ok(())
@@ -497,7 +499,7 @@ fn pandoc_page_points(root: &XmlElement) -> Option<i64> {
         }
         let start = stack.len();
         stack.extend(element.elements());
-        stack[start..].reverse();
+        stack.at_mut(start..).reverse();
     };
     let value = |tag, attr| {
         section
@@ -593,7 +595,7 @@ fn is_kind(relation: &Relationship, kind: &str) -> bool {
 
 pub(super) fn relationship(id: u64, kind: &str, target: &str, external: bool) -> Relationship {
     Relationship {
-        id: format!("rId{id}").into_text(),
+        id: weavon_ast::join_text!("rId", id).into_text(),
         kind: weavon_data::concat3(R, "/", kind).into_text(),
         target: target.into_text(),
         external,
@@ -685,16 +687,18 @@ impl Renderer<'_> {
             .iter()
             .map(|(source, image)| (image.target.as_str(), source.as_str()))
             .collect();
-        self.relations[base_rel_count..].sort_cold_by(|a, b| {
-            let key = |rel: &Relationship| {
-                // Image relationships precede hyperlinks.
-                (
-                    usize::from(rel.external),
-                    sources.get(rel.target.as_str()).copied(),
-                )
-            };
-            key(a).cmp(&key(b)).then_with(|| a.target.cmp(&b.target))
-        });
+        self.relations
+            .at_mut(base_rel_count..)
+            .sort_cold_by(|a, b| {
+                let key = |rel: &Relationship| {
+                    // Image relationships precede hyperlinks.
+                    (
+                        usize::from(rel.external),
+                        sources.get(rel.target.as_str()).copied(),
+                    )
+                };
+                key(a).cmp(&key(b)).then_with(|| a.target.cmp(&b.target))
+            });
         let budget = &self.budget;
         // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> writes the media parts in the order of their sources.
         let mut images = self.media;
@@ -931,7 +935,7 @@ fn native_settings() -> String {
 }
 
 fn fallback(name: &str) -> String {
-    match name {
+    weavon_ast::match_name! { name,
         "word/settings.xml" => format!(
             r#"{DECL}<w:settings xmlns:w="{W}"><w:footnotePr><w:footnote w:id="-1" /><w:footnote w:id="0" /></w:footnotePr></w:settings>"#
         ),

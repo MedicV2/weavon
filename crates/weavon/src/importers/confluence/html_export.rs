@@ -112,7 +112,7 @@ fn opens_element(lower: &str) -> bool {
 
 fn is_chrome(lower: &str, id_attr: &str, class_attr: &str) -> bool {
     matches!(lower, "style" | "script")
-        || matches!(
+        || weavon_ast::is_name!(
             id_attr,
             "breadcrumb-section" | "breadcrumbs" | "footer" | "footer-logo" | "navigation"
         )

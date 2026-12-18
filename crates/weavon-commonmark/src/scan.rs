@@ -383,7 +383,7 @@ pub(crate) fn scan_entity(s: &[u8], pos: usize) -> Option<(usize, String)> {
         return None;
     }
     let name = std::str::from_utf8(s.get(start..p)?).ok()?;
-    named_entity(&format!("{name};")).map(|text| (p + 1, text.to_owned()))
+    named_entity(&weavon_ast::join_text!(name, ";")).map(|text| (p + 1, text.to_owned()))
 }
 
 /// Resolves backslash escapes and entities, as in link titles and info strings.

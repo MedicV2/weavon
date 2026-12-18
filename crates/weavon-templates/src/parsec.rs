@@ -222,7 +222,9 @@ impl PErr {
             Some(first) if unexpect.is_empty() && first.is_empty() => {
                 lines.push("unexpected end of input".to_owned());
             }
-            Some(first) if unexpect.is_empty() => lines.push(format!("unexpected {first}")),
+            Some(first) if unexpect.is_empty() => {
+                lines.push(weavon_ast::join_text!("unexpected ", first))
+            }
             _ => {}
         }
         lines.push(show_many("unexpected", &unexpect));
@@ -255,7 +257,7 @@ fn show_many(prefix: &str, msgs: &[&str]) -> String {
     if prefix.is_empty() {
         text
     } else {
-        format!("{prefix} {text}")
+        weavon_ast::join_text!(prefix, " ", text)
     }
 }
 

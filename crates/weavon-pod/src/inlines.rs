@@ -1,3 +1,4 @@
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Inline, QuoteType, Target};
 use weavon_core::shared::{auto_identifier, named_entity, stringify};
 use weavon_core::{Error, Extensions, Result};
@@ -51,7 +52,7 @@ fn scan_delimiters(text: &str, first: Option<&Matches>) -> Matches {
                 end += 1;
             }
             let width = if let Some(first) = first {
-                let (_, span, width) = first[spans.len()];
+                let (_, span, width) = first.copy_at(spans.len());
                 if span.is_some() { width } else { 1 }
             } else if bytes
                 .get(end)
@@ -87,7 +88,8 @@ fn scan_delimiters(text: &str, first: Option<&Matches>) -> Matches {
             }
             while let Some((index, open)) = stack.last() {
                 if open.width > end - pos
-                    || (open.width > 1 && (pos <= open.padding_end || !horizontal(bytes[pos - 1])))
+                    || (open.width > 1
+                        && (pos <= open.padding_end || !horizontal(bytes.copy_at(pos - 1))))
                 {
                     break;
                 }
@@ -213,8 +215,8 @@ fn check_code(code: u8) -> std::result::Result<(), InlineError> {
 }
 
 fn unknown_code(code: u8) -> Error {
-    Error::Parse(weavon_core::shared::text_owned(format!(
-        "unknown Pod formatting code {}",
+    Error::Parse(weavon_core::shared::text_owned(weavon_ast::join_text!(
+        "unknown Pod formatting code ",
         char::from(code)
     )))
 }
@@ -331,7 +333,7 @@ fn build(frame: Frame, extensions: Extensions) -> Result<Parts> {
         b'E' => {
             let mut output = Parts::default();
             let name = stringify(&parts.0);
-            let value = entity(&name).unwrap_or_else(|| format!("E<{name}>"));
+            let value = entity(&name).unwrap_or_else(|| weavon_ast::join_text!("E<", name, ">"));
             output.text(&value);
             return Ok(output);
         }
@@ -342,7 +344,7 @@ fn build(frame: Frame, extensions: Extensions) -> Result<Parts> {
 }
 
 fn entity(text: &str) -> Option<String> {
-    match text {
+    weavon_ast::match_name! { text,
         "sol" => return Some("/".into()),
         "verbar" => return Some("|".into()),
         "lchevron" => return Some("«".into()),
@@ -364,7 +366,7 @@ fn entity(text: &str) -> Option<String> {
         return Some(value.unwrap_or(char::REPLACEMENT_CHARACTER).to_string());
     }
     if text.len() <= 31 {
-        return named_entity(&format!("{text};")).map(str::to_owned);
+        return named_entity(&weavon_ast::join_text!(text, ";")).map(str::to_owned);
     }
     None
 }
@@ -400,7 +402,7 @@ fn link(
         strip_double_quotes(&mut section.0);
         let manual_name = stringify(&manual.0);
         if manual_name.is_empty() {
-            target = format!("#{}", auto_identifier(&section.0, extensions));
+            target = weavon_ast::join_text!("#", auto_identifier(&section.0, extensions));
         } else {
             target = String::new();
             attr.attributes

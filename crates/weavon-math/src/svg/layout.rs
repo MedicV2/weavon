@@ -554,7 +554,8 @@ impl<'a> Layout<'a> {
             (0.0, 0.0)
         };
         let body = self.exp(body, Class::Ord, ctx)?;
-        let under = mark.under || matches!(mark.mathml, "\u{20ee}" | "\u{20ef}" | "\u{330}");
+        let under =
+            mark.under || weavon_ast::is_name!(mark.mathml, "\u{20ee}" | "\u{20ef}" | "\u{330}");
         let shape = match shapes::accent(mark.mathml, body.width - correction, s) {
             Some(shape) => {
                 self.emit(shape.elems.len())?;
@@ -640,7 +641,7 @@ impl<'a> Layout<'a> {
             descent - t / 2.0,
         );
         for name in notation.split_whitespace() {
-            let elem = match name {
+            let elem = weavon_ast::match_name! { name,
                 "box" => Elem::Rect {
                     x: left,
                     y: top,

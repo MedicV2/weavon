@@ -1,4 +1,6 @@
 use super::*;
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Bounding box `[x0, y0, x1, y1]` of `runs`.
 pub(crate) fn runs_bbox(runs: &[&TextRun]) -> [f64; 4] {
@@ -148,9 +150,9 @@ pub(crate) fn lines_of_refs<'r>(runs: &[&'r TextRun]) -> Vec<Line<'r>> {
                 let groups = super::super::content::rtl_visual_groups(slice);
                 let mut reordered = Vec::with_capacity(slice.len());
                 for group in groups.into_iter().rev() {
-                    reordered.extend_from_slice(&slice[group]);
+                    reordered.extend_from_slice(slice.at(group));
                 }
-                slice.copy_from_slice(&reordered);
+                slice.copy_all(&reordered);
             }
         }
     }

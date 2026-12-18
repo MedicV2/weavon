@@ -5,6 +5,7 @@
 //! page-break controls, and Flexbox container/item layout rules.
 
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::EditExt as _;
 
 use weavon_ast::Attr;
 use weavon_core::shared::{str_from, str_range, str_to};
@@ -264,7 +265,7 @@ fn rules_bucket<'a>(
     match map.binary_search_by(|(k, _)| k.as_str().cmp(key)) {
         Ok(i) => &mut map[i].1,
         Err(i) => {
-            map.insert(i, (key.to_owned(), Vec::new()));
+            map.insert_at(i, (key.to_owned(), Vec::new()));
             &mut map[i].1
         }
     }
@@ -770,11 +771,11 @@ pub(super) fn declarations(body: &str) -> Vec<(String, String)> {
 
 fn apply(rule: &mut Rule, decls: &[(String, String)]) {
     for (name, value) in decls {
-        match name.as_str() {
+        weavon_ast::match_name! { name.as_str(),
             "font-size" => rule.font_size = size(value).or(rule.font_size),
             "line-height" => {
                 rule.line_height = line_height(value).or(rule.line_height);
-            }
+            },
             "margin" => {
                 let parts: Vec<&str> = value.split_whitespace().collect();
                 let top = parts.first().copied().and_then(size);
@@ -784,7 +785,7 @@ fn apply(rule: &mut Rule, decls: &[(String, String)]) {
                 };
                 rule.margin_top = top.or(rule.margin_top);
                 rule.margin_bottom = bottom.or(rule.margin_bottom);
-            }
+            },
             "margin-top" => rule.margin_top = size(value).or(rule.margin_top),
             "margin-bottom" => rule.margin_bottom = size(value).or(rule.margin_bottom),
             "color" => rule.color = parse_color(value).or(rule.color),
@@ -795,74 +796,74 @@ fn apply(rule: &mut Rule, decls: &[(String, String)]) {
                     .find_map(|part| part.parse::<usize>().ok())
                     .map(|count| count.clamp(1, 2))
                     .or(rule.columns);
-            }
+            },
             "text-align" => {
                 rule.text_align = Align::parse(value).or(rule.text_align);
-            }
+            },
             "direction" => {
                 rule.direction = parse_direction(value).or(rule.direction);
-            }
+            },
             "hyphens" | "-webkit-hyphens" => {
                 rule.hyphens = Hyphens::parse(value).or(rule.hyphens);
-            }
+            },
             "hanging-punctuation" => {
                 rule.protrusion = parse_hanging_punctuation(value).or(rule.protrusion);
-            }
+            },
             "text-autospace" => {
                 rule.text_autospace = TextAutospace::parse(value).or(rule.text_autospace);
-            }
+            },
             "text-spacing-trim" => {
                 rule.text_spacing_trim = TextSpacingTrim::parse(value).or(rule.text_spacing_trim);
-            }
+            },
             "line-break" => {
                 rule.line_break = parse_line_break(value).or(rule.line_break);
-            }
+            },
             "word-break" => {
                 rule.word_break = parse_word_break(value).or(rule.word_break);
-            }
+            },
             "text-indent" => {
                 rule.text_indent = size(value).or(rule.text_indent);
-            }
+            },
             "text-emphasis" | "-webkit-text-emphasis" => {
                 apply_emphasis_shorthand(&mut rule.text_emphasis, value);
-            }
+            },
             "text-emphasis-style" | "-webkit-text-emphasis-style" => {
                 apply_emphasis_style(&mut rule.text_emphasis, value);
-            }
+            },
             "text-emphasis-color" | "-webkit-text-emphasis-color" => {
                 if let Some(col) = parse_color(value)
                     && let Some(Some(em)) = rule.text_emphasis.as_mut()
                 {
                     em.color = Some(col);
                 }
-            }
+            },
             "text-emphasis-position" | "-webkit-text-emphasis-position" => {
                 if let Some(pos) = parse_emphasis_position(value)
                     && let Some(Some(em)) = rule.text_emphasis.as_mut()
                 {
                     em.position = pos;
                 }
-            }
+            },
             "microtype" | "-weavon-microtype" => {
                 if let Some(enabled) = parse_bool_flag(value) {
                     rule.protrusion = Some(enabled);
                     rule.expansion = Some(enabled);
                 }
-            }
+            },
             "break-before" | "page-break-before" => {
                 rule.break_before = parse_break_before(value).or(rule.break_before);
-            }
+            },
             "break-inside" | "page-break-inside" => {
                 rule.break_inside = parse_break_inside(value).or(rule.break_inside);
-            }
+            },
             "break-after" | "page-break-after" => {
                 rule.break_after = parse_break_after(value).or(rule.break_after);
-            }
+            },
             "string-set" => {
                 rule.string_set = parse_string_set(value).or_else(|| rule.string_set.clone());
-            }
+            },
             "page" => rule.page = parse_page_name(value).or_else(|| rule.page.clone()),
-            "display" => match value.to_ascii_lowercase().as_str() {
+            "display" => weavon_ast::match_name! { value.to_ascii_lowercase().as_str(),
                 "none" => rule.display = Some(Display::None),
                 "flex" | "inline-flex" => rule.display = Some(Display::Flex),
                 "block" | "inline" | "inline-block" => rule.display = Some(Display::Block),

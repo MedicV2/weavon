@@ -286,7 +286,7 @@ fn dimensions(value: Option<&str>, dpi: i64) -> Option<u64> {
     let size = weavon_core::shared::str_to(value, end)
         .parse::<f64>()
         .ok()?;
-    let factor = match weavon_core::shared::str_from(value, end) {
+    let factor = weavon_ast::match_name! { weavon_core::shared::str_from(value, end),
         "" | "px" => 1.0,
         "in" => dpi as f64,
         "cm" => dpi as f64 / 2.54,

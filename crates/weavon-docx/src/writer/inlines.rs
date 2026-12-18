@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use crate::Result;
@@ -198,7 +199,7 @@ impl<'a> Run<'a> {
             let mut start = 0;
             let mut index = 0;
             while index < value.len() {
-                let rest = &value[index..];
+                let rest = value.at(index..);
                 let end = rest
                     .char_indices()
                     .find(|(_, ch)| is_space(*ch) != rest.starts_with(is_space))
@@ -208,15 +209,15 @@ impl<'a> Run<'a> {
                     .any(|ch| is_east_asian(ch, self.native_lang))
                 {
                     if start < index {
-                        self.text_run(out, &value[start..index], false, emit_rtl);
+                        self.text_run(out, value.at(start..index), false, emit_rtl);
                     }
-                    self.text_run(out, &value[index..end], true, emit_rtl);
+                    self.text_run(out, value.at(index..end), true, emit_rtl);
                     start = end;
                 }
                 index = end;
             }
             if start < value.len() || value.is_empty() {
-                self.text_run(out, &value[start..], false, emit_rtl);
+                self.text_run(out, value.at(start..), false, emit_rtl);
             }
             return;
         }
@@ -226,17 +227,17 @@ impl<'a> Run<'a> {
         let mut run_rtl: Option<bool> = None;
         let mut index = 0;
         while index < value.len() {
-            let rest = &value[index..];
+            let rest = value.at(index..);
             let end = rest
                 .char_indices()
                 .find(|(_, ch)| is_space(*ch) != rest.starts_with(is_space))
                 .map_or(value.len(), |(offset, _)| index + offset);
-            let token = &value[index..end];
+            let token = value.at(index..end);
             if token.chars().any(|ch| is_east_asian(ch, true)) {
                 if run_start < index {
                     self.text_run(
                         out,
-                        &value[run_start..index],
+                        value.at(run_start..index),
                         false,
                         run_rtl.unwrap_or(default_rtl),
                     );
@@ -257,7 +258,7 @@ impl<'a> Run<'a> {
                     if let Some(cur) = run_rtl {
                         if cur != dir {
                             if run_start < index {
-                                self.text_run(out, &value[run_start..index], false, cur);
+                                self.text_run(out, value.at(run_start..index), false, cur);
                             }
                             run_start = index;
                             run_rtl = Some(dir);
@@ -272,7 +273,7 @@ impl<'a> Run<'a> {
         if run_start < value.len() || value.is_empty() {
             self.text_run(
                 out,
-                &value[run_start..],
+                value.at(run_start..),
                 false,
                 run_rtl.unwrap_or(default_rtl),
             );
@@ -326,7 +327,7 @@ impl Renderer<'_> {
                 }
                 let limit = self.budget.remaining();
                 let mut value = String::new();
-                for piece in &rest[..count] {
+                for piece in rest.at(..count) {
                     let text = piece.text().unwrap_or(" ");
                     if text.len() > limit.saturating_sub(value.len()) {
                         return Err(size_error());
@@ -339,13 +340,13 @@ impl Renderer<'_> {
                         Ok(())
                     })?;
                 }
-                rest = &rest[count..];
+                rest = rest.at(count..);
             } else {
                 if let (Piece::Inline(Inline::Span(mark)), Some(Piece::Inline(Inline::Span(note)))) =
                     (piece, tail.first())
                     && self.ranged_comment(out, mark, note, run, depth + 1)?
                 {
-                    rest = &tail[1..];
+                    rest = tail.at(1..);
                     self.budget.check()?;
                     continue;
                 }
@@ -736,7 +737,7 @@ fn is_east_asian_lang(lang: &str) -> bool {
 }
 
 fn is_bidi_or_cs_lang(lang: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         primary_lang_subtag(lang).to_ascii_lowercase().as_str(),
         "ar" | "he"
             | "iw"

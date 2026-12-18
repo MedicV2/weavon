@@ -64,11 +64,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     while let Some(arg) = args.next_arg() {
         match arg {
             Arg::Option(name, value) => {
-                let target = match name.as_str() {
+                let target = weavon::ast::match_name! { name.as_str(),
                     "-f" | "--from" => {
                         load_options.from = Some(args.value(&name, value)?);
                         continue;
-                    }
+                    },
                     "--extensions" => &mut extensions,
                     "--meta" => &mut meta,
                     "--ast" => &mut ast,

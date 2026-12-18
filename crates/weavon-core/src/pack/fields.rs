@@ -34,7 +34,7 @@ pub(super) struct Object<'t> {
 impl<'t> Object<'t> {
     pub(super) fn new(value: JsonValue<'t>, what: &'static str) -> Result<Object<'t>, String> {
         if value.kind() != JsonKind::Object {
-            return Err(format!("{what} is not a JSON object."));
+            return Err(weavon_ast::join_text!(what, " is not a JSON object."));
         }
         let mut entries = Vec::new();
         let mut keys = Vec::new();

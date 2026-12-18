@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use weavon_ast::slicing::EditExt as _;
 
 use weavon_ast::Text;
 
@@ -52,14 +53,14 @@ impl DependencyLog {
     fn record(&self, path: &str) {
         let mut state = self.lock();
         if let Err(idx) = state.paths.binary_search_by(|p| p.as_str().cmp(path)) {
-            state.paths.insert(idx, path.to_owned());
+            state.paths.insert_at(idx, path.to_owned());
         }
     }
 
     fn record_read(&self, path: &str, result: &io::Result<Vec<u8>>) {
         let mut state = self.lock();
         if let Err(idx) = state.paths.binary_search_by(|p| p.as_str().cmp(path)) {
-            state.paths.insert(idx, path.to_owned());
+            state.paths.insert_at(idx, path.to_owned());
         }
         match result {
             Ok(bytes) => {

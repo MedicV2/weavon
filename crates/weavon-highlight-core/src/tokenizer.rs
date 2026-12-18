@@ -149,13 +149,17 @@ pub fn highlight_with_deadline(
 #[cold]
 #[inline(never)]
 fn err_too_many_attempts() -> String {
-    format!("More than {MAX_RULE_ATTEMPTS} rule attempts at one position")
+    weavon_ast::join_text!(
+        "More than ",
+        MAX_RULE_ATTEMPTS,
+        " rule attempts at one position"
+    )
 }
 
 #[cold]
 #[inline(never)]
 fn err_rule_depth(limit: usize) -> String {
-    format!("Child rules or IncludeRules nest deeper than {limit}")
+    weavon_ast::join_text!("Child rules or IncludeRules nest deeper than ", limit)
 }
 
 /// Reusable scratch state for [`SliceSessionCore::tokenize_slices`], caching

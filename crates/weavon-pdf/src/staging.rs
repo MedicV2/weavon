@@ -116,7 +116,7 @@ impl<'a> Staging<'a> {
             .create_new_file(&path, bytes)
             .map_err(|err| file_error(&path, err))?;
         self.caller_files.push(path);
-        Ok(format!("./{filename}").into())
+        Ok(weavon_ast::join_text!("./", filename).into())
     }
 }
 

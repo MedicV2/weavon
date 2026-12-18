@@ -5,6 +5,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 /// An XML event type.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -268,13 +269,13 @@ pub fn doctype_subset(bytes: &[u8]) -> Option<std::ops::Range<usize>> {
     if !bytes.get(..KEYWORD.len())?.eq_ignore_ascii_case(KEYWORD) {
         return None;
     }
-    let body = &bytes[KEYWORD.len()..];
+    let body = bytes.at(KEYWORD.len()..);
     let open = unquoted_end(body, true).ok()?;
     if body.get(open) != Some(&b'[') {
         return None;
     }
     let end = doctype_end(body)?;
-    let close = body[..end].iter().rposition(|&b| b == b']')?;
+    let close = body.at(..end).iter().rposition(|&b| b == b']')?;
     Some(KEYWORD.len() + open..KEYWORD.len() + close + 1)
 }
 
@@ -315,7 +316,7 @@ impl BadReference {
 /// predefined entities or a character reference. Returns `None` for
 /// other names, which a document type declaration must declare.
 pub fn predefined_or_char_reference(name: &str) -> Option<Result<char, BadReference>> {
-    let ch = match name {
+    let ch = weavon_ast::match_name! { name,
         "amp" => '&',
         "lt" => '<',
         "gt" => '>',

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_layout::{Doc, literal, remove_final_newline};
 
@@ -84,7 +85,7 @@ impl<'a> Seq<'a> {
     /// All items in order, in one pass over the source.
     fn items(&self) -> Vec<Found<'a>> {
         let mut out = match &self.source {
-            Source::Items(xs) => xs[self.start..self.end].iter().map(Found::Ref).collect(),
+            Source::Items(xs) => xs.at(self.start..self.end).iter().map(Found::Ref).collect(),
             Source::Pairs(base) => match base.kind() {
                 Kind::List => base
                     .list_items()

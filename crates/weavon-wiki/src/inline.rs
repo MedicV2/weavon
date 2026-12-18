@@ -2,6 +2,7 @@ mod delimiters;
 mod links;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Format, Inline, MathType, QuoteType, Target, Text};
 use weavon_core::Extension;
 use weavon_core::shared::{named_entity, numeric_entity, stringify};
@@ -425,7 +426,7 @@ impl Parser<'_> {
         depth: usize,
     ) -> Result<Parsed> {
         let content = self.inlines(scan, region.body, region.close, depth)?;
-        let node = match name {
+        let node = weavon_ast::match_name! { name,
             "sup" => Inline::Superscript(content),
             "sub" => Inline::Subscript(content),
             "u" => Inline::Underline(content),
@@ -619,7 +620,7 @@ impl Parser<'_> {
                     ),
                     "code" | "tt" | "hask" | "samp" | "var" => {
                         let mut attr = attrs(tag.attrs);
-                        if let Some(class) = match name.as_str() {
+                        if let Some(class) = weavon_ast::match_name! { name.as_str(),
                             "hask" => Some("haskell"),
                             "samp" => Some("sample"),
                             "var" => Some("variable"),
@@ -889,7 +890,7 @@ fn entity(text: &str) -> Option<(usize, String)> {
         )?
         .to_string()
     } else {
-        named_entity(&text[1..=close])?.into()
+        named_entity(text.at(1..=close))?.into()
     };
     Some((close + 1, value))
 }
@@ -977,7 +978,7 @@ impl InlineBuffer {
 }
 
 fn wrap(mark: &str, content: Vec<Inline>) -> Inline {
-    match mark {
+    weavon_ast::match_name! { mark,
         "''" | "//" | "_" | "{_}" => Inline::Emph(content),
         "__" | "+" | "{+}" => Inline::Underline(content),
         "-" | "{-}" => Inline::Strikeout(content),

@@ -155,9 +155,10 @@ impl Media<'_, '_> {
                     .saturating_add(item.mime_type.len())
                     .saturating_add(13);
                 check_size(size, self.url_bytes_left, "Image references")?;
-                text_owned(format!(
-                    "data:{};base64,{}",
+                text_owned(weavon_ast::join_text!(
+                    "data:",
                     item.mime_type,
+                    ";base64,",
                     base64_encode(&item.contents)
                 ))
             }
@@ -204,12 +205,15 @@ impl Media<'_, '_> {
             Err(error) => {
                 self.context.report(LogMessage::CouldNotConvertImage(
                     source.clone(),
-                    text_owned(format!("conversion from SVG failed: {error}")),
+                    text_owned(weavon_ast::join_text!(
+                        "conversion from SVG failed: ",
+                        error
+                    )),
                 ));
                 return Ok(source);
             }
         };
-        let name: Text = text_owned(format!("{}.png", sha1_hex(source.as_bytes())));
+        let name: Text = text_owned(weavon_ast::join_text!(sha1_hex(source.as_bytes()), ".png"));
         let path = join(&self.staging.root, &name);
         match self.staged.iter().find(|(k, _)| *k == name).map(|(_, v)| v) {
             Some(None) => return Ok(path),
@@ -223,7 +227,7 @@ impl Media<'_, '_> {
     }
 
     fn convert_svg(&mut self, source: Text, options: &mut PdfOptions<'_>) -> Result<Text> {
-        let name: Text = text_owned(format!("{}.pdf", sha1_hex(source.as_bytes())));
+        let name: Text = text_owned(weavon_ast::join_text!(sha1_hex(source.as_bytes()), ".pdf"));
         let pdf = join(&self.staging.root, &name);
         match self.staged.iter().find(|(k, _)| *k == name).map(|(_, v)| v) {
             Some(None) => return Ok(pdf),
@@ -261,10 +265,14 @@ impl Media<'_, '_> {
                 text_from("conversion from SVG failed")
             }
             Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
-                return Err(Error::Pdf(text_owned(format!("rsvg-convert: {error}"))));
+                return Err(Error::Pdf(text_owned(weavon_ast::join_text!(
+                    "rsvg-convert: ",
+                    error
+                ))));
             }
-            Err(error) => text_owned(format!(
-                "check that rsvg-convert is in path.\n  rsvg-convert: {error}"
+            Err(error) => text_owned(weavon_ast::join_text!(
+                "check that rsvg-convert is in path.\n  rsvg-convert: ",
+                error
             )),
         };
         self.context
@@ -285,7 +293,7 @@ fn stage_item(
     let head = path.split('/').next().unwrap_or(&path).to_ascii_lowercase();
     // The engine uses these names in the staging directory.
     if head.starts_with("input.") || head == "texput.pdf" {
-        path = text_owned(format!("{digest}/{path}"));
+        path = text_owned(weavon_ast::join_text!(digest, "/", path));
     }
     if let Some((_, previous)) = staged.iter().find(|(k, _)| *k == path) {
         if previous.as_ref() == Some(&digest) {
@@ -302,8 +310,10 @@ fn stage_item(
 }
 
 fn staging_collision(path: &str) -> Error {
-    Error::Pdf(text_owned(format!(
-        "Image resources use the same staging path {path}."
+    Error::Pdf(text_owned(weavon_ast::join_text!(
+        "Image resources use the same staging path ",
+        path,
+        "."
     )))
 }
 

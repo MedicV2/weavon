@@ -44,7 +44,7 @@ impl W<'_> {
             };
             let label = self.add_reference(&label_text, has_nested, target, original, ref_attr);
             return if reference_key(&label) != reference_key(&label_text) {
-                literal("![") + inner + literal(format!("][{label}]"))
+                literal("![") + inner + literal(weavon_ast::join_text!("][", label, "]"))
             } else if self.shortcut_references() {
                 literal("![") + inner + literal("]")
             } else {
@@ -160,7 +160,7 @@ impl W<'_> {
                     self.image_label_repeats += 1;
                     let messages = self.messages.len();
                     let repeated = self.inline_list(content, false);
-                    let repeated_messages = self.messages.split_off(messages);
+                    let repeated_messages = self.messages.split_from(messages);
                     self.messages
                         .extend(repeated_messages.into_iter().filter(|message| {
                             !matches!(
@@ -181,7 +181,7 @@ impl W<'_> {
         let attributes = self
             .markua_attrs(attr, &alt, &target.title)
             .map_or_else(empty, |attrs| literal(attrs) + cr());
-        Ok(cr() + attributes + literal(format!("![]({})", target.url)) + cr())
+        Ok(cr() + attributes + literal(weavon_ast::join_text!("![](", target.url, ")")) + cr())
     }
 
     pub(crate) fn is_wikilink_image(&self, attr: &Attr) -> bool {
@@ -210,11 +210,11 @@ impl W<'_> {
             self.add_reference(&inner.render(None), false, target, attr, ref_attr);
         }
         literal(if text == *url {
-            format!("![[{url}]]")
+            weavon_ast::join_text!("![[", url, "]]")
         } else if after_pipe {
-            format!("![[{url}|{text}]]")
+            weavon_ast::join_text!("![[", url, "|", text, "]]")
         } else {
-            format!("![[{text}|{url}]]")
+            weavon_ast::join_text!("![[", text, "|", url, "]]")
         })
     }
 
@@ -230,7 +230,9 @@ impl W<'_> {
         self.image_label_depth += 1;
         let result = (|| {
             let label = render(self)?;
-            let added_math_warn = self.messages[before_messages..]
+            let added_math_warn = self
+                .messages
+                .at(before_messages..)
                 .iter()
                 .any(|m| matches!(m, LogMessage::CouldNotConvertTexMath(..)));
             if (self.note_count != before || added_math_warn)
@@ -243,7 +245,7 @@ impl W<'_> {
                 // note numbers for the repeated definitions and repeats math warnings.
                 let messages = self.messages.len();
                 let repeated = render(self);
-                let repeated_messages = self.messages.split_off(messages);
+                let repeated_messages = self.messages.split_from(messages);
                 self.messages
                     .extend(repeated_messages.into_iter().filter(|message| {
                         !matches!(

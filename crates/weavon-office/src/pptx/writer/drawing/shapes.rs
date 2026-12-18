@@ -1,4 +1,5 @@
 use weavon_archive::xml::{XmlBudget, XmlLimits};
+use weavon_core::shared::IntoText as _;
 
 use crate::package::PartXml;
 use weavon_ast::{Attr, Target};
@@ -55,7 +56,7 @@ impl<'a, 'b, 'c> Builder<'a, 'b, 'c> {
                     Some(Err(error)) => self
                         .state
                         .context
-                        .report(LogMessage::CouldNotHighlight(error.into())),
+                        .report(LogMessage::CouldNotHighlight(error.into_text())),
                     None => {}
                 }
             }
@@ -297,7 +298,7 @@ impl<'a, 'b, 'c> Builder<'a, 'b, 'c> {
         slot: usize,
     ) -> Result<String> {
         let media = self.resolve_media(&target.url)?;
-        let path = relative_target(&self.state.slide_paths[self.slide], &media.path);
+        let path = relative_target(self.state.slide_paths.at(self.slide), &media.path);
         let rel = self.add_rel("image", path, false);
         let id = self.shape_id();
         let name = if target.title.is_empty() {

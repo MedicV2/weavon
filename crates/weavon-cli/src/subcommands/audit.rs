@@ -22,7 +22,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut input = None;
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "-t" | "--to" => settings.to = Some(args.value(&name, value)?),
                 "-f" | "--from" => settings.from = Some(args.value(&name, value)?),
                 "--format" => {
@@ -32,11 +32,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             "weavon audit: unknown --format value '{value}'. The values are human, json and sarif."
                         ))
                     })?;
-                }
+                },
                 "--fail-on" => fail_on = FailOn::parse("audit", &args.value(&name, value)?)?,
                 "--track-changes" => {
                     let value = args.value(&name, value)?;
-                    settings.track_changes = match value.as_str() {
+                    settings.track_changes = weavon::ast::match_name! { value.as_str(),
                         "accept" => TrackChanges::AcceptChanges,
                         "reject" => TrackChanges::RejectChanges,
                         "all" => TrackChanges::AllChanges,
@@ -46,11 +46,11 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             )));
                         }
                     };
-                }
+                },
                 "--sandbox" => {
                     args.flag(&name, value)?;
                     settings.sandbox = true;
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
             Arg::Positional(path) => {

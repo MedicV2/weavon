@@ -8,6 +8,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashSet;
+use weavon_ast::slicing::SliceExt as _;
 
 pub(crate) use weavon_archive::xml::first_invalid_xml_char;
 use weavon_archive::xml::{
@@ -165,20 +166,20 @@ pub(crate) fn prolog_has_doctype(content: &str) -> bool {
         while pos < len && is_xml_ws_byte(bytes[pos]) {
             pos += 1;
         }
-        if pos + 1 >= len || bytes[pos] != b'<' {
+        if pos + 1 >= len || bytes.copy_at(pos) != b'<' {
             return false;
         }
         match bytes[pos + 1] {
             b'?' => {
-                let Some(rel) = content[pos + 2..].find("?>") else {
+                let Some(rel) = content.at(pos + 2..).find("?>") else {
                     return false;
                 };
                 pos += 4 + rel;
             }
             b'!' => {
-                let rest = &bytes[pos + 1..];
+                let rest = bytes.at(pos + 1..);
                 if rest.starts_with(b"!--") {
-                    let Some(rel) = content[pos + 4..].find("-->") else {
+                    let Some(rel) = content.at(pos + 4..).find("-->") else {
                         return false;
                     };
                     pos += 7 + rel;

@@ -30,13 +30,14 @@ pub(in super::super) fn is_latex_block_only(name: &str) -> bool {
     {
         return false;
     }
-    is_block_only(name) || matches!(name, "minisec" | "endinput" | "subfile" | "epigraph")
+    is_block_only(name)
+        || weavon_ast::is_name!(name, "minisec" | "endinput" | "subfile" | "epigraph")
 }
 
 pub(in super::super) fn is_latex_unknown_command(name: &str, native: bool) -> bool {
     is_unknown_command_for_mode(name, native)
         && !is_latex_block_only(name)
-        && !matches!(
+        && !weavon_ast::is_name!(
             name,
             "vdots"
                 | "lettrine"
@@ -52,7 +53,7 @@ pub(in super::super) fn is_latex_unknown_command(name: &str, native: bool) -> bo
 }
 
 pub(in super::super) fn is_meta_command(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "title"
             | "subtitle"
@@ -72,7 +73,7 @@ pub(in super::super) fn is_meta_command(name: &str) -> bool {
 pub(crate) fn is_block_only(name: &str) -> bool {
     SectionUnit::from_name(name).is_some()
         || is_meta_command(name)
-        || matches!(
+        || weavon_ast::is_name!(
             name,
             "item"
                 | "rule"
@@ -106,7 +107,7 @@ pub(crate) fn is_block_only(name: &str) -> bool {
 }
 
 pub(super) fn is_size_or_fill(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "small"
             | "footnotesize"
@@ -134,7 +135,7 @@ fn is_unknown_command_for_mode(name: &str, native: bool) -> bool {
         && language_command(name, native).is_none()
         && caption_term(name).is_none()
         && !(native && matches!(name, "RL" | "LR"))
-        && !matches!(
+        && !weavon_ast::is_name!(
             name,
             "emph"
                 | "textit"

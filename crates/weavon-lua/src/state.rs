@@ -61,8 +61,8 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                     })?);
                 }
                 key => {
-                    return Err(PeekError::failure(format!(
-                        "Unknown or unsupported state option: {}",
+                    return Err(PeekError::failure(weavon_ast::join_text!(
+                        "Unknown or unsupported state option: ",
                         key
                     )));
                 }

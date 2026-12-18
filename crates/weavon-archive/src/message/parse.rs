@@ -106,7 +106,7 @@ pub(super) fn parse(
             Next::Children(children) => current.pending.extend(children.into_iter().rev()),
             Next::Nested(bytes) => {
                 let part_in_parent = current.message.parts.len() - 1;
-                let path = format!("{}.1", pending.path);
+                let path = weavon_ast::join_text!(pending.path, ".1");
                 let child = Frame::new(Cow::Owned(bytes), path, pending.depth + 1, part_in_parent);
                 parents.push(std::mem::replace(&mut current, child));
             }

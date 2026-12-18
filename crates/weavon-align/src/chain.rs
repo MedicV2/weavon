@@ -1,6 +1,7 @@
 //! Rule 2: the chain of blocks with equal keys that keep their order.
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::SortCold as _;
 use weavon_ast::align::{Budget, Edit, SearchLimits, myers};
@@ -20,16 +21,16 @@ pub(crate) fn lis(pairs: &[Pair], budget: &mut Budget<'_>) -> Vec<Pair> {
             tails.push(t);
             tail_ix.push(i);
         } else {
-            tails[k] = t;
-            tail_ix[k] = i;
+            *tails.at_mut(k) = t;
+            *tail_ix.at_mut(k) = i;
         }
-        prev.push(k.checked_sub(1).map(|k| tail_ix[k]));
+        prev.push(k.checked_sub(1).map(|k| tail_ix.copy_at(k)));
     }
     let mut out = Vec::with_capacity(tails.len());
     let mut at = tail_ix.last().copied();
     while let Some(i) = at {
-        out.push(pairs[i]);
-        at = prev[i];
+        out.push(pairs.copy_at(i));
+        at = prev.copy_at(i);
     }
     out.reverse();
     out
@@ -39,7 +40,7 @@ pub(crate) fn chain(a: &[u64], b: &[u64], budget: &mut Budget<'_>) -> Vec<Pair> 
     let mut out = Vec::new();
     let (a0, a1, b0, b1, tail) = trim(a, b, (0, a.len()), (0, b.len()), &mut out, budget);
     let mut counts: HashMap<u64, (u32, u32, u32)> = HashMap::new();
-    for &key in &a[a0..a1] {
+    for &key in a.at(a0..a1) {
         counts.entry(key).or_default().0 += 1;
     }
     for (j, &key) in b.iter().enumerate().take(b1).skip(b0) {
@@ -49,7 +50,7 @@ pub(crate) fn chain(a: &[u64], b: &[u64], budget: &mut Budget<'_>) -> Vec<Pair> 
     }
     budget.spend(2 * ((a1 - a0) + (b1 - b0)));
     let unique: Vec<Pair> = (a0..a1)
-        .filter_map(|i| match counts.get(&a[i]) {
+        .filter_map(|i| match counts.get(a.at(i)) {
             Some(&(1, 1, j)) => Some((i as u32, j)),
             _ => None,
         })
@@ -77,13 +78,13 @@ fn trim(
     budget: &mut Budget<'_>,
 ) -> Trimmed {
     let start = out.len();
-    while a0 < a1 && b0 < b1 && a[a0] == b[b0] {
+    while a0 < a1 && b0 < b1 && a.copy_at(a0) == b.copy_at(b0) {
         out.push((a0 as u32, b0 as u32));
         a0 += 1;
         b0 += 1;
     }
     let mut tail = Vec::new();
-    while a0 < a1 && b0 < b1 && a[a1 - 1] == b[b1 - 1] {
+    while a0 < a1 && b0 < b1 && a.copy_at(a1 - 1) == b.copy_at(b1 - 1) {
         a1 -= 1;
         b1 -= 1;
         tail.push((a1 as u32, b1 as u32));
@@ -103,7 +104,7 @@ fn gap(
 ) {
     let (a0, a1, b0, b1, tail) = trim(a, b, ra, rb, out, budget);
     if a0 < a1 && b0 < b1 {
-        let (sa, sb) = (&a[a0..a1], &b[b0..b1]);
+        let (sa, sb) = (a.at(a0..a1), b.at(b0..b1));
         let limits = SearchLimits {
             max_edit_distance: MYERS_CAP,
             max_work: (MYERS_CAP + 1) * (sa.len() + sb.len() + MYERS_CAP + 1),
@@ -152,12 +153,12 @@ fn rank_pairs(a: &[u64], b: &[u64], from_end: bool, budget: &mut Budget<'_>) -> 
     };
     let mut copies: HashMap<u64, Vec<u32>> = HashMap::new();
     for j in order(b.len()) {
-        copies.entry(b[j]).or_default().push(j as u32);
+        copies.entry(b.copy_at(j)).or_default().push(j as u32);
     }
     let mut seen: HashMap<u64, usize> = HashMap::new();
     let mut pairs = Vec::new();
     for i in order(a.len()) {
-        let rank = seen.entry(a[i]).or_default();
+        let rank = seen.entry(a.copy_at(i)).or_default();
         if let Some(&j) = copies.get(&a[i]).and_then(|list| list.get(*rank)) {
             pairs.push((i as u32, j));
         }

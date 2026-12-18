@@ -1,4 +1,5 @@
 use weavon_archive::media::image_size_and_mime;
+use weavon_core::shared::IntoText as _;
 
 use super::*;
 
@@ -45,7 +46,9 @@ impl Renderer<'_> {
                         url: err_url,
                         message,
                     } => LogMessage::http_error(url, err_url, message),
-                    _ => LogMessage::CouldNotFetchResource(url.into(), error.to_string().into()),
+                    _ => {
+                        LogMessage::CouldNotFetchResource(url.into_text(), error.to_string().into())
+                    }
                 };
                 self.context.report(message);
                 (300.0, 200.0)

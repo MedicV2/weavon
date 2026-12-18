@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'c> Cold<'_, 'a, 'c> {
@@ -409,7 +410,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             .bracket_tokens()
             .map_or_else(Text::default, |tokens| self.tokens_text(&tokens));
         let path = self.argument_text()?;
-        let mut attr = code_attributes("lstlisting", &format!("[{options}]")).0;
+        let mut attr = code_attributes("lstlisting", &weavon_ast::join_text!("[", options, "]")).0;
         if attr.classes.is_empty()
             && let Some(class) = listing_extension(&path)
         {
@@ -600,7 +601,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         self.titlecase_exclusions = self
             .argument_text()?
             .split(',')
-            .map(|word| Text::from(word.trim().to_lowercase()))
+            .map(|word| weavon_core::shared::text_owned(word.trim().to_lowercase()))
             .collect();
         Ok(true)
     }
@@ -830,16 +831,17 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         if subfile
             && let Some(begin) = tokens.iter().enumerate().find_map(|(index, tok)| {
                 tok.is_word("begin", &text, &temp_pool)
-                    .then(|| after_document(&tokens[index + 1..], &text, &temp_pool))
+                    .then(|| after_document(tokens.at(index + 1..), &text, &temp_pool))
                     .flatten()
                     .map(|length| index + 1 + length)
             })
         {
-            let end = tokens[begin..]
+            let end = tokens
+                .at(begin..)
                 .iter()
                 .rposition(|tok| tok.is_word("end", &text, &temp_pool))
                 .filter(|&index| {
-                    after_document(&tokens[begin + index + 1..], &text, &temp_pool).is_some()
+                    after_document(tokens.at(begin + index + 1..), &text, &temp_pool).is_some()
                 })
                 .map_or(tokens.len(), |index| begin + index);
             tokens.truncate(end);

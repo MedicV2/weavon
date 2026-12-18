@@ -87,7 +87,7 @@ fn is_text_part(name: &str) -> bool {
         stem.strip_prefix(prefix)
             .is_some_and(|number| number.bytes().all(|byte| byte.is_ascii_digit()))
     };
-    matches!(stem, "document" | "footnotes" | "endnotes" | "comments")
+    weavon_ast::is_name!(stem, "document" | "footnotes" | "endnotes" | "comments")
         || numbered("header")
         || numbered("footer")
 }
@@ -225,11 +225,11 @@ impl Fonts {
 
     fn collect(&mut self, root: &XmlElement, styles: &Styles, theme: &Theme) {
         for element in descendants(root) {
-            let font = match element.name.local.as_str() {
+            let font = weavon_ast::match_name! { element.name.local.as_str(),
                 "rFonts" => rfonts_font(element, theme),
                 "pStyle" | "rStyle" | "tblStyle" => {
                     element.attr_local("val").and_then(|id| styles.font(id))
-                }
+                },
                 _ => None,
             };
             if let Some(font) = font {

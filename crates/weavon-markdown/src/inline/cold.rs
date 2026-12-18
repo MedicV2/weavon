@@ -5,6 +5,7 @@
 //! abbreviation joining.
 
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Attr, Block, Citation, CitationMode, Format, Inline, MathType, QuoteType, Target, Text,
 };
@@ -330,7 +331,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
         let Some(scheme) = rest.get(..scheme_len) else {
             return false;
         };
-        if !matches!(
+        if !weavon_ast::is_name!(
             scheme.to_ascii_lowercase().as_str(),
             "http" | "https" | "ftp" | "mailto" | "file" | "data" | "irc" | "tel"
         ) {
@@ -429,7 +430,7 @@ impl<'a, 's> ColdInl<'_, 'a, 's> {
             if expanded != raw.text {
                 let trimmed = raw.text.trim_end_matches([' ', '\t']);
                 if !expanded.ends_with(char::is_whitespace) {
-                    expanded.push_str(&raw.text[trimmed.len()..]);
+                    expanded.push_str(raw.text.at(trimmed.len()..));
                 }
             }
             expanded

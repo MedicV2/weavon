@@ -378,6 +378,11 @@ impl Parser {
 
     fn unexpected_here<T>(&self, expect: &str) -> Parsed<T> {
         let found = self.peek().map_or_else(|| "eof".to_string(), quoted);
-        self.fail(format!("unexpected {found}\n  expecting {expect}"))
+        self.fail(weavon_ast::join_text!(
+            "unexpected ",
+            found,
+            "\n  expecting ",
+            expect
+        ))
     }
 }

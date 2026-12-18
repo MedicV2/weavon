@@ -36,7 +36,7 @@ pub(crate) fn decode<'a>(
             AUTHOR.to_string(),
             "1".to_string(),
             LICENSE.to_string(),
-            format!("{}.rs", short_name.to_lowercase()),
+            weavon_ast::join_text!(short_name.to_lowercase(), ".rs"),
         )
     };
 

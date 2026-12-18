@@ -224,9 +224,7 @@ impl Script {
     /// The help text of the warning.
     pub(super) fn help_for(self, pack: Option<&'static str>) -> String {
         match pack {
-            Some(pack) => format!(
-                "Run `weavon setup --fonts {pack}`, set `pdf-font` metadata to a local TTF/OTF/TTC, or use `--pdf-engine=lualatex`."
-            ),
+            Some(pack) => weavon_ast::join_text!("Run `weavon setup --fonts ", pack, "`, set `pdf-font` metadata to a local TTF/OTF/TTC, or use `--pdf-engine=lualatex`."),
             None if self == Script::HangulJamo => "Modern decomposed Hangul composes automatically to syllables. For standalone or archaic Hangul Jamo, set `pdf-font` metadata to a local TTF/OTF/TTC with jamo glyphs, or use `--pdf-engine=lualatex`.".to_owned(),
             None => "Set `pdf-font` metadata to a local TTF/OTF/TTC with these characters, or use `--pdf-engine=lualatex`.".to_owned(),
         }
@@ -250,14 +248,14 @@ impl CjkLang {
     pub(super) fn from_tag(tag: &str) -> Option<Self> {
         let mut parts = tag.split(['-', '_']);
         let primary = parts.next()?.to_ascii_lowercase();
-        match primary.as_str() {
+        weavon_ast::match_name! { primary.as_str(),
             "zh" => {
                 let subtag = parts.next().unwrap_or("").to_ascii_lowercase();
-                Some(match subtag.as_str() {
+                Some(weavon_ast::match_name! { subtag.as_str(),
                     "hant" | "tw" | "hk" | "mo" => Self::ChineseTraditional,
                     _ => Self::ChineseSimplified,
                 })
-            }
+            },
             "ja" => Some(Self::Japanese),
             "ko" => Some(Self::Korean),
             _ => None,

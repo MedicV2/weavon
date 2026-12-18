@@ -1,6 +1,7 @@
 //! Keeps the tables of a document as pipe tables or as their grid table source.
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::source::NodePath;
@@ -49,7 +50,8 @@ fn is_grid_table_source(slice: &str) -> bool {
         trimmed.len() >= 3
             && trimmed.starts_with('+')
             && trimmed.ends_with('+')
-            && trimmed[1..trimmed.len() - 1]
+            && trimmed
+                .at(1..trimmed.len() - 1)
                 .bytes()
                 .all(|b| matches!(b, b'-' | b'=' | b'+' | b':'))
     })
@@ -173,7 +175,7 @@ fn strip_grid_table_prefixes(raw: &str, quote_depth: usize) -> String {
         if min_indent > 0 {
             for line in &mut lines[1..] {
                 if line.len() >= min_indent {
-                    *line = &line[min_indent..];
+                    *line = line.at(min_indent..);
                 }
             }
         }

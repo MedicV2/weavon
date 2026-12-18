@@ -216,7 +216,7 @@ impl Directive {
         };
         for (key, value) in pairs {
             let value = Some(value.to_owned());
-            match key {
+            weavon_ast::match_name! { key,
                 "lines" => directive.lines = value,
                 "start" => directive.start = value,
                 "end" => directive.end = value,
@@ -452,7 +452,7 @@ fn decode_file(bytes: Vec<u8>, path: &str, context: &mut Context) -> Result<Stri
         error => fail(
             context,
             "E_INCLUDE_READ",
-            format!("{path}: {error}"),
+            weavon_ast::join_text!(path, ": ", error),
             "save the file as UTF-8 text",
         ),
     })?;
@@ -468,7 +468,7 @@ fn format_for_path(path: &str) -> &'static str {
         .rsplit_once('.')
         .map(|(_, ext)| ext.to_ascii_lowercase())
         .unwrap_or_default();
-    match extension.as_str() {
+    weavon_ast::match_name! { extension.as_str(),
         "html" | "htm" => "html",
         "tex" | "latex" => "latex",
         "rst" => "rst",
@@ -495,14 +495,18 @@ fn select_text(text: &str, directive: &Directive) -> std::result::Result<String,
         let at = lines
             .iter()
             .position(|line| line.contains(start.as_str()))
-            .ok_or_else(|| format!("the start marker `{start}` is not in the file"))?;
+            .ok_or_else(|| {
+                weavon_ast::join_text!("the start marker `", start, "` is not in the file")
+            })?;
         lines.drain(..=at);
     }
     if let Some(end) = &directive.end {
         let at = lines
             .iter()
             .position(|line| line.contains(end.as_str()))
-            .ok_or_else(|| format!("the end marker `{end}` is not in the file"))?;
+            .ok_or_else(|| {
+                weavon_ast::join_text!("the end marker `", end, "` is not in the file")
+            })?;
         lines.truncate(at);
     }
     let lines = if directive.dedent {
@@ -520,7 +524,7 @@ fn select_text(text: &str, directive: &Directive) -> std::result::Result<String,
 /// Reads `10-20`, `10-`, `-20` or `10` as a range of line indexes. The end
 /// is exclusive and at most `count`.
 fn parse_line_range(range: &str, count: usize) -> std::result::Result<(usize, usize), String> {
-    let bad = || format!("`lines` is not a range such as `10-20`: {range}");
+    let bad = || weavon_ast::join_text!("`lines` is not a range such as `10-20`: ", range);
     let number = |text: &str| -> std::result::Result<Option<usize>, String> {
         let text = text.trim();
         if text.is_empty() {

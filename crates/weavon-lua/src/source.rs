@@ -109,7 +109,10 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                 })?
             } else {
                 let source = source(cx, &value).map_err(|_| {
-                    PeekError::throw(format!("table expected, got {}", described_type(&value)))
+                    PeekError::throw(weavon_ast::join_text!(
+                        "table expected, got ",
+                        described_type(&value)
+                    ))
                 })?;
                 charge(&remaining, &source)?;
                 vec![source]
@@ -156,9 +159,10 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
         }
     };
     if call.name == "set" {
-        return Err(PeekError::string_error(format!(
-            "'{}' is a read-only property.",
-            name
+        return Err(PeekError::string_error(weavon_ast::join_text!(
+            "'",
+            name,
+            "' is a read-only property."
         )));
     }
     Ok(push::text(cx.lua, &text)?)

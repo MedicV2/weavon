@@ -316,7 +316,7 @@ pub(super) fn parse(
                         && rule.0.starts_with('<')
                         && matches!(rule.2, Mark::Emph | Mark::Strong | Mark::Underline);
                 fits && !(dialect == Dialect::TWiki
-                    && matches!(rule.0, "*" | "_" | "__")
+                    && weavon_ast::is_name!(rule.0, "*" | "_" | "__")
                     && scan.macros.crosses(at + rule.0.len(), *end, frame.end))
             })
         {

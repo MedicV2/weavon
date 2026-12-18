@@ -105,12 +105,12 @@ pub fn compile_default_template(
     };
     let mut load = |path: &str| -> Result<String> {
         let name = path.rsplit('/').next().unwrap_or(path);
-        weavon_data::data_file(&format!("templates/{name}"))
+        weavon_data::data_file(&weavon_ast::join_text!("templates/", name))
             .and_then(|bytes| std::str::from_utf8(bytes).ok())
             .map(str::to_owned)
             .ok_or_else(|| Error::CouldNotFindDataFile(path.into()))
     };
-    let name = format!("templates/default.{writer}");
+    let name = weavon_ast::join_text!("templates/default.", writer);
     weavon_templates::Template::compile(&name, source, max_depth, &mut load)
         .map(Some)
         .map_err(|error| match error {

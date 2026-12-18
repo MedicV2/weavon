@@ -227,7 +227,7 @@ fn add_field(
     value: &Json,
     max_depth: usize,
 ) -> Result<(), ReadError> {
-    match variable.folded.as_str() {
+    weavon_ast::match_name! { variable.folded.as_str(),
         "id" => reference.id = read_string(value)?,
         "type" => reference.kind = read_string(value)?,
         "journalabbreviation" | "shorttitle" => {
@@ -237,7 +237,7 @@ fn add_field(
                 value,
                 max_depth,
             )?;
-        }
+        },
         "note" => {
             let text = json::text(value)?;
             let all = NoteRange {
@@ -247,7 +247,7 @@ fn add_field(
                 no_brace: false,
             };
             add_note(reference, text, all, max_depth)?;
-        }
+        },
         _ => {
             let parsed = match variable.kind() {
                 VariableType::String => Some(Val::Text(read_string(value)?)),
@@ -615,7 +615,7 @@ fn extract_non_dropping_particle(mut name: Name) -> Name {
                 .find(|c| is_particle_punct(*c))
                 .map(String::from)
                 .unwrap_or_default();
-            name.non_dropping_particle = Some(format!("{first}{punct}"));
+            name.non_dropping_particle = Some(weavon_ast::join_text!(first, punct));
             name.family = Some((*second).to_owned());
         }
     } else if particles < words.len() {
@@ -709,8 +709,10 @@ pub fn raw_date(text: &str) -> Date {
 pub fn raw_date_edtf(text: &str) -> Option<Date> {
     let pieces: Vec<&str> = text.split('/').collect();
     let handled = match pieces.as_slice() {
-        [x] if x.contains('u') => format!("{}/{}", x.replace('u', "0"), x.replace('u', "9")),
-        [x, "open" | "unknown"] => format!("{x}/"),
+        [x] if x.contains('u') => {
+            weavon_ast::join_text!(x.replace('u', "0"), "/", x.replace('u', "9"))
+        }
+        [x, "open" | "unknown"] => weavon_ast::join_text!(x, "/"),
         _ => text.to_owned(),
     };
     raw_date_iso(&handled)

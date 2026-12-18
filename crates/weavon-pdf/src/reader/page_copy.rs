@@ -40,7 +40,12 @@ pub fn copy_pdf_page(bytes: &[u8], page_number: usize, context: &Context) -> Res
         .checked_sub(1)
         .and_then(|index| pages.get(index))
     else {
-        return Err(pdf_err(format!("The PDF file has no page {page_number}.")).into());
+        return Err(pdf_err(weavon_ast::join_text!(
+            "The PDF file has no page ",
+            page_number,
+            "."
+        ))
+        .into());
     };
     let max = usize::try_from(context.limits.max_output_size).unwrap_or(usize::MAX);
     let mut file = PageFile::default();
@@ -82,8 +87,10 @@ pub fn copy_pdf_page(bytes: &[u8], page_number: usize, context: &Context) -> Res
             Object::Stream(stream) => {
                 let filters = document.stream_filters(&stream.dict)?;
                 let Some(data) = document.decrypted(&stream, filters.crypt.as_deref())? else {
-                    return Err(parse_error(format!(
-                        "object {id} has encrypted stream data that is not valid"
+                    return Err(parse_error(weavon_ast::join_text!(
+                        "object ",
+                        id,
+                        " has encrypted stream data that is not valid"
                     ))
                     .into());
                 };
@@ -123,7 +130,12 @@ pub fn copy_pdf_page(bytes: &[u8], page_number: usize, context: &Context) -> Res
         }
         file.out.extend_from_slice(b"\nendobj\n");
         if file.out.len() > max {
-            return Err(pdf_err(format!("The one-page PDF file exceeds {max} bytes.")).into());
+            return Err(pdf_err(weavon_ast::join_text!(
+                "The one-page PDF file exceeds ",
+                max,
+                " bytes."
+            ))
+            .into());
         }
     }
     let start = file.out.len();

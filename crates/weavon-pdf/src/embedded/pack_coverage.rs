@@ -11,7 +11,7 @@ use crate::cold_tables;
 /// Returns `true` when the pinned font pack `pack` (`"cjk"`, `"arabic"`, or
 /// `"math"`) maps `c` to a non-zero glyph.
 pub(super) fn covers(pack: &str, c: char) -> bool {
-    let range = match pack {
+    let range = weavon_ast::match_name! { pack,
         "cjk" => cold_tables::CJK,
         "arabic" => cold_tables::ARABIC,
         "math" => cold_tables::MATH,

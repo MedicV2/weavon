@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 #[derive(Clone, Copy)]
 pub(super) struct Marker {
@@ -59,9 +60,9 @@ pub(super) fn list_marker(text: &str) -> Option<Marker> {
         if !lower && !value.bytes().all(|b| b.is_ascii_uppercase()) {
             return None;
         }
-        if let Some(roman) = roman_value(value)
-            .filter(|_| value.len() > 1 || matches!(value, "i" | "I" | "v" | "V" | "x" | "X"))
-        {
+        if let Some(roman) = roman_value(value).filter(|_| {
+            value.len() > 1 || weavon_ast::is_name!(value, "i" | "I" | "v" | "V" | "x" | "X")
+        }) {
             (
                 roman,
                 if lower {
@@ -203,7 +204,7 @@ impl<'s> State<'_, 's> {
                         Some(Block::Para(inlines) | Block::Plain(inlines)) => {
                             inlines.splice(..0, [label, Inline::Space]).for_each(drop)
                         }
-                        _ => item.insert(0, Block::Plain(vec![label])),
+                        _ => item.insert_at(0, Block::Plain(vec![label])),
                     }
                     items.push(item);
                 } else {
@@ -256,7 +257,7 @@ impl<'s> State<'_, 's> {
                 for line in lines.get_mut(start..stop).unwrap_or_default() {
                     *line = line.trim();
                 }
-                let para = self.inline_lines(&lines[start..stop], depth + chain.len())?;
+                let para = self.inline_lines(lines.at(start..stop), depth + chain.len())?;
                 let mut attr = Attr::default();
                 if self.sourcepos {
                     set_pos(
@@ -292,7 +293,7 @@ impl<'s> State<'_, 's> {
                 set_pos(&mut attr, (first.number, first.column), line_boundary(last));
             }
             chain.push((marker, attr));
-            lines[start] = first.tail(marker.skip);
+            *lines.at_mut(start) = first.tail(marker.skip);
             for line in lines.get_mut(start + 1..).unwrap_or_default() {
                 let width = (first.column + marker.skip).saturating_sub(line.column);
                 *line = remove_indent(*line, width);

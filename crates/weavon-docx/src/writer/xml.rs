@@ -1,6 +1,8 @@
 use std::cell::Cell;
 use std::fmt::{self, Write};
 use std::rc::Rc;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::Result;
 use weavon_archive::xml::{QName, XmlElement, XmlNode, escape_xml_text_apos};
@@ -80,7 +82,7 @@ impl Xml {
         let start = self.content.len();
         escape_xml_text_apos(value, &mut self.content);
         if self.budget.charge(self.content.len() - start).is_err() {
-            self.content.truncate(start);
+            self.content.truncate_at(start);
         }
     }
 
@@ -109,7 +111,7 @@ impl Xml {
     /// with it.
     pub(super) fn truncate_suffix(&mut self, suffix: &str) {
         if self.content.ends_with(suffix) {
-            self.content.truncate(self.content.len() - suffix.len());
+            self.content.truncate_at(self.content.len() - suffix.len());
         }
     }
 
@@ -122,10 +124,10 @@ impl Xml {
     pub(super) fn needs_paragraph_at_cell_end(&self) -> bool {
         let mut rest = self.content.trim_end();
         while let Some(start) = rest.rfind("<w:bookmark")
-            && rest[start..].ends_with(" />")
-            && rest[start..].matches('>').count() == 1
+            && rest.at(start..).ends_with(" />")
+            && rest.at(start..).matches('>').count() == 1
         {
-            rest = rest[..start].trim_end();
+            rest = rest.at(..start).trim_end();
         }
         rest.is_empty() || rest.ends_with("</w:tbl>")
     }
@@ -144,7 +146,7 @@ impl Xml {
         }
         let extra = (start + tail.len()).saturating_sub(self.content.len());
         self.budget.charge(extra)?;
-        self.content.truncate(start);
+        self.content.truncate_at(start);
         self.content.push_str(&tail);
         Ok(())
     }

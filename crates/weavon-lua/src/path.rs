@@ -77,8 +77,9 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
             let second = path(1, "filepath")?;
             text(&rules::combine(platform, &first, &second))
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown function {other}"
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown function ",
+            other
         ))),
     }
 }

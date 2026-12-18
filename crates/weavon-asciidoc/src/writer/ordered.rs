@@ -16,6 +16,7 @@
 //! already escapes a `*` bullet as `++*++`.
 
 use weavon_ast::Inline;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The parts of a roman numeral in the order that they may appear. A part
 /// with `true` may repeat.
@@ -49,7 +50,7 @@ pub(super) fn may_start_ordered(inlines: &[Inline]) -> bool {
     };
     let run = text
         .find(|ch: char| !ch.is_ascii_alphanumeric())
-        .map_or(text.as_str(), |end| &text[..end]);
+        .map_or(text.as_str(), |end| text.at(..end));
     let bytes = run.as_bytes();
     let has = |test: fn(&u8) -> bool| bytes.iter().any(test);
     let asciidoctor_roman = bytes.iter().all(|ch| b"IVXivx".contains(ch));
@@ -70,7 +71,7 @@ pub(super) fn starts_ordered(text: &str) -> bool {
     let head = text
         .char_indices()
         .nth(10)
-        .map_or(text, |(end, _)| &text[..end]);
+        .map_or(text, |(end, _)| text.at(..end));
     let rest = head.strip_prefix('(').unwrap_or(head);
     let length = rest
         .find(|ch: char| !ch.is_ascii_alphanumeric())
@@ -112,7 +113,7 @@ pub(super) fn asciidoctor_list(text: &str) -> bool {
             .iter()
             .take_while(|ch| ch.is_ascii_alphanumeric())
             .count();
-        let (word, delimiter) = (&bytes[..run], bytes.get(run));
+        let (word, delimiter) = (bytes.at(..run), bytes.get(run));
         let digits = run > 0 && word.iter().all(u8::is_ascii_digit);
         let roman = run > 0 && word.iter().all(|ch| b"IVXivx".contains(ch));
         match delimiter {

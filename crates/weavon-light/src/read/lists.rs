@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Attr, Block, Inline, ListAttributes, ListNumberDelim, ListNumberStyle};
 
 use super::{
@@ -128,7 +129,7 @@ impl State<'_> {
                 )
             };
             if definition.trim().is_empty() && format == Format::Textile && text.ends_with("=:") {
-                text.truncate(text.len() - 2);
+                text.truncate_at(text.len() - 2);
             }
             let blocks = match format {
                 Format::Textile if !definition.trim().is_empty() => {
@@ -283,7 +284,7 @@ impl State<'_> {
                 {
                     frame.loose = true;
                 }
-            } else if format == Format::T2t && matches!(line.trim(), "-" | "+" | ":") {
+            } else if format == Format::T2t && weavon_ast::is_name!(line.trim(), "-" | "+" | ":") {
                 let indent = line.len() - line.trim_start_matches(' ').len();
                 if frames.len() == 1 && frames.last().is_some_and(|frame| frame.indent == indent) {
                     break;

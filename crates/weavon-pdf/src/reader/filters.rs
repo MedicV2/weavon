@@ -11,6 +11,7 @@
 
 use std::io::Read;
 use std::rc::Rc;
+use weavon_ast::slicing::CopyExt as _;
 
 use flate2::read::{DeflateDecoder, ZlibDecoder};
 
@@ -77,13 +78,15 @@ pub(crate) fn decode(
             "ASCIIHexDecode" | "AHx" => ascii_hex(input, limit, &mut output),
             "ASCII85Decode" | "A85" => ascii85(input, limit, &mut output),
             "RunLengthDecode" | "RL" => run_length(input, limit, &mut output),
-            other_filter => Err(other(format!(
-                "the stream filter /{other_filter} is not supported"
+            other_filter => Err(other(weavon_ast::join_text!(
+                "the stream filter /",
+                other_filter,
+                " is not supported"
             ))),
         };
         *budget = budget.saturating_sub(output.len());
         result?;
-        current = Some(match &**filter {
+        current = Some(weavon_ast::match_name! { &**filter,
             // The predictor output is never larger than its input, which
             // the budget already counts.
             "FlateDecode" | "Fl" | "LZWDecode" | "LZW" => predict(output, parms)?,
@@ -141,7 +144,11 @@ fn predict(data: Vec<u8>, parms: Option<&Dict>) -> FilterResult {
     match predictor {
         2 => tiff(data, colors, bits, row_len),
         10..=15 => Ok(png(&data, pixel_bytes, row_len)),
-        _ => Err(other(format!("the predictor {predictor} is not supported"))),
+        _ => Err(other(weavon_ast::join_text!(
+            "the predictor ",
+            predictor,
+            " is not supported"
+        ))),
     }
 }
 
@@ -180,7 +187,7 @@ fn png(data: &[u8], pixel_bytes: usize, row_len: usize) -> Vec<u8> {
         if let Some(r) = row.get(..count) {
             out.extend_from_slice(r);
             if let Some(p) = previous.get_mut(..count) {
-                p.copy_from_slice(r);
+                p.copy_all(r);
             }
         }
     }

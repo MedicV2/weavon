@@ -93,7 +93,7 @@ struct Tint {
 
 impl ColorSpace {
     fn named(family: &str) -> Self {
-        match family {
+        weavon_ast::match_name! { family,
             "DeviceGray" | "CalGray" => Self::Gray,
             "DeviceRGB" | "CalRGB" => Self::Rgb,
             "DeviceCMYK" => Self::Cmyk,

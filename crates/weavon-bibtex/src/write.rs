@@ -255,7 +255,7 @@ impl EntryWriter<'_> {
             other => match weavon_data::cold::lookup(weavon_data::cold::BIBTEX_WRITE_KIND, other) {
                 Some(mapped)
                     if self.latex
-                        || matches!(
+                        || weavon_ast::is_name!(
                             mapped,
                             "article" | "book" | "booklet" | "inproceedings" | "unpublished"
                         ) =>
@@ -293,11 +293,11 @@ impl EntryWriter<'_> {
             }
             self.render("title", &content)?;
         }
-        match bib_kind {
+        weavon_ast::match_name! { bib_kind,
             "article" | "review" => self.normal("container-title", "journal")?,
             "inbook" | "incollection" | "inreference" | "inproceedings" => {
                 self.normal("container-title", "booktitle")?;
-            }
+            },
             _ => {}
         }
         for (key, target) in [

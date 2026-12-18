@@ -9,15 +9,15 @@ impl<'a> Eval<'a, '_> {
     ) -> Result<Output, EvalError> {
         let name = variable.as_str();
         let special = variable.folded_name();
-        Ok(match special {
+        Ok(weavon_ast::match_name! { special,
             "id" => {
                 self.update_var_count(1, 1);
                 Output::Literal(output::from_text(&self.reference.id))
-            }
+            },
             "type" => {
                 self.update_var_count(1, 1);
                 Output::Literal(output::from_text(&self.reference.kind))
-            }
+            },
             "locator" => match self.locator {
                 None => {
                     self.update_var_count(1, 0);
@@ -87,7 +87,7 @@ impl<'a> Eval<'a, '_> {
                         Output::Null
                     }
                 }
-            }
+            },
             "doi" | "pmcid" | "pmid" | "url" => {
                 let value = self.ask_variable(name);
                 self.delete_substituted(name);
@@ -101,7 +101,7 @@ impl<'a> Eval<'a, '_> {
                         )
                     }
                 }
-            }
+            },
             _ => {
                 let value = if form == VariableForm::Short {
                     let short = self.ask_variable(&weavon_data::concat2(name, "-short"));
@@ -539,7 +539,7 @@ pub(super) fn same(name: &str, key: &str) -> bool {
 }
 
 pub(crate) fn identifier_url(variable: &str, text: &str) -> String {
-    let prefix = match variable {
+    let prefix = weavon_ast::match_name! { variable,
         "doi" => "https://doi.org/",
         "pmcid" => "https://www.ncbi.nlm.nih.gov/pmc/articles/",
         "pmid" => "https://www.ncbi.nlm.nih.gov/pubmed/",

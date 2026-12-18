@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 mod closer_scan;
@@ -319,7 +320,7 @@ impl ColdRef<'_> {
         // the start, so a text with neither needs no scan.
         let tag_after_start = || {
             text.match_indices('<')
-                .any(|(i, _)| i > 0 && is_mid_line_block_tag(&text[i..]))
+                .any(|(i, _)| i > 0 && is_mid_line_block_tag(text.at(i..)))
         };
         if !tex && !(html && tag_after_start()) {
             return None;
@@ -349,8 +350,8 @@ impl ColdRef<'_> {
             while offsets.get(j + 1).is_some_and(|start| *start <= i) {
                 j += 1;
             }
-            let here = (j, i - offsets[j]);
-            let absolute = |(line, byte): (usize, usize)| offsets[line] + byte;
+            let here = (j, i - offsets.copy_at(j));
+            let absolute = |(line, byte): (usize, usize)| offsets.copy_at(line) + byte;
             if let Some(end) = tokens.end(view, here, self.token_rules(true)) {
                 i = absolute(end);
                 continue;

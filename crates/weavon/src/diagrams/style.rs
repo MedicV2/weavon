@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::ops::RangeInclusive;
+use weavon_ast::slicing::EditExt as _;
 
 const MAX_VALUE_LEN: usize = 64;
 
@@ -74,7 +75,7 @@ impl Style {
                 continue;
             };
             let (name, value) = (name.trim(), value.trim());
-            match name {
+            weavon_ast::match_name! { name,
                 "fill" => style.fill = color(value),
                 "stroke" => style.stroke = color(value),
                 "color" => style.color = color(value),
@@ -158,7 +159,7 @@ fn dasharray(value: &str) -> Option<Value> {
 
 fn font_weight(value: &str) -> Option<Value> {
     let ok = matches!(value, "normal" | "bold")
-        || matches!(
+        || weavon_ast::is_name!(
             value,
             "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900"
         );
@@ -223,7 +224,7 @@ impl StyleMap {
             return;
         };
         if let Some(at) = classes.iter().position(|known| known == class) {
-            classes.remove(at);
+            classes.remove_at(at);
         } else if classes.len() >= MAX_NODE_CLASSES {
             return;
         }

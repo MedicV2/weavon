@@ -1,6 +1,7 @@
 use weavon::citeproc::filter::{Hooks, process_citations};
 use weavon::formats;
 use weavon_ast::{MetaValue, Pandoc};
+use weavon_core::shared::IntoText as _;
 use weavon_core::{Context, Error, PureHost, ReaderOptions, Result, Sources};
 
 use crate::convert::find_resource;
@@ -14,7 +15,7 @@ pub(crate) fn seed(host: &mut PureHost) {
         ("default.csl", default_style),
         ("csl/locales/locales-en-US.xml", english),
     ] {
-        let internal_path: weavon::ast::Text = format!("{DATA_DIR}/{path}").into();
+        let internal_path: weavon::ast::Text = weavon_ast::join_text!(DATA_DIR, "/", path).into();
         let bytes = host
             .files
             .get(path)
@@ -29,7 +30,7 @@ pub(crate) fn seed(host: &mut PureHost) {
         .take_while(|(path, _)| path.starts_with(prefix))
         .map(|(path, bytes)| {
             (
-                weavon::ast::Text::from(format!("{DATA_DIR}/{path}")),
+                weavon::ast::Text::from(weavon_ast::join_text!(DATA_DIR, "/", path)),
                 bytes.clone(),
             )
         })
@@ -46,7 +47,7 @@ pub(crate) fn apply(
 ) -> Result<()> {
     let mut yaml = |context: &mut Context, text: &str, _: &str| {
         let reader = formats::text_reader("markdown")
-            .ok_or_else(|| Error::UnknownReader("markdown".into()))?;
+            .ok_or_else(|| Error::UnknownReader("markdown".into_text()))?;
         let mut options = reader_options.clone();
         options.extensions = weavon_core::default_extensions("markdown");
         options.standalone = true;
@@ -65,7 +66,7 @@ pub(crate) fn apply(
         })
     };
 
-    let directory = context.state.user_data_dir.replace(DATA_DIR.into());
+    let directory = context.state.user_data_dir.replace(DATA_DIR.into_text());
     let result = process_citations(
         context,
         doc,

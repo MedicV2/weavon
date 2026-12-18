@@ -1,4 +1,6 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Block, Inline, ListAttributes, ListNumberDelim, ListNumberStyle};
 use weavon_core::Extension;
 
@@ -97,7 +99,7 @@ fn checkbox_item(blocks: &mut Vec<Block>, checkbox: &str) {
             ],
         );
     } else {
-        blocks.insert(
+        blocks.insert_at(
             0,
             Block::Para(vec![
                 Inline::Str(weavon_core::shared::text_from(checkbox)),
@@ -153,7 +155,7 @@ impl Parser<'_> {
             if tasks
                 && !definitions
                 && let Some((mark, text)) = body.split_at_checked(3)
-                && matches!(mark, "[ ]" | "[X]" | "[-]")
+                && weavon_ast::is_name!(mark, "[ ]" | "[X]" | "[-]")
             {
                 checkbox = Some(if mark == "[X]" { "☒" } else { "☐" });
                 body = text.trim_start();
@@ -343,7 +345,7 @@ impl Parser<'_> {
                 }
                 position += count - 1;
                 if let Some(end) = boundaries.block_end(offset + position) {
-                    child.extend(&lines[position + 1..=end - offset]);
+                    child.extend(lines.at(position + 1..=end - offset));
                     position = end - offset;
                 }
                 position += 1;
@@ -357,7 +359,7 @@ impl Parser<'_> {
             // A block belongs to the item when its first line does. Its other
             // lines keep their indentation.
             if let Some(end) = boundaries.block_end(offset + position) {
-                child.extend(&lines[position + 1..=end - offset]);
+                child.extend(lines.at(position + 1..=end - offset));
                 position = end - offset;
             }
             position += 1;

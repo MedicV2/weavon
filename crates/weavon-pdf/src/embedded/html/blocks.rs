@@ -1,6 +1,7 @@
 //! Blocks from the parts of a sequence: `<div>`, `<p>`, `<figure>` and
 //! runs of inline parts, which become paragraphs.
 
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Block, Caption};
 use weavon_core::NodePath;
 
@@ -170,7 +171,7 @@ impl Converter<'_> {
         let caption_at = parts
             .iter()
             .position(|part| matches!(part, Part::Elem(e) if e.element == Element::FigCaption));
-        let long = match caption_at.map(|at| parts.remove(at)) {
+        let long = match caption_at.map(|at| parts.remove_at(at)) {
             Some(Part::Elem(caption)) => {
                 self.mark_elem(sequence, &caption, true);
                 self.blocks_of(sequence, caption.parts, path.child(0), 0, depth)?

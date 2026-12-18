@@ -18,7 +18,7 @@ pub(crate) fn caption_kind(text: &str) -> Option<CaptionKind> {
     let mut words = text.split_whitespace();
     let label = words.next()?.to_lowercase();
     let number = words.next()?.trim_end_matches([':', '.', ')', ',']);
-    let kind = match label.trim_end_matches('.') {
+    let kind = weavon_ast::match_name! { label.trim_end_matches('.'),
         "figure" | "fig" => CaptionKind::Figure,
         "table" => CaptionKind::Table,
         _ => return None,

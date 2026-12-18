@@ -260,7 +260,7 @@ fn check_safe_relative_path(name: &str) -> Result<(), ArchiveError> {
 }
 
 fn part_error(name: &str, detail: &str) -> ArchiveError {
-    write_error(format!("{detail} '{name}'"))
+    write_error(weavon_ast::join_text!(detail, " '", name, "'"))
 }
 
 #[cfg(test)]

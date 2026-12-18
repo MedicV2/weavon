@@ -1,4 +1,5 @@
 use super::*;
+use weavon_core::shared::IntoText as _;
 use weavon_layout::Tape;
 
 /// Appends the inlines of caption blocks, with a line break between two
@@ -73,7 +74,7 @@ fn caption_block<'b>(
         Block::DefinitionList(items) => {
             for (term, definitions) in items {
                 out.extend(term.iter().map(Cow::Borrowed));
-                out.push(Cow::Owned(Inline::Str(":".into())));
+                out.push(Cow::Owned(Inline::Str(":".into_text())));
                 out.push(Cow::Borrowed(&SPACE));
                 for definition in definitions {
                     caption_blocks(definition, out, budget)?;

@@ -14,6 +14,7 @@
 
 use std::ffi::OsString;
 use std::sync::OnceLock;
+use weavon::ast::slicing::SliceExt as _;
 
 use super::mark::Ink;
 
@@ -78,8 +79,8 @@ enum Colour {
 impl Colour {
     fn code(self) -> String {
         match self {
-            Colour::Theme(index) => format!("\x1b[3{index}m"),
-            Colour::Indexed(index) => format!("\x1b[38;5;{index}m"),
+            Colour::Theme(index) => weavon::ast::join_text!("\x1b[3", index, "m"),
+            Colour::Indexed(index) => weavon::ast::join_text!("\x1b[38;5;", index, "m"),
             Colour::Direct([red, green, blue]) => format!("\x1b[38;2;{red};{green};{blue}m"),
         }
     }
@@ -196,7 +197,7 @@ fn indexed(rgb: [u8; 3]) -> u8 {
             .unwrap_or(0)
     };
     let [red, green, blue] = rgb.map(level);
-    let cube = [red, green, blue].map(|step| CUBE[usize::from(step)]);
+    let cube = [red, green, blue].map(|step| CUBE.copy_at(usize::from(step)));
     let grey = (0u8..24)
         .min_by_key(|&step| distance([8 + 10 * step; 3]))
         .unwrap_or(0);

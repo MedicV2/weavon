@@ -8,6 +8,7 @@
 //! processes of this program directly.
 
 use std::io;
+use weavon_ast::slicing::SliceExt as _;
 
 use mlua::{Lua, MultiValue, Value, Variadic};
 use weavon_core::{Context, Host, PathKind, StandardStream};
@@ -37,7 +38,7 @@ fn failure(lua: &Lua, path: &str, error: &io::Error) -> mlua::Result<MultiValue>
     let message = if path.is_empty() {
         text
     } else {
-        format!("{path}: {text}")
+        weavon_ast::join_text!(path, ": ", text)
     };
     Ok(MultiValue::from_iter([
         Value::Nil,
@@ -187,8 +188,9 @@ pub(crate) fn call(
             }
             success([Value::Boolean(true)])
         }
-        other => Err(mlua::Error::runtime(format!(
-            "internal error: unknown sandbox operation {other}"
+        other => Err(mlua::Error::runtime(weavon_ast::join_text!(
+            "internal error: unknown sandbox operation ",
+            other
         ))),
     }
 }
@@ -295,7 +297,7 @@ fn temporary_name(host: &mut dyn Host) -> io::Result<String> {
         let random = host.random_bytes(4);
         let mut suffix: String = random.iter().map(|byte| format!("{byte:02x}")).collect();
         suffix.push_str(&format!("{attempt:02x}"));
-        let path = format!("{directory}/lua_{suffix}");
+        let path = weavon_ast::join_text!(directory, "/lua_", suffix);
         if host.file_exists(&path) {
             continue;
         }
@@ -444,13 +446,13 @@ fn push_int(out: &mut impl Sink, value: i64, width: usize, pad: u8) {
     let mut i = buf.len();
     loop {
         i -= 1;
-        buf[i] = b'0' + (n % 10) as u8;
+        *buf.at_mut(i) = b'0' + (n % 10) as u8;
         n /= 10;
         if n == 0 {
             break;
         }
     }
-    let digits = &buf[i..];
+    let digits = buf.at(i..);
     let total = digits.len() + usize::from(neg);
     if neg && pad == b'0' {
         out.put(b"-");
@@ -500,8 +502,8 @@ fn strftime(format: &[u8], tm: &Tm, offset: i64, out: &mut impl Sink) -> Result<
             strftime(sub, tm, offset, out)?;
             continue;
         }
-        let weekday = WEEKDAYS[tm.weekday as usize].as_bytes();
-        let month = MONTHS[usize::from(tm.month) - 1].as_bytes();
+        let weekday = WEEKDAYS.at(tm.weekday as usize).as_bytes();
+        let month = MONTHS.at(usize::from(tm.month) - 1).as_bytes();
         match spec {
             b'a' => out.put(&weekday[..3]),
             b'A' => out.put(weekday),

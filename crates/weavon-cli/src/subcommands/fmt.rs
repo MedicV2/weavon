@@ -22,19 +22,19 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut inputs = Vec::new();
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "--check" => {
                     args.flag(&name, value)?;
                     check = true;
-                }
+                },
                 "-w" | "--write" => {
                     args.flag(&name, value)?;
                     write = true;
-                }
+                },
                 "--columns" => options.columns = args.number(&name, value)?,
                 "--wrap" => {
                     let value = args.value(&name, value)?;
-                    options.wrap = match value.as_str() {
+                    options.wrap = weavon::ast::match_name! { value.as_str(),
                         "preserve" => WrapOption::WrapPreserve,
                         "auto" => WrapOption::WrapAuto,
                         "none" => WrapOption::WrapNone,
@@ -44,7 +44,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
                             )));
                         }
                     };
-                }
+                },
                 _ => return Err(args.unknown(&name)),
             },
             Arg::Positional(path) => inputs.push(path),

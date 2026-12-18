@@ -26,7 +26,11 @@ impl<'v> Channel<'v> {
             .get("field")
             .and_then(Val::as_text)
             .ok_or_else(|| {
-                ChartError::invalid(format!("The Vega-Lite encoding {name} has no field"))
+                ChartError::invalid(weavon_ast::join_text!(
+                    "The Vega-Lite encoding ",
+                    name,
+                    " has no field"
+                ))
             })
     }
 
@@ -60,8 +64,10 @@ impl<'v> Channel<'v> {
 pub(super) fn vega_lite(root: &Val) -> Result<ChartSpec, ChartError> {
     for feature in VEGA_UNSUPPORTED {
         if root.get(feature).is_some() {
-            return Err(ChartError::invalid(format!(
-                "The Vega-Lite feature {feature} is not supported in a chart block"
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "The Vega-Lite feature ",
+                feature,
+                " is not supported in a chart block"
             )));
         }
     }
@@ -81,8 +87,10 @@ pub(super) fn vega_lite(root: &Val) -> Result<ChartSpec, ChartError> {
     let encoding = root.get("encoding").unwrap_or(&empty);
     for (name, channel) in encoding.as_map().unwrap_or_default() {
         if channel.get("aggregate").is_some() {
-            return Err(ChartError::invalid(format!(
-                "The Vega-Lite feature aggregate in the encoding {name} is not supported in a chart block"
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "The Vega-Lite feature aggregate in the encoding ",
+                name,
+                " is not supported in a chart block"
             )));
         }
     }
@@ -105,8 +113,10 @@ pub(super) fn vega_lite(root: &Val) -> Result<ChartSpec, ChartError> {
         "arc" => ChartKind::Pie,
         "point" | "circle" | "square" => ChartKind::Scatter,
         other => {
-            return Err(ChartError::invalid(format!(
-                "The Vega-Lite mark {other} is not supported in a chart block"
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "The Vega-Lite mark ",
+                other,
+                " is not supported in a chart block"
             )));
         }
     };
@@ -202,8 +212,9 @@ fn vega_stack(
 
 fn need<'v>(found: Option<Channel<'v>>, name: &str) -> Result<Channel<'v>, ChartError> {
     found.ok_or_else(|| {
-        ChartError::invalid(format!(
-            "The Vega-Lite specification has no encoding {name}"
+        ChartError::invalid(weavon_ast::join_text!(
+            "The Vega-Lite specification has no encoding ",
+            name
         ))
     })
 }
@@ -231,8 +242,14 @@ struct Table {
 }
 
 fn field_value<'v>(row: &'v Val, field: &str, at: usize) -> Result<&'v Val, ChartError> {
-    row.get(field)
-        .ok_or_else(|| ChartError::invalid(format!("The data value {at} has no field {field}")))
+    row.get(field).ok_or_else(|| {
+        ChartError::invalid(weavon_ast::join_text!(
+            "The data value ",
+            at,
+            " has no field ",
+            field
+        ))
+    })
 }
 
 #[derive(Default)]
@@ -274,8 +291,11 @@ fn categorical(
         let line = names.position(&series);
         let value = number(field_value(row, field, at)?, &series, at)?;
         if cells.insert((line, column), value).is_some() {
-            return Err(ChartError::invalid(format!(
-                "The data has two values for the series {series} and the category {label}"
+            return Err(ChartError::invalid(weavon_ast::join_text!(
+                "The data has two values for the series ",
+                series,
+                " and the category ",
+                label
             )));
         }
     }
@@ -285,8 +305,11 @@ fn categorical(
         let mut values = Vec::with_capacity(categories.len());
         for (column, label) in categories.iter().enumerate() {
             let value = cells.get(&(line, column)).copied().ok_or_else(|| {
-                ChartError::invalid(format!(
-                    "The data has no value for the series {name} and the category {label}"
+                ChartError::invalid(weavon_ast::join_text!(
+                    "The data has no value for the series ",
+                    name,
+                    " and the category ",
+                    label
                 ))
             })?;
             values.push(value);

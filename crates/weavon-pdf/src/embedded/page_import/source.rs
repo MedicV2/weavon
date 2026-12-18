@@ -296,7 +296,9 @@ impl<'a> Source<'a> {
             return Ok(());
         }
         if !self.loading_streams.insert(number) {
-            return Err(format!("cyclic object stream dependency on {number}").into());
+            return Err(
+                weavon_ast::join_text!("cyclic object stream dependency on ", number).into(),
+            );
         }
         let result = self.load_object_stream_inner(number);
         self.loading_streams.remove(&number);
@@ -305,11 +307,13 @@ impl<'a> Source<'a> {
 
     pub(super) fn load_object_stream_inner(&mut self, number: u32) -> IResult<()> {
         let Some(&Location::File(at)) = self.index.get(&number) else {
-            return Err(format!("the object stream {number} is missing").into());
+            return Err(weavon_ast::join_text!("the object stream ", number, " is missing").into());
         };
         let (dict, raw) = self.parse_at(Location::File(at), Some(number), true)?;
         if !dict.get("Type").is_some_and(|kind| kind.is_name("ObjStm")) {
-            return Err(format!("the object {number} is not an object stream").into());
+            return Err(
+                weavon_ast::join_text!("the object ", number, " is not an object stream").into(),
+            );
         }
         let raw = raw.ok_or("an object stream has no data")?;
         let decoded = self.decode(&dict, raw)?;
@@ -364,17 +368,20 @@ impl<'a> Source<'a> {
             Location::File(offset) => offset,
             Location::Compressed { stream, index } => {
                 self.load_object_stream(stream)?;
-                let ObjectStream { bytes, objects } = self
-                    .streams
-                    .get(&stream)
-                    .ok_or_else(|| format!("the object stream {stream} is missing"))?;
-                let &(object, offset) = objects
-                    .get(index)
-                    .ok_or_else(|| format!("the object stream {stream} has no object {index}"))?;
+                let ObjectStream { bytes, objects } =
+                    self.streams.get(&stream).ok_or_else(|| {
+                        weavon_ast::join_text!("the object stream ", stream, " is missing")
+                    })?;
+                let &(object, offset) = objects.get(index).ok_or_else(|| {
+                    weavon_ast::join_text!("the object stream ", stream, " has no object ", index)
+                })?;
                 if number.is_some_and(|number| number != object) {
-                    return Err(
-                        format!("the object stream {stream} does not have the object").into(),
-                    );
+                    return Err(weavon_ast::join_text!(
+                        "the object stream ",
+                        stream,
+                        " does not have the object"
+                    )
+                    .into());
                 }
                 let value = Parser::new(bytes, offset).object(0)?;
                 return Ok((value, None));
@@ -383,7 +390,13 @@ impl<'a> Source<'a> {
         let data = self.data;
         let mut parser = Parser::new(data, offset);
         parser.skip_white();
-        let bad_header = || format!("the cross-reference offset {offset} has no object header");
+        let bad_header = || {
+            weavon_ast::join_text!(
+                "the cross-reference offset ",
+                offset,
+                " has no object header"
+            )
+        };
         let (found, end) = parser.integer_ahead(parser.pos).ok_or_else(bad_header)?;
         if number.is_some_and(|number| number != found) {
             return Err(bad_header().into());
@@ -458,7 +471,7 @@ impl<'a> Source<'a> {
             .index
             .get(&number)
             .copied()
-            .ok_or_else(|| format!("the object {number} is missing"))?;
+            .ok_or_else(|| weavon_ast::join_text!("the object ", number, " is missing"))?;
         self.parse_at(location, Some(number), true)
     }
 
@@ -503,7 +516,7 @@ impl<'a> Source<'a> {
             ZlibDecoder::new(data.as_slice())
                 .take(limit)
                 .read_to_end(&mut out)
-                .map_err(|error| format!("a stream does not decompress: {error}"))?;
+                .map_err(|error| weavon_ast::join_text!("a stream does not decompress: ", error))?;
             self.charge(out.len())?;
             data = out;
         }

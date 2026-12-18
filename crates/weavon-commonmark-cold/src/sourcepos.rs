@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Point {
@@ -135,14 +136,14 @@ impl<'a> InlinePos<'a> {
                 {
                     col = anchor.point.col;
                 }
-                columns[offset] = col;
+                *columns.at_mut(offset) = col;
                 col = match ch {
                     '\n' => 1,
                     '\t' => col + 4 - (col - 1) % 4,
                     _ => col + 1,
                 };
             }
-            columns[text.len()] = col;
+            *columns.at_mut(text.len()) = col;
             columns
         };
         Self {
@@ -168,7 +169,7 @@ impl<'a> InlinePos<'a> {
             return String::new();
         };
         let mut out = String::new();
-        let mut line = self.lines[first];
+        let mut line = self.lines.copy_at(first);
         let mut from = self.point(line, start);
         for &next in &self.lines[first + 1..] {
             if next.offset >= end {

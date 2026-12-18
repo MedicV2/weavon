@@ -415,7 +415,7 @@ fn metadata(meta: &Meta, timestamp: i64) -> Vec<String> {
     ));
     out.push(weavon_data::concat3("<dc:date>", &date, "</dc:date>"));
     for (name, value) in &meta.0 {
-        if matches!(
+        if weavon_ast::is_name!(
             name.as_str(),
             "title" | "description" | "subject" | "keywords" | "lang" | "author"
         ) {

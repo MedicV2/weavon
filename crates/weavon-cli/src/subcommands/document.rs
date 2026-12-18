@@ -189,7 +189,7 @@ pub(super) fn write_output(path: Option<&str>, bytes: &[u8]) -> Result<()> {
 /// Writes a line to standard error. A failed write does not stop the
 /// subcommand.
 pub(super) fn note(text: &str) {
-    let _ = crate::stderr::text(&format!("{text}\n"));
+    let _ = crate::stderr::text(&weavon::ast::join_text!(text, "\n"));
 }
 
 pub(super) fn note_diagnostics(context: &Context) {

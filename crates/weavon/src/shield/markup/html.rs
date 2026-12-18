@@ -596,7 +596,7 @@ enum EndGroup {
 }
 
 fn optional_end_group(name: &str) -> Option<EndGroup> {
-    match name {
+    weavon_ast::match_name! { name,
         "li" => Some(EndGroup::ListItem),
         "dt" | "dd" => Some(EndGroup::Definition),
         "option" => Some(EndGroup::OptionItem),
@@ -627,9 +627,9 @@ fn may_run_script(tag: &Tag<'_>) -> bool {
         Some(("text", subtype)) => {
             javascript(subtype)
                 || matches!(subtype, "jscript" | "livescript")
-                || subtype
-                    .strip_prefix("javascript1.")
-                    .is_some_and(|minor| matches!(minor, "0" | "1" | "2" | "3" | "4" | "5"))
+                || subtype.strip_prefix("javascript1.").is_some_and(|minor| {
+                    weavon_ast::is_name!(minor, "0" | "1" | "2" | "3" | "4" | "5")
+                })
         }
         Some(_) => false,
     }

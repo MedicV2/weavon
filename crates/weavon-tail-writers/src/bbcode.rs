@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{
@@ -98,15 +99,15 @@ pub(super) fn write(
     let limit = context.limits.max_input_size;
     if options.template.is_none() {
         let mut body = super::fragment_stream(context, None);
-        renderer.borrow_mut().blocks_into(&doc.blocks, &mut body)?;
-        append_notes(dialect, &mut renderer.borrow_mut().notes, &mut body);
+        renderer.write_ref().blocks_into(&doc.blocks, &mut body)?;
+        append_notes(dialect, &mut renderer.write_ref().notes, &mut body);
         let output = super::finish_fragment(body)?;
         check_output(output.len(), limit)?;
         return Ok(output);
     }
-    let mut body = renderer.borrow_mut().blocks(&doc.blocks)?;
-    if !renderer.borrow().notes.is_empty() {
-        append_notes(dialect, &mut renderer.borrow_mut().notes, &mut body);
+    let mut body = renderer.write_ref().blocks(&doc.blocks)?;
+    if !renderer.read_ref().notes.is_empty() {
+        append_notes(dialect, &mut renderer.write_ref().notes, &mut body);
         check_layout(&body, limit)?;
     }
     let output = super::render_template_unwrapped(
@@ -114,8 +115,8 @@ pub(super) fn write(
         options,
         context,
         body,
-        &mut |blocks| renderer.borrow_mut().blocks(blocks).map_err(Into::into),
-        &mut |inlines| renderer.borrow_mut().inlines(inlines).map_err(Into::into),
+        &mut |blocks| renderer.write_ref().blocks(blocks).map_err(Into::into),
+        &mut |inlines| renderer.write_ref().inlines(inlines).map_err(Into::into),
         [],
     )?;
     check_output(output.len(), context.limits.max_input_size)?;

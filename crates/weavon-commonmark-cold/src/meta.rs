@@ -160,7 +160,7 @@ fn string_value(text: &str, read: ReadValue<'_>, depth: usize) -> MetaValue {
     let text = &text.replace('\r', "");
     if blocks {
         // Pandoc reads a block value with two more line endings, which an open block keeps.
-        return MetaValue::MetaBlocks(read(&format!("{text}\n\n"), false));
+        return MetaValue::MetaBlocks(read(&weavon_ast::join_text!(text, "\n\n"), false));
     }
     let trimmed = text.trim_start_matches([' ', '\t', '\n', '\r']);
     MetaValue::MetaInlines(blocks_to_inlines(read(trimmed, true), depth))

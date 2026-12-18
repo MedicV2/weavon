@@ -22,26 +22,26 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
     let mut envelope = false;
     while let Some(arg) = args.next_arg() {
         match arg {
-            Arg::Option(name, value) => match name.as_str() {
+            Arg::Option(name, value) => weavon::ast::match_name! { name.as_str(),
                 "-f" | "--from" => load_options.from = Some(args.value(&name, value)?),
                 "--max-tokens" => chunk_options.max_tokens = args.number(&name, value)?,
                 "--overlap" => {
                     chunk_options.overlap_tokens = args.number(&name, value)?;
                     overlap_given = true;
-                }
+                },
                 "--main-content" => {
                     args.flag(&name, value)?;
                     load_options.main_content = true;
-                }
+                },
                 "--clean" => {
                     args.flag(&name, value)?;
                     load_options.clean = true;
-                }
+                },
                 "--base-url" => load_options.base_url = Some(args.value(&name, value)?),
                 "--envelope" => {
                     args.flag(&name, value)?;
                     envelope = true;
-                }
+                },
                 "-o" | "--output" => output = Some(args.value(&name, value)?),
                 _ => return Err(args.unknown(&name)),
             },

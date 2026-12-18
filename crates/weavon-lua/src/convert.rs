@@ -305,8 +305,8 @@ fn markup(call: &Call, max_bytes: u64) -> Peek<Vec<Vec<u8>>> {
             Value::String(text) => Ok(text.as_bytes().to_vec()),
             Value::Integer(_) | Value::Number(_) => Ok(cx.text(value)?.into_string().into_bytes()),
             Value::Table(_) => Err(PeekError::failure("all choices failed")),
-            other => Err(PeekError::throw(format!(
-                "table expected, got {}",
+            other => Err(PeekError::throw(weavon_ast::join_text!(
+                "table expected, got ",
                 described_type(other)
             ))),
         }
@@ -326,8 +326,8 @@ fn markup(call: &Call, max_bytes: u64) -> Peek<Vec<Vec<u8>>> {
         value @ (Value::String(_) | Value::Integer(_) | Value::Number(_)) => {
             Ok(vec![bounded_item(&value)?])
         }
-        value => Err(PeekError::throw(format!(
-            "table expected, got {}",
+        value => Err(PeekError::throw(weavon_ast::join_text!(
+            "table expected, got ",
             described_type(&value)
         ))),
     }
@@ -421,12 +421,12 @@ fn populate_env_path(
             let entries = context
                 .host()
                 .list_directory(path)
-                .map_err(|error| PeekError::throw(format!("{path}: {error}")))?;
+                .map_err(|error| PeekError::throw(weavon_ast::join_text!(path, ": ", error)))?;
             for entry in entries {
                 let child = if path == "." || path.is_empty() {
                     entry.into_string()
                 } else {
-                    format!("{}/{}", path.trim_end_matches('/'), entry)
+                    weavon_ast::join_text!(path.trim_end_matches('/'), "/", entry)
                 };
                 populate_env_path(cx, context, &child, files, remaining, depth_left - 1)?;
             }
@@ -436,24 +436,30 @@ fn populate_env_path(
             let bytes = context
                 .host()
                 .read_file_limited(path, *remaining)
-                .map_err(|error| PeekError::throw(format!("{path}: {error}")))?;
+                .map_err(|error| PeekError::throw(weavon_ast::join_text!(path, ": ", error)))?;
             *remaining = remaining.saturating_sub(bytes.len());
             files.insert(normalize_env_path(path), bytes);
             Ok(())
         }
         Ok(PathKind::Missing) => Err(crate::runtime::trigger_fatal(
             cx.lua,
-            format!("{path}: withBinaryFile: does not exist (No such file or directory)"),
+            weavon_ast::join_text!(
+                path,
+                ": withBinaryFile: does not exist (No such file or directory)"
+            ),
         )),
         Ok(_) => Ok(()),
         Err(error) => {
             if error.kind() == std::io::ErrorKind::NotFound {
                 return Err(crate::runtime::trigger_fatal(
                     cx.lua,
-                    format!("{path}: withBinaryFile: does not exist (No such file or directory)"),
+                    weavon_ast::join_text!(
+                        path,
+                        ": withBinaryFile: does not exist (No such file or directory)"
+                    ),
                 ));
             }
-            Err(PeekError::throw(format!("{path}: {error}")))
+            Err(PeekError::throw(weavon_ast::join_text!(path, ": ", error)))
         }
     }
 }
@@ -474,13 +480,15 @@ fn flavored(cx: &Cx, value: &Value) -> Peek<Flavored> {
 fn from_spec(spec: &str) -> Peek<Flavored> {
     let unexpected = match spec.chars().next() {
         None => Some("end of input".to_owned()),
-        Some(c @ ('+' | '-')) => Some(format!("'{}'", c)),
+        Some(c @ ('+' | '-')) => Some(weavon_ast::join_text!("'", c, "'")),
         Some(_) => None,
     };
     if let Some(unexpected) = unexpected {
-        return Err(PeekError::throw(format!(
-            "Error parsing format '{}': (line 1, column 1):\nunexpected {}",
-            spec, unexpected
+        return Err(PeekError::throw(weavon_ast::join_text!(
+            "Error parsing format '",
+            spec,
+            "': (line 1, column 1):\nunexpected ",
+            unexpected
         )));
     }
     let spec = FormatSpec::parse(spec);

@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::Node;
 
@@ -88,7 +89,7 @@ impl Selector {
                         return false;
                     }
                     anc_end -= 1;
-                    let Some(anc) = nodes.get(ancestors[anc_end]) else {
+                    let Some(anc) = nodes.get(ancestors.copy_at(anc_end)) else {
                         return false;
                     };
                     if !sel.matches(anc) {
@@ -98,7 +99,7 @@ impl Selector {
                 Some(Combinator::Descendant) | None => {
                     let mut found = None;
                     for pos in (0..anc_end).rev() {
-                        if let Some(anc) = nodes.get(ancestors[pos])
+                        if let Some(anc) = nodes.get(ancestors.copy_at(pos))
                             && sel.matches(anc)
                         {
                             found = Some(pos);

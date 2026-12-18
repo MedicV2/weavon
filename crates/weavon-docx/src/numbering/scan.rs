@@ -1,3 +1,5 @@
+use weavon_ast::slicing::SliceExt as _;
+
 #[inline(always)]
 fn is_ws(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r' | b'\n')
@@ -39,8 +41,8 @@ pub(super) fn parse_ascii_i64(s: &str) -> Option<i64> {
         return s.parse::<i64>().ok();
     }
     let (neg, digits) = match bytes[0] {
-        b'-' => (true, &bytes[1..]),
-        b'+' => (false, &bytes[1..]),
+        b'-' => (true, bytes.at(1..)),
+        b'+' => (false, bytes.at(1..)),
         _ => (false, bytes),
     };
     if digits.is_empty() {
@@ -100,11 +102,11 @@ pub(super) fn scan_tag_attrs(
         if ke == ks {
             return None;
         }
-        let key = &bytes[ks..ke];
+        let key = bytes.at(ks..ke);
         if let Some(first) = first_key {
             if key == first
                 || (seen_len > 0
-                    && (seen_inline[..seen_len].contains(&key) || seen_overflow.contains(&key)))
+                    && (seen_inline.at(..seen_len).contains(&key) || seen_overflow.contains(&key)))
             {
                 return None;
             }
@@ -202,13 +204,13 @@ pub(super) fn read_tag_name(bytes: &[u8], start: usize) -> Option<(&[u8], usize)
         }
         pos += 1;
     }
-    (pos > start).then(|| (&bytes[start..pos], pos))
+    (pos > start).then(|| (bytes.at(start..pos), pos))
 }
 
 #[inline]
 pub(super) fn consume_close_tag(bytes: &[u8], pos: usize, expected: &[u8]) -> Option<usize> {
     let end = pos + expected.len();
-    if end >= bytes.len() || &bytes[pos..end] != expected {
+    if end >= bytes.len() || bytes.at(pos..end) != expected {
         return None;
     }
     let after = skip_ws(bytes, end);
@@ -248,7 +250,7 @@ pub(super) fn skip_balanced_element<'a>(
                 return None;
             }
             depth -= 1;
-            if close_name != stack[depth] {
+            if close_name != stack.copy_at(depth) {
                 return None;
             }
             pos = after_ws + 1;

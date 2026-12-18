@@ -15,7 +15,7 @@ pub(crate) fn document_hash(doc: &Pandoc) -> BlockHash {
 pub(crate) fn meta_property_hash(key: &str, value: &str) -> BlockHash {
     hash_block(&Block::raw_block(
         weavon_ast::Format::new("weavon-docx-meta"),
-        format!("{key}\0{value}").into_text(),
+        weavon_ast::join_text!(key, "\0", value).into_text(),
     ))
 }
 

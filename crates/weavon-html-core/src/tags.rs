@@ -103,7 +103,7 @@ pub fn write_tag_attrs_owned(
 
 #[inline]
 fn write_tag_open_prefix(out: &mut Sink, name: &str) {
-    let tag = match name {
+    let tag = weavon_ast::match_name! { name,
         "a" => "<a",
         "div" => "<div",
         "span" => "<span",
@@ -177,7 +177,7 @@ pub fn write_attr_name<'k>(out: &mut Sink, key: &'k str) -> &'k str {
 }
 
 fn static_open_tag(name: &str) -> Option<&'static str> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "p" => "<p>",
         "em" => "<em>",
         "strong" => "<strong>",
@@ -225,7 +225,7 @@ fn static_open_tag(name: &str) -> Option<&'static str> {
 }
 
 fn static_close_tag(name: &str) -> Option<&'static str> {
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "p" => "</p>",
         "em" => "</em>",
         "strong" => "</strong>",

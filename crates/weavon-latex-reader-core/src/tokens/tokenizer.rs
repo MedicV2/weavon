@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 const CLS_OTHER: u8 = 0;
 
@@ -284,14 +285,14 @@ impl<'a> Tokenizer<'a, '_> {
             *out = std::mem::take(&mut self.out);
         } else if self.coalesce_text_runs
             && pos + 1 < len
-            && bytes[pos] == b' '
+            && bytes.copy_at(pos) == b' '
             && BYTE_CLASS[usize::from(bytes[pos + 1])] == CLS_ALNUM
         {
             let mut run_end = pos;
             let mut words = 1u32;
             let mut scan = pos;
             while scan + 1 < len
-                && bytes[scan] == b' '
+                && bytes.copy_at(scan) == b' '
                 && BYTE_CLASS[usize::from(bytes[scan + 1])] == CLS_ALNUM
             {
                 let mut w_end = scan + 2;
@@ -383,7 +384,7 @@ impl<'a> Tokenizer<'a, '_> {
             while end < len && IS_ASCII_ALPHA[usize::from(bytes[end])] {
                 end += 1;
             }
-            if end == len || bytes[end] < 0x80 {
+            if end == len || bytes.copy_at(end) < 0x80 {
                 let word_len = end - (start + 1);
                 if word_len == 0 {
                     if end < len {
@@ -402,7 +403,10 @@ impl<'a> Tokenizer<'a, '_> {
                         }
                     }
                 } else if word_len < 3
-                    || !is_tokenizer_special_word(bytes[start + 1], bytes[start + 2])
+                    || !is_tokenizer_special_word(
+                        bytes.copy_at(start + 1),
+                        bytes.copy_at(start + 2),
+                    )
                 {
                     *prev_escaped_nl = false;
                     out.push(Tok::from_raw(
@@ -522,7 +526,7 @@ impl<'a> Tokenizer<'a, '_> {
 
     #[inline(always)]
     fn non_ascii(&mut self, out: &mut Vec<Tok>, pos: usize) -> Option<usize> {
-        let ch = self.input[pos..].chars().next()?;
+        let ch = self.input.at(pos..).chars().next()?;
         if ch.is_alphanumeric() {
             self.out = std::mem::take(out);
             self.pos = pos;
@@ -545,7 +549,7 @@ impl<'a> Tokenizer<'a, '_> {
 
     /// Continues scanning a `Kind::Letters` run that contains non-ASCII chars.
     fn letters_unicode(&mut self, mut end: usize) {
-        for ch in self.input[end..].chars() {
+        for ch in self.input.at(end..).chars() {
             if ch.is_alphanumeric() {
                 end += ch.len_utf8();
             } else {
@@ -568,7 +572,7 @@ impl<'a> Tokenizer<'a, '_> {
             {
                 end += 1;
             } else if b >= 0x80 {
-                if let Some(ch) = self.input[end..].chars().next()
+                if let Some(ch) = self.input.at(end..).chars().next()
                     && ch.is_alphabetic()
                 {
                     end += ch.len_utf8();
@@ -591,7 +595,7 @@ impl<'a> Tokenizer<'a, '_> {
             }
             if next_b < 0x80 {
                 self.push_ascii(Kind::Symbol(next_b as char), 2);
-            } else if let Some(ch) = self.input[start + 1..].chars().next() {
+            } else if let Some(ch) = self.input.at(start + 1..).chars().next() {
                 let tok_end = start + 1 + ch.len_utf8();
                 self.pos = tok_end;
                 self.out
@@ -599,7 +603,7 @@ impl<'a> Tokenizer<'a, '_> {
             }
             return;
         }
-        let name = &self.input[start + 1..end];
+        let name = self.input.at(start + 1..end);
         if matches!(name, "begingroup" | "endgroup") {
             let after_spaces = self.skip_spaces_from(end);
             let open = name == "begingroup";
@@ -623,7 +627,7 @@ impl<'a> Tokenizer<'a, '_> {
             return;
         }
         self.take_to(Kind::Word, end);
-        match name {
+        weavon_ast::match_name! { name,
             "part" => self.has_part = true,
             "chapter" => self.has_chapter = true,
             "makeatletter" => self.at_letter = true,

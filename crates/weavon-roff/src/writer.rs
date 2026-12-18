@@ -1,3 +1,6 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_core::shared::IntoText as _;
+
 mod highlight;
 mod inline;
 mod table;
@@ -85,7 +88,7 @@ pub(crate) fn write(
             .map_err(Into::into)
     } else {
         if format == Format::Man {
-            out.truncate(out.trim_end_matches('\n').len());
+            out.truncate_at(out.trim_end_matches('\n').len());
         }
         Ok(out)
     }
@@ -671,7 +674,7 @@ fn words_in_strings(value: &mut MetaValue) {
                 let end = rest.find(|ch| is_space(ch) != space).unwrap_or(rest.len());
                 let (run, tail) = rest.split_at(end);
                 words.push(match (space, run.contains('\n')) {
-                    (false, _) => Inline::Str(run.into()),
+                    (false, _) => Inline::Str(run.into_text()),
                     (true, true) => Inline::SoftBreak,
                     (true, false) => Inline::Space,
                 });

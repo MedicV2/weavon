@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::io::{self, Write};
+use weavon_ast::slicing::CopyExt as _;
 
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
@@ -277,9 +278,10 @@ impl ArchiveWriter {
             .checked_sub(size)
             .ok_or_else(|| write_error("ZIP input exceeds the uncompressed byte limit"))?;
         if self.names.contains(name) {
-            return Err(write_error(format!(
-                "duplicate ZIP entry name '{}'",
-                String::from_utf8_lossy(name)
+            return Err(write_error(weavon_ast::join_text!(
+                "duplicate ZIP entry name '",
+                String::from_utf8_lossy(name),
+                "'"
             )));
         }
         Ok(remaining)
@@ -332,7 +334,7 @@ impl ArchiveWriter {
                 let mut header = Vec::with_capacity(data_start - start);
                 record.local_header(name.as_bytes(), name_len, &mut header);
                 if let Some(slot) = self.out.get_mut(start..data_start) {
-                    slot.copy_from_slice(&header);
+                    slot.copy_all(&header);
                 }
             }
         }

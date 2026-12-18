@@ -97,7 +97,7 @@ pub(crate) fn install(lua: &Lua, max_depth: usize) -> mlua::Result<()> {
         "docs",
         Value::Table(
             lua.load(crate::chunks::docs())
-                .set_name(format!("={}", PRELUDE_NAME))
+                .set_name(weavon_ast::join_text!("=", PRELUDE_NAME))
                 .eval::<Table>()?,
         ),
     )?;
@@ -141,14 +141,14 @@ pub(crate) fn install(lua: &Lua, max_depth: usize) -> mlua::Result<()> {
         })?),
     )?;
     lua.load(crate::chunks::prelude())
-        .set_name(format!("={}", PRELUDE_NAME))
+        .set_name(weavon_ast::join_text!("=", PRELUDE_NAME))
         .call::<()>(native.clone())?;
     crate::sandbox::install_cputime(lua)?;
     let metatables = push::get_table(&native, "metatables")?;
     for pair in metatables.pairs::<Value, Value>() {
         if let (Value::String(name), Value::Table(metatable)) = pair? {
             lua.set_named_registry_value(
-                &format!("{}{}", METATABLE_PREFIX, name.text()),
+                &weavon_ast::join_text!(METATABLE_PREFIX, name.text()),
                 metatable,
             )?;
         }
@@ -156,14 +156,17 @@ pub(crate) fn install(lua: &Lua, max_depth: usize) -> mlua::Result<()> {
     let typed = push::get_table(&native, "typed")?;
     for pair in typed.pairs::<Value, Value>() {
         if let (Value::String(name), Value::Table(metatable)) = pair? {
-            lua.set_named_registry_value(&format!("weavon.typed.{}", name.text()), metatable)?;
+            lua.set_named_registry_value(
+                &weavon_ast::join_text!("weavon.typed.", name.text()),
+                metatable,
+            )?;
         }
     }
     let pandoc = push::raw_get_table(&lua.globals(), "pandoc")?;
     crate::layout::install_constants(lua, &push::raw_get_table(&pandoc, "layout")?)?;
     let cli: Table = lua
         .load(crate::chunks::cli())
-        .set_name(format!("={}", PRELUDE_NAME))
+        .set_name(weavon_ast::join_text!("=", PRELUDE_NAME))
         .call(native.clone())?;
     push::raw_set_value(&pandoc, "cli", Value::Table(cli.clone()))?;
     if let Value::Table(package) = push::raw_get_value(&lua.globals(), "package")?
@@ -377,7 +380,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 name: &name,
                 arguments: rest.get(1..).unwrap_or_default(),
             };
-            match operation.as_str() {
+            weavon_ast::match_name! { operation.as_str(),
                 "structure" => crate::structure::call(&call),
                 "layout" => crate::layout::call(&call),
                 "options" => crate::options::call(&call),
@@ -403,15 +406,15 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 name: &name,
                 arguments: rest.get(1..).unwrap_or_default(),
             };
-            match operation.as_str() {
+            weavon_ast::match_name! { operation.as_str(),
                 "path" => path::call(&call, &name),
                 "text" => text::call(&call, &name),
                 "format" => formats::call(&call, &name),
                 _ => json::call(&call, &name),
             }
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown operation {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown operation ",
             other
         ))),
     }
@@ -433,8 +436,8 @@ fn error_operation(rest: &[Value]) -> Peek<Vec<Value>> {
             }
             other => Err(mismatch("PandocError", &other)),
         },
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown error operation {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown error operation ",
             other
         ))),
     }
@@ -585,9 +588,10 @@ fn walking(cx: &Cx, walk: impl FnOnce() -> Peek<()>) -> Peek<()> {
     };
     if active(|count| count + 1).is_some_and(|count| count > MAX_ACTIVE_WALKS) {
         active(|count| count.saturating_sub(1));
-        return Err(PeekError::throw(format!(
-            "more than {} calls of walk are active",
-            MAX_ACTIVE_WALKS
+        return Err(PeekError::throw(weavon_ast::join_text!(
+            "more than ",
+            MAX_ACTIVE_WALKS,
+            " calls of walk are active"
         )));
     }
     let result = walk();
@@ -664,8 +668,8 @@ fn method(cx: &Cx, type_name: &str, name: &str, arguments: &[Value]) -> Peek<Val
             })?;
         }
         other => {
-            return Err(PeekError::throw(format!(
-                "internal error: unknown method {}",
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                "internal error: unknown method ",
                 other
             )));
         }
@@ -770,8 +774,8 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 Ok(vec![Value::Table(push::seq(lua, values)?)])
             }
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown operation {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown operation ",
             other
         ))),
     }

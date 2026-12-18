@@ -9,6 +9,7 @@
 
 use std::ops::Range;
 use std::path::Path;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::json::JsonWriter;
@@ -173,9 +174,10 @@ impl AddressedDocument {
         let count = self.doc.blocks.len();
         let block = match part {
             _ if !self.addressable => {
-                return Err(ExtractError::Address(format!(
-                    "a {} document has no block addresses; read it with no `address`",
-                    self.format
+                return Err(ExtractError::Address(weavon_ast::join_text!(
+                    "a ",
+                    self.format,
+                    " document has no block addresses; read it with no `address`"
                 )));
             }
             Part::DocBlock { block } => block.get(),
@@ -190,8 +192,11 @@ impl AddressedDocument {
             _ if count == 0 => Err(ExtractError::Address(
                 "the document has no blocks".to_owned(),
             )),
-            _ => Err(ExtractError::Address(format!(
-                "the document has no block b{block}; its blocks are b1 to b{count}"
+            _ => Err(ExtractError::Address(weavon_ast::join_text!(
+                "the document has no block b",
+                block,
+                "; its blocks are b1 to b",
+                count
             ))),
         }
     }
@@ -287,9 +292,10 @@ impl AddressedDocument {
             .filter(|_| address.is_some_and(|address| address.contains('#')))
             && Path::new(named.path()) != Path::new(source)
         {
-            return Err(ExtractError::Address(format!(
-                "the address `{}` names another file",
-                address.unwrap_or_default()
+            return Err(ExtractError::Address(weavon_ast::join_text!(
+                "the address `",
+                address.unwrap_or_default(),
+                "` names another file"
             )));
         }
         let (text, address) = match &locator {
@@ -371,9 +377,10 @@ impl AddressedDocument {
             }
             if diagnostic.help.is_some() || diagnostic.suggestion.is_some() {
                 let text = diagnostic.help.clone().unwrap_or_else(|| {
-                    format!(
-                        "Use `{}`.",
-                        diagnostic.suggestion.as_deref().unwrap_or_default()
+                    weavon_ast::join_text!(
+                        "Use `",
+                        diagnostic.suggestion.as_deref().unwrap_or_default(),
+                        "`."
                     )
                 });
                 w.field("fix", |w| {
@@ -394,7 +401,7 @@ pub fn revision(source: &str, bytes: &[u8]) -> Revision {
     Revision::new(
         source,
         Sha256Digest::of(bytes),
-        AnalysisId::new(format!("weavon-{WEAVON_VERSION}/blocks")),
+        AnalysisId::new(weavon_ast::join_text!("weavon-", WEAVON_VERSION, "/blocks")),
     )
 }
 
@@ -419,10 +426,15 @@ pub fn locate(address: &str) -> Result<Locator, ExtractError> {
     let text = if address.contains('#') {
         address.to_owned()
     } else {
-        format!("{UNNAMED_SOURCE}#{address}")
+        weavon_ast::join_text!(UNNAMED_SOURCE, "#", address)
     };
     text.parse().map_err(|error: LocatorError| {
-        ExtractError::Address(format!("the address `{address}` is not valid. {error}"))
+        ExtractError::Address(weavon_ast::join_text!(
+            "the address `",
+            address,
+            "` is not valid. ",
+            error
+        ))
     })
 }
 
@@ -499,7 +511,7 @@ fn cap_tokens<'t, E>(
     }
     let start = start(fits);
     let cut = match start.rfind([' ', '\n']) {
-        Some(end) if !start[..end].trim_end().is_empty() => &start[..end],
+        Some(end) if !start.at(..end).trim_end().is_empty() => start.at(..end),
         _ => start,
     };
     let text = cut.trim_end();

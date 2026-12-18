@@ -8,6 +8,8 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_ast::slicing::SliceExt as _;
+
 use weavon_core::shared::text_from;
 mod gdocs;
 mod iframe;
@@ -106,9 +108,9 @@ fn blank_doctype_subset(input: &str) -> Option<String> {
     let start = bytes
         .windows(9)
         .position(|window| window.eq_ignore_ascii_case(b"<!DOCTYPE"))?;
-    let subset = weavon_core::shared::xml_scan::doctype_subset(&bytes[start..])?;
+    let subset = weavon_core::shared::xml_scan::doctype_subset(bytes.at(start..))?;
     let mut blanked = bytes.to_vec();
-    for byte in &mut blanked[start + subset.start..start + subset.end] {
+    for byte in blanked.at_mut(start + subset.start..start + subset.end) {
         if !matches!(*byte, b'\n' | b'\r') {
             *byte = b' ';
         }

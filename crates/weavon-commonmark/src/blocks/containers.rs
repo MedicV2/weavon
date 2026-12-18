@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use weavon_ast::{Attr, Text};
@@ -32,7 +33,7 @@ impl Parser<'_> {
             Kind::FootnoteDef(_) => Cont::FootnoteDef,
             Kind::Div { .. } => Cont::Div,
             Kind::Definition { indent } => Cont::Definition(*indent),
-            Kind::CodeBlock(ci) if self.code_blocks[*ci].fenced => {
+            Kind::CodeBlock(ci) if self.code_blocks.at(*ci).fenced => {
                 let code = &self.code_blocks[*ci];
                 Cont::FencedCode(code.fence_char, code.fence_len, code.fence_offset)
             }
@@ -493,7 +494,7 @@ impl Parser<'_> {
             Kind::Div { .. } => Fin::Div,
             Kind::DefList => Fin::DefList,
             Kind::Paragraph => Fin::Paragraph,
-            Kind::CodeBlock(ci) if !self.code_blocks[*ci].fenced => Fin::IndentedCode,
+            Kind::CodeBlock(ci) if !self.code_blocks.at(*ci).fenced => Fin::IndentedCode,
             Kind::Item(_) => Fin::Item,
             Kind::List(data) => Fin::List(*data),
             Kind::FootnoteDef(_) => Fin::FootnoteDef,

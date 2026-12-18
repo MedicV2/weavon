@@ -243,8 +243,10 @@ impl Pool {
             self.limit.ceiling(),
         )
         .inspect_err(|error| {
-            worker::log(&format!(
-                "weavon: a conversion process did not start: {error}\n"
+            worker::log(&weavon_ast::join_text!(
+                "weavon: a conversion process did not start: ",
+                error,
+                "\n"
             ));
         })
     }
@@ -301,7 +303,7 @@ impl Pool {
             Outcome::MemoryStop => {
                 if self.native {
                     let hint = self.limit.message(LimitOptions::Memory);
-                    worker::log(&format!("weavon server: {hint}\n"));
+                    worker::log(&weavon_ast::join_text!("weavon server: ", hint, "\n"));
                 }
                 memory_response(self.limit.message(LimitOptions::None), structured)
             }
@@ -358,7 +360,7 @@ pub(crate) fn run_cgi_request(
         Outcome::MemoryStop => memory_response(limit.message(LimitOptions::None), false),
         Outcome::Stopped => Response::empty(503),
         Outcome::Failed(message) => {
-            worker::log(&format!("weavon: {message}\n"));
+            worker::log(&weavon_ast::join_text!("weavon: ", message, "\n"));
             Response::empty(500)
         }
     }

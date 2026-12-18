@@ -67,7 +67,7 @@ fn raw_tex_overlay_characters() {
         ])]
     );
     for body in ["?", "1.2", "1/2", "a_b", "a\nb", "xml", "", "x\u{a0}y"] {
-        let input = format!("X \\foo<{body}>");
+        let input = weavon_ast::join_text!("X \\foo<", body, ">");
         let document = blocks(&input);
         assert!(
             matches!(&document[..], [Block::Para(xs)] if xs.get(2) == Some(&Inline::raw_inline(Format::new("tex"), "\\foo".into()))),
@@ -93,7 +93,7 @@ fn fence_after_nested_item() {
     let code = Block::code_block(Attr::new("", vec!["sh".into()], vec![]), "x".into());
     for marker in ["-", "1."] {
         for fence in ["~~~", "```"] {
-            let fence = format!("{fence}sh\nx\n{fence}");
+            let fence = weavon_ast::join_text!(fence, "sh\nx\n", fence);
             let indent = " ".repeat(marker.len() + 1);
             let nested = lists(marker, vec![vec![plain("b:")]]);
             let item = format!("{marker} a\n{indent}{marker} b:");
@@ -177,7 +177,7 @@ fn single_quotes_around_punctuation() {
 #[test]
 fn escaped_break_on_its_own_line() {
     for indent in ["", " ", "  "] {
-        let input = format!("- a\n{indent}\\\n- b");
+        let input = weavon_ast::join_text!("- a\n", indent, "\\\n- b");
         assert_eq!(
             blocks(&input),
             [Block::BulletList(vec![

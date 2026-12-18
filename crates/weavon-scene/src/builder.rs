@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::mem::size_of;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::align::{Budget, Edit, SearchLimits, myers};
 use weavon_ast::{Block, Pandoc, Text};
@@ -623,7 +624,7 @@ impl SceneBuilder {
         };
         for run in &para.runs {
             if let RunKind::Drawing { drawing } = run.kind {
-                let anchor = &mut self.doc.drawing_anchor[drawing.index()];
+                let anchor = self.doc.drawing_anchor.at_mut(drawing.index());
                 anchor.get_or_insert(id);
             }
         }
@@ -676,7 +677,7 @@ impl SceneBuilder {
             tag: self.tag(),
             ix: self.doc.sections.len() as u32,
         };
-        let end = self.doc.stories[0].items.len() as u32;
+        let end = self.doc.stories.at(0).items.len() as u32;
         self.doc.section_ranges.push(self.section_start..end);
         self.doc.sections.push(section);
         self.section_start = end;
@@ -688,7 +689,7 @@ impl SceneBuilder {
             Attach::Paras { pieces } => {
                 for piece in pieces.get() {
                     self.check_para(piece.para)?;
-                    let runs = self.doc.paras[piece.para.index()].runs.len() as u32;
+                    let runs = self.doc.paras.at(piece.para.index()).runs.len() as u32;
                     if piece.runs.start > piece.runs.end || piece.runs.end > runs {
                         return Err(SceneError::RunsOutside { para: piece.para });
                     }
@@ -753,7 +754,7 @@ impl SceneBuilder {
             });
             let _ = self.end_section(section);
         }
-        let body_len = self.doc.stories[0].items.len() as u32;
+        let body_len = self.doc.stories.at(0).items.len() as u32;
         if let Some(last) = self.doc.section_ranges.last_mut() {
             last.end = body_len;
         }
@@ -770,10 +771,10 @@ impl SceneBuilder {
         for (path, value) in std::mem::take(&mut self.attaches) {
             match index.resolve(&path) {
                 None => faults.push(SceneError::NoSuchPath { path }),
-                Some(at) if !fits(&nodes[at as usize], &value) => {
+                Some(at) if !fits(nodes.at(at as usize), &value) => {
                     faults.push(SceneError::AttachKind { path })
                 }
-                Some(at) => attach[at as usize] = Some(value),
+                Some(at) => *attach.at_mut(at as usize) = Some(value),
             }
         }
         for (path, value) in std::mem::take(&mut self.meta_attaches) {
@@ -855,7 +856,7 @@ impl SceneBuilder {
         let at = index
             .resolve(path)
             .ok_or_else(|| SceneError::NoSuchPath { path: path.clone() })?;
-        let NodeRef::Block(Block::Table(tree_table)) = nodes[at as usize].node else {
+        let NodeRef::Block(Block::Table(tree_table)) = nodes.at(at as usize).node else {
             return Err(SceneError::AttachKind { path: path.clone() });
         };
         let Some(Attach::Table { table }) = &self.doc.mirror[at as usize].attach else {
@@ -864,14 +865,14 @@ impl SceneBuilder {
         let exists = table_rows(tree_table)
             .nth(cell.row as usize)
             .is_some_and(|row| (cell.col as usize) < row.cells.len());
-        if !exists || word_cell as usize >= self.doc.tables[table.index()].cells().len() {
+        if !exists || word_cell as usize >= self.doc.tables.at(table.index()).cells().len() {
             return Err(SceneError::CellOutside { cell: word_cell });
         }
         Ok(at)
     }
 
     fn place_sections(&mut self) {
-        let mut body_section = Vec::with_capacity(self.doc.stories[0].items.len());
+        let mut body_section = Vec::with_capacity(self.doc.stories.at(0).items.len());
         for (s, range) in self.doc.section_ranges.iter().enumerate() {
             for _ in range.clone() {
                 body_section.push(SectionId {
@@ -882,23 +883,23 @@ impl SceneBuilder {
         }
         let limit = self.doc.stories.len() + 1;
         for p in 0..self.doc.paras.len() {
-            let place = self.doc.para_places[p];
+            let place = self.doc.para_places.copy_at(p);
             let (mut story, mut index) = (place.story, place.index);
             let mut section = None;
             for _ in 0..limit {
-                match self.doc.stories[story.index()].kind {
+                match self.doc.stories.at(story.index()).kind {
                     StoryKind::Body => {
                         section = body_section.get(index as usize).copied();
                         break;
                     }
                     StoryKind::Cell { table, .. } => {
-                        (story, index) = self.doc.table_places[table.index()];
+                        (story, index) = self.doc.table_places.copy_at(table.index());
                     }
                     StoryKind::TextBox { drawing } => {
-                        let Some(anchor) = self.doc.drawing_anchor[drawing.index()] else {
+                        let Some(anchor) = self.doc.drawing_anchor.copy_at(drawing.index()) else {
                             break;
                         };
-                        let up = self.doc.para_places[anchor.index()];
+                        let up = self.doc.para_places.copy_at(anchor.index());
                         (story, index) = (up.story, up.index);
                     }
                     _ => break,
@@ -924,7 +925,7 @@ impl SceneBuilder {
             let mut runs = RunTokenizer::new(&image);
             for (k, piece) in pieces.get().iter().enumerate() {
                 if k > 0 {
-                    let prev = &pieces.get()[k - 1];
+                    let prev = pieces.get().at(k - 1);
                     runs.para_end(prev.para, crate::tokens::RunPos::new(prev.runs.end, 0));
                 }
                 runs.runs(
@@ -969,13 +970,13 @@ pub(crate) fn source_map(
         .take_while(|&i| runs[i].matches(&tokens[i]))
         .count();
     let suffix = (0..shorter - prefix)
-        .take_while(|&i| runs[m - 1 - i].matches(&tokens[n - 1 - i]))
+        .take_while(|&i| runs.at(m - 1 - i).matches(tokens.at(n - 1 - i)))
         .count();
     for (i, slot) in map.iter_mut().enumerate().take(prefix) {
         *slot = Some(i as u32);
     }
     for i in 0..suffix {
-        map[n - 1 - i] = Some((m - 1 - i) as u32);
+        *map.at_mut(n - 1 - i) = Some((m - 1 - i) as u32);
     }
     let (mid_n, mid_m) = (n - prefix - suffix, m - prefix - suffix);
     if mid_n == 0 || mid_m == 0 {
@@ -983,13 +984,13 @@ pub(crate) fn source_map(
     }
     let mut yes = || true;
     let mut budget = Budget::new(usize::MAX, &mut yes);
-    let eq = |i: usize, j: usize| runs[prefix + j].matches(&tokens[prefix + i]);
+    let eq = |i: usize, j: usize| runs.at(prefix + j).matches(tokens.at(prefix + i));
     if let Some(edits) = myers(mid_n, mid_m, SOURCE_MAP, &mut budget, eq) {
         let (mut i, mut j) = (prefix, prefix);
         for edit in edits {
             match edit {
                 Edit::Same => {
-                    map[i] = Some(j as u32);
+                    *map.at_mut(i) = Some(j as u32);
                     i += 1;
                     j += 1;
                 }

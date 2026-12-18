@@ -39,7 +39,7 @@ pub trait ByteSource: Send + Sync {
                 Ok(0) => {
                     return Err(io::Error::new(
                         io::ErrorKind::UnexpectedEof,
-                        format!("the source ends before offset {offset}"),
+                        weavon_ast::join_text!("the source ends before offset ", offset),
                     ));
                 }
                 Ok(count) => count,
@@ -132,9 +132,10 @@ impl<S: ByteSource> ByteSource for BoundedByteSource<S> {
             let Some(total) = used.checked_add(cost).filter(|&total| total <= self.budget) else {
                 return Err(io::Error::new(
                     io::ErrorKind::QuotaExceeded,
-                    format!(
-                        "the reads of the source reached the limit of {} bytes",
-                        self.budget
+                    weavon_ast::join_text!(
+                        "the reads of the source reached the limit of ",
+                        self.budget,
+                        " bytes"
                     ),
                 ));
             };

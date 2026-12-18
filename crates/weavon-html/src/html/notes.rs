@@ -48,7 +48,10 @@ impl Html<'_> {
                         attrs.push(("epub:type".into(), "footnote".into()));
                         attrs.push(("role".into(), "doc-footnote".into()));
                     }
-                    attrs.push(("id".into(), w.prefixed(&format!("fn{number}"))));
+                    attrs.push((
+                        "id".into(),
+                        w.prefixed(&weavon_ast::join_text!("fn", number)),
+                    ));
                     w.out.cr();
                     let name = if modern { "aside" } else { "div" };
                     w.open(name, &attrs);
@@ -72,11 +75,11 @@ impl Html<'_> {
         let class = if self.slides.is_some() && !self.html5() {
             "footnotes slide".to_owned()
         } else {
-            format!("footnotes footnotes-end-of-{suffix}")
+            weavon_ast::join_text!("footnotes footnotes-end-of-", suffix)
         };
         let (name, attrs) = if self.html5() {
             let id = self.notes_section_id(if self.note_groups > 1 {
-                format!("footnotes-{}", self.note_groups)
+                weavon_ast::join_text!("footnotes-", self.note_groups)
             } else {
                 "footnotes".to_owned()
             });
@@ -134,9 +137,9 @@ impl Html<'_> {
                 let mut number = 0;
                 while taken.iter().any(|used| *used == id) {
                     number += 1;
-                    id = format!("footnotes-{number}");
+                    id = weavon_ast::join_text!("footnotes-", number);
                 }
-                taken.push(Text::from(id.as_str()));
+                taken.push(weavon_core::shared::text_from(id.as_str()));
                 id
             }
         };

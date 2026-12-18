@@ -1,5 +1,6 @@
 use crate::Result;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Alignment, Attr, Block, Caption, Cell, ColSpec, ColWidth, Row, Table, TableBody, TableFoot,
     TableHead,
@@ -153,8 +154,11 @@ impl<'a, 'b> Converter<'a, 'b> {
             for col in ns.w_children(grid, "gridCol") {
                 if grid_widths.len() >= max_cells {
                     return Err(Error::Parse(
-                        format!("DOCX table column count exceeded limit of {max_cells}")
-                            .into_text(),
+                        weavon_ast::join_text!(
+                            "DOCX table column count exceeded limit of ",
+                            max_cells
+                        )
+                        .into_text(),
                     )
                     .into());
                 }
@@ -335,11 +339,11 @@ impl<'a, 'b> Converter<'a, 'b> {
             for c_pos in 0..max_cols {
                 let mut anchor: Option<(usize, usize)> = None;
                 for r_idx in start_r..end_r {
-                    let Some(c_idx) = map[r_idx][c_pos] else {
+                    let Some(c_idx) = map.at(r_idx)[c_pos] else {
                         anchor = None;
                         continue;
                     };
-                    if c_pos > 0 && map[r_idx][c_pos - 1] == Some(c_idx) {
+                    if c_pos > 0 && map.at(r_idx)[c_pos - 1] == Some(c_idx) {
                         // A cell that spans this column from the left ends
                         // the merge in this column.
                         anchor = None;
@@ -347,14 +351,14 @@ impl<'a, 'b> Converter<'a, 'b> {
                     }
                     // A continuation joins the cell above it, whatever the
                     // merge value of that cell.
-                    match raw_rows[r_idx].cells[c_idx].v_merge {
+                    match raw_rows.at(r_idx).cells[c_idx].v_merge {
                         VMerge::Restart | VMerge::None => {
                             anchor = Some((r_idx, c_idx));
                         }
                         VMerge::Continue => {
                             if let Some((ar, ac)) = anchor {
                                 row_spans[ar][ac] += 1;
-                                skip[r_idx][c_idx] = true;
+                                skip.at_mut(r_idx)[c_idx] = true;
                             }
                         }
                     }
@@ -402,8 +406,8 @@ impl<'a, 'b> Converter<'a, 'b> {
         self.table_cells_used = self.table_cells_used.saturating_add(count);
         if self.table_cells_used > self.context.limits.max_table_cells {
             return Err(Error::Parse(
-                format!(
-                    "DOCX table cell count exceeded limit of {}",
+                weavon_ast::join_text!(
+                    "DOCX table cell count exceeded limit of ",
                     self.context.limits.max_table_cells
                 )
                 .into_text(),
@@ -450,7 +454,7 @@ fn simplify_cells(raw_rows: &mut [RawRow]) {
         for cell in &mut row.cells {
             if let Some(Block::Para(inlines)) = cell.blocks.first_mut() {
                 let taken = std::mem::take(inlines);
-                cell.blocks[0] = Block::Plain(taken);
+                *cell.blocks.at_mut(0) = Block::Plain(taken);
             }
         }
     }
@@ -471,7 +475,7 @@ fn column_alignments(
     };
     if align_row < num_rows {
         for (c_pos, slot) in col_aligns.iter_mut().enumerate() {
-            if let Some(c_idx) = grid.map[align_row][c_pos] {
+            if let Some(c_idx) = grid.map.at(align_row)[c_pos] {
                 *slot = raw_rows[align_row].cells[c_idx].align;
             }
         }
@@ -491,7 +495,7 @@ fn output_rows(
     for (r_idx, row) in raw_rows.into_iter().enumerate() {
         let mut out_cells = Vec::new();
         for (c_idx, cell) in row.cells.into_iter().enumerate() {
-            if grid.skip[r_idx][c_idx] {
+            if grid.skip.at(r_idx)[c_idx] {
                 continue;
             }
             if let (Some(tc), Ok(r), Ok(c)) = (
@@ -504,7 +508,7 @@ fn output_rows(
             out_cells.push(Cell {
                 attr: Attr::default(),
                 align: cell.align,
-                row_span: grid.row_spans[r_idx][c_idx] as i64,
+                row_span: grid.row_spans.at(r_idx)[c_idx] as i64,
                 col_span: cell.col_span as i64,
                 content: cell.blocks,
             });

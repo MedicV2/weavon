@@ -33,7 +33,7 @@ pub(super) fn destination(target: &Target) -> Doc {
     if target.title.is_empty() {
         literal(url)
     } else {
-        literal(url) + literal(format!(" \"{}\"", target.title))
+        literal(url) + literal(weavon_ast::join_text!(" \"", target.title, "\""))
     }
 }
 
@@ -104,11 +104,11 @@ impl W<'_> {
             self.add_reference(&label, false, target, attr, ref_attr);
         }
         Ok(literal(if text == *url {
-            format!("[[{url}]]")
+            weavon_ast::join_text!("[[", url, "]]")
         } else if after_pipe {
-            format!("[[{url}|{text}]]")
+            weavon_ast::join_text!("[[", url, "|", text, "]]")
         } else {
-            format!("[[{text}|{url}]]")
+            weavon_ast::join_text!("[[", text, "|", url, "]]")
         }))
     }
 
@@ -143,7 +143,9 @@ impl W<'_> {
                         let inner = self.inline_list(content, false)?;
                         self.markua_link(attr, inner, target)
                     }
-                    Variant::Markdown | Variant::Commonmark => literal(format!("<{label}>")),
+                    Variant::Markdown | Variant::Commonmark => {
+                        literal(weavon_ast::join_text!("<", label, ">"))
+                    }
                 }));
             }
         }
@@ -160,22 +162,22 @@ impl W<'_> {
         let attr = self.prefixed(attr);
         let mut parts = Vec::new();
         if !attr.id.is_empty() {
-            parts.push(format!("id: {}", attr.id));
+            parts.push(weavon_ast::join_text!("id: ", attr.id));
         }
         for class in &attr.classes {
-            parts.push(format!("class: {class}"));
+            parts.push(weavon_ast::join_text!("class: ", class));
         }
         if !alt.is_empty() {
-            parts.push(format!("alt: \"{alt}\""));
+            parts.push(weavon_ast::join_text!("alt: \"", alt, "\""));
         }
         if !title.is_empty() {
-            parts.push(format!("title: \"{title}\""));
+            parts.push(weavon_ast::join_text!("title: \"", title, "\""));
         }
         for (key, value) in &attr.attributes {
-            if matches!(key.as_str(), "alt" | "title" | "caption") {
-                parts.push(format!("{key}: \"{value}\""));
+            if weavon_ast::is_name!(key.as_str(), "alt" | "title" | "caption") {
+                parts.push(weavon_ast::join_text!(key, ": \"", value, "\""));
             } else {
-                parts.push(format!("{key}: {value}"));
+                parts.push(weavon_ast::join_text!(key, ": ", value));
             }
         }
         (!parts.is_empty()).then(|| format!("{{{}}}", parts.join(", ")).into_text())
@@ -239,7 +241,7 @@ impl W<'_> {
             };
             let label = self.add_reference(&label_text, has_image, target, original, ref_attr);
             return if reference_key(&label) != reference_key(&label_text) {
-                literal("[") + inner + literal(format!("][{label}]"))
+                literal("[") + inner + literal(weavon_ast::join_text!("][", label, "]"))
             } else if collapsed {
                 literal("[") + inner + literal("][]")
             } else {
@@ -276,7 +278,7 @@ impl W<'_> {
             .pending_target_index
             .find(key_hash, |i| self.pending_targets[i].0 == key)
         {
-            return self.pending_targets[idx].1.clone();
+            return self.pending_targets.at(idx).1.clone();
         }
         let normalized = reference_key(text);
         // A label with a bracket would not read back as a label.
@@ -290,10 +292,10 @@ impl W<'_> {
         let find_target = |w: &Self| {
             w.ref_target_index
                 .find(target_hash, |i| {
-                    let (l, k, _) = &w.ref_targets[i];
+                    let (l, k, _) = w.ref_targets.at(i);
                     l == normalized && k == &key
                 })
-                .map(|i| w.ref_targets[i].2)
+                .map(|i| w.ref_targets.at(i).2)
         };
         let (norm_hash, known) = if text_label {
             let norm_hash = self.hash_value(normalized.as_str());
@@ -307,7 +309,7 @@ impl W<'_> {
         };
         let label: Text = match known {
             Some(Some(0)) => text_from(text),
-            Some(Some(number)) => format!("{text}{number}").into_text(),
+            Some(Some(number)) => weavon_ast::join_text!(text, number).into_text(),
             Some(None) => {
                 let number = self.next_free_number();
                 self.ref_targets.push((normalized, key.clone(), number));

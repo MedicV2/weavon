@@ -182,9 +182,11 @@ pub fn parse_dimension(text: &str) -> Option<Dimension> {
     let value: f64 = if fraction.is_empty() {
         integer.parse().ok()?
     } else {
-        format!("{integer}.{fraction}").parse().ok()?
+        weavon_ast::join_text!(integer, ".", fraction)
+            .parse()
+            .ok()?
     };
-    match rest.trim_start_matches(' ') {
+    weavon_ast::match_name! { rest.trim_start_matches(' '),
         "" | "px" => Some(Dimension::Pixel(integer.parse().ok()?)),
         "%" => Some(Dimension::Percent(value)),
         "cm" => Some(Dimension::Unit(value, "cm")),

@@ -80,7 +80,7 @@ fn fetch_media_url(
     {
         headers.push((
             "User-Agent".into_text(),
-            format!("pandoc/{}", weavon::PANDOC_VERSION).into_text(),
+            weavon::ast::join_text!("pandoc/", weavon::PANDOC_VERSION).into_text(),
         ));
     }
     let mut request = weavon::FetchRequest::new(wire_url, &headers);
@@ -90,7 +90,7 @@ fn fetch_media_url(
         other => other.to_string(),
     })?;
     if !response.is_success() {
-        return Err(format!("HTTP status {}", response.status));
+        return Err(weavon::ast::join_text!("HTTP status ", response.status));
     }
     Ok((
         response.body,
@@ -317,9 +317,9 @@ fn fetch_media_for_url(
         weavon::LocalResource::InvalidScheme => {
             context.report(LogMessage::CouldNotFetchResource(
                 url.as_str().into_text(),
-                format!(
-                    "{}\nReplacing image with description.",
-                    weavon::invalid_scheme_message(&url)
+                weavon::ast::join_text!(
+                    weavon::invalid_scheme_message(&url),
+                    "\nReplacing image with description."
                 )
                 .into_text(),
             ));
@@ -477,7 +477,7 @@ fn rewrite_media_urls(
 }
 
 fn extension_for_mime(mime: &str) -> Option<&'static str> {
-    match mime {
+    weavon::ast::match_name! { mime,
         "image/png" => Some("png"),
         "image/jpeg" => Some("jpg"),
         "image/gif" => Some("gif"),

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 impl ParserState {
     pub(super) fn parse_start_tag(
@@ -54,7 +55,7 @@ impl ParserState {
             pos += 1;
             self.pos = pos;
             empty = false;
-        } else if pos + 1 < len && bytes[pos] == b'/' && bytes[pos + 1] == b'>' {
+        } else if pos + 1 < len && bytes.copy_at(pos) == b'/' && bytes[pos + 1] == b'>' {
             pos += 2;
             self.pos = pos;
             empty = true;
@@ -66,7 +67,7 @@ impl ParserState {
                 pos += 1;
                 self.pos = pos;
                 empty = false;
-            } else if pos + 1 < len && bytes[pos] == b'/' && bytes[pos + 1] == b'>' {
+            } else if pos + 1 < len && bytes.copy_at(pos) == b'/' && bytes[pos + 1] == b'>' {
                 pos += 2;
                 self.pos = pos;
                 empty = true;
@@ -96,7 +97,7 @@ impl ParserState {
                     ));
                 }
                 let (p_id, n_id) = if colon == name_start + 1
-                    && bytes[name_start] == b'w'
+                    && bytes.copy_at(name_start) == b'w'
                     && self.w_binding.0 != 0
                 {
                     self.w_binding
@@ -119,7 +120,7 @@ impl ParserState {
         let attr_len = if !has_pending_attrs {
             0
         } else if self.pending_attrs.len() == 1 {
-            let (ks, ke, kc, val_ref) = self.pending_attrs[0];
+            let (ks, ke, kc, val_ref) = self.pending_attrs.copy_at(0);
             let (a_ns, l_start, l_end) =
                 self.resolve_attr_name_colon(source, arena, tag_start, ks, ke, kc)?;
             if materialize {
@@ -140,7 +141,7 @@ impl ParserState {
             if arena.elems.len() >= MAX_INDEX || attr_len > ATTR_LEN_MASK {
                 return Err(XmlError::DomBudget);
             }
-            let known_tag = classify_local_tag(&bytes[local_start..local_start + local_len]);
+            let known_tag = classify_local_tag(bytes.at(local_start..local_start + local_len));
             if known_tag == KnownTag::Tbl {
                 self.saw_tbl = true;
             }
@@ -263,7 +264,7 @@ impl ParserState {
                 self.pos = pos;
                 return Err(self.syntax(source, tag_start, pos, "expected attribute name"));
             }
-            let key_bytes = &bytes[key_start..key_end];
+            let key_bytes = bytes.at(key_start..key_end);
             let is_xmlns = key_bytes.len() >= 5
                 && key_bytes[0] == b'x'
                 && &key_bytes[..5] == b"xmlns"
@@ -293,7 +294,7 @@ impl ParserState {
             } else {
                 self.pos = pos;
                 let dec_start = arena.decoded.len();
-                let raw = &source[val_start..val_end];
+                let raw = source.at(val_start..val_end);
                 self.decode_entities_into(
                     source,
                     arena,
@@ -307,14 +308,14 @@ impl ParserState {
                     return Err(XmlError::DomBudget);
                 }
                 if !materialize && !is_xmlns {
-                    arena.decoded.truncate(dec_start);
+                    arena.decoded.truncate_at(dec_start);
                 }
                 (TextRef::from_decoded(dec_start, dec_len), dec_len)
             };
 
             if is_xmlns {
                 self.pos = pos;
-                let prefix = (key_bytes.len() > 5).then(|| &source[key_start + 6..key_end]);
+                let prefix = (key_bytes.len() > 5).then(|| source.at(key_start + 6..key_end));
                 let uri = val_ref.resolve(source, &arena.decoded);
                 if let Err(msg) = check_xmlns_binding(prefix, uri) {
                     return Err(self.syntax(source, tag_start, key_end, msg));
@@ -348,7 +349,7 @@ impl ParserState {
         key_end: usize,
         large_attr_set: &mut Option<HashSet<&'s str>>,
     ) -> Result<(), XmlError> {
-        let key = &source[key_start..key_end];
+        let key = source.at(key_start..key_end);
         if let Some(set) = large_attr_set {
             if !set.insert(key) {
                 self.pos = key_end;
@@ -356,18 +357,18 @@ impl ParserState {
                     source,
                     tag_start,
                     key_end,
-                    format!("duplicated attribute {key}"),
+                    weavon_ast::join_text!("duplicated attribute ", key),
                 ));
             }
         } else if self.attr_keys.len() < OWN_DUPLICATE_CHECK_MAX {
             for &(ps, pe) in &self.attr_keys {
-                if &source.as_bytes()[ps..pe] == key.as_bytes() {
+                if source.as_bytes().at(ps..pe) == key.as_bytes() {
                     self.pos = key_end;
                     return Err(self.syntax(
                         source,
                         tag_start,
                         key_end,
-                        format!("duplicated attribute {key}"),
+                        weavon_ast::join_text!("duplicated attribute ", key),
                     ));
                 }
             }
@@ -375,7 +376,7 @@ impl ParserState {
         } else {
             let mut set = HashSet::with_capacity(self.attr_keys.len() * 2);
             for &(ps, pe) in &self.attr_keys {
-                set.insert(&source[ps..pe]);
+                set.insert(source.at(ps..pe));
             }
             if !set.insert(key) {
                 self.pos = key_end;
@@ -383,7 +384,7 @@ impl ParserState {
                     source,
                     tag_start,
                     key_end,
-                    format!("duplicated attribute {key}"),
+                    weavon_ast::join_text!("duplicated attribute ", key),
                 ));
             }
             *large_attr_set = Some(set);
@@ -489,41 +490,41 @@ impl ParserState {
         self.resolved_attrs.clear();
         let mut large_resolved_set: Option<HashSet<(SymId, &[u8])>> = None;
         for i in 0..self.pending_attrs.len() {
-            let (ks, ke, kc, val_ref) = self.pending_attrs[i];
+            let (ks, ke, kc, val_ref) = self.pending_attrs.copy_at(i);
             let (a_ns, l_start, l_end) =
                 self.resolve_attr_name_colon(source, arena, tag_start, ks, ke, kc)?;
-            let local_bytes = &bytes[l_start..l_end];
+            let local_bytes = bytes.at(l_start..l_end);
             if let Some(set) = &mut large_resolved_set {
                 if !set.insert((a_ns, local_bytes)) {
                     return Err(self.syntax(
                         source,
                         tag_start,
                         ke,
-                        format!("duplicated attribute {}", &source[ks..ke]),
+                        weavon_ast::join_text!("duplicated attribute ", &source[ks..ke]),
                     ));
                 }
             } else if self.resolved_attrs.len() < OWN_DUPLICATE_CHECK_MAX {
                 for &(p_ns, ps, pe, _) in &self.resolved_attrs {
-                    if p_ns == a_ns && &bytes[ps..pe] == local_bytes {
+                    if p_ns == a_ns && bytes.at(ps..pe) == local_bytes {
                         return Err(self.syntax(
                             source,
                             tag_start,
                             ke,
-                            format!("duplicated attribute {}", &source[ks..ke]),
+                            weavon_ast::join_text!("duplicated attribute ", &source[ks..ke]),
                         ));
                     }
                 }
             } else {
                 let mut set = HashSet::with_capacity(self.resolved_attrs.len() * 2);
                 for &(p_ns, ps, pe, _) in &self.resolved_attrs {
-                    set.insert((p_ns, &bytes[ps..pe]));
+                    set.insert((p_ns, bytes.at(ps..pe)));
                 }
                 if !set.insert((a_ns, local_bytes)) {
                     return Err(self.syntax(
                         source,
                         tag_start,
                         ke,
-                        format!("duplicated attribute {}", &source[ks..ke]),
+                        weavon_ast::join_text!("duplicated attribute ", &source[ks..ke]),
                     ));
                 }
                 large_resolved_set = Some(set);

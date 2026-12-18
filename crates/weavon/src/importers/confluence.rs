@@ -128,7 +128,7 @@ fn read_confluence_zip(
             .entry(filename.to_owned())
             .or_insert_with(|| key.clone());
         media_lookup
-            .entry(format!("attachments/{}", filename))
+            .entry(weavon_ast::join_text!("attachments/", filename))
             .or_insert(key);
     }
 
@@ -148,7 +148,7 @@ fn read_confluence_zip(
         let doc = read_confluence_text(&text, options, context)?;
         let title = confluence_page_title(path, &doc);
         let slug = used_slugs.allocate(&slugify(&title));
-        let anchor = format!("#{}", slug);
+        let anchor = weavon_ast::join_text!("#", slug);
         page_lookup.insert(path.clone(), anchor.clone());
         page_lookup.insert(path.to_ascii_lowercase(), anchor.clone());
         if let Some(base_name) = path.rsplit('/').next() {
@@ -271,10 +271,9 @@ fn rewrite_confluence_links(
                 }
                 if let Some(anchor) = lookup_ci(page_lookup, &resolved, &decoded) {
                     target.url = match frag {
-                        Some(f) if !f.is_empty() => weavon_core::shared::text_owned(format!(
-                            "#{}",
-                            slugify(&percent_decode_str(f))
-                        )),
+                        Some(f) if !f.is_empty() => weavon_core::shared::text_owned(
+                            weavon_ast::join_text!("#", slugify(&percent_decode_str(f))),
+                        ),
                         _ => weavon_core::shared::text_from(anchor.as_str()),
                     };
                 }

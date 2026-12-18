@@ -1,3 +1,4 @@
+use weavon::shared::IntoText as _;
 use weavon::{Error, Result};
 use weavon_cos::Version;
 
@@ -59,27 +60,27 @@ pub(super) fn run(args: &[String]) -> Result<i32> {
         Some(_) => return edit::run(args),
     }
     let [op, file, rest @ ..] = args else {
-        return Err(Error::Option(USAGE.into()));
+        return Err(Error::Option(USAGE.into_text()));
     };
     if op != "info" || file.starts_with('-') {
-        return Err(Error::Option(USAGE.into()));
+        return Err(Error::Option(USAGE.into_text()));
     }
     let expected = match rest {
         [] => None,
         [key, value] if key == "--expect-sha256" => Some(value.as_str()),
         [arg] if arg.starts_with("--expect-sha256=") => arg.strip_prefix("--expect-sha256="),
-        _ => return Err(Error::Option(USAGE.into())),
+        _ => return Err(Error::Option(USAGE.into_text())),
     };
     let bytes = weavon::read_regular_nofollow_file(file.as_ref(), Some(MAX_BYTES))
         .map_err(|e| weavon::error::io_error(file, "readFile", &e))?;
     let hash = weavon::shared::sha256_hex(&bytes);
     if expected.is_some_and(|value| !hash.eq_ignore_ascii_case(value)) {
         return Err(Error::App(
-            "The SHA-256 digest does not match the file.".into(),
+            "The SHA-256 digest does not match the file.".into_text(),
         ));
     }
     let version = Version::from_header(&bytes)
-        .ok_or_else(|| Error::App("The file has no PDF header.".into()))?;
+        .ok_or_else(|| Error::App("The file has no PDF header.".into_text()))?;
     let pages = weavon_pdf::pdf_page_count(&bytes)?;
     let len = bytes.len();
     crate::write_stdout(

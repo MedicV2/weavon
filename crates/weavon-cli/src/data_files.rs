@@ -49,7 +49,7 @@ fn contains_pptx_ppt(ppt: &str) -> bool {
                 .and_then(|rest| rest.strip_suffix(".xml"))
         })
     {
-        return matches!(
+        return weavon::ast::is_name!(
             num,
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | "11"
         );
@@ -62,7 +62,7 @@ fn contains_pptx_ppt(ppt: &str) -> bool {
                 .and_then(|rest| rest.strip_suffix(".xml"))
         })
     {
-        return matches!(num, "1" | "2" | "3" | "4");
+        return weavon::ast::is_name!(num, "1" | "2" | "3" | "4");
     }
     has_word(group(5), ppt)
 }

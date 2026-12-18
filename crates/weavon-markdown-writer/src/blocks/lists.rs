@@ -230,11 +230,11 @@ impl W<'_> {
                 }
                 _ => ".",
             };
-            return format!("{number}{delim}");
+            return weavon_ast::join_text!(number, delim);
         }
         let body: Text = match attrs.style {
             ListNumberStyle::DefaultStyle | ListNumberStyle::Decimal | ListNumberStyle::Example => {
-                Text::from(number.to_string())
+                weavon_core::shared::text_owned(number.to_string())
             }
             ListNumberStyle::LowerRoman => to_roman(number),
             ListNumberStyle::UpperRoman => to_roman(number).to_uppercase(),
@@ -242,10 +242,14 @@ impl W<'_> {
             ListNumberStyle::UpperAlpha => to_alpha(alpha_number(start, number)).to_uppercase(),
         };
         match attrs.delim {
-            ListNumberDelim::OneParen => format!("{body})"),
-            ListNumberDelim::TwoParens if self.variant == Variant::Markua => format!("{body})"),
-            ListNumberDelim::TwoParens => format!("({body})"),
-            ListNumberDelim::Period | ListNumberDelim::DefaultDelim => format!("{body}."),
+            ListNumberDelim::OneParen => weavon_ast::join_text!(body, ")"),
+            ListNumberDelim::TwoParens if self.variant == Variant::Markua => {
+                weavon_ast::join_text!(body, ")")
+            }
+            ListNumberDelim::TwoParens => weavon_ast::join_text!("(", body, ")"),
+            ListNumberDelim::Period | ListNumberDelim::DefaultDelim => {
+                weavon_ast::join_text!(body, ".")
+            }
         }
     }
 
@@ -291,7 +295,7 @@ impl W<'_> {
             let marker = if self.plain() {
                 " ".repeat(width)
             } else {
-                format!(":{}", " ".repeat(width - 1))
+                weavon_ast::join_text!(":", " ".repeat(width - 1))
             };
             let mut defs = if tight { empty() } else { blankline() };
             for (index, definition) in definitions.iter().enumerate() {

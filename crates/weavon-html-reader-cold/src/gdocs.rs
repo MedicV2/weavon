@@ -11,6 +11,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use weavon_archive::media::decode_percent_bytes;
@@ -248,7 +249,7 @@ pub fn normalize_google_docs_html(input: &str) -> String {
 
     let mut idx = 0usize;
     while idx < tokens.tokens.len() {
-        let token = &tokens.tokens[idx];
+        let token = tokens.tokens.at(idx);
         match &token.kind {
             BorrowedTokenKind::Text(text) => {
                 if skip_depth == 0 {
@@ -452,7 +453,7 @@ fn is_unsafe_scheme(url: &str) -> bool {
 
 fn is_void_or_decl(lower: &str) -> bool {
     lower.starts_with(['!', '?'])
-        || matches!(
+        || weavon_ast::is_name!(
             lower,
             "area"
                 | "base"
@@ -559,12 +560,12 @@ fn extract_css_styles(tokens: &BorrowedTokens<'_>) -> HashMap<String, InlineStyl
 fn parse_css_rules(css: &str, out: &mut HashMap<String, InlineStyle>) {
     let mut rest = css;
     while let Some(open) = rest.find('{') {
-        let selectors = rest[..open].trim();
-        let after_open = &rest[open + 1..];
+        let selectors = rest.at(..open).trim();
+        let after_open = rest.at(open + 1..);
         let Some(close) = after_open.find('}') else {
             break;
         };
-        let decls = &after_open[..close];
+        let decls = after_open.at(..close);
         let style = parse_declarations(decls);
         if style != InlineStyle::default() {
             for sel in selectors.split(',') {
@@ -585,7 +586,7 @@ fn parse_css_rules(css: &str, out: &mut HashMap<String, InlineStyle>) {
                 }
             }
         }
-        rest = &after_open[close + 1..];
+        rest = after_open.at(close + 1..);
     }
 }
 
@@ -610,12 +611,12 @@ fn parse_declarations(decls: &str) -> InlineStyle {
             .to_ascii_lowercase();
         match prop.as_str() {
             "font-weight" => {
-                if matches!(
+                if weavon_ast::is_name!(
                     val.as_str(),
                     "bold" | "bolder" | "600" | "700" | "800" | "900"
                 ) {
                     style.bold = Some(true);
-                } else if matches!(
+                } else if weavon_ast::is_name!(
                     val.as_str(),
                     "normal" | "lighter" | "100" | "200" | "300" | "400" | "500"
                 ) {
@@ -634,18 +635,18 @@ fn parse_declarations(decls: &str) -> InlineStyle {
                 let mut has_underline = false;
                 let mut has_keyword = false;
                 for tok in val.split_whitespace() {
-                    match tok {
+                    weavon_ast::match_name! { tok,
                         "line-through" => {
                             has_strike = true;
                             has_keyword = true;
-                        }
+                        },
                         "underline" => {
                             has_underline = true;
                             has_keyword = true;
-                        }
+                        },
                         "none" | "overline" => {
                             has_keyword = true;
-                        }
+                        },
                         _ => {}
                     }
                 }
@@ -659,7 +660,7 @@ fn parse_declarations(decls: &str) -> InlineStyle {
                     style.script = Some(Script::Super);
                 } else if val == "sub" {
                     style.script = Some(Script::Sub);
-                } else if matches!(
+                } else if weavon_ast::is_name!(
                     val.as_str(),
                     "baseline"
                         | "normal"
@@ -717,13 +718,14 @@ fn is_gdocs_noise_class(class: &str) -> bool {
 fn is_gdocs_heading_id(id: &str) -> bool {
     id.starts_with("h.")
         && id.len() > 2
-        && id[2..]
+        && id
+            .at(2..)
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn is_heading_tag(lower: &str) -> bool {
-    matches!(lower, "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
+    weavon_ast::is_name!(lower, "h1" | "h2" | "h3" | "h4" | "h5" | "h6")
 }
 
 fn extract_heading_id_map(tokens: &BorrowedTokens<'_>) -> HashMap<String, String> {
@@ -877,7 +879,7 @@ fn clean_element_attrs(
             let final_href = if let Some(target_id) = unwrapped.strip_prefix('#')
                 && let Some(slug) = heading_id_map.get(target_id)
             {
-                Cow::Owned(format!("#{slug}"))
+                Cow::Owned(weavon_ast::join_text!("#", slug))
             } else {
                 unwrapped
             };

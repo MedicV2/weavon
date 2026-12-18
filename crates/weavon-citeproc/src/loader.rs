@@ -52,9 +52,9 @@ fn read_text(context: &mut Context, path: &str) -> Result<String, Error> {
         Err(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
             Err(too_large(path, limit))
         }
-        Err(error) => Err(Error::Io(weavon_core::shared::text_owned(format!(
-            "{path}: {error}"
-        )))),
+        Err(error) => Err(Error::Io(weavon_core::shared::text_owned(
+            weavon_ast::join_text!(path, ": ", error),
+        ))),
     }
 }
 
@@ -558,7 +558,7 @@ pub(crate) mod bibliography {
             .and_then(|name| name.rsplit_once('.'))
             .map(|(_, extension)| extension.to_ascii_lowercase())
             .unwrap_or_default();
-        match extension.as_str() {
+        weavon_ast::match_name! { extension.as_str(),
             "json" => Some(Format::Json),
             "yaml" | "yml" => Some(Format::Yaml),
             "bib" | "biblatex" => Some(Format::Bib(BibFormat::BibLaTeX)),

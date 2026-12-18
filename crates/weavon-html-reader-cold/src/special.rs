@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 use weavon_ast::{Format, Inline, MathType, QuoteType, Text};
@@ -648,14 +649,14 @@ impl QuoteCloses {
                 let found = if closes(at, quote) {
                     Some(at)
                 } else if let Some(end) = construct_ends.get(at).copied().flatten() {
-                    walk[kind].get(end).copied().flatten()
+                    walk.at(kind).get(end).copied().flatten()
                 } else {
                     let other_mark = if other == 0 { '"' } else { '\'' };
                     let nested = (chars.get(at) == Some(&other_mark) && opens_inside(chars, at))
                         .then(|| Self::close_in(&walk, &single_closes, at, other))
                         .flatten();
                     let next = nested.map_or(at + 1, |close| close + 1);
-                    walk[kind].get(next).copied().flatten()
+                    walk.at(kind).get(next).copied().flatten()
                 };
                 walk[kind][at] = found;
             }
@@ -677,7 +678,7 @@ impl QuoteCloses {
         if kind == 1 && single_closes.get(at + 1).copied().unwrap_or(false) {
             return None;
         }
-        walk[kind].get(at + 1).copied().flatten()
+        walk.at(kind).get(at + 1).copied().flatten()
     }
 
     /// The index of the close mark of the quotation that the mark `quote` at

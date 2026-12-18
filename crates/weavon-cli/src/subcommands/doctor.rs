@@ -83,9 +83,9 @@ impl Pandoc {
                  drop-in mode off",
                 path.display()
             ),
-            Pandoc::Other(path) => format!(
-                "{} (another program)\n  hint: run weavon setup pandoc to turn drop-in mode on",
-                path.display()
+            Pandoc::Other(path) => weavon::ast::join_text!(
+                path.display(),
+                " (another program)\n  hint: run weavon setup pandoc to turn drop-in mode on"
             ),
         }
     }

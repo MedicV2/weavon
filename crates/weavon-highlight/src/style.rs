@@ -688,8 +688,9 @@ impl Style {
                     if editor_colors.iter().any(|(k, _)| *k == name) {
                         continue;
                     }
-                    let color = parse_color(color, name)?
-                        .ok_or_else(|| format!("\"editor-colors\": \"{name}\" is null"))?;
+                    let color = parse_color(color, name)?.ok_or_else(|| {
+                        weavon_ast::join_text!("\"editor-colors\": \"", name, "\" is null")
+                    })?;
                     editor_colors.push((name, color));
                 }
             }
@@ -797,7 +798,7 @@ fn expect_object<'a>(value: JsonValue<'a>, what: &str) -> Result<JsonValue<'a>, 
     if value.is_object() {
         Ok(value)
     } else {
-        Err(format!("{what} is not a JSON object"))
+        Err(weavon_ast::join_text!(what, " is not a JSON object"))
     }
 }
 
@@ -807,8 +808,8 @@ fn parse_color(value: JsonValue<'_>, key: &str) -> Result<Option<Color>, String>
         JsonKind::Null => Ok(None),
         JsonKind::String(text) => Color::parse(text)
             .map(Some)
-            .ok_or_else(|| format!("\"{key}\": \"{text}\" is not a colour")),
-        _ => Err(format!("\"{key}\" is not a string")),
+            .ok_or_else(|| weavon_ast::join_text!("\"", key, "\": \"", text, "\" is not a colour")),
+        _ => Err(weavon_ast::join_text!("\"", key, "\" is not a string")),
     }
 }
 
@@ -816,7 +817,7 @@ fn parse_flag(object: JsonValue<'_>, key: &str) -> Result<bool, String> {
     match object.lookup(key).map(|value| value.kind()) {
         None | Some(JsonKind::Null) => Ok(false),
         Some(JsonKind::Bool(flag)) => Ok(flag),
-        Some(_) => Err(format!("\"{key}\" is not true or false")),
+        Some(_) => Err(weavon_ast::join_text!("\"", key, "\" is not true or false")),
     }
 }
 

@@ -1,5 +1,6 @@
 //! Defaults files: YAML or JSON files with the settings of a run.
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::IntoText;
 mod keys;
 mod value_type;
@@ -435,13 +436,13 @@ impl FileContext<'_> {
         let mut out = String::new();
         let mut rest = text;
         while let Some(start) = rest.find("${") {
-            out.push_str(&rest[..start]);
-            let after = &rest[start + 2..];
+            out.push_str(rest.at(..start));
+            let after = rest.at(start + 2..);
             let Some(end) = after.find('}') else {
-                out.push_str(&rest[start..]);
+                out.push_str(rest.at(start..));
                 return out;
             };
-            let name = &after[..end];
+            let name = after.at(..end);
             match name {
                 "." => out.push_str(&self.dir),
                 "USERDATA" => out.push_str(&self.loader.user_data_dir(data_dir)),
@@ -454,7 +455,7 @@ impl FileContext<'_> {
                     )),
                 },
             }
-            rest = &after[end + 1..];
+            rest = after.at(end + 1..);
         }
         out.push_str(rest);
         out

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 struct Expansion {
     pub(super) key: Option<String>,
@@ -206,7 +207,7 @@ impl<'s> State<'_, 's> {
                     .iter()
                     .position(|(key, _)| key == inlines::REFERENCE)
                 {
-                    let (_, label) = attr.attributes.remove(index);
+                    let (_, label) = attr.attributes.remove_at(index);
                     if let Some((_, (ref_attr, url))) =
                         self.references.iter().find(|(k, _)| k == label.as_str())
                     {

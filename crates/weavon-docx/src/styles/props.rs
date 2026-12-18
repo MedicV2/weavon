@@ -168,7 +168,7 @@ impl RunProps {
                 KnownTag::Caps => p.set(RunFlag::AllCaps, Some(ns.toggle_val(child))),
                 KnownTag::VertAlign => {
                     if let Some(v) = ns.w_attr(child, "val") {
-                        p.set_align(match v {
+                        p.set_align(weavon_ast::match_name! { v,
                             "superscript" => Some(VertAlign::Superscript),
                             "subscript" => Some(VertAlign::Subscript),
                             "baseline" => Some(VertAlign::Baseline),
@@ -253,7 +253,7 @@ fn first_fonts<'a>(el: ElemRef<'a>, ns: &DocxNs) -> Option<ElemRef<'a>> {
         }
         let start = stack.len();
         stack.extend(next.elements());
-        stack[start..].reverse();
+        stack.at_mut(start..).reverse();
     }
     None
 }
@@ -293,7 +293,7 @@ pub(crate) struct ParaProps {
 }
 
 fn parse_jc_alignment(jc: &str) -> Alignment {
-    match jc {
+    weavon_ast::match_name! { jc,
         "left" | "both" => Alignment::AlignLeft,
         "center" => Alignment::AlignCenter,
         "right" => Alignment::AlignRight,

@@ -1,6 +1,8 @@
 //! The tokenizer of merge templates, with the rules for standalone tag lines.
 
 use crate::CliResult;
+use weavon::ast::slicing::EditExt as _;
+use weavon::ast::slicing::SliceExt as _;
 
 #[derive(Debug)]
 pub(super) struct Token {
@@ -65,7 +67,7 @@ pub(super) fn tokenize(source: &str, name: &str) -> CliResult<Vec<Token>> {
                 }
                 pos += 1;
             }
-            push_text(&mut tokens, &source[start..pos], line);
+            push_text(&mut tokens, source.at(start..pos), line);
             continue;
         }
 
@@ -74,13 +76,13 @@ pub(super) fn tokenize(source: &str, name: &str) -> CliResult<Vec<Token>> {
         let open_len = if triple { 3 } else { 2 };
         let close_pat = if triple { "}}}" } else { "}}" };
         let search_start = pos + open_len;
-        let Some(rel_end) = source[search_start..].find(close_pat) else {
+        let Some(rel_end) = source.at(search_start..).find(close_pat) else {
             return Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: template '{name}' line {tag_line}: unclosed '{{{{' tag."
             ))
             .into());
         };
-        let inner_raw = &source[search_start..search_start + rel_end];
+        let inner_raw = source.at(search_start..search_start + rel_end);
         let after_tag = search_start + rel_end + close_pat.len();
         line += inner_raw.bytes().filter(|&b| b == b'\n').count();
 
@@ -108,11 +110,11 @@ pub(super) fn tokenize(source: &str, name: &str) -> CliResult<Vec<Token>> {
             && !trim_right
             && kind.is_block_or_comment()
             && is_line_start_spaces(&tokens)
-            && standalone_line_tail(&source[after_tag..]).is_some();
+            && standalone_line_tail(source.at(after_tag..)).is_some();
 
         if standalone {
             strip_trailing_line_spaces(&mut tokens);
-            if let Some(consume) = standalone_line_tail(&source[after_tag..]) {
+            if let Some(consume) = standalone_line_tail(source.at(after_tag..)) {
                 line += source[after_tag..after_tag + consume]
                     .bytes()
                     .filter(|&b| b == b'\n')
@@ -194,7 +196,7 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> CliResult<TokenKind> {
     }
     if let Some(rest) = inner.strip_prefix('/') {
         let kw = rest.trim();
-        if !matches!(kw, "if" | "unless" | "each") {
+        if !weavon::ast::is_name!(kw, "if" | "unless" | "each") {
             return Err(crate::parse_err_fmt(format_args!(
                 "weavon merge: template '{name}' line {line}: unknown closing tag '/{kw}'."
             ))
@@ -207,7 +209,7 @@ fn classify_tag(inner: &str, line: usize, name: &str) -> CliResult<TokenKind> {
 
 fn split_keyword(input: &str) -> (&str, &str) {
     match input.find(char::is_whitespace) {
-        Some(idx) => (&input[..idx], &input[idx..]),
+        Some(idx) => (input.at(..idx), input.at(idx..)),
         None => (input, ""),
     }
 }
@@ -238,7 +240,7 @@ fn trim_trailing_whitespace(tokens: &mut [Token]) {
     }) = tokens.last_mut()
     {
         let trimmed_len = text.trim_end().len();
-        text.truncate(trimmed_len);
+        text.truncate_at(trimmed_len);
     }
 }
 
@@ -249,7 +251,7 @@ fn is_line_start_spaces(tokens: &[Token]) -> bool {
         match &token.kind {
             TokenKind::Text(text) => {
                 if let Some(nl) = text.rfind('\n') {
-                    return text[nl + 1..].bytes().all(|b| b == b' ' || b == b'\t');
+                    return text.at(nl + 1..).bytes().all(|b| b == b' ' || b == b'\t');
                 }
                 if !text.bytes().all(|b| b == b' ' || b == b'\t') {
                     return false;
@@ -281,8 +283,8 @@ fn strip_trailing_line_spaces(tokens: &mut [Token]) {
             Some(nl) => nl + 1,
             None => 0,
         };
-        if text[keep..].bytes().all(|b| b == b' ' || b == b'\t') {
-            text.truncate(keep);
+        if text.at(keep..).bytes().all(|b| b == b' ' || b == b'\t') {
+            text.truncate_at(keep);
         }
     }
 }

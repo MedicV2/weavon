@@ -1,5 +1,6 @@
 //! Moves the entries of a [`SourceMap`] to a changed tree.
 
+use crate::slicing::SliceExt as _;
 use std::collections::BTreeMap;
 use std::hash::Hasher;
 
@@ -82,7 +83,8 @@ impl Mover<'_> {
         else {
             return;
         };
-        let same = |i: usize, j: usize| old_keys[i] == new_keys[j] && old[i] == new[j];
+        let same =
+            |i: usize, j: usize| old_keys.copy_at(i) == new_keys.copy_at(j) && old[i] == new[j];
         let Some(edits) = myers(old.len(), new.len(), SEARCH, &mut self.poll.budget, same) else {
             return;
         };
@@ -112,7 +114,7 @@ impl Mover<'_> {
                 continue;
             }
             for (oi, nj) in (start_i..i).zip(start_j..j) {
-                if old[oi].kind() != new[nj].kind() {
+                if old.at(oi).kind() != new.at(nj).kind() {
                     continue;
                 }
                 let (old_path, new_path) =
@@ -142,7 +144,7 @@ impl Mover<'_> {
             if !self.poll.keep_going() {
                 return;
             }
-            let tail = &path.indices()[depth..];
+            let tail = path.indices().at(depth..);
             let path = NodePath::from_indices(to.indices().iter().chain(tail).copied());
             self.new.insert(path, *entry);
         }

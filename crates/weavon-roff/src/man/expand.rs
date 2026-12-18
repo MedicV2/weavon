@@ -361,7 +361,7 @@ impl Expander<'_> {
                 Ok(bytes) => bytes,
                 Err(err) if err.kind() == ErrorKind::FileTooLarge => {
                     return Err(crate::BoxError::from(Error::Io(
-                        format!("{name}: {err}").into(),
+                        weavon_ast::join_text!(name, ": ", err).into(),
                     )));
                 }
                 Err(_) => continue,

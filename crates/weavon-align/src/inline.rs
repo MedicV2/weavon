@@ -1,6 +1,7 @@
 //! Rule 9: the inline link of a leaf.
 
 use weavon_ast::align::{Budget, Edit, SearchLimits, myers};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_scene::tokens::{LeafTokens, RunToken};
 use weavon_scene::{LeafSource, RunFormatId, SceneDoc, SectionId};
 
@@ -56,8 +57,8 @@ pub(crate) fn link_leaf(
             && pi + 1 == i
             && pj + 1 == j
             && pr + 1 < r
-            && (pr + 1..r).all(|x| !mapped[x as usize])
-            && runs[pr as usize].para == runs[r as usize].para
+            && (pr + 1..r).all(|x| !mapped.copy_at(x as usize))
+            && runs.at(pr as usize).para == runs.at(r as usize).para
         {
             builder.close();
             builder.spans.push(InlineSpan::SourceOnly {
@@ -90,17 +91,17 @@ fn match_tokens(
     budget: &mut Budget<'_>,
 ) -> Vec<Option<u32>> {
     let (a, b) = (source.tokens(), tree.tokens());
-    let eq = |i: usize, j: usize| a[i].kind == b[j].kind && a[i].key() == b[j].key();
+    let eq = |i: usize, j: usize| a.at(i).kind == b.at(j).kind && a[i].key() == b[j].key();
     let mut same = vec![None; b.len()];
     let (mut lo, mut hi_a, mut hi_b) = (0usize, a.len(), b.len());
     while lo < hi_a && lo < hi_b && eq(lo, lo) {
-        same[lo] = Some(lo as u32);
+        *same.at_mut(lo) = Some(lo as u32);
         lo += 1;
     }
     while hi_a > lo && hi_b > lo && eq(hi_a - 1, hi_b - 1) {
         hi_a -= 1;
         hi_b -= 1;
-        same[hi_b] = Some(hi_a as u32);
+        *same.at_mut(hi_b) = Some(hi_a as u32);
     }
     let (n, m) = (hi_a - lo, hi_b - lo);
     if n > 0 && m > 0 {
@@ -113,7 +114,7 @@ fn match_tokens(
             for edit in edits {
                 match edit {
                     Edit::Same => {
-                        same[j] = Some(i as u32);
+                        *same.at_mut(j) = Some(i as u32);
                         i += 1;
                         j += 1;
                     }
@@ -133,8 +134,8 @@ fn restyle(
     i: u32,
     j: u32,
 ) -> Option<Restyle> {
-    let t = &tree.tokens()[i as usize];
-    let s = &source.tokens()[j as usize];
+    let t = tree.tokens().at(i as usize);
+    let s = source.tokens().at(j as usize);
     let tree_style = tree.style_of(t.markup);
     if t.markup.flags == s.markup.flags && tree_style == source.style_of(s.markup) {
         return None;
@@ -176,9 +177,9 @@ fn run_format(scene: &SceneDoc, token: &RunToken) -> RunFormatId {
 
 fn range(runs: &[RunToken], first: u32, last: u32) -> RunRange {
     RunRange {
-        para: runs[first as usize].para,
+        para: runs.at(first as usize).para,
         start: runs[first as usize].start,
-        end: runs[last as usize].end,
+        end: runs.at(last as usize).end,
     }
 }
 
@@ -193,7 +194,7 @@ struct Builder<'a> {
 
 impl Builder<'_> {
     fn kept(&mut self, i: u32, r: u32, restyle: Option<Restyle>) {
-        let para = self.runs[r as usize].para;
+        let para = self.runs.at(r as usize).para;
         if let Some(section) = self.scene.para_section(para)
             && section != self.section
         {
@@ -204,7 +205,7 @@ impl Builder<'_> {
         if let Some((_, end, _, last, open_restyle)) = &mut self.open
             && *end == i
             && *last + 1 == r
-            && self.runs[*last as usize].para == para
+            && self.runs.at(*last as usize).para == para
             && *open_restyle == restyle
         {
             *end = i + 1;

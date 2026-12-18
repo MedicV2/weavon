@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 
@@ -82,10 +83,10 @@ pub(crate) fn select_switches(input: &str, max_depth: usize) -> Result<Cow<'_, s
             match (name, closed) {
                 ("switch", true) => {
                     if let Some(switch) = switches.pop() {
-                        let edit = &mut edits[switch.edit];
+                        let edit = edits.at_mut(switch.edit);
                         edit.end = position;
                         if let Some(range) = switch.supported {
-                            edit.paragraph = starts_with_math(&input[range.clone()]);
+                            edit.paragraph = starts_with_math(input.at(range.clone()));
                             edit.keep = Some(range);
                         } else {
                             edit.keep = switch.fallback;

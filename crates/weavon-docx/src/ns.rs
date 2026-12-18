@@ -62,7 +62,7 @@ impl DocxNs {
             if prefix_id == 0 {
                 continue;
             }
-            match arena.sym_str(prefix_id) {
+            weavon_ast::match_name! { arena.sym_str(prefix_id),
                 "w" => w_uri = uri_id,
                 "r" => r_uri = uri_id,
                 "m" => m_uri = uri_id,

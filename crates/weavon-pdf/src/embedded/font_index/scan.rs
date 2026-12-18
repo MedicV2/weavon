@@ -62,7 +62,7 @@ pub(super) fn scan_dir_rec(
         if name.is_empty() || name.starts_with('.') {
             continue;
         }
-        let path = format!("{prefix}/{name}");
+        let path = weavon_ast::join_text!(prefix, "/", name);
         let lower = normalize_nfc(name).to_lowercase();
         if is_font_extension(&lower) {
             if is_skipped_non_vector_file(&lower) || !seen_files.insert(path.clone()) {
@@ -96,7 +96,7 @@ pub(super) fn is_font_extension(lower: &str) -> bool {
 /// fonts during cold scans so indexing does not read 180+ MiB files that can
 /// never be embedded.
 pub(super) fn is_skipped_non_vector_file(lower: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         lower,
         "lastresort.otf"
             | "lastresort.ttf"

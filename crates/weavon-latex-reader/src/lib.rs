@@ -92,7 +92,11 @@ fn report_macro_limit(context: &mut Context) {
     context.emit_diagnostic(
         Diagnostic::error(
             "E_LATEX_MACRO_LIMIT",
-            format!("The macro expansions exceed the limit of {limit} tokens."),
+            weavon_ast::join_text!(
+                "The macro expansions exceed the limit of ",
+                limit,
+                " tokens."
+            ),
         )
         .with_help(
             "The limit is `max_macro_expansions` plus 20 tokens for each token of the input.",

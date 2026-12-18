@@ -12,7 +12,7 @@ pub(super) fn critic_kind(attr: &Attr) -> Option<&'static str> {
 
 /// Returns the CriticMarkup delimiters of a kind from [`critic_kind`].
 pub(super) fn critic_marks(kind: &str) -> (&'static str, &'static str) {
-    match kind {
+    weavon_ast::match_name! { kind,
         "insertion" => ("{++", "++}"),
         "deletion" => ("{--", "--}"),
         "mark" => ("{==", "==}"),

@@ -1,3 +1,6 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_core::shared::IntoText as _;
+
 mod attrs;
 mod blocks;
 mod inlines;
@@ -151,7 +154,7 @@ impl State<'_> {
                             Inline::link(
                                 Attr::default(),
                                 vec![Inline::Str(weavon_core::shared::text_from(email))],
-                                Target::new(format!("mailto:{email}"), ""),
+                                Target::new(weavon_ast::join_text!("mailto:", email), ""),
                             ),
                             Inline::Str(weavon_core::shared::text_from(")")),
                         ]);
@@ -203,7 +206,7 @@ impl State<'_> {
         while let Some(prefix) = value.strip_suffix(" \\") {
             let Some(next) = lines.get(*i) else { break };
             let truncate = prefix.len();
-            value.truncate(truncate);
+            value.truncate_at(truncate);
             value.push(' ');
             value.push_str(next.trim());
             *i += 1;
@@ -265,12 +268,12 @@ impl State<'_> {
         let display = joined.as_str();
         if self.context.host().is_sandboxed() {
             return Err(crate::BoxError::from(Error::ResourceNotFound(
-                display.into(),
+                display.into_text(),
             )));
         }
         if self.includes.contains(&include_key(&path)) {
             self.context.report(LogMessage::CouldNotLoadIncludeFile(
-                display.into(),
+                display.into_text(),
                 SourcePos::default(),
             ));
             return Ok(None);

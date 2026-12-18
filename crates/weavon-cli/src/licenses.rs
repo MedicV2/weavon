@@ -100,7 +100,7 @@ fn label(entry: &Entry<'_>) -> String {
     if entry.version.is_empty() {
         entry.name.to_owned()
     } else {
-        format!("{} {}", entry.name, entry.version)
+        weavon::ast::join_text!(entry.name, " ", entry.version)
     }
 }
 
@@ -116,14 +116,18 @@ fn plain_text(report: &Report<'_>) -> String {
         .map(|entry| label(entry).len())
         .max()
         .unwrap_or(0);
-    let mut out = format!("Weavon {VERSION}  {WEAVON_LICENSE}\n");
+    let mut out = weavon::ast::join_text!("Weavon ", VERSION, "  ", WEAVON_LICENSE, "\n");
     for (title, entries) in sections {
-        out.push_str(&format!("\n{title}\n"));
+        out.push_str(&weavon::ast::join_text!("\n", title, "\n"));
         for entry in entries.iter() {
             out.push_str(&format!("  {:width$}  {}\n", label(entry), entry.license));
         }
     }
-    out.push_str(&format!("\nLicence texts: {}\n", report.texts));
+    out.push_str(&weavon::ast::join_text!(
+        "\nLicence texts: ",
+        report.texts,
+        "\n"
+    ));
     out
 }
 

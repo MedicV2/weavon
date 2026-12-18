@@ -306,7 +306,7 @@ fn words(value: &str) -> Vec<Inline> {
 
 fn style(value: &str) -> ListNumberStyle {
     use ListNumberStyle::*;
-    match value {
+    weavon_ast::match_name! { value,
         "arabic" | "order" => Decimal,
         "lowerroman" | "roman-lower" => LowerRoman,
         "upperroman" | "roman-upper" => UpperRoman,

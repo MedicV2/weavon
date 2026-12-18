@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon::CancelToken;
 use weavon::fmt::{FmtOptions, format_markdown};
@@ -104,7 +105,7 @@ impl Lsp<'_> {
             }
             "textDocument/references" => {
                 let (start, end) = token(text, at);
-                let key = key_of(&text[start..end]).unwrap_or(&text[start..end]);
+                let key = key_of(text.at(start..end)).unwrap_or(text.at(start..end));
                 let declaration = call
                     .param("context")
                     .and_then(|c| c.lookup("includeDeclaration")?.as_bool())
@@ -116,8 +117,8 @@ impl Lsp<'_> {
                         if cancel.is_cancelled() {
                             break;
                         }
-                        let before = text[..found].chars().next_back();
-                        let after = text[found + key.len()..].chars().next();
+                        let before = text.at(..found).chars().next_back();
+                        let after = text.at(found + key.len()..).chars().next();
                         if before.is_some_and(|c| marks.contains(&c))
                             && !after.is_some_and(|c| key_char(c) && !".:,".contains(c))
                         {
@@ -133,7 +134,7 @@ impl Lsp<'_> {
             }
             "textDocument/hover" => {
                 let (start, end) = token(text, at);
-                return Ok(self.hover(uri, &text[start..end], cancel).map_or_else(
+                return Ok(self.hover(uri, text.at(start..end), cancel).map_or_else(
                     || "null".to_owned(),
                     |value| {
                         format!(
@@ -199,8 +200,8 @@ impl Lsp<'_> {
         cancel: &CancelToken,
     ) -> Vec<(String, (usize, usize, usize, usize))> {
         let text = lines.text;
-        let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
-        let line = &text[line_start..text[at..].find('\n').map_or(text.len(), |i| at + i)];
+        let line_start = text.at(..at).rfind('\n').map_or(0, |i| i + 1);
+        let line = text.at(line_start..text[at..].find('\n').map_or(text.len(), |i| at + i));
         let include = line
             .trim()
             .strip_prefix("!include ")
@@ -226,7 +227,7 @@ impl Lsp<'_> {
         let parsed = self.doc(uri).map(|doc| &doc.parsed);
         // A bare identifier of an element is a key too, for example the
         // argument of a LaTeX `\ref`.
-        let bare = &text[start..end];
+        let bare = text.at(start..end);
         let Some(key) = key_of(bare).or_else(|| parsed?.anchor(bare).map(|_| bare)) else {
             return Vec::new();
         };
@@ -267,13 +268,16 @@ impl Lsp<'_> {
             return Some(weavon_data::concat4("**", key, "**\n\n", first.trim()));
         }
         if let Some(&(_, found)) = labels(text).iter().find(|(label, _)| *label == key) {
-            let start = text[..found].rfind('\n').map_or(0, |i| i + 1);
-            let end = text[found..].find('\n').map_or(text.len(), |i| found + i);
+            let start = text.at(..found).rfind('\n').map_or(0, |i| i + 1);
+            let end = text
+                .at(found..)
+                .find('\n')
+                .map_or(text.len(), |i| found + i);
             return Some(weavon_data::concat4(
                 "**",
                 key,
                 "**\n\n",
-                text[start..end].trim(),
+                text.at(start..end).trim(),
             ));
         }
         self.bibliography(uri, Some(cancel))
@@ -285,15 +289,15 @@ impl Lsp<'_> {
 
     fn completion(&self, uri: &str, lines: &Lines<'_>, at: usize, cancel: &CancelToken) -> String {
         let text = lines.text;
-        let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
-        let before = &text[line_start..at];
+        let line_start = text.at(..at).rfind('\n').map_or(0, |i| i + 1);
+        let before = text.at(line_start..at);
         let word_start = before
             .char_indices()
             .rev()
             .take_while(|&(_, c)| key_char(c))
             .last()
             .map_or(before.len(), |(i, _)| i);
-        let word = &before[word_start..];
+        let word = before.at(word_start..);
         let mut items: Vec<(String, u8, String)> = Vec::new();
         let mut replace = word.len();
         if let Some(rest) = word.rsplit('@').next().filter(|_| word.contains('@')) {

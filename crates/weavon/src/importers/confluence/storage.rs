@@ -1,6 +1,7 @@
 //! Reads Confluence Storage Format XML.
 
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_archive::xml::{XmlBudget, XmlElement, XmlNode, XmlOptions};
 use weavon_ast::callout::CalloutKind;
@@ -81,16 +82,16 @@ fn self_close_html_void_tags(input: &str) -> String {
     let bytes = input.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
-        let rest = &input[i..];
+        let rest = input.at(i..);
         if rest.starts_with("<![CDATA[") {
             let end = rest.find("]]>").map_or(rest.len(), |pos| pos + 3);
-            out.push_str(&rest[..end]);
+            out.push_str(rest.at(..end));
             i += end;
             continue;
         }
         if rest.starts_with("<!--") {
             let end = rest.find("-->").map_or(rest.len(), |pos| pos + 3);
-            out.push_str(&rest[..end]);
+            out.push_str(rest.at(..end));
             i += end;
             continue;
         }
@@ -103,7 +104,7 @@ fn self_close_html_void_tags(input: &str) -> String {
             {
                 name_end += 1;
             }
-            let tag_name = &input[name_start..name_end];
+            let tag_name = input.at(name_start..name_end);
             // Scan to matching `>` respecting quoted attribute values and stopping at an unquoted `<`.
             let mut j = name_end;
             let mut quote: Option<(u8, usize)> = None;
@@ -119,11 +120,11 @@ fn self_close_html_void_tags(input: &str) -> String {
                 j += 1;
             }
             if j < bytes.len() && bytes[j] == b'>' {
-                let raw_tag = &input[i..=j];
+                let raw_tag = input.at(i..=j);
                 let lower = tag_name.to_ascii_lowercase();
-                let already_closed = input[name_end..j].trim_end().ends_with('/');
+                let already_closed = input.at(name_end..j).trim_end().ends_with('/');
                 if is_xhtml_void(&lower) && !already_closed {
-                    out.push_str(&input[i..j]);
+                    out.push_str(input.at(i..j));
                     out.push_str(" />");
                 } else {
                     out.push_str(raw_tag);
@@ -132,12 +133,12 @@ fn self_close_html_void_tags(input: &str) -> String {
                 continue;
             }
             if j < bytes.len() && bytes[j] == b'<' {
-                out.push_str(&input[i..j]);
+                out.push_str(input.at(i..j));
                 i = j;
                 continue;
             }
             if let Some((_, quote_pos)) = quote {
-                out.push_str(&input[i..=quote_pos]);
+                out.push_str(input.at(i..=quote_pos));
                 i = quote_pos + 1;
                 continue;
             }
@@ -174,11 +175,11 @@ fn render_storage_element(el: &XmlElement, depth: usize, out: &mut String) {
     let local = el.name.local.as_str();
 
     if prefix.eq_ignore_ascii_case("ac") {
-        match local {
+        weavon_ast::match_name! { local,
             "structured-macro" | "macro" => {
                 render_structured_macro(el, depth, out);
                 return;
-            }
+            },
             "task-list" => {
                 out.push_str(r#"<ul class="task-list">"#);
                 for child in &el.children {
@@ -190,31 +191,31 @@ fn render_storage_element(el: &XmlElement, depth: usize, out: &mut String) {
                 }
                 out.push_str("</ul>");
                 return;
-            }
+            },
             "task" => {
                 out.push_str(r#"<ul class="task-list">"#);
                 render_ac_task(el, depth + 1, out);
                 out.push_str("</ul>");
                 return;
-            }
+            },
             "link" => {
                 render_ac_link(el, depth, out);
                 return;
-            }
+            },
             "image" => {
                 render_ac_image(el, out);
                 return;
-            }
+            },
             "layout" | "layout-section" | "layout-cell" | "rich-text-body" => {
                 render_storage_children(&el.children, depth + 1, out);
                 return;
-            }
+            },
             "emoticon" => {
                 if let Some(name) = xml_attr(el, "name") {
                     out.push_str(emoticon_text(name));
                 }
                 return;
-            }
+            },
             _ => {
                 render_storage_children(&el.children, depth + 1, out);
                 return;
@@ -311,12 +312,12 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
 
     for child in &el.children {
         if let XmlNode::Element(ch) = child {
-            match ch.name.local.as_str() {
+            weavon_ast::match_name! { ch.name.local.as_str(),
                 "parameter" => {
                     if let Some(pname) = xml_attr(ch, "name") {
                         params.insert(pname.to_ascii_lowercase(), xml_text_content(ch));
                     }
-                }
+                },
                 "rich-text-body" => rich_body = Some(ch),
                 "plain-text-body" => plain_body = Some(xml_text_content(ch)),
                 _ => {}
@@ -324,7 +325,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
         }
     }
 
-    match macro_name.as_str() {
+    weavon_ast::match_name! { macro_name.as_str(),
         "info" | "note" | "warning" | "tip" | "caution" | "important" | "error" => {
             let kind = confluence_macro_to_callout_kind(&macro_name);
             let title = params
@@ -338,7 +339,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
                 crate::util::push_parts(out, &["<p>", &escape_html_text(&text), "</p>"]);
             }
             out.push_str("</div>");
-        }
+        },
         "code" | "noformat" => {
             let lang = params
                 .get("language")
@@ -350,7 +351,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
             out.push_str("<pre>");
             push_code_open(out, lang.as_deref());
             crate::util::push_parts(out, &[&escape_html_text(&code_text), "</code></pre>"]);
-        }
+        },
         "expand" => {
             let title = params
                 .get("title")
@@ -371,10 +372,10 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
                 crate::util::push_parts(out, &["<p>", &escape_html_text(&text), "</p>"]);
             }
             out.push_str("</div>");
-        }
+        },
         "toc" | "children" | "pagetree" | "recently-updated" => {
             // Navigation/TOC macros are stripped as boilerplate.
-        }
+        },
         "panel" => {
             out.push_str(r#"<div class="panel""#);
             if let Some(t) = params
@@ -389,7 +390,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
                 render_storage_children(&body.children, depth + 1, out);
             }
             out.push_str("</div>");
-        }
+        },
         "anchor" => {
             if let Some(name) = params.get("").or_else(|| params.get("name")) {
                 let id = slugify(name);
@@ -398,7 +399,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
                     &[r#"<span id=""#, &escape_html_attr(&id), r#""></span>"#],
                 );
             }
-        }
+        },
         "status" => {
             if let Some(label) = params
                 .get("title")
@@ -412,7 +413,7 @@ fn render_structured_macro(el: &XmlElement, depth: usize, out: &mut String) {
                     .filter(|c| !c.is_empty());
                 push_status_span(out, label, colour.as_deref());
             }
-        }
+        },
         _ => {
             if let Some(body) = rich_body {
                 render_storage_children(&body.children, depth + 1, out);
@@ -474,19 +475,19 @@ fn render_ac_link(el: &XmlElement, depth: usize, out: &mut String) {
 
     for child in &el.children {
         if let XmlNode::Element(ch) = child {
-            match ch.name.local.as_str() {
+            weavon_ast::match_name! { ch.name.local.as_str(),
                 "page" => {
                     if let Some(title) = xml_attr(ch, "content-title") {
                         href = format!("{}.html", slugify(title));
                         default_label = title.to_owned();
                     }
-                }
+                },
                 "attachment" => {
                     if let Some(file) = xml_attr(ch, "filename") {
                         href = safe_attachment_href(file);
                         default_label = file.to_owned();
                     }
-                }
+                },
                 "url" => {
                     if let Some(val) = xml_attr(ch, "value")
                         && !is_unsafe_url(val)
@@ -494,19 +495,19 @@ fn render_ac_link(el: &XmlElement, depth: usize, out: &mut String) {
                         href = val.to_owned();
                         default_label = val.to_owned();
                     }
-                }
+                },
                 "user" => {
                     is_user_mention = true;
                     if let Some(ident) = user_mention_ident(ch) {
                         user_ident = Some(ident.to_owned());
                     }
-                }
+                },
                 "plain-text-link-body" => {
                     let txt = xml_text_content(ch);
                     if !txt.trim().is_empty() {
                         custom_plain = Some(txt);
                     }
-                }
+                },
                 "link-body" => custom_rich = Some(ch),
                 _ => {}
             }
@@ -803,7 +804,7 @@ fn safe_attachment_href(filename: &str) -> String {
     if clean.is_empty() || clean == "." || clean == ".." {
         "attachments/file".to_owned()
     } else {
-        format!("attachments/{}", clean)
+        weavon_ast::join_text!("attachments/", clean)
     }
 }
 
@@ -851,7 +852,7 @@ pub(super) fn normalize_code_lang(raw: &str) -> String {
 }
 
 fn emoticon_text(name: &str) -> &'static str {
-    match name {
+    weavon_ast::match_name! { name,
         "tick" => "✅",
         "cross" => "❌",
         "warning" => "⚠️",

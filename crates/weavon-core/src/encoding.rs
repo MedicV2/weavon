@@ -78,7 +78,10 @@ impl DecodedText {
         (self.encoding == TextEncoding::Windows1252).then(|| {
             Diagnostic::warning(
                 "W_NOT_UTF8_ENCODED",
-                format!("{source} is not valid UTF-8, so Weavon read it as Windows-1252."),
+                weavon_ast::join_text!(
+                    source,
+                    " is not valid UTF-8, so Weavon read it as Windows-1252."
+                ),
             )
         })
     }

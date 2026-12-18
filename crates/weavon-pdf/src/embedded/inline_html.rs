@@ -57,7 +57,7 @@ pub(super) enum Event {
 
 fn classify(name: &str, attrs: &[(Text, Text)]) -> Option<Tag> {
     let class = |name: &str| Tag::Span(Attr::new("", vec![name.into_text()], vec![]));
-    Some(match name {
+    Some(weavon_ast::match_name! { name,
         "sup" => Tag::Sup,
         "sub" => Tag::Sub,
         "u" | "ins" => Tag::Underline,
@@ -83,7 +83,7 @@ fn classify(name: &str, attrs: &[(Text, Text)]) -> Option<Tag> {
                 }
             }
             Tag::Span(attr)
-        }
+        },
         _ => return None,
     })
 }
@@ -96,7 +96,7 @@ pub(super) fn is_style_tag(name: &str) -> bool {
 /// Returns `true` for an element whose content a PDF never shows, such as
 /// `<script>`.
 pub(super) fn is_inert(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "script" | "style" | "template" | "iframe" | "svg" | "math" | "head" | "title"
     )

@@ -21,6 +21,8 @@
 //!   in seconds, the letter `s` and the body without line wrapping.
 
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
+use weavon_core::shared::IntoText as _;
 
 use weavon_ast::walk::query_inlines;
 use weavon_ast::{Attr, Block, Caption, Inline, Meta, MetaValue, Pandoc, Row};
@@ -157,7 +159,7 @@ fn pdf_standard(value: &Val, warnings: &mut Vec<LogMessage>) -> Val {
     for value in values {
         let text = val_text(value);
         let standard = text.trim().to_lowercase();
-        let version = match standard.as_str() {
+        let version = weavon_ast::match_name! { standard.as_str(),
             "1.4" => Some("1.4"),
             "1.5" => Some("1.5"),
             "1.6" => Some("1.6"),
@@ -169,26 +171,26 @@ fn pdf_standard(value: &Val, warnings: &mut Vec<LogMessage>) -> Val {
             explicit_version.get_or_insert(version);
             continue;
         }
-        match standard.as_str() {
+        weavon_ast::match_name! { standard.as_str(),
             "a-1b" => {
                 implied_version.get_or_insert("1.4");
-            }
+            },
             "a-2a" | "a-3a" => {
                 implied_version.get_or_insert("1.7");
                 tagging = true;
-            }
+            },
             "a-2b" | "a-2u" | "a-3b" | "a-3u" => {
                 implied_version.get_or_insert("1.7");
-            }
+            },
             "ua-1" | "ua-2" => tagging = true,
             "a-4" | "a-4e" | "a-4f" | "x-4" | "x-4p" | "x-5g" | "x-5n" | "x-5pg" | "x-6"
-            | "x-6p" | "x-6n" => {}
+            | "x-6p" | "x-6n" => {},
             _ => {
                 warnings.push(LogMessage::MakePdfWarning(
                     format!(
                         "PDF standard '{standard}' is not supported by LaTeX and will be ignored."
                     )
-                    .into(),
+                    .into_text(),
                 ));
                 continue;
             }
@@ -218,14 +220,14 @@ impl LatexWriter<'_> {
             variables,
             max_depth,
             &mut |blocks| {
-                let mut w = writer.borrow_mut();
+                let mut w = writer.write_ref();
                 let tape = w.record(|w| w.write_blocks(blocks))?;
                 let doc = weavon_layout::tape_to_doc(&tape);
                 w.out.recycle(tape);
                 Ok(doc)
             },
             &mut |inlines| {
-                let mut w = writer.borrow_mut();
+                let mut w = writer.write_ref();
                 let tape = w.record(|w| w.write_inlines(inlines))?;
                 let doc = weavon_layout::tape_to_doc(&tape);
                 w.out.recycle(tape);
@@ -260,7 +262,7 @@ impl LatexWriter<'_> {
                     .collect();
             new.push((
                 "pdf-trailer-id",
-                Val::text(format!("<{digest}> <{digest}>")),
+                Val::text(weavon_ast::join_text!("<", digest, "> <", digest, ">")),
             ));
         }
         let zero_width_non_joiner = body_text.contains('\u{200C}')
@@ -464,7 +466,7 @@ fn epoch_seconds(text: &str) -> Option<String> {
     };
     Some(match (decimal.is_empty(), negative) {
         (true, _) => "0".to_owned(),
-        (false, true) => format!("-{decimal}"),
+        (false, true) => weavon_ast::join_text!("-", decimal),
         (false, false) => decimal,
     })
 }
@@ -691,7 +693,11 @@ fn load_style(
     std::str::from_utf8(bytes)
         .ok()
         .and_then(|text| Style::from_json(text).ok())
-        .ok_or_else(|| Error::Option(format!("Could not read highlighting theme {name}").into()))
+        .ok_or_else(|| {
+            Error::Option(
+                weavon_ast::join_text!("Could not read highlighting theme ", name).into_text(),
+            )
+        })
 }
 
 #[cfg(test)]

@@ -434,7 +434,7 @@ impl LogMessage {
     /// message is indented by two spaces. The result ends with a newline.
     pub fn render(&self) -> Text {
         let text = self.text();
-        let mut out = format!("[{}] ", self.level().label());
+        let mut out = weavon_ast::join_text!("[", self.level().label(), "] ");
         for (index, line) in text.split('\n').enumerate() {
             if index > 0 {
                 out.push_str("\n  ");

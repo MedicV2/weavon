@@ -1,6 +1,7 @@
 //! Inline elements.
 
 use std::collections::HashSet;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{
     Attr, Block, Citation, CitationMode, Format, Inline, MathType, QuoteType, Target,
@@ -113,7 +114,7 @@ impl LatexWriter<'_> {
                     continue;
                 }
             }
-            let inline = &inlines[i];
+            let inline = inlines.at(i);
             if (matches!(previous, Some(Inline::Quoted(..)))
                 || matches!(inline, Inline::Quoted(..)))
                 && quote_meets_quote(previous, inline)
@@ -750,7 +751,7 @@ fn uses_cancel(math: &str) -> bool {
         let name_end = rest
             .find(|c: char| !c.is_ascii_alphabetic())
             .unwrap_or(rest.len());
-        matches!(&rest[..name_end], "cancel" | "bcancel" | "xcancel")
+        weavon_ast::is_name!(&rest[..name_end], "cancel" | "bcancel" | "xcancel")
     })
 }
 
@@ -799,7 +800,7 @@ fn handle_math_comment(math: &str) -> String {
         previous = c;
     }
     if comment {
-        format!("{math}\n")
+        weavon_ast::join_text!(math, "\n")
     } else {
         math.to_owned()
     }
@@ -818,16 +819,17 @@ fn listings_inline(attr: &Attr, code: &str) -> String {
         escaped.push(c);
     }
     let options: Vec<_> = crate::blocks::listings_language(attr)
-        .map(|language| format!("language={language}"))
+        .map(|language| weavon_ast::join_text!("language=", language))
         .into_iter()
         .chain(
-            crate::blocks::listings_attributes(attr).map(|(key, value)| format!("{key}={value}")),
+            crate::blocks::listings_attributes(attr)
+                .map(|(key, value)| weavon_ast::join_text!(key, "=", value)),
         )
         .collect();
     let options = if options.is_empty() {
         String::new()
     } else {
-        format!("[{}]", options.join(", "))
+        weavon_ast::join_text!("[", options.join(", "), "]")
     };
     format!("\\passthrough{{\\lstinline{options}{delimiter}{escaped}{delimiter}}}")
 }

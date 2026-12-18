@@ -161,7 +161,7 @@ fn runs(item: &XmlElement) -> Vec<Run> {
                 .map(|text| text.text().to_string())
                 .collect::<String>()
         };
-        match child.name.local.as_str() {
+        weavon_ast::match_name! { child.name.local.as_str(),
             "t" => out.push(Run {
                 text: child.text().to_string(),
                 color: None,
@@ -181,7 +181,7 @@ fn runs(item: &XmlElement) -> Vec<Run> {
                         .and_then(|size| size.parse().ok()),
                     phonetic: false,
                 });
-            }
+            },
             "rPh" => out.push(Run {
                 text: text(child),
                 color: None,
@@ -309,14 +309,14 @@ pub(super) fn scan(
 fn drawing(sink: &mut Sink<'_>, site: &Site, root: &XmlElement) {
     let mut stack = vec![root];
     while let Some(element) = stack.pop() {
-        match element.name.local.as_str() {
+        weavon_ast::match_name! { element.name.local.as_str(),
             "cNvPr" => {
                 for attribute in ["descr", "title"] {
                     if let Some(text) = element.attr_unqualified(attribute) {
                         sink.hidden(rules::OFFICE_ATTR, site, text);
                     }
                 }
-            }
+            },
             "sp" => {
                 let (visible, hidden) = shape_text(element);
                 if visible.chars().any(char::is_alphanumeric) {
@@ -330,13 +330,13 @@ fn drawing(sink: &mut Sink<'_>, site: &Site, root: &XmlElement) {
                         .elements()
                         .filter(|child| child.name.local != "txBody"),
                 );
-            }
+            },
             "txBody" => {
                 let text = paragraph_text(element);
                 if text.chars().any(char::is_alphanumeric) {
                     sink.visible(site, &text);
                 }
-            }
+            },
             _ => stack.extend(element.elements()),
         }
     }

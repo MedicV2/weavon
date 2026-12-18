@@ -3,10 +3,14 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 #![forbid(unsafe_code)]
 
+use weavon_ast::slicing::EditExt as _;
+use weavon_core::shared::IntoText as _;
+
 mod inlines;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::walk::{query_blocks, walk_inlines_mut};
 use weavon_ast::{Attr, Block, Format, Inline, ListAttributes, Pandoc};
@@ -87,9 +91,9 @@ fn resolve_section_links(blocks: &mut Vec<Block>, native: bool) {
                 .iter()
                 .position(|(key, _)| key == "section")
         {
-            let (_, section) = link.0.attributes.remove(index);
+            let (_, section) = link.0.attributes.remove_at(index);
             if let Some(id) = ids.get(&section) {
-                link.2.url = format!("#{id}").into();
+                link.2.url = weavon_ast::join_text!("#", id).into_text();
             }
         }
     });
@@ -309,11 +313,11 @@ impl<'a> Parser<'a> {
         let (command, tail) = weavon_core::shared::str_from(line, 1)
             .split_once(HORIZONTAL_SPACE)
             .unwrap_or((weavon_core::shared::str_from(line, 1), ""));
-        match command {
+        weavon_ast::match_name! { command,
             "pod" | "encoding" | "cut" => {
                 self.active = command != "cut";
                 self.paragraph();
-            }
+            },
             "head1" | "head2" | "head3" | "head4" | "head5" | "head6" => {
                 let level = i64::from(command.as_bytes().get(4).copied().unwrap_or(0) - b'0');
                 let tail = tail.trim_start_matches(HORIZONTAL_SPACE);
@@ -350,11 +354,11 @@ impl<'a> Parser<'a> {
                     }
                 }
                 self.block(Block::header(level, attr, parts));
-            }
+            },
             "over" => {
                 self.end_command_line()?;
                 self.enter(Region::List)?;
-            }
+            },
             "item" => self.item(line, tail)?,
             "back" => {
                 if !matches!(
@@ -365,7 +369,7 @@ impl<'a> Parser<'a> {
                 }
                 self.end_command_line()?;
                 self.leave();
-            }
+            },
             "begin" => self.begin(line, tail)?,
             "for" => self.for_block(line, tail)?,
             "end" => {
@@ -380,7 +384,7 @@ impl<'a> Parser<'a> {
                 } else {
                     return Err(self.diagnostic(self.pos, 4, "\"end\"", Some("Pod paragraph")));
                 }
-            }
+            },
             _ => return Err(self.unknown_command(command)),
         }
         Ok(())
@@ -486,7 +490,7 @@ impl<'a> Parser<'a> {
         } else {
             self.block(Block::raw_block(
                 Format::new(format),
-                weavon_core::shared::text_owned(format!("{raw}\n")),
+                weavon_core::shared::text_owned(weavon_ast::join_text!(raw, "\n")),
             ));
         }
         Ok(())
@@ -600,7 +604,9 @@ impl<'a> Parser<'a> {
         let source = self
             .names
             .partition_point(|(position, _)| *position <= start);
-        let (source_start, name) = source.checked_sub(1).map_or((0, ""), |i| self.names[i]);
+        let (source_start, name) = source
+            .checked_sub(1)
+            .map_or((0, ""), |i| self.names.copy_at(i));
         let row = line + 1
             - weavon_core::shared::str_to(self.input, source_start)
                 .bytes()

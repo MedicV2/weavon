@@ -1,4 +1,6 @@
 use std::ops::Range;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use crate::Result;
@@ -260,12 +262,12 @@ impl<'a, 'b> Converter<'a, 'b> {
         if let Some(level) = level {
             reset_deeper_lists(list_counters, level);
         }
-        let mut table = match &mut merged[table_idx] {
+        let mut table = match merged.at_mut(table_idx) {
             BodyItem::Table(table, ..) => std::mem::take(table),
             BodyItem::Para(_) => Box::default(),
         };
         let mut caption_extra = Vec::new();
-        if let Some(BodyItem::Para(p)) = caption_idx.map(|i| &mut merged[i]) {
+        if let Some(BodyItem::Para(p)) = caption_idx.map(|i| merged.at_mut(i)) {
             table.caption.long = caption_blocks(p);
             caption_extra = p.take_extra_blocks();
         }
@@ -558,12 +560,13 @@ fn trimmed_para_edges(inlines: &[Inline]) -> &[Inline] {
     let is_edge = |i: &Inline| matches!(i, Inline::Space | Inline::SoftBreak | Inline::LineBreak);
     let start = inlines.iter().take_while(|i| is_edge(i)).count();
     let end = inlines.len()
-        - inlines[start..]
+        - inlines
+            .at(start..)
             .iter()
             .rev()
             .take_while(|i| is_edge(i))
             .count();
-    &inlines[start..end]
+    inlines.at(start..end)
 }
 
 fn is_image_only_inlines(inlines: &[Inline]) -> bool {
@@ -648,7 +651,7 @@ fn join_definitions(
     first: usize,
     mut origins: Option<&mut Vec<Option<Range<usize>>>>,
 ) {
-    let tail = blocks.split_off(first);
+    let tail = blocks.split_from(first);
     let tail_origins = origins
         .as_mut()
         .map(|origins| origins.split_off(first.min(origins.len())))
@@ -658,12 +661,12 @@ fn join_definitions(
     let mut index = 0;
     while index < tail.len() {
         let end = (index + 1..tail.len())
-            .find(|&next| definition_part(&tail[next], "Definition").is_none())
+            .find(|&next| definition_part(tail.at(next), "Definition").is_none())
             .unwrap_or(tail.len());
         let Some(term) =
-            definition_part(&tail[index], "Definition-Term").filter(|_| end > index + 1)
+            definition_part(tail.at(index), "Definition-Term").filter(|_| end > index + 1)
         else {
-            blocks.push(tail[index].clone());
+            blocks.push(tail.at(index).clone());
             if let Some(origins) = origins.as_mut() {
                 origins.push(origin(index));
             }
@@ -747,7 +750,7 @@ fn for_each_origin(
     if let Some(origins) = origins {
         let block_count = block_end - previous.1;
         if block_count == 1 {
-            let items = &item_origins[previous.0..item_end];
+            let items = item_origins.at(previous.0..item_end);
             let contiguous = items.iter().all(Option::is_some);
             let range = items
                 .first()
@@ -763,7 +766,7 @@ fn for_each_origin(
 }
 
 fn take_source_code_text(items: &mut [BodyItem], idx: usize) -> Text {
-    let BodyItem::Para(p) = &mut items[idx] else {
+    let BodyItem::Para(p) = items.at_mut(idx) else {
         return Text::default();
     };
     let mut inlines = std::mem::take(&mut p.inlines);

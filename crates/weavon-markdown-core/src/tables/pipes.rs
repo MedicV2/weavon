@@ -30,7 +30,7 @@ impl<T: Copy> SmallBuf<T> {
                     *len += 1;
                 } else {
                     let mut v = Vec::with_capacity(32);
-                    v.extend_from_slice(&buf[..*len]);
+                    v.extend_from_slice(buf.at(..*len));
                     v.push(value);
                     *self = SmallBuf::Heap(v);
                 }
@@ -65,7 +65,7 @@ impl<T: Copy> SmallBuf<T> {
 
     pub fn as_slice(&self) -> &[T] {
         match self {
-            SmallBuf::Inline { buf, len } => &buf[..*len],
+            SmallBuf::Inline { buf, len } => buf.at(..*len),
             SmallBuf::Heap(v) => v.as_slice(),
         }
     }

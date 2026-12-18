@@ -1,6 +1,7 @@
 //! Escaping of text for LaTeX output.
 
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::ucd::{GeneralCategory, general_category_15_1};
 
@@ -89,8 +90,8 @@ pub fn escape_into(
                 plain += 1;
             }
             if plain > 0 {
-                out.push_str(&rest[..plain]);
-                chars = rest[plain..].chars();
+                out.push_str(rest.at(..plain));
+                chars = rest.at(plain..).chars();
             }
         }
         let Some(c) = chars.next() else { break };
@@ -175,11 +176,11 @@ fn escape_url_into(input: &str, out: &mut String) {
             b'\\' => "/",
             _ => continue,
         };
-        out.push_str(&input[start..i]);
+        out.push_str(input.at(start..i));
         out.push_str(replacement);
         start = i + 1;
     }
-    out.push_str(&input[start..]);
+    out.push_str(input.at(start..));
 }
 
 /// Borrows `input` when it needs neither URI percent-encoding nor LaTeX URL
@@ -245,8 +246,8 @@ pub fn escape_code_cow<'a>(
                 plain += 1;
             }
             if plain > 0 {
-                buf.push_str(&rest[..plain]);
-                chars = rest[plain..].chars();
+                buf.push_str(rest.at(..plain));
+                chars = rest.at(plain..).chars();
             }
         }
         let Some(c) = chars.next() else { break };

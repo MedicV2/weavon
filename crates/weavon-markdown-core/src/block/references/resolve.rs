@@ -74,7 +74,7 @@ impl Parser {
                     if write != read {
                         blocks.swap(write, read);
                     }
-                    self.resolve_block_in_place(&mut blocks[write]);
+                    self.resolve_block_in_place(blocks.at_mut(write));
                     write += 1;
                 }
             }

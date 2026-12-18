@@ -4,6 +4,7 @@ use super::static_prefix::{
 };
 use crate::regex;
 use crate::syntax::{FirstCharIndex, KeywordGroup, KeywordList, Matcher, Rule, SecondFilter};
+use weavon_ast::slicing::SliceExt as _;
 
 /// The smallest and the largest number of rules of a context with an
 /// index. A context of one rule gains nothing from it.
@@ -55,11 +56,11 @@ pub(super) fn rule_index(
         }
         if end - start >= 2
             && kw_groups.len() < usize::from(u8::MAX)
-            && let Some(group) = KeywordGroup::build(start, &rules[start..end], delims)
+            && let Some(group) = KeywordGroup::build(start, rules.at(start..end), delims)
         {
             let gi = kw_groups.len() as u8;
             kw_groups.push(group);
-            for slot in &mut kw_group_of[start..end] {
+            for slot in kw_group_of.at_mut(start..end) {
                 *slot = gi;
             }
         }
@@ -120,7 +121,7 @@ pub(super) fn rule_index(
             index.deferred_rules |= bit;
         }
         let (ascii_mask, second) = rule_prefix_masks(rule, compile);
-        second_filter[i] = second;
+        *second_filter.at_mut(i) = second;
         if second != SecondFilter::ANY {
             index.second_filter_mask |= bit;
         }

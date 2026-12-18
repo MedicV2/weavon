@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::MathType;
 
@@ -60,7 +61,7 @@ impl Index {
             if let Some(k) = "*/_+=~".find(c) {
                 let code = matches!(c, '=' | '~');
                 if next.is_some_and(|c: char| !c.is_whitespace() && (code || c != '\\'))
-                    && let Some(&(end, close_line)) = closing[k].last()
+                    && let Some(&(end, close_line)) = closing.at(k).last()
                     && end > pos + 1
                     && line - close_line <= 1
                 {
@@ -74,12 +75,12 @@ impl Index {
                         !c.is_whitespace() && (code || !matches!(c, '^' | '_'))
                     })
                 {
-                    closing[k].push((pos, line));
+                    closing.at_mut(k).push((pos, line));
                 }
             }
             if let Some(k) = "'\"".find(c) {
                 if next.is_some_and(|c: char| !c.is_whitespace())
-                    && let Some(end) = quote_end[k]
+                    && let Some(end) = quote_end.copy_at(k)
                     && end > pos + 1
                 {
                     result.quotes.push((pos, end));
@@ -87,7 +88,7 @@ impl Index {
                 if before.is_some_and(|c| !c.is_whitespace())
                     && (c == '"' || next.is_none_or(post_char))
                 {
-                    quote_end[k] = Some(pos);
+                    *quote_end.at_mut(k) = Some(pos);
                 }
             }
             if c == '$' {
@@ -112,7 +113,7 @@ impl Index {
             }
             if before != Some('\\') {
                 if let Some(k) = "]})".find(c) {
-                    stacks[k].push(pos);
+                    stacks.at_mut(k).push(pos);
                 }
                 if let Some(k) = "[{(".find(c)
                     && let Some(end) = stacks[k].pop()
@@ -177,7 +178,7 @@ impl Index {
         let id = PATTERNS.iter().position(|p| *p == pattern)?;
         let positions = &self.matches[id];
         let mut cursor = self.offsets[id].get();
-        while cursor > 0 && positions[cursor - 1] < start {
+        while cursor > 0 && positions.copy_at(cursor - 1) < start {
             cursor -= 1;
         }
         self.offsets[id].set(cursor);
@@ -296,7 +297,7 @@ impl Index {
             let body = if first == '{' {
                 weavon_core::shared::str_range(text, start + 1, end)
             } else {
-                &text[start..=end]
+                text.at(start..=end)
             };
             return Some((end + 1, body));
         }

@@ -294,7 +294,7 @@ impl Folder {
         if !file.metadata()?.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{file_name}: not a regular file"),
+                weavon_ast::join_text!(file_name, ": not a regular file"),
             ));
         }
         Ok(file)
@@ -331,7 +331,7 @@ impl Folder {
         if !file.metadata()?.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{LOCK_FILE}: not a regular file"),
+                weavon_ast::join_text!(LOCK_FILE, ": not a regular file"),
             ));
         }
         Ok(lock_exclusive(file)?)
@@ -359,9 +359,9 @@ impl Folder {
         if meta.file_type().is_symlink() || !meta.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!(
-                    "{}: the pack folder is a symbolic link or not a folder",
-                    dir.display()
+                weavon_ast::join_text!(
+                    dir.display(),
+                    ": the pack folder is a symbolic link or not a folder"
                 ),
             ));
         }
@@ -413,7 +413,7 @@ impl Folder {
                 Ok(_) => {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
-                        format!("{LOCK_FILE}: not a regular file"),
+                        weavon_ast::join_text!(LOCK_FILE, ": not a regular file"),
                     ));
                 }
                 Err(error) => error,

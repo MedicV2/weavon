@@ -2,6 +2,7 @@ use weavon::ast::json::JsonValue;
 use weavon::document_tools::ExtractError;
 use weavon::{Context, Diagnostic, SourceMap, did_you_mean, render_json};
 use weavon_archive::media::base64_encode;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::{Args, Fail, McpServer, ProtocolVersion, binary_input, handlers, too_large};
 use crate::rpc::{INVALID_PARAMS, quote as q};
@@ -629,7 +630,7 @@ impl Escape {
     }
 
     fn as_str(&self) -> &str {
-        std::str::from_utf8(&self.0[..self.1]).unwrap_or_default()
+        std::str::from_utf8(self.0.at(..self.1)).unwrap_or_default()
     }
 }
 

@@ -1,4 +1,6 @@
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{
@@ -124,9 +126,9 @@ pub(super) fn write(
         &doc.meta,
         &options.variables,
         depth,
-        &mut |blocks| (state.borrow_mut().blocks(blocks, "").map(literal)).map_err(Into::into),
+        &mut |blocks| (state.write_ref().blocks(blocks, "").map(literal)).map_err(Into::into),
         &mut |inlines| {
-            (state.borrow_mut().inline_fragment(inlines).map(literal)).map_err(Into::into)
+            (state.write_ref().inline_fragment(inlines).map(literal)).map_err(Into::into)
         },
     )?;
     super::set_template_defaults(
@@ -769,7 +771,7 @@ impl Renderer<'_> {
         let limit = self.limit();
         check_output(output.len(), limit)?;
         for i in 0..columns {
-            let column_width = match table.col_specs[i].width {
+            let column_width = match table.col_specs.at(i).width {
                 weavon_ast::ColWidth::ColWidth(fraction) => weavon_data::concat3(
                     " SingleColumnWidth=\"",
                     &(weavon_ast::json::show_double(fraction * 500.0)),

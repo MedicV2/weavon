@@ -1,6 +1,7 @@
 //! Dimension budgeting and premultiplied-alpha box downscaling.
 
 use super::super::image::{Failure, MAX_DIMENSION, MAX_IMAGE_BYTES, skip};
+use weavon_ast::slicing::SliceExt as _;
 
 /// Computes output dimensions fitting within `MAX_DIMENSION` per side and
 /// `max_bytes` total decoded output (`out_channels + has_alpha` bytes/pixel).
@@ -14,8 +15,10 @@ pub(in super::super) fn target_dimensions(
     let bpp = out_channels + usize::from(has_alpha);
     let cap = max_bytes.min(MAX_IMAGE_BYTES);
     if cap < bpp {
-        return skip(format!(
-            "the decoded image needs more than {MAX_IMAGE_BYTES} bytes"
+        return skip(weavon_ast::join_text!(
+            "the decoded image needs more than ",
+            MAX_IMAGE_BYTES,
+            " bytes"
         ));
     }
     let mut scale = 1.0f64;
@@ -122,13 +125,14 @@ pub(super) fn downscale_buffers(
             }
             let out_idx = (dy * dw + dx) * channels;
             if let Some(oa) = out_alpha.as_mut() {
-                oa[dy * dw + dx] = ((sum_a + count / 2) / count.max(1)) as u8;
+                *oa.at_mut(dy * dw + dx) = ((sum_a + count / 2) / count.max(1)) as u8;
                 for (c, &s) in sum.iter().take(channels).enumerate() {
-                    out_color[out_idx + c] = (s + sum_a / 2).checked_div(sum_a).unwrap_or(0) as u8;
+                    *out_color.at_mut(out_idx + c) =
+                        (s + sum_a / 2).checked_div(sum_a).unwrap_or(0) as u8;
                 }
             } else {
                 for (c, &s) in sum.iter().take(channels).enumerate() {
-                    out_color[out_idx + c] = ((s + count / 2) / count.max(1)) as u8;
+                    *out_color.at_mut(out_idx + c) = ((s + count / 2) / count.max(1)) as u8;
                 }
             }
         }

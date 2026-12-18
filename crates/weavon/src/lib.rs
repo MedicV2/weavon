@@ -90,7 +90,7 @@ impl StrErr {
     #[cold]
     #[inline(never)]
     pub(crate) fn at_line_str(line: usize, msg: &str) -> Self {
-        Self(Box::new(format!("line {line}: {msg}")))
+        Self(Box::new(weavon_ast::join_text!("line ", line, ": ", msg)))
     }
 }
 
@@ -190,8 +190,12 @@ pub fn convert(input: &str, from: &str, to: &str) -> Result<String> {
     match result.output {
         Output::Text(text) => Ok(text.into_string()),
         Output::Binary(_) => Err(Error::Option(
-            format!("format '{to}' produces binary output; use weavon::convert_bytes instead")
-                .into(),
+            weavon_ast::join_text!(
+                "format '",
+                to,
+                "' produces binary output; use weavon::convert_bytes instead"
+            )
+            .into(),
         )),
     }
 }

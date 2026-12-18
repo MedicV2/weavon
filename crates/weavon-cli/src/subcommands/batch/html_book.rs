@@ -177,7 +177,8 @@ pub(super) fn render_html_book(
     for (idx, slice) in chapter_slices.iter().enumerate() {
         book_blocks.push(Block::RawBlock(Box::new((
             weavon::ast::Format("html".into_text()),
-            format!("<section class=\"chapter\" id=\"chapter-{}\">", idx + 1).into_text(),
+            weavon::ast::join_text!("<section class=\"chapter\" id=\"chapter-", idx + 1, "\">")
+                .into_text(),
         ))));
         book_blocks.extend(slice.iter().cloned());
         book_blocks.push(Block::RawBlock(Box::new((
@@ -326,8 +327,8 @@ pub(super) fn escape_css_for_style_tag(css: &str) -> String {
     let mut i = 0usize;
     let mut copied = 0usize;
     while i + 7 <= bytes.len() {
-        if &bytes[i..i + 2] == b"</" && bytes[i + 2..i + 7].eq_ignore_ascii_case(b"style") {
-            out.push_str(&css[copied..i]);
+        if bytes.at(i..i + 2) == b"</" && bytes.at(i + 2..i + 7).eq_ignore_ascii_case(b"style") {
+            out.push_str(css.at(copied..i));
             out.push_str("<\\/");
             i += 2;
             copied = i;
@@ -335,7 +336,7 @@ pub(super) fn escape_css_for_style_tag(css: &str) -> String {
             i += 1;
         }
     }
-    out.push_str(&css[copied..]);
+    out.push_str(css.at(copied..));
     out
 }
 
@@ -391,7 +392,7 @@ fn split_chapters(blocks: &[Block]) -> Vec<&[Block]> {
     let mut slices = Vec::with_capacity(starts.len());
     let mut prev = 0usize;
     for &start in &starts[1..] {
-        slices.push(&blocks[prev..start]);
+        slices.push(blocks.at(prev..start));
         prev = start;
     }
     slices.push(&blocks[prev..]);
@@ -562,7 +563,7 @@ fn bcp47_script(lang: &str) -> Option<&str> {
 }
 
 fn is_rtl_script(script: &str) -> bool {
-    matches!(
+    weavon::ast::is_name!(
         script.to_ascii_lowercase().as_str(),
         "arab"
             | "aran"
@@ -607,7 +608,7 @@ pub(super) fn is_rtl_language(lang: &str) -> bool {
         return is_rtl_script(script);
     }
     let primary = lang.split(['-', '_']).next().unwrap_or("");
-    matches!(
+    weavon::ast::is_name!(
         primary.to_ascii_lowercase().as_str(),
         "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "yi" | "dv" | "ug" | "syr"
     )

@@ -4,6 +4,7 @@ use weavon::formats::{self, writer_with_mode};
 use weavon::include::{IncludeOptions, expand_includes};
 use weavon::pipeline::PipelineOptions;
 use weavon_ast::{Pandoc, drop_deep};
+use weavon_core::shared::IntoText as _;
 use weavon_core::{
     CompatMode, Context, Error, Extension, FormatId, Output, Reader, Source, Sources, sniff_format,
 };
@@ -115,7 +116,7 @@ pub(in crate::v1) fn convert(
     {
         drop_deep(document);
         let sources = Sources(vec![Source {
-            name: "input".into(),
+            name: "input".into_text(),
             text: text.into(),
         }]);
         document = reader

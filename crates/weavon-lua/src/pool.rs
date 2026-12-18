@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::marker::PhantomData;
+use weavon_ast::slicing::CellExt as _;
 
 use mlua::{Function, Table, Value};
 use weavon_ast::Pandoc;
@@ -317,7 +318,7 @@ pub struct ThreadPoolGuard {
 impl Drop for ThreadPoolGuard {
     fn drop(&mut self) {
         POOL.with(|pool| {
-            let mut pool = pool.borrow_mut();
+            let mut pool = pool.write_ref();
             pool.active_depth = pool.active_depth.saturating_sub(1);
             if pool.active_depth == 0 {
                 pool.entries.clear();
@@ -329,7 +330,7 @@ impl Drop for ThreadPoolGuard {
 /// Enables the thread-local Lua state pool on the current thread.
 pub fn enable_thread_pool() -> ThreadPoolGuard {
     POOL.with(|pool| {
-        pool.borrow_mut().active_depth += 1;
+        pool.write_ref().active_depth += 1;
     });
     ThreadPoolGuard {
         _not_send: PhantomData,
@@ -338,7 +339,7 @@ pub fn enable_thread_pool() -> ThreadPoolGuard {
 
 /// Returns `true` when the current thread has an active Lua state pool.
 pub(crate) fn is_enabled() -> bool {
-    POOL.with(|pool| pool.borrow().active_depth > 0)
+    POOL.with(|pool| pool.read_ref().active_depth > 0)
 }
 
 /// Returns pool statistics for the current thread.
@@ -367,10 +368,10 @@ pub(crate) fn apply_pooled(
     let runtime_limits = filter::effective_limits(environment, &context.limits);
     let key = PoolKey::from_run(filter, environment, context, runtime_limits);
 
-    let (state, reused) = match POOL.with(|pool| pool.borrow_mut().take(&key)) {
+    let (state, reused) = match POOL.with(|pool| pool.write_ref().take(&key)) {
         Some(state) => (state, true),
         None => {
-            POOL.with(|pool| pool.borrow_mut().record_miss());
+            POOL.with(|pool| pool.write_ref().record_miss());
             let state = create_pooled_state(key, filter, environment, globals, context)?;
             (state, false)
         }
@@ -399,9 +400,9 @@ pub(crate) fn apply_pooled(
     });
 
     if run_result.is_ok() && reset_pooled_state(&state) {
-        POOL.with(|pool| pool.borrow_mut().put(state));
+        POOL.with(|pool| pool.write_ref().put(state));
     } else {
-        POOL.with(|pool| pool.borrow_mut().record_eviction());
+        POOL.with(|pool| pool.write_ref().record_eviction());
     }
 
     run_result

@@ -126,7 +126,7 @@ pub(super) fn run_conversion_batch_inner(
                 job,
                 &to,
                 &format,
-                &outputs[index],
+                outputs.at(index),
                 &approved_output_root,
                 &allowed_asset_roots,
                 &reservations,
@@ -137,7 +137,7 @@ pub(super) fn run_conversion_batch_inner(
             );
             if done.error.is_none() {
                 stop_for_test("WEAVON_TEST_STOP_BEFORE_HASH_LINE");
-                journal.written(&planned_outputs[index], Some(Path::new(&job.input)));
+                journal.written(planned_outputs.at(index), Some(Path::new(&job.input)));
             }
             if done.error.is_some() && !settings.native.keep_going {
                 stop.store(true, Ordering::Relaxed);
@@ -145,7 +145,7 @@ pub(super) fn run_conversion_batch_inner(
             if let Some(progress) = &progress {
                 progress.step(done.error.is_none());
             }
-            if let Ok(mut slot) = results[index].lock() {
+            if let Ok(mut slot) = results.at(index).lock() {
                 *slot = Some(done);
             }
         }
@@ -192,7 +192,7 @@ pub(super) fn run_conversion_batch_inner(
     }
     let elapsed_ms = started.elapsed().as_millis();
     note_summary(converted, failed, jobs.len(), "files", |counts| {
-        format!("Converted {counts} in {elapsed_ms} ms")
+        weavon::ast::join_text!("Converted ", counts, " in ", elapsed_ms, " ms")
     });
     report_cache_and_summary(
         settings.verbosity == Verbosity::Info,

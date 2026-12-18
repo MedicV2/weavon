@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 pub(super) fn put_u32(out: &mut Vec<u8>, v: u32) {
     out.extend_from_slice(&v.to_le_bytes());
@@ -7,7 +8,7 @@ pub(super) fn put_u32(out: &mut Vec<u8>, v: u32) {
 pub(super) fn put_str(out: &mut Vec<u8>, s: &str) {
     let len = u16::try_from(s.len()).unwrap_or(u16::MAX);
     out.extend_from_slice(&len.to_le_bytes());
-    out.extend_from_slice(&s.as_bytes()[..usize::from(len)]);
+    out.extend_from_slice(s.as_bytes().at(..usize::from(len)));
 }
 
 pub(super) fn take_bytes<'a>(cur: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
@@ -98,7 +99,7 @@ impl FontIndex {
         if bytes.get(..8)? != CACHE_MAGIC {
             return None;
         }
-        let mut cur = &bytes[8..];
+        let mut cur = bytes.at(8..);
         let root_count = take_u32(&mut cur)? as usize;
         if root_count > 1024 {
             return None;

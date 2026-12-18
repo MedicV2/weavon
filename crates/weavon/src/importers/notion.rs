@@ -105,9 +105,9 @@ pub fn clean_notion_path(raw: &str) -> String {
             && ext.bytes().all(|b| b.is_ascii_alphanumeric())
         {
             let clean_stem = strip_notion_uuid(stem);
-            segments.push(format!(
-                "{}.{}",
+            segments.push(weavon_ast::join_text!(
                 slugify(clean_stem),
+                ".",
                 ext.to_ascii_lowercase()
             ));
         } else {

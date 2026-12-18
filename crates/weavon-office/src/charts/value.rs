@@ -71,7 +71,7 @@ impl Val {
     }
 
     pub(crate) fn as_bool(&self) -> Option<bool> {
-        match self.as_text()?.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { self.as_text()?.trim().to_ascii_lowercase().as_str(),
             "true" | "yes" | "on" => Some(true),
             "false" | "no" | "off" => Some(false),
             _ => None,
@@ -80,8 +80,10 @@ impl Val {
 }
 
 fn too_deep() -> ChartError {
-    ChartError::limit(format!(
-        "The chart block nests more than {MAX_DEPTH} levels"
+    ChartError::limit(weavon_ast::join_text!(
+        "The chart block nests more than ",
+        MAX_DEPTH,
+        " levels"
     ))
 }
 
@@ -110,11 +112,17 @@ impl Entries {
 pub(crate) fn from_json(text: &str, max_values: usize) -> Result<Val, ChartError> {
     let tape = JsonTape::parse_with_max_values(text.as_bytes(), max_values).map_err(|error| {
         if error.is_too_deep() || error.is_too_many_values() {
-            ChartError::limit(format!(
-                "The JSON of the chart is larger than a limit ({error})"
+            ChartError::limit(weavon_ast::join_text!(
+                "The JSON of the chart is larger than a limit (",
+                error,
+                ")"
             ))
         } else {
-            ChartError::parse(format!("The chart is not valid JSON ({error})"))
+            ChartError::parse(weavon_ast::join_text!(
+                "The chart is not valid JSON (",
+                error,
+                ")"
+            ))
         }
     })?;
     json_value(tape.root(), 1)
@@ -159,9 +167,10 @@ pub(crate) fn from_yaml(text: &str, max_values: usize) -> Result<Val, ChartError
     };
     let value = parser.block(first.indent, 1)?;
     match parser.lines.get(parser.at) {
-        Some(line) => Err(ChartError::parse(format!(
-            "Line {} of the chart block has an indentation that does not fit",
-            line.number
+        Some(line) => Err(ChartError::parse(weavon_ast::join_text!(
+            "Line ",
+            line.number,
+            " of the chart block has an indentation that does not fit"
         ))),
         None => Ok(value),
     }
@@ -175,9 +184,10 @@ struct Budget {
 impl Budget {
     fn take(&mut self) -> Result<(), ChartError> {
         self.left = self.left.checked_sub(1).ok_or_else(|| {
-            ChartError::limit(format!(
-                "The chart block has more than {} lines and values",
-                self.limit
+            ChartError::limit(weavon_ast::join_text!(
+                "The chart block has more than ",
+                self.limit,
+                " lines and values"
             ))
         })?;
         Ok(())
@@ -292,9 +302,10 @@ fn lines(text: &str, budget: &mut Budget) -> Result<Vec<Line>, ChartError> {
             continue;
         }
         if indent.contains('\t') {
-            return Err(ChartError::parse(format!(
-                "Line {} of the chart block has a tab in its indentation",
-                index + 1
+            return Err(ChartError::parse(weavon_ast::join_text!(
+                "Line ",
+                index + 1,
+                " of the chart block has a tab in its indentation"
             )));
         }
         budget.take()?;
@@ -387,8 +398,10 @@ impl Parser {
                 .then(|| split_key(&line.text))
                 .flatten();
             let Some((key, rest)) = pair else {
-                return Err(ChartError::parse(format!(
-                    "Line {number} of the chart block is not a key and a value"
+                return Err(ChartError::parse(weavon_ast::join_text!(
+                    "Line ",
+                    number,
+                    " of the chart block is not a key and a value"
                 )));
             };
             let key = key_text(key)?;
@@ -594,7 +607,7 @@ impl<'t> Cursor<'t> {
         };
         let text = rest.get(..end).unwrap_or_default().trim();
         self.at += end;
-        if text.is_empty() || matches!(text, "~" | "null" | "Null" | "NULL") {
+        if text.is_empty() || weavon_ast::is_name!(text, "~" | "null" | "Null" | "NULL") {
             Val::Null
         } else {
             Val::Plain(text.to_owned())
@@ -635,8 +648,9 @@ impl<'t> Cursor<'t> {
                         'r' => out.push('\r'),
                         'u' => out.push(unicode_escape(&mut chars)?),
                         other => {
-                            return Err(ChartError::parse(format!(
-                                "A quoted text of the chart block has the unknown escape \\{other}"
+                            return Err(ChartError::parse(weavon_ast::join_text!(
+                                "A quoted text of the chart block has the unknown escape \\",
+                                other
                             )));
                         }
                     }

@@ -1,3 +1,4 @@
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, SortCold};
 
 use crate::Wiki;
@@ -20,7 +21,7 @@ impl<V> PosMap<V> {
         let mut write = 0;
         let len = self.0.len();
         for read in 0..len {
-            if read + 1 < len && self.0[read].0 == self.0[read + 1].0 {
+            if read + 1 < len && self.0[read].0 == self.0.at(read + 1).0 {
                 continue;
             }
             if write != read {
@@ -210,7 +211,7 @@ impl<'a> Scan<'a> {
                     self.top_regions[first..]
                         .partition_point(|&top| top < stop)
                         .checked_sub(1)
-                        .map_or(region, |run| self.top_regions[first + run])
+                        .map_or(region, |run| self.top_regions.copy_at(first + run))
                 });
             at = if self.text.as_bytes().get(last) == Some(&b'[')
                 && self
@@ -493,7 +494,7 @@ impl<'a> Scan<'a> {
                 self.pair(at, end, close, after);
                 return after - at;
             }
-            let macro_slot = match name {
+            let macro_slot = weavon_ast::match_name! { name,
                 "quote" => Some(0),
                 "panel" => Some(1),
                 "color" => Some(2),
@@ -641,7 +642,7 @@ impl<'a> Scan<'a> {
                 let after = if !opens.is_empty() {
                     self.table_skip(at, self.text.len())
                 } else if let Some(tag) = self.tags.get(&at)
-                    && matches!(
+                    && weavon_ast::is_name!(
                         tag.name.to_ascii_lowercase().as_str(),
                         "div" | "references" | "blockquote" | "ul" | "ol" | "li"
                     )
@@ -671,7 +672,7 @@ impl<'a> Scan<'a> {
 }
 
 fn is_literal_tag(name: &str, wiki: Wiki) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "nowiki" | "source" | "syntaxhighlight" | "pre" | "haskell" | "file" | "html" | "latex"
     ) || wiki == Wiki::Doku && matches!(name, "code" | "php")

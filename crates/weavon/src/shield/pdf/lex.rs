@@ -168,7 +168,7 @@ impl<'a> Lexer<'a> {
                     return Some(Token::Keyword(String::new()));
                 }
                 let text = String::from_utf8_lossy(word);
-                match text.as_ref() {
+                weavon_ast::match_name! { text.as_ref(),
                     "true" => Object::Bool(true),
                     "false" => Object::Bool(false),
                     "null" => Object::Null,

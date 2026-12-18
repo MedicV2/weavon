@@ -11,6 +11,7 @@
 
 use std::cell::RefCell;
 use std::marker::PhantomData;
+use weavon_ast::slicing::CellExt as _;
 
 use crate::peek::{Cx, LuaText, Peek, PeekError, depth_message, mismatch};
 use crate::properties::set_property;
@@ -264,7 +265,9 @@ fn meta_field_value(
         Some(name) => {
             let metamethods: Table = match table_key {
                 Some(key) => lua.named_registry_value(key)?,
-                None => lua.named_registry_value(&format!("weavon.typed.{}", type_name))?,
+                None => {
+                    lua.named_registry_value(&weavon_ast::join_text!("weavon.typed.", type_name))?
+                }
             };
             crate::push::get_value(&metamethods, name)
         }
@@ -445,7 +448,7 @@ impl Cx<'_> {
             ));
         };
         let (done, outermost) = {
-            let converted = active.converted.borrow();
+            let converted = active.converted.read_ref();
             let done = converted
                 .as_ref()
                 .and_then(|list| {
@@ -581,8 +584,8 @@ pub(crate) struct ActiveObjects {
 
 impl ActiveObjects {
     pub(crate) fn clear(&self) {
-        self.addresses.borrow_mut().clear();
-        *self.converted.borrow_mut() = None;
+        self.addresses.write_ref().clear();
+        *self.converted.write_ref() = None;
     }
 }
 
@@ -594,7 +597,7 @@ fn active_objects(lua: &Lua) -> Option<mlua::AppDataRef<'_, ActiveObjects>> {
 #[inline(never)]
 fn store_converted(lua: &Lua, address: usize, result: Peek<Node>) {
     if let Some(active) = active_objects(lua)
-        && let Some(list) = active.converted.borrow_mut().as_mut()
+        && let Some(list) = active.converted.write_ref().as_mut()
     {
         match list.binary_search_by_key(&address, |&(a, _)| a) {
             Ok(i) => {
@@ -610,7 +613,7 @@ fn store_converted(lua: &Lua, address: usize, result: Peek<Node>) {
 #[inline(never)]
 fn set_converted(lua: &Lua, value: Option<ConvertedEntries>) {
     if let Some(active) = active_objects(lua) {
-        *active.converted.borrow_mut() = value;
+        *active.converted.write_ref() = value;
     }
 }
 
@@ -625,7 +628,7 @@ impl<'a> ActiveObject<'a> {
                 "internal error: no list of active objects".into(),
             ));
         };
-        let mut addresses = active.addresses.borrow_mut();
+        let mut addresses = active.addresses.write_ref();
         if addresses.contains(&address) {
             // The text of Pandoc, whose conversion of such a value ends
             // when its stack is full.
@@ -634,9 +637,10 @@ impl<'a> ActiveObject<'a> {
             ));
         }
         if addresses.len() >= MAX_ACTIVE_OBJECTS {
-            return Err(PeekError::throw(format!(
-                "more than {} objects with changed properties are nested in each other",
-                MAX_ACTIVE_OBJECTS
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                "more than ",
+                MAX_ACTIVE_OBJECTS,
+                " objects with changed properties are nested in each other"
             )));
         }
         addresses.push(address);
@@ -647,7 +651,7 @@ impl<'a> ActiveObject<'a> {
 impl Drop for ActiveObject<'_> {
     fn drop(&mut self) {
         if let Some(active) = active_objects(self.lua) {
-            active.addresses.borrow_mut().pop();
+            active.addresses.write_ref().pop();
         }
     }
 }

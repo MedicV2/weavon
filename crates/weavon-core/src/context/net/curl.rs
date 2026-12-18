@@ -230,17 +230,19 @@ pub(crate) fn curl_fetch_once_with<H: Host + ?Sized>(
         .map_err(|error| match error.kind() {
             io::ErrorKind::FileTooLarge => http_error(
                 url,
-                format!("the response exceeds {} bytes", request.max_bytes),
+                weavon_ast::join_text!("the response exceeds ", request.max_bytes, " bytes"),
             ),
             io::ErrorKind::TimedOut => http_error(url, error.to_string()),
             io::ErrorKind::NotFound => http_error(url, "the curl program is not available"),
-            _ => http_error(url, format!("curl: {error}")),
+            _ => http_error(url, weavon_ast::join_text!("curl: ", error)),
         })?;
     let (messages, metadata) = split_stderr(&output.stderr);
     if output.exit_code != 0 {
         let message = match output.exit_code {
-            63 => format!("the response exceeds {} bytes", request.max_bytes),
-            _ if messages.is_empty() => format!("curl failed with exit code {}", output.exit_code),
+            63 => weavon_ast::join_text!("the response exceeds ", request.max_bytes, " bytes"),
+            _ if messages.is_empty() => {
+                weavon_ast::join_text!("curl failed with exit code ", output.exit_code)
+            }
             _ => messages,
         };
         return Err(http_error(url, message));

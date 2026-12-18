@@ -27,7 +27,7 @@ impl Level {
     fn read(&mut self, ns: &DocxNs, lvl: ElemRef<'_>) {
         for child in lvl.elements().filter(|c| ns.in_w(*c)) {
             let val = ns.w_attr_val(child);
-            match child.local() {
+            weavon_ast::match_name! { child.local(),
                 "start" => self.start = decimal(val).unwrap_or(0),
                 "numFmt" => self.format = number_format(val.unwrap_or_default()),
                 "lvlText" => self.pattern = val.unwrap_or_default().to_owned(),
@@ -37,7 +37,7 @@ impl Level {
                         Some("nothing") => LabelSuffix::Nothing,
                         _ => LabelSuffix::Tab,
                     };
-                }
+                },
                 "isLgl" => self.legal = on(ns, child),
                 "pPr" => self.para = ParaProps::read(ns, child),
                 "rPr" => self.run = RunProps::read(ns, child),
@@ -227,7 +227,7 @@ fn add(map: &mut HashMap<u32, u32>, id: u32, at: usize) {
 
 #[inline(never)]
 fn number_format(name: &str) -> NumberFormat {
-    match name {
+    weavon_ast::match_name! { name,
         "decimal" => NumberFormat::Decimal,
         "lowerRoman" => NumberFormat::LowerRoman,
         "upperRoman" => NumberFormat::UpperRoman,

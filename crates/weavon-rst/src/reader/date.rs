@@ -1,6 +1,7 @@
 //! The text of the `date` directive. It formats a time in UTC as the Haskell
 //! function `formatTime` does with the default locale.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Context;
 use weavon_core::shared::{civil_date, str_from, str_to};
 
@@ -321,10 +322,10 @@ impl Fields {
         let hour = self.day_seconds / 3600;
         let pm = hour >= 12;
         let text = match letter {
-            'a' => str_to(DAYS[self.week_day], 3),
-            'A' => DAYS[self.week_day],
-            'b' | 'h' => str_to(MONTHS[self.month - 1], 3),
-            'B' => MONTHS[self.month - 1],
+            'a' => str_to(DAYS.copy_at(self.week_day), 3),
+            'A' => DAYS.copy_at(self.week_day),
+            'b' | 'h' => str_to(MONTHS.copy_at(self.month - 1), 3),
+            'B' => MONTHS.copy_at(self.month - 1),
             'p' => ["AM", "PM"][usize::from(pm)],
             'P' => ["am", "pm"][usize::from(pm)],
             'Z' => "UTC",

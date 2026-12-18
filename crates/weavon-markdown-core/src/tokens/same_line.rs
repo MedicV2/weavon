@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Lookup table of bytes that may start a literal token in `same_line_tokens_stay_on_line`.
 const SAME_LINE_TOKEN_STOP: [u8; 256] = {
@@ -175,7 +176,7 @@ fn html_stays(t: &str, i: usize, rules: TokenRules) -> Option<usize> {
             break;
         }
     }
-    if bytes[name_end - 1] == b':'
+    if bytes.copy_at(name_end - 1) == b':'
         || !matches!(bytes.get(name_end), None | Some(b' ' | b'>' | b'/' | b'\n'))
     {
         return Some(i + 1);

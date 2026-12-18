@@ -194,7 +194,7 @@ fn format_sci(val: f64, step: f64) -> String {
         } else {
             mantissa
         };
-        format!("{trimmed}e{exponent}")
+        weavon_ast::join_text!(trimmed, "e", exponent)
     } else {
         raw
     }
@@ -203,7 +203,7 @@ fn format_sci(val: f64, step: f64) -> String {
 fn format_suffix(scaled: f64, suffix: &str) -> String {
     let s = format!("{scaled:.1}");
     let trimmed = s.trim_end_matches('0').trim_end_matches('.');
-    format!("{trimmed}{suffix}")
+    weavon_ast::join_text!(trimmed, suffix)
 }
 
 fn series_color(idx: usize, custom: Option<&str>) -> &str {

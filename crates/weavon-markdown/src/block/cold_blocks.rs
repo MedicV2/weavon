@@ -3,6 +3,7 @@
 
 use super::*;
 use weavon_ast::MetaValue;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 mod raw_tex;
@@ -67,8 +68,8 @@ fn div_closer_scan(
             {
                 if closing {
                     html_divs = html_divs.saturating_sub(1);
-                } else if !t[..len].ends_with("/>")
-                    && !t[len..].to_ascii_lowercase().contains("</div")
+                } else if !t.at(..len).ends_with("/>")
+                    && !t.at(len..).to_ascii_lowercase().contains("</div")
                 {
                     html_divs += 1;
                 }
@@ -345,7 +346,7 @@ impl Cold<'_> {
             // A line ends without a line break, so its final backslash is
             // text and not an escaped line break.
             if ends_with_escape(rest) {
-                inlines.push(self.placeholder(&format!("{rest}\\")));
+                inlines.push(self.placeholder(&weavon_ast::join_text!(rest, "\\")));
             } else if !rest.is_empty() {
                 inlines.push(self.placeholder(rest));
             }

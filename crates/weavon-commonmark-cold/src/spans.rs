@@ -6,6 +6,8 @@
 
 use std::cell::RefCell;
 use std::ops::Range;
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::SortCold;
 use weavon_core::{LineIndex, NodeKind, SourceSpan, SpanRecorder};
@@ -109,7 +111,7 @@ impl SpanMap {
                 cursor.advance(self, content, at)
             })
             .collect();
-        let offset_of = |at: usize| offsets[points.binary_search(&at).ok()?];
+        let offset_of = |at: usize| offsets.copy_at(points.binary_search(&at).ok()?);
         ranges
             .into_iter()
             .filter_map(|(kind, range)| {
@@ -122,7 +124,7 @@ impl SpanMap {
 
     /// Returns a cursor at the start of the line of an anchor.
     fn cursor(&self, anchors: &[Anchor], index: usize) -> Option<Cursor> {
-        let anchor = anchors[index];
+        let anchor = anchors.copy_at(index);
         let row = self
             .lines
             .line_range(&self.text, anchor.point.line.checked_sub(1)?)?;
@@ -189,7 +191,7 @@ pub struct Spans {
 
 impl Spans {
     pub fn record(&self, kind: NodeKind, span: SourceSpan) {
-        self.recorder.borrow_mut().record(kind, span);
+        self.recorder.write_ref().record(kind, span);
     }
 }
 

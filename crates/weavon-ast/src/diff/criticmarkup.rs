@@ -60,7 +60,7 @@ fn block_text(block: &Block) -> String {
             let lines: Vec<String> = lines.iter().map(|line| inlines_text(line)).collect();
             lines.join("\n")
         }
-        Block::CodeBlock(b) => format!("```\n{}\n```", b.1),
+        Block::CodeBlock(b) => crate::join_text!("```\n", b.1, "\n```"),
         Block::RawBlock(b) => b.1.to_string(),
         Block::BlockQuote(blocks) => prefix_lines(&blocks_text(blocks), "> ", "> "),
         Block::BulletList(items) => {
@@ -76,7 +76,7 @@ fn block_text(block: &Block) -> String {
                 .iter()
                 .zip(attrs.start..)
                 .map(|(item, number)| {
-                    let first = format!("{number}. ");
+                    let first = crate::join_text!(number, ". ");
                     let rest = " ".repeat(first.len());
                     prefix_lines(&blocks_text(item), &first, &rest)
                 })
@@ -140,7 +140,7 @@ fn table_text(table: &Table) -> String {
                     .replace('\n', " ")
             })
             .collect();
-        format!("| {} |", cells.join(" | "))
+        crate::join_text!("| ", cells.join(" | "), " |")
     };
     let columns = table
         .col_specs
@@ -160,7 +160,7 @@ fn table_text(table: &Table) -> String {
     // A pipe table needs a header row and a separator row. A table without
     // a header gets an empty header row.
     if lines.is_empty() {
-        lines.push(format!("|{}", "   |".repeat(columns)));
+        lines.push(crate::join_text!("|", "   |".repeat(columns)));
     }
     let separator: String = (0..columns)
         .map(
@@ -172,12 +172,12 @@ fn table_text(table: &Table) -> String {
             },
         )
         .collect();
-    lines.push(format!("|{separator}"));
+    lines.push(crate::join_text!("|", separator));
     lines.extend(body_rows.map(row_text));
     if !table.caption.long.is_empty() {
         lines.push(String::new());
-        lines.push(format!(
-            ": {}",
+        lines.push(crate::join_text!(
+            ": ",
             blocks_text(&table.caption.long).replace('\n', " ")
         ));
     }
@@ -214,23 +214,25 @@ fn inline_text(inline: &Inline) -> String {
         Inline::Str(text) => text.to_string(),
         Inline::Space | Inline::SoftBreak => " ".into(),
         Inline::LineBreak => "\n".into(),
-        Inline::Code(b) => format!("`{}`", b.1),
-        Inline::Math(_, text) => format!("${text}$"),
+        Inline::Code(b) => crate::join_text!("`", b.1, "`"),
+        Inline::Math(_, text) => crate::join_text!("$", text, "$"),
         Inline::RawInline(b) => b.1.to_string(),
-        Inline::Emph(content) => format!("_{}_", inlines_text(content)),
-        Inline::Strong(content) => format!("**{}**", inlines_text(content)),
-        Inline::Strikeout(content) => format!("~~{}~~", inlines_text(content)),
-        Inline::Superscript(content) => format!("^{}^", inlines_text(content)),
-        Inline::Subscript(content) => format!("~{}~", inlines_text(content)),
+        Inline::Emph(content) => crate::join_text!("_", inlines_text(content), "_"),
+        Inline::Strong(content) => crate::join_text!("**", inlines_text(content), "**"),
+        Inline::Strikeout(content) => crate::join_text!("~~", inlines_text(content), "~~"),
+        Inline::Superscript(content) => crate::join_text!("^", inlines_text(content), "^"),
+        Inline::Subscript(content) => crate::join_text!("~", inlines_text(content), "~"),
         Inline::Underline(content) | Inline::SmallCaps(content) => inlines_text(content),
         Inline::Cite(b) => inlines_text(&b.1),
         Inline::Quoted(QuoteType::DoubleQuote, content) => {
-            format!("\"{}\"", inlines_text(content))
+            crate::join_text!("\"", inlines_text(content), "\"")
         }
-        Inline::Quoted(QuoteType::SingleQuote, content) => format!("'{}'", inlines_text(content)),
-        Inline::Link(b) => format!("[{}]({})", inlines_text(&b.1), b.2.url),
-        Inline::Image(b) => format!("![{}]({})", inlines_text(&b.1), b.2.url),
-        Inline::Note(blocks) => format!("^[{}]", blocks_text(blocks)),
+        Inline::Quoted(QuoteType::SingleQuote, content) => {
+            crate::join_text!("'", inlines_text(content), "'")
+        }
+        Inline::Link(b) => crate::join_text!("[", inlines_text(&b.1), "](", b.2.url, ")"),
+        Inline::Image(b) => crate::join_text!("![", inlines_text(&b.1), "](", b.2.url, ")"),
+        Inline::Note(blocks) => crate::join_text!("^[", blocks_text(blocks), "]"),
         Inline::Span(b) => match change_class(&b.0) {
             Some(added) => wrap(&inlines_text(&b.1), added),
             None => inlines_text(&b.1),

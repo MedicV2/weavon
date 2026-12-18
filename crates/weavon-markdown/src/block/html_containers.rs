@@ -320,7 +320,7 @@ impl Cold<'_> {
                 out,
             )?));
         }
-        let verbatim = matches!(name.as_str(), "pre" | "script" | "style" | "textarea");
+        let verbatim = weavon_ast::is_name!(name.as_str(), "pre" | "script" | "style" | "textarea");
         // With `markdown_attribute`, the attribute `markdown` with a value
         // other than `0` makes the content Markdown. Without the attribute,
         // the content of an element inside such an element is Markdown.

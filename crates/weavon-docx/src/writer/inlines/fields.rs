@@ -194,7 +194,10 @@ pub(in crate::writer) fn split_equation_number(
         let body = body.trim_end();
         let inner = inner.trim();
         if !body.is_empty() && !inner.is_empty() {
-            return Some((body, std::borrow::Cow::Owned(format!("({inner})"))));
+            return Some((
+                body,
+                std::borrow::Cow::Owned(weavon_ast::join_text!("(", inner, ")")),
+            ));
         }
     }
     None

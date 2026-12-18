@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, ColWidth, Row, Table};
 
 use crate::escape::charge_cells;
@@ -140,7 +141,7 @@ impl<'doc> Renderer<'_, 'doc> {
             if fixed && let Some(width) = width {
                 line(out, &format!(".nr LL {width:.1}n"));
             }
-            if occupancy[index] <= row_index
+            if occupancy.copy_at(index) <= row_index
                 && let Some(cell) = cells.next()
             {
                 let end = index

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CopyExt as _;
 
 // PNG.
 
@@ -65,8 +66,10 @@ impl PngLayout {
         let width = header.width as usize;
         let height = header.height as usize;
         let too_large = || {
-            skip_str(format!(
-                "the decoded image needs more than {MAX_IMAGE_BYTES} bytes"
+            skip_str(weavon_ast::join_text!(
+                "the decoded image needs more than ",
+                MAX_IMAGE_BYTES,
+                " bytes"
             ))
         };
         let raw_len = if header.interlace == 0 {
@@ -173,7 +176,7 @@ pub(super) fn read_png_scanline<R: Read>(
 ) -> std::result::Result<(), Failure> {
     let mut filled = 0usize;
     while filled < buf.len() {
-        match reader.read(&mut buf[filled..]) {
+        match reader.read(buf.at_mut(filled..)) {
             Ok(0) => return skip("the PNG image data is truncated"),
             Ok(n) => filled += n,
             Err(_) => return skip("the PNG image data is corrupt"),
@@ -342,8 +345,8 @@ fn read_png_chunks<'a>(
             }
             b"IEND" => break,
             _ if kind.first().is_some_and(|b| b & 0x20 == 0) => {
-                return skip(format!(
-                    "the PNG file has the unknown critical chunk {}",
+                return skip(weavon_ast::join_text!(
+                    "the PNG file has the unknown critical chunk ",
                     String::from_utf8_lossy(kind)
                 ));
             }
@@ -406,8 +409,8 @@ impl PngRows<'_> {
                     context.check_deadline()?;
                 }
                 read_png_scanline(reader, &mut scanline)?;
-                let filter = scanline[0];
-                let current = &mut scanline[1..];
+                let filter = scanline.copy_at(0);
+                let current = scanline.at_mut(1..);
                 unfilter(
                     filter,
                     current,
@@ -423,7 +426,7 @@ impl PngRows<'_> {
                     &mut color,
                     has_alpha.then_some(&mut alpha),
                 )?;
-                prev_row.copy_from_slice(current);
+                prev_row.copy_all(current);
             }
         } else {
             let mut row_color = Vec::with_capacity(width * out_channels);
@@ -442,8 +445,8 @@ impl PngRows<'_> {
                         context.check_deadline()?;
                     }
                     read_png_scanline(reader, &mut scanline)?;
-                    let filter = scanline[0];
-                    let current = &mut scanline[1..];
+                    let filter = scanline.copy_at(0);
+                    let current = scanline.at_mut(1..);
                     unfilter(
                         filter,
                         current,
@@ -461,39 +464,41 @@ impl PngRows<'_> {
                         &mut row_color,
                         has_alpha.then_some(&mut row_alpha),
                     )?;
-                    prev_row.copy_from_slice(current);
+                    prev_row.copy_all(current);
                     for (sx, rgb) in row_color.chunks_exact(out_channels).enumerate().take(width) {
                         let dx = sx * dw / width;
                         let di = dx * out_channels;
                         if has_alpha {
-                            let av = u64::from(row_alpha[sx]);
-                            acc_a[dx] += av;
+                            let av = u64::from(row_alpha.copy_at(sx));
+                            *acc_a.at_mut(dx) += av;
                             for (c, &v) in rgb.iter().enumerate() {
-                                acc_c[di + c] += u64::from(v) * av;
+                                *acc_c.at_mut(di + c) += u64::from(v) * av;
                             }
                         } else {
                             for (c, &v) in rgb.iter().enumerate() {
-                                acc_c[di + c] += u64::from(v);
+                                *acc_c.at_mut(di + c) += u64::from(v);
                             }
                         }
-                        acc_n[dx] += 1;
+                        *acc_n.at_mut(dx) += 1;
                     }
                     sy += 1;
                 }
-                for dx in 0..dw {
-                    let n = acc_n[dx].max(1);
+                for (dx, &count) in acc_n.iter().enumerate() {
+                    let n = count.max(1);
                     let di = dx * out_channels;
                     if has_alpha {
-                        let sum_a = acc_a[dx];
+                        let sum_a = acc_a.copy_at(dx);
                         for c in 0..out_channels {
-                            color
-                                .push((acc_c[di + c] + sum_a / 2).checked_div(sum_a).unwrap_or(0)
-                                    as u8);
+                            color.push(
+                                (acc_c.copy_at(di + c) + sum_a / 2)
+                                    .checked_div(sum_a)
+                                    .unwrap_or(0) as u8,
+                            );
                         }
                         alpha.push(((sum_a + n / 2) / n) as u8);
                     } else {
                         for c in 0..out_channels {
-                            color.push(((acc_c[di + c] + n / 2) / n) as u8);
+                            color.push(((acc_c.copy_at(di + c) + n / 2) / n) as u8);
                         }
                     }
                 }
@@ -544,8 +549,8 @@ impl PngRows<'_> {
                     context.check_deadline()?;
                 }
                 read_png_scanline(reader, &mut scanline)?;
-                let filter = scanline[0];
-                let current = &mut scanline[1..];
+                let filter = scanline.copy_at(0);
+                let current = scanline.at_mut(1..);
                 unfilter(
                     filter,
                     current,
@@ -563,15 +568,14 @@ impl PngRows<'_> {
                     &mut row_color,
                     has_alpha.then_some(&mut row_alpha),
                 )?;
-                prev_row.copy_from_slice(current);
+                prev_row.copy_all(current);
                 let fy = y0 + py * ys;
                 for (px, rgb) in row_color.chunks_exact(out_channels).enumerate().take(pw) {
                     let fx = x0 + px * xs;
                     let dst = fy * width + fx;
-                    color[dst * out_channels..dst * out_channels + out_channels]
-                        .copy_from_slice(rgb);
+                    color[dst * out_channels..dst * out_channels + out_channels].copy_all(rgb);
                     if has_alpha {
-                        alpha[dst] = row_alpha[px];
+                        *alpha.at_mut(dst) = row_alpha.copy_at(px);
                     }
                 }
             }
@@ -624,8 +628,8 @@ impl PngRows<'_> {
                     context.check_deadline()?;
                 }
                 read_png_scanline(reader, &mut scanline)?;
-                let filter = scanline[0];
-                let current = &mut scanline[1..];
+                let filter = scanline.copy_at(0);
+                let current = scanline.at_mut(1..);
                 unfilter(
                     filter,
                     current,
@@ -643,7 +647,7 @@ impl PngRows<'_> {
                     &mut row_color,
                     has_alpha.then_some(&mut row_alpha),
                 )?;
-                prev_row.copy_from_slice(current);
+                prev_row.copy_all(current);
                 let fy = y0 + py * ys;
                 let dy = fy * dh / height;
                 for (px, rgb) in row_color.chunks_exact(out_channels).enumerate().take(pw) {
@@ -651,29 +655,29 @@ impl PngRows<'_> {
                     let dx = fx * dw / width;
                     let d = dy * dw + dx;
                     if has_alpha {
-                        let av = u64::from(row_alpha[px]);
-                        acc_a[d] += av;
+                        let av = u64::from(row_alpha.copy_at(px));
+                        *acc_a.at_mut(d) += av;
                         for (c, &v) in rgb.iter().enumerate() {
-                            acc_c[d * out_channels + c] += u64::from(v) * av;
+                            *acc_c.at_mut(d * out_channels + c) += u64::from(v) * av;
                         }
                     } else {
                         for (c, &v) in rgb.iter().enumerate() {
-                            acc_c[d * out_channels + c] += u64::from(v);
+                            *acc_c.at_mut(d * out_channels + c) += u64::from(v);
                         }
                     }
-                    acc_n[d] += 1;
+                    *acc_n.at_mut(d) += 1;
                 }
             }
         }
         let mut color = Vec::with_capacity(color_len);
         let mut alpha = Vec::with_capacity(alpha_len);
-        for d in 0..dw * dh {
-            let n = acc_n[d].max(1);
+        for (d, &count) in acc_n.iter().enumerate() {
+            let n = count.max(1);
             if has_alpha {
-                let sum_a = acc_a[d];
+                let sum_a = acc_a.copy_at(d);
                 for c in 0..out_channels {
                     color.push(
-                        (acc_c[d * out_channels + c] + sum_a / 2)
+                        (acc_c.copy_at(d * out_channels + c) + sum_a / 2)
                             .checked_div(sum_a)
                             .unwrap_or(0) as u8,
                     );
@@ -681,7 +685,7 @@ impl PngRows<'_> {
                 alpha.push(((sum_a + n / 2) / n) as u8);
             } else {
                 for c in 0..out_channels {
-                    color.push(((acc_c[d * out_channels + c] + n / 2) / n) as u8);
+                    color.push(((acc_c.copy_at(d * out_channels + c) + n / 2) / n) as u8);
                 }
             }
         }
@@ -699,8 +703,9 @@ pub(super) fn parse_png_header(data: &[u8]) -> std::result::Result<PngHeader, Fa
         return skip("the PNG file uses an unknown compression or filter method");
     }
     if interlace > 1 {
-        return skip(format!(
-            "the PNG file uses an unknown interlace method {interlace}"
+        return skip(weavon_ast::join_text!(
+            "the PNG file uses an unknown interlace method ",
+            interlace
         ));
     }
     let valid = match color_type {
@@ -710,8 +715,11 @@ pub(super) fn parse_png_header(data: &[u8]) -> std::result::Result<PngHeader, Fa
         _ => false,
     };
     if !valid {
-        return skip(format!(
-            "the PNG file has color type {color_type} with bit depth {depth}"
+        return skip(weavon_ast::join_text!(
+            "the PNG file has color type ",
+            color_type,
+            " with bit depth ",
+            depth
         ));
     }
     Ok(PngHeader {
@@ -779,7 +787,12 @@ pub(super) fn unfilter(
                 current[index] = current[index].wrapping_add(paeth(left, above(index), corner));
             }
         }
-        _ => return skip(format!("the PNG file has the unknown row filter {filter}")),
+        _ => {
+            return skip(weavon_ast::join_text!(
+                "the PNG file has the unknown row filter ",
+                filter
+            ));
+        }
     }
     Ok(())
 }

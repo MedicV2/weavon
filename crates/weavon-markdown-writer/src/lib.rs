@@ -8,6 +8,9 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
+
 use weavon_core::shared::{IntoText, text_from};
 mod blocks;
 mod caption;
@@ -259,14 +262,14 @@ impl HashIndex {
         if len == 0 {
             return None;
         }
-        let mut idx = self.heads[(hash as usize) & (len - 1)];
+        let mut idx = self.heads.copy_at((hash as usize) & (len - 1));
         while idx != EMPTY_SLOT {
             #[cfg(test)]
             self.probes.set(self.probes.get() + 1);
-            if self.hashes[idx] == hash && matches(idx) {
+            if self.hashes.copy_at(idx) == hash && matches(idx) {
                 return Some(idx);
             }
-            idx = self.next[idx];
+            idx = self.next.copy_at(idx);
         }
         None
     }
@@ -278,10 +281,10 @@ impl HashIndex {
             self.rehash(new_cap);
         }
         let bucket = (hash as usize) & (self.heads.len() - 1);
-        let prev_head = self.heads[bucket];
+        let prev_head = self.heads.copy_at(bucket);
         self.next.push(prev_head);
         self.hashes.push(hash);
-        self.heads[bucket] = id;
+        *self.heads.at_mut(bucket) = id;
     }
 
     fn rehash(&mut self, new_cap: usize) {
@@ -290,8 +293,8 @@ impl HashIndex {
         let mask = new_cap - 1;
         for (id, &hash) in self.hashes.iter().enumerate() {
             let bucket = (hash as usize) & mask;
-            self.next[id] = self.heads[bucket];
-            self.heads[bucket] = id;
+            *self.next.at_mut(id) = self.heads.copy_at(bucket);
+            *self.heads.at_mut(bucket) = id;
         }
     }
 
@@ -520,7 +523,7 @@ impl<'a> W<'a> {
             &weavon_templates::Context::new(),
             max_depth,
             &mut |blocks| {
-                let mut w = writer.borrow_mut();
+                let mut w = writer.write_ref();
                 match w.opts.reference_location {
                     ReferenceLocation::EndOfBlock => w.meta_blocks_end_of_block(blocks),
                     ReferenceLocation::EndOfSection => w.meta_blocks_end_of_section(blocks),
@@ -530,7 +533,7 @@ impl<'a> W<'a> {
             },
             &mut |inlines| {
                 writer
-                    .borrow_mut()
+                    .write_ref()
                     .inline_list(inlines, false)
                     .map_err(Into::into)
             },
@@ -847,7 +850,7 @@ impl<'a> W<'a> {
     }
 
     fn reference_line(&self, reference: &LinkRef) -> Doc {
-        let label = format!("[{}]:", reference.label);
+        let label = weavon_ast::join_text!("[", reference.label, "]:");
         // The destination goes to the next line only when the last line of the
         // label fills the line (the references have an indent of 2).
         let last_line = label.rsplit('\n').next().unwrap_or("");
@@ -856,7 +859,7 @@ impl<'a> W<'a> {
         let url_str = url_text(&reference.target.url);
         let mut body = literal(url_str.clone());
         if !reference.target.title.is_empty() {
-            body += space() + literal(format!("\"{}\"", reference.target.title));
+            body += space() + literal(weavon_ast::join_text!("\"", reference.target.title, "\""));
         }
         let mut line = if full {
             literal(label) + cr() + nest(2, body)
@@ -1077,7 +1080,7 @@ pub(crate) fn table_size_error() -> Error {
 /// Writes a URL for a link destination.
 pub(crate) fn url_text(url: &str) -> Text {
     if url.contains(crate::inlines::is_haskell_space) {
-        format!("<{url}>").into_text()
+        weavon_ast::join_text!("<", url, ">").into_text()
     } else {
         text_from(url)
     }

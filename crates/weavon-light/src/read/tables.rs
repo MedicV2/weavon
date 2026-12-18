@@ -1,4 +1,6 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColSpec, Row, Table, TableBody};
 
 use super::{State, t2t_comment, textile_alignment_rank};
@@ -155,7 +157,7 @@ impl State<'_> {
             table.head.rows = head;
             rows = body;
         } else if header && !rows.is_empty() {
-            table.head.rows.push(rows.remove(0));
+            table.head.rows.push(rows.remove_at(0));
         }
         table.bodies.push(TableBody {
             body: rows,
@@ -243,8 +245,8 @@ fn muse_separators(line: &str, bars: &str) -> Vec<usize> {
         .match_indices(bars)
         .map(|(pos, _)| pos)
         .filter(|&pos| {
-            let before = line[..pos].chars().next_back();
-            let after = line[pos + bars.len()..].chars().next();
+            let before = line.at(..pos).chars().next_back();
+            let after = line.at(pos + bars.len()..).chars().next();
             before.is_some_and(|c| c == ' ' || c == '\t')
                 && after.is_none_or(|c| c == ' ' || c == '\t')
         })
@@ -263,10 +265,10 @@ fn muse_fields<'a>(line: &'a str, bars: &str) -> Vec<&'a str> {
     let mut fields = Vec::new();
     let mut start = 0;
     for pos in muse_separators(line, bars) {
-        fields.push(&line[start..pos]);
+        fields.push(line.at(start..pos));
         start = pos + bars.len();
     }
-    fields.push(&line[start..]);
+    fields.push(line.at(start..));
     fields
 }
 

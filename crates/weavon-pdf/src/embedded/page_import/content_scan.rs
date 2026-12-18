@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 pub(super) fn strip_bare_pagination_footer(
     content: &mut Vec<u8>,
@@ -14,22 +15,22 @@ pub(super) fn strip_bare_pagination_footer(
         let Some(emc_pos) = end_rel else {
             break;
         };
-        let block = &content[rel + MARKER.len()..emc_pos];
+        let block = content.at(rel + MARKER.len()..emc_pos);
         let nested = find(block, b"BDC", 0).is_some() || find(block, b"BMC", 0).is_some();
         if !nested && is_bare_page_number_block(block, resources, objects) {
-            out.extend_from_slice(&content[pos..rel]);
+            out.extend_from_slice(content.at(pos..rel));
             pos = emc_pos + 3;
             while matches!(content.get(pos), Some(b'\n' | b'\r')) {
                 pos += 1;
             }
             changed = true;
         } else {
-            out.extend_from_slice(&content[pos..emc_pos + 3]);
+            out.extend_from_slice(content.at(pos..emc_pos + 3));
             pos = emc_pos + 3;
         }
     }
     if changed {
-        out.extend_from_slice(&content[pos..]);
+        out.extend_from_slice(content.at(pos..));
         *content = out;
     }
 }
@@ -75,7 +76,7 @@ pub(super) fn is_bare_page_number_block(block: &[u8], resources: &Obj, objects: 
                     i += 1;
                 }
                 if dict_depth == 0 {
-                    last_name = Some(block[start..i].to_vec());
+                    last_name = Some(block.at(start..i).to_vec());
                 }
             }
             b'(' => {
@@ -119,10 +120,10 @@ pub(super) fn is_bare_page_number_block(block: &[u8], resources: &Obj, objects: 
             }
             b'<' => {
                 let start = i + 1;
-                let Some(end_rel) = block[start..].iter().position(|&b| b == b'>') else {
+                let Some(end_rel) = block.at(start..).iter().position(|&b| b == b'>') else {
                     return false;
                 };
-                let hex = &block[start..start + end_rel];
+                let hex = block.at(start..start + end_rel);
                 i = start + end_rel + 1;
                 if dict_depth == 0 {
                     let Some(raw_bytes) = decode_hex_bytes(hex) else {
@@ -164,7 +165,7 @@ pub(super) fn is_bare_page_number_block(block: &[u8], resources: &Obj, objects: 
                     return false;
                 }
                 if dict_depth == 0 {
-                    let tok = &block[start..i];
+                    let tok = block.at(start..i);
                     if tok == b"Tf" {
                         if let Some(name) = last_name.take() {
                             active_font = Some(name);

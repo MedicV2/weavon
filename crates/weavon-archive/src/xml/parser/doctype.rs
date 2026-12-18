@@ -1,6 +1,7 @@
 //! The DOCTYPE declaration and its internal subset of entity declarations.
 
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use weavon_ast::Text;
@@ -38,18 +39,18 @@ impl<'a, 'pi> Parser<'a, 'pi> {
             return Ok(());
         };
         // Find matching closing `]` scanning from the end.
-        let Some(rel_end) = raw[start..].rfind(']') else {
+        let Some(rel_end) = raw.at(start..).rfind(']') else {
             return Err(self.syntax_span(span, "unclosed DOCTYPE internal subset"));
         };
-        let subset = &raw[start..start + rel_end];
+        let subset = raw.at(start..start + rel_end);
         let mut cur = subset;
         loop {
             let at = cur.find('<').unwrap_or(cur.len());
-            self.check_parameter_references(&cur[..at], &span)?;
+            self.check_parameter_references(cur.at(..at), &span)?;
             if at == cur.len() {
                 break;
             }
-            cur = &cur[at..];
+            cur = cur.at(at..);
             let Some(length) = xml_scan::dtd_markup_len(cur.as_bytes()) else {
                 return Err(self.syntax_span(span, "unclosed markup in DTD"));
             };
@@ -79,9 +80,9 @@ impl<'a, 'pi> Parser<'a, 'pi> {
                 }
                 continue;
             };
-            let body = &after_name[1..];
+            let body = after_name.at(1..);
             if let Some(end_q) = body.find(char::from(quote)) {
-                self.declare(name, &body[..end_q], false)?;
+                self.declare(name, body.at(..end_q), false)?;
             }
         }
         Ok(())
@@ -124,14 +125,14 @@ impl<'a, 'pi> Parser<'a, 'pi> {
     fn check_parameter_references(&self, text: &str, span: &Range<usize>) -> Result<(), XmlError> {
         let mut rest = text;
         while let Some(at) = rest.find('%') {
-            rest = &rest[at + 1..];
+            rest = rest.at(at + 1..);
             if let Some((name, _)) = rest.split_once(';')
                 && let Some(Some(_)) = self.parameter_entities.get(name)
             {
                 return Err(XmlError::UnknownEntity {
                     start: XmlPos::at(self.root_input, span.start),
                     end: XmlPos::at(self.root_input, span.end),
-                    name: format!("%{name}").into_text(),
+                    name: weavon_ast::join_text!("%", name).into_text(),
                 });
             }
         }
@@ -177,7 +178,7 @@ fn system_literal(declaration: &str) -> Option<&str> {
         let quote @ ('"' | '\'') = after_space.chars().next()? else {
             return None;
         };
-        let (body, after) = after_space[1..].split_once(quote)?;
+        let (body, after) = after_space.at(1..).split_once(quote)?;
         literal = body;
         rest = after;
     }

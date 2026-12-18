@@ -71,7 +71,7 @@ pub enum ResolveCitationsMode {
 impl ResolveCitationsMode {
     /// Reads `off`, `lockfile` or `update`.
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
+        weavon_ast::match_name! { value,
             "off" => Some(Self::Off),
             "lockfile" => Some(Self::Lockfile),
             "update" => Some(Self::Update),
@@ -194,7 +194,7 @@ pub fn parse_persistent_id(cite_id: &str) -> Option<(&'static str, String)> {
         .iter()
         .find(|scheme| scheme.eq_ignore_ascii_case(prefix))?;
     let rest = rest.trim();
-    let id = match *scheme {
+    let id = weavon_ast::match_name! { *scheme,
         "doi" => {
             let lower = rest.to_lowercase();
             let lower = ["https://doi.org/", "http://doi.org/", "https://dx.doi.org/"]
@@ -202,16 +202,16 @@ pub fn parse_persistent_id(cite_id: &str) -> Option<(&'static str, String)> {
                 .find_map(|prefix| lower.strip_prefix(prefix))
                 .map_or(lower.clone(), str::to_owned);
             is_valid_doi(&lower).then_some(lower)?
-        }
+        },
         "arxiv" => {
             let lower = rest.to_lowercase();
             is_valid_arxiv(&lower).then_some(lower)?
-        }
+        },
         "pmid" => {
             let valid =
                 !rest.is_empty() && rest.len() <= 12 && rest.bytes().all(|b| b.is_ascii_digit());
             valid.then(|| rest.to_owned())?
-        }
+        },
         _ => {
             let digits: String = rest
                 .chars()
@@ -259,7 +259,7 @@ fn is_valid_doi(doi: &str) -> bool {
             .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '?' | '#' | '&' | '\\'))
         && suffix
             .split('/')
-            .all(|part| !matches!(part, "" | "." | ".."))
+            .all(|part| !weavon_ast::is_name!(part, "" | "." | ".."))
 }
 
 /// Returns `true` for a lowercase arXiv identifier of at most 64 bytes: the
@@ -312,7 +312,7 @@ fn is_valid_url(url: &str) -> bool {
 
 /// Returns the normalized lockfile key of a citation key.
 fn lock_key(cite_id: &str) -> Option<String> {
-    parse_persistent_id(cite_id).map(|(scheme, id)| format!("{}:{}", scheme, id))
+    parse_persistent_id(cite_id).map(|(scheme, id)| weavon_ast::join_text!(scheme, ":", id))
 }
 
 // ---------------------------------------------------------------------------
@@ -353,7 +353,7 @@ impl LockEntry {
                     out
                 })
                 .collect();
-            fields.push(("author", format!("[{}]", names.join(", "))));
+            fields.push(("author", weavon_ast::join_text!("[", names.join(", "), "]")));
         }
         if let Some(year) = self.year {
             fields.push(("issued", format!("{{\"date-parts\": [[{}]]}}", year)));
@@ -566,8 +566,8 @@ impl CitationLockfile {
     /// version and an entry that is not an object give [`Error::Parse`].
     pub fn from_json(text: &str) -> Result<Self> {
         let tape = parse_value(text, MAX_JSON_DEPTH).map_err(|error| {
-            Error::Parse(weavon_core::shared::text_owned(format!(
-                "the citation lockfile is not JSON: {}",
+            Error::Parse(weavon_core::shared::text_owned(weavon_ast::join_text!(
+                "the citation lockfile is not JSON: ",
                 error
             )))
         })?;
@@ -585,8 +585,8 @@ impl CitationLockfile {
         let version = version
             .filter(|version| *version == LOCKFILE_VERSION)
             .ok_or_else(|| {
-                Error::Parse(weavon_core::shared::text_owned(format!(
-                    "the citation lockfile version is not {}",
+                Error::Parse(weavon_core::shared::text_owned(weavon_ast::join_text!(
+                    "the citation lockfile version is not ",
                     LOCKFILE_VERSION
                 )))
             })?;
@@ -599,10 +599,9 @@ impl CitationLockfile {
             }
             for (key, value) in list.entries() {
                 if value.kind() != JsonKind::Object {
-                    return Err(Error::Parse(weavon_core::shared::text_owned(format!(
-                        "the lockfile entry {} is not an object",
-                        key
-                    ))));
+                    return Err(Error::Parse(weavon_core::shared::text_owned(
+                        weavon_ast::join_text!("the lockfile entry ", key, " is not an object"),
+                    )));
                 }
                 let key = lock_key(key).unwrap_or_else(|| key.to_owned());
                 entries.insert(key.clone(), LockEntry::from_csl(&key, value));
@@ -661,7 +660,7 @@ fn read_lockfile(path: &str, context: &mut Context) -> Result<Option<CitationLoc
 }
 
 fn lockfile_error(context: &mut Context, path: &str, error: &Error) -> Error {
-    let message = format!("{}: {}", path, error);
+    let message = weavon_ast::join_text!(path, ": ", error);
     context.emit_diagnostic(Diagnostic::error("E_CITATION_LOCKFILE", message.clone()));
     Error::App(message.into_text())
 }
@@ -669,7 +668,7 @@ fn lockfile_error(context: &mut Context, path: &str, error: &Error) -> Error {
 /// Returns the span of `@key` in the first source file.
 fn key_span(context: &Context, key: &str) -> Option<ByteSpan> {
     let source = context.source_map().file_content(FileId(0))?;
-    let needle = format!("@{}", key);
+    let needle = weavon_ast::join_text!("@", key);
     let start = source.find(&needle)?;
     Some(ByteSpan::new(
         FileId(0),
@@ -734,7 +733,12 @@ pub fn resolve_document_citations(
                         .map_or(*key, |(cite, _)| cite.as_str());
                     let mut diagnostic = Diagnostic::error(
                         "E_CITATION_UNLOCKED",
-                        format!("the citation @{} is not in the lockfile {}", cite, path),
+                        weavon_ast::join_text!(
+                            "the citation @",
+                            cite,
+                            " is not in the lockfile ",
+                            path
+                        ),
                     )
                     .with_help("run with --resolve-citations=update to add it");
                     if let Some(span) = key_span(context, cite) {
@@ -748,7 +752,7 @@ pub fn resolve_document_citations(
                     .map_or(*first, |(cite, _)| cite.as_str());
                 let more = match missing.len() {
                     1 => String::new(),
-                    count => format!(" ({} keys are missing)", count),
+                    count => weavon_ast::join_text!(" (", count, " keys are missing)"),
                 };
                 return Err(Error::App(
                     format!(
@@ -761,9 +765,10 @@ pub fn resolve_document_citations(
         }
         ResolveCitationsMode::Update => {
             if !missing.is_empty() && context.host().is_sandboxed() {
-                let message = format!(
-                    "--resolve-citations=update needs the network, and --sandbox does not permit it ({} keys are missing)",
-                    missing.len()
+                let message = weavon_ast::join_text!(
+                    "--resolve-citations=update needs the network, and --sandbox does not permit it (",
+                    missing.len(),
+                    " keys are missing)"
                 );
                 context.emit_diagnostic(Diagnostic::error("E_CITATION_NETWORK", message.clone()));
                 return Err(Error::App(message.into_text()));
@@ -779,7 +784,12 @@ pub fn resolve_document_citations(
                         stats.fetched += 1;
                     }
                     Err(error) => {
-                        let message = format!("cannot resolve the citation {}: {}", key, error);
+                        let message = weavon_ast::join_text!(
+                            "cannot resolve the citation ",
+                            key,
+                            ": ",
+                            error
+                        );
                         let mut diagnostic = Diagnostic::error("E_CITATION_FETCH", message.clone());
                         if let Some(span) = cited
                             .iter()
@@ -798,10 +808,12 @@ pub fn resolve_document_citations(
                 let limit = lockfile_limit(context);
                 if json.len() > limit {
                     let error = Error::App(
-                        format!(
-                            "the lockfile needs {} bytes, and the resolver reads at most {} bytes",
+                        weavon_ast::join_text!(
+                            "the lockfile needs ",
                             json.len(),
-                            limit
+                            " bytes, and the resolver reads at most ",
+                            limit,
+                            " bytes"
                         )
                         .into_text(),
                     );

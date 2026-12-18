@@ -1,6 +1,7 @@
 //! The end of central directory record and the central directory entries.
 
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::sort::SortCold;
 
@@ -247,11 +248,16 @@ pub(super) fn missing_directory(bytes: &[u8], saw_eocd: bool) -> ArchiveOpenErro
 /// entries cannot reuse compressed bytes.
 pub(super) fn set_entry_ends(entries: &mut [Entry<'_>], directory_start: u64) {
     let mut order: Vec<usize> = (0..entries.len()).collect();
-    order.sort_cold_by_key(|&idx| entries[idx].header_start);
-    let starts: Vec<u64> = order.iter().map(|&idx| entries[idx].header_start).collect();
+    order.sort_cold_by_key(|&idx| entries.at(idx).header_start);
+    let starts: Vec<u64> = order
+        .iter()
+        .map(|&idx| entries.at(idx).header_start)
+        .collect();
     for (pos, &idx) in order.iter().enumerate() {
-        let start = starts[pos];
-        let shared = pos.checked_sub(1).is_some_and(|prev| starts[prev] == start);
+        let start = starts.copy_at(pos);
+        let shared = pos
+            .checked_sub(1)
+            .is_some_and(|prev| starts.copy_at(prev) == start);
         let next = starts.get(pos + 1).copied().unwrap_or(directory_start);
         entries[idx].end = if shared || next == start {
             start

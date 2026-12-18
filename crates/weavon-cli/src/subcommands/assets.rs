@@ -15,6 +15,7 @@
 //! Strict image-dimension (`MAX_IMAGE_DIM`, `MAX_IMAGE_PIXELS`) and byte-size
 //! (`MAX_ASSET_INPUT_BYTES`) budgets protect against image bombs and OOMs.
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::shared::{IntoText, text_from};
 mod image;
 
@@ -248,7 +249,7 @@ impl AssetOptimizer {
                 else {
                     return Ok(None);
                 };
-                let short_hash = &digest[..16.min(digest.len())];
+                let short_hash = digest.at(..16.min(digest.len()));
                 let file_name = weavon_data::concat3(short_hash, ".", out_ext);
                 self.emit_asset_confined(&file_name, &optimized)?;
 
@@ -475,12 +476,12 @@ fn relative_posix_path(from_dir: &Path, to_file: &Path) -> String {
         .take_while(|(a, b)| a == b)
         .count();
     let mut parts: Vec<String> = Vec::new();
-    for comp in &from_comps[common..] {
+    for comp in from_comps.at(common..) {
         if matches!(comp, Component::Normal(_)) {
             parts.push("..".to_owned());
         }
     }
-    for comp in &to_comps[common..] {
+    for comp in to_comps.at(common..) {
         if let Component::Normal(seg) = comp {
             parts.push(seg.to_string_lossy().into_owned());
         }

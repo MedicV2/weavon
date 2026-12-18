@@ -2,6 +2,7 @@ use super::{
     citations::{Collected, NoteLocation},
     *,
 };
+use weavon_ast::slicing::EditExt as _;
 
 /// The `csl-quoted` class goes; the quotes are in the text already.
 pub(super) fn clean_quotes(mut inlines: Vec<Inline>) -> Vec<Inline> {
@@ -301,7 +302,7 @@ impl walk::VisitorMut for MoveNotes {
             }
         }
         if let Some(start) = rebuilt_at {
-            let mut tail = out.split_off(start);
+            let mut tail = out.split_from(start);
             walk::walk_mut(&mut tail, &mut RemoveEmptyText);
             out.extend(tail);
         }

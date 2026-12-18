@@ -1,3 +1,5 @@
+use weavon_ast::slicing::CellExt as _;
+
 mod blocks;
 mod inlines;
 mod tables;
@@ -36,8 +38,8 @@ pub(super) fn write(doc: &Pandoc, options: &WriterOptions, context: &mut Context
             &doc.meta,
             &options.variables,
             max_depth,
-            &mut |blocks| (shared.borrow_mut().blocks(blocks, 0)).map_err(Into::into),
-            &mut |inlines| (shared.borrow_mut().inlines(inlines, 0)).map_err(Into::into),
+            &mut |blocks| (shared.write_ref().blocks(blocks, 0)).map_err(Into::into),
+            &mut |inlines| (shared.write_ref().inlines(inlines, 0)).map_err(Into::into),
         )?
     } else {
         weavon_templates::Context::new()

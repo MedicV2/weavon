@@ -118,7 +118,7 @@ impl Html<'_> {
         } else {
             0
         };
-        for item in &items[start..] {
+        for item in items.at(start..) {
             self.out.cr();
             if no_li_class
                 && self.slides.is_none()
@@ -338,7 +338,10 @@ impl Html<'_> {
             if self.html5() {
                 attrs.push(("type".into(), letter.into()));
             } else {
-                attrs.push(("style".into(), format!("list-style-type: {css}")));
+                attrs.push((
+                    "style".into(),
+                    weavon_ast::join_text!("list-style-type: ", css),
+                ));
             }
         }
         attrs.extend(extra);

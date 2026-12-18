@@ -20,6 +20,7 @@ use std::borrow::Cow;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, Instant};
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::Text;
 
@@ -131,7 +132,7 @@ fn literal_loopback_authority(url: &str) -> Option<String> {
         if !ip.is_loopback() {
             return None;
         }
-        Some(format!("[{ip}]:{port}"))
+        Some(weavon_ast::join_text!("[", ip, "]:", port))
     } else {
         let (host, port) = match authority.split_once(':') {
             Some((h, digits)) => {
@@ -153,7 +154,7 @@ fn literal_loopback_authority(url: &str) -> Option<String> {
         if !ip.is_loopback() {
             return None;
         }
-        Some(format!("{ip}:{port}"))
+        Some(weavon_ast::join_text!(ip, ":", port))
     }
 }
 
@@ -220,9 +221,12 @@ pub(crate) fn check_native_url_guard(guard: &NetworkGuard, url: &str) -> Result<
         return Err(http_error(url, "URL has an empty host"));
     }
     if normalized == "localhost" || normalized.ends_with(".localhost") {
-        return Err(http_error(url, format!("blocked loopback host '{host}'")));
+        return Err(http_error(
+            url,
+            weavon_ast::join_text!("blocked loopback host '", host, "'"),
+        ));
     }
-    if matches!(
+    if weavon_ast::is_name!(
         normalized.as_str(),
         "metadata.google.internal"
             | "metadata.goog"
@@ -232,7 +236,10 @@ pub(crate) fn check_native_url_guard(guard: &NetworkGuard, url: &str) -> Result<
     ) || normalized.ends_with(".internal")
         || normalized.ends_with(".local")
     {
-        return Err(http_error(url, format!("blocked metadata host '{host}'")));
+        return Err(http_error(
+            url,
+            weavon_ast::join_text!("blocked metadata host '", host, "'"),
+        ));
     }
     Ok(())
 }
@@ -311,9 +318,10 @@ impl LocalResource {
 
 /// Returns Pandoc's `InvalidUrlException` detail for an unsupported URI scheme.
 pub fn invalid_scheme_message(url: &str) -> String {
-    format!(
-        "InvalidUrlException {} \"Invalid scheme\"",
-        crate::shared::show_string(url)
+    weavon_ast::join_text!(
+        "InvalidUrlException ",
+        crate::shared::show_string(url),
+        " \"Invalid scheme\""
     )
 }
 
@@ -357,12 +365,12 @@ pub fn local_resource(source: &str, mode: CompatMode) -> LocalResource {
         let Some(start) = after_slashes.find('/') else {
             return LocalResource::InvalidFileUri;
         };
-        let authority = &after_slashes[..start];
+        let authority = after_slashes.at(..start);
         if mode.is_native() && !authority.is_empty() && !authority.eq_ignore_ascii_case("localhost")
         {
             return LocalResource::InvalidFileUri;
         }
-        (&after_slashes[start..], true)
+        (after_slashes.at(start..), true)
     } else {
         (path_part, false)
     };
@@ -498,20 +506,22 @@ fn target(url: &str) -> std::result::Result<Target, String> {
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host_port = authority.rsplit('@').next().unwrap_or_default();
     if host_port.contains(['%', '\\']) {
-        return Err(format!(
-            "the host of {url} has a character that is not permitted"
+        return Err(weavon_ast::join_text!(
+            "the host of ",
+            url,
+            " has a character that is not permitted"
         ));
     }
     let (host, port) = if let Some(bracketed) = host_port.strip_prefix('[') {
         let (address, after) = bracketed
             .split_once(']')
-            .ok_or_else(|| format!("the host of {url} is not valid"))?;
+            .ok_or_else(|| weavon_ast::join_text!("the host of ", url, " is not valid"))?;
         let port = match after {
             "" => None,
             _ => Some(
                 after
                     .strip_prefix(':')
-                    .ok_or_else(|| format!("the host of {url} is not valid"))?,
+                    .ok_or_else(|| weavon_ast::join_text!("the host of ", url, " is not valid"))?,
             ),
         };
         (address, port)
@@ -533,16 +543,16 @@ fn target(url: &str) -> std::result::Result<Target, String> {
             .parse::<u16>()
             .ok()
             .filter(|port| *port != 0 && digits.bytes().all(|b| b.is_ascii_digit()))
-            .ok_or_else(|| format!("the port of {url} is not valid"))?,
+            .ok_or_else(|| weavon_ast::join_text!("the port of ", url, " is not valid"))?,
     };
     if host.is_empty() || !host.is_ascii() {
-        return Err(format!("the host of {url} is not valid"));
+        return Err(weavon_ast::join_text!("the host of ", url, " is not valid"));
     }
     let host = host.to_ascii_lowercase();
     if host_port.starts_with('[') {
         let ip: Ipv6Addr = host
             .parse()
-            .map_err(|_| format!("the host of {url} is not valid"))?;
+            .map_err(|_| weavon_ast::join_text!("the host of ", url, " is not valid"))?;
         return Ok(Target {
             host,
             port,
@@ -566,8 +576,10 @@ fn target(url: &str) -> std::result::Result<Target, String> {
                 .strip_prefix("0x")
                 .is_some_and(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit())));
     if numeric {
-        return Err(format!(
-            "the host of {url} is an IP address in a form that is not permitted"
+        return Err(weavon_ast::join_text!(
+            "the host of ",
+            url,
+            " is an IP address in a form that is not permitted"
         ));
     }
     Ok(Target {
@@ -614,8 +626,12 @@ pub(crate) fn pin_address(
     let is_literal = target.literal.is_some();
     let addresses = match target.literal {
         Some(ip) => vec![ip],
-        None => resolve(target.host.trim_end_matches('.'), target.port)
-            .map_err(|error| http_error(url, format!("cannot resolve the host: {error}")))?,
+        None => resolve(target.host.trim_end_matches('.'), target.port).map_err(|error| {
+            http_error(
+                url,
+                weavon_ast::join_text!("cannot resolve the host: ", error),
+            )
+        })?,
     };
     let first = *addresses
         .first()
@@ -623,7 +639,11 @@ pub(crate) fn pin_address(
     if let Some(blocked) = addresses.iter().find(|ip| !check_address(**ip, policy)) {
         return Err(http_error(
             url,
-            format!("the address {blocked} of the host is not a public address"),
+            weavon_ast::join_text!(
+                "the address ",
+                blocked,
+                " of the host is not a public address"
+            ),
         ));
     }
     Ok(Some(Pin {
@@ -807,13 +827,20 @@ pub fn follow_redirects(
         if redirects >= request.max_redirects {
             return Err(http_error(
                 request.url,
-                format!("too many redirects (more than {})", request.max_redirects),
+                weavon_ast::join_text!(
+                    "too many redirects (more than ",
+                    request.max_redirects,
+                    ")"
+                ),
             ));
         }
         let next = resolve_redirect(&url, &location)
             .filter(|next| http_scheme(next).is_some())
             .ok_or_else(|| {
-                http_error(&url, format!("the redirect target {location} is not valid"))
+                http_error(
+                    &url,
+                    weavon_ast::join_text!("the redirect target ", location, " is not valid"),
+                )
             })?;
         redirects += 1;
         if origin(&next) != origin(&url) {
@@ -879,7 +906,7 @@ pub fn resolve_redirect(base: &str, location: &str) -> Option<String> {
     };
     let merged = if path.is_empty() {
         let tail = if tail.is_empty() || tail.starts_with('#') {
-            format!("{base_query}{tail}")
+            weavon_ast::join_text!(base_query, tail)
         } else {
             tail.to_owned()
         };
@@ -887,10 +914,10 @@ pub fn resolve_redirect(base: &str, location: &str) -> Option<String> {
     } else if path.starts_with('/') {
         path.to_owned()
     } else if base_path.is_empty() {
-        format!("/{path}")
+        weavon_ast::join_text!("/", path)
     } else {
         let directory = base_path.rsplit_once('/').map_or("", |(dir, _)| dir);
-        format!("{directory}/{path}")
+        weavon_ast::join_text!(directory, "/", path)
     };
     Some(format!("{origin}{}{tail}", remove_dot_segments(&merged)))
 }
@@ -937,7 +964,7 @@ fn header_lines(url: &str, headers: &[(Text, Text)]) -> Result<Vec<u8>> {
         if !token || value.contains(['\r', '\n', '\0']) {
             return Err(http_error(
                 url,
-                format!("the request header {name} is not valid"),
+                weavon_ast::join_text!("the request header ", name, " is not valid"),
             ));
         }
         lines.extend_from_slice(name.as_bytes());

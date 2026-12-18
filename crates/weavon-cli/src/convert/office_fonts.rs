@@ -115,7 +115,7 @@ impl WordPdf {
             }
             let mut warning = Diagnostic::warning(
                 "W_FONT_SUBSTITUTED",
-                format!("The PDF uses {used} in place of the font {font}."),
+                weavon::ast::join_text!("The PDF uses ", used, " in place of the font ", font, "."),
             );
             if let Some(help) = self.help(font, context) {
                 warning = warning.with_help(help);
@@ -131,10 +131,12 @@ impl WordPdf {
         {
             context.emit_diagnostic(Diagnostic::info(
                 "W_PAGE_COUNT_DRIFT",
-                format!(
-                    "The PDF has {}. Word stored {} for this file.",
+                weavon::ast::join_text!(
+                    "The PDF has ",
                     page_count(pages),
-                    page_count(stored)
+                    ". Word stored ",
+                    page_count(stored),
+                    " for this file."
                 ),
             ));
         }
@@ -149,9 +151,12 @@ impl WordPdf {
             .is_some_and(|body| body.eq_ignore_ascii_case(font));
         (is_body && matches!(self.body, BodyFont::Core) && !context.host().is_sandboxed()).then(
             || {
-                format!(
-                    "Run `weavon setup --fonts office` to use {}, an open font in place of {}.",
-                    open.open, open.office
+                weavon::ast::join_text!(
+                    "Run `weavon setup --fonts office` to use ",
+                    open.open,
+                    ", an open font in place of ",
+                    open.office,
+                    "."
                 )
             },
         )
@@ -162,6 +167,6 @@ fn page_count(pages: usize) -> String {
     if pages == 1 {
         "1 page".to_owned()
     } else {
-        format!("{pages} pages")
+        weavon::ast::join_text!(pages, " pages")
     }
 }

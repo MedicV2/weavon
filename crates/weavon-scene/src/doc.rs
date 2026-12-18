@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::Text;
 
@@ -285,7 +286,7 @@ impl SceneDoc {
     /// Panics when the index of `id` is outside the sections of this scene.
     /// An id of a different scene with a smaller index gives a wrong section.
     pub fn section(&self, id: SectionId) -> &Section {
-        &self.sections[id.index()]
+        self.sections.at(id.index())
     }
 
     /// The items of the body story that a section covers.
@@ -300,7 +301,7 @@ impl SceneDoc {
 
     /// The story of `id`.
     pub fn story(&self, id: StoryId) -> &Story {
-        &self.stories[id.index()]
+        self.stories.at(id.index())
     }
 
     /// The body story.
@@ -310,22 +311,22 @@ impl SceneDoc {
 
     /// A paragraph.
     pub fn para(&self, id: ParaId) -> &Paragraph {
-        &self.paras[id.index()]
+        self.paras.at(id.index())
     }
 
     /// The place of a paragraph.
     pub fn para_place(&self, id: ParaId) -> ParaPlace {
-        self.para_places[id.index()]
+        self.para_places.copy_at(id.index())
     }
 
     /// The table of `id`.
     pub fn table(&self, id: TableId) -> &Table {
-        &self.tables[id.index()]
+        self.tables.at(id.index())
     }
 
     /// The story and the index of a table in it.
     pub fn table_place(&self, id: TableId) -> (StoryId, u32) {
-        self.table_places[id.index()]
+        self.table_places.copy_at(id.index())
     }
 
     /// The story of a cell of a table, by its index in [`Table::cells`].
@@ -346,7 +347,7 @@ impl SceneDoc {
 
     /// The drawing of `id`.
     pub fn drawing(&self, id: DrawingId) -> &Drawing {
-        &self.drawings[id.index()]
+        self.drawings.at(id.index())
     }
 
     /// The ids of all drawings, in source order.
@@ -356,22 +357,22 @@ impl SceneDoc {
 
     /// The story that holds the anchor or the run of a drawing.
     pub fn drawing_owner(&self, id: DrawingId) -> StoryId {
-        self.drawing_owner[id.index()]
+        self.drawing_owner.copy_at(id.index())
     }
 
     /// The content story of a text box.
     pub fn text_box_story(&self, id: DrawingId) -> Option<StoryId> {
-        self.drawing_story[id.index()]
+        self.drawing_story.copy_at(id.index())
     }
 
     /// The paragraph whose run holds the drawing.
     pub fn drawing_anchor(&self, id: DrawingId) -> Option<ParaId> {
-        self.drawing_anchor[id.index()]
+        self.drawing_anchor.copy_at(id.index())
     }
 
     /// The next box of a text box chain.
     pub fn next_text_box(&self, id: DrawingId) -> Option<DrawingId> {
-        self.next_box[id.index()]
+        self.next_box.copy_at(id.index())
     }
 
     /// The note of `id`.
@@ -431,27 +432,27 @@ impl SceneDoc {
 
     /// A list instance.
     pub fn list(&self, id: ListId) -> &ListInstance {
-        &self.lists[id.index()]
+        self.lists.at(id.index())
     }
 
     /// A list definition.
     pub fn list_def(&self, id: ListDefId) -> &ListDef {
-        &self.list_defs[id.index()]
+        self.list_defs.at(id.index())
     }
 
     /// A font face.
     pub fn font(&self, id: FontId) -> &FontFace {
-        &self.fonts[id.index()]
+        self.fonts.at(id.index())
     }
 
     /// The run format of `id`.
     pub fn run_format(&self, id: RunFormatId) -> &RunFormat {
-        &self.run_formats[id.index()]
+        self.run_formats.at(id.index())
     }
 
     /// A paragraph format.
     pub fn para_format(&self, id: ParaFormatId) -> &ParaFormat {
-        &self.para_formats[id.index()]
+        self.para_formats.at(id.index())
     }
 
     /// The key mirror: each block, term and meta value of the reader
@@ -462,7 +463,7 @@ impl SceneDoc {
 
     /// A node of the mirror.
     pub fn node(&self, ix: NodeIx) -> &SourceNode {
-        &self.mirror[ix.index()]
+        self.mirror.at(ix.index())
     }
 
     /// The id of the node at `index` of the mirror.
@@ -491,7 +492,7 @@ impl SceneDoc {
 
     /// The section of a paragraph.
     pub fn para_section(&self, id: ParaId) -> Option<SectionId> {
-        self.para_places[id.index()].section
+        self.para_places.at(id.index()).section
     }
 
     /// The id of the first section in body order.

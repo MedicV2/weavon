@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Block, Inline, MetaValue, Pandoc};
@@ -20,8 +21,8 @@ impl Writer<'_> {
             &doc.meta,
             &options.variables,
             max_depth,
-            &mut |blocks| (shared.borrow_mut().blocks(blocks, 0)).map_err(Into::into),
-            &mut |inlines| (shared.borrow_mut().inlines(inlines, 0)).map_err(Into::into),
+            &mut |blocks| (shared.write_ref().blocks(blocks, 0)).map_err(Into::into),
+            &mut |inlines| (shared.write_ref().inlines(inlines, 0)).map_err(Into::into),
         )?;
         if matches!(doc.meta.get("abstract"), Some(MetaValue::MetaBlocks(blocks))
             if matches!(blocks.last(), Some(Block::Para(_))))

@@ -227,8 +227,12 @@ impl Walker<'_> {
                     "link-destination-dropped",
                     LossSeverity::Dropped,
                     LossCategory::Element,
-                    format!(
-                        "the {target} writer drops the link destination {url} and keeps only its text"
+                    weavon_ast::join_text!(
+                        "the ",
+                        target,
+                        " writer drops the link destination ",
+                        url,
+                        " and keeps only its text"
                     ),
                     Some(url.clone()),
                     Some(&url),
@@ -288,13 +292,19 @@ impl Walker<'_> {
             {
                 continue;
             }
-            let location = self.search(&format!("{key}:"));
+            let location = self.search(&weavon_ast::join_text!(key, ":"));
             let event = LossEvent::new(
                 "metadata-dropped",
                 LossSeverity::Dropped,
                 LossCategory::Element,
                 LossOrigin::Target,
-                format!("the {target} writer drops the metadata field '{key}'"),
+                weavon_ast::join_text!(
+                    "the ",
+                    target,
+                    " writer drops the metadata field '",
+                    key,
+                    "'"
+                ),
             )
             .with_subject(key.to_string())
             .with_location(location);
@@ -333,7 +343,11 @@ impl Walker<'_> {
                             "formatting-flattened",
                             LossSeverity::Flattened,
                             LossCategory::Formatting,
-                            format!("the {target} writer flattens a code block to plain text"),
+                            weavon_ast::join_text!(
+                                "the ",
+                                target,
+                                " writer flattens a code block to plain text"
+                            ),
                             Some("code block".to_owned()),
                             None,
                         );
@@ -346,9 +360,7 @@ impl Walker<'_> {
                         "definition-list-degraded",
                         LossSeverity::Degraded,
                         LossCategory::Element,
-                        format!(
-                            "the {target} writer has no definition lists: terms and definitions degrade to plain blocks"
-                        ),
+                        weavon_ast::join_text!("the ", target, " writer has no definition lists: terms and definitions degrade to plain blocks"),
                         None,
                         None,
                     );
@@ -367,9 +379,7 @@ impl Walker<'_> {
                             "figure-flattened",
                             LossSeverity::Flattened,
                             LossCategory::Figure,
-                            format!(
-                                "the {target} writer has no figures: the caption becomes plain text and the figure attributes go"
-                            ),
+                            weavon_ast::join_text!("the ", target, " writer has no figures: the caption becomes plain text and the figure attributes go"),
                             None,
                             None,
                         );
@@ -444,12 +454,20 @@ impl Walker<'_> {
                 "note-flattened",
                 LossSeverity::Flattened,
                 LossCategory::Note,
-                format!("the {target} writer has no footnotes: the note becomes text"),
+                weavon_ast::join_text!(
+                    "the ",
+                    target,
+                    " writer has no footnotes: the note becomes text"
+                ),
                 None,
                 None,
             ),
             Inline::Cite(cite) if !self.citations_processed && !self.profile.keeps_citations => {
-                let keys: Vec<String> = cite.0.iter().map(|c| format!("@{}", c.id)).collect();
+                let keys: Vec<String> = cite
+                    .0
+                    .iter()
+                    .map(|c| weavon_ast::join_text!("@", c.id))
+                    .collect();
                 self.emit(
                     path,
                     kind,
@@ -473,8 +491,12 @@ impl Walker<'_> {
                         "image-dropped",
                         LossSeverity::Dropped,
                         LossCategory::Image,
-                        format!(
-                            "the {target} writer drops the image {url} and keeps only its alternative text"
+                        weavon_ast::join_text!(
+                            "the ",
+                            target,
+                            " writer drops the image ",
+                            url,
+                            " and keeps only its alternative text"
                         ),
                         Some(url.clone()),
                         None,
@@ -532,10 +554,14 @@ impl Walker<'_> {
         }
         let mut parts = Vec::new();
         if !attr.id.is_empty() {
-            parts.push(format!("#{}", attr.id));
+            parts.push(weavon_ast::join_text!("#", attr.id));
         }
-        parts.extend(attr.classes.iter().map(|class| format!(".{class}")));
-        parts.extend(lost_keys.iter().map(|key| format!("{key}=")));
+        parts.extend(
+            attr.classes
+                .iter()
+                .map(|class| weavon_ast::join_text!(".", class)),
+        );
+        parts.extend(lost_keys.iter().map(|key| weavon_ast::join_text!(key, "=")));
         let target = self.target;
         self.emit(
             path,
@@ -585,16 +611,19 @@ impl Walker<'_> {
         let target = self.target;
         let mut problems = Vec::new();
         if merged > 0 {
-            problems.push(format!("{merged} merged cell(s)"));
+            problems.push(weavon_ast::join_text!(merged, " merged cell(s)"));
         }
         if table.head.rows.len() > 1 {
-            problems.push(format!("{} head rows", table.head.rows.len()));
+            problems.push(weavon_ast::join_text!(table.head.rows.len(), " head rows"));
         }
         if !table.caption.long.is_empty() && !self.profile.keeps_table_captions {
             problems.push("a table caption".to_owned());
         }
         if block_cells > 0 {
-            problems.push(format!("{block_cells} cell(s) with block content"));
+            problems.push(weavon_ast::join_text!(
+                block_cells,
+                " cell(s) with block content"
+            ));
         }
         if problems.is_empty() {
             return;
@@ -660,15 +689,21 @@ fn missing_media(
             let (severity, message) = if embeds_local_media {
                 (
                     LossSeverity::Dropped,
-                    format!(
-                        "the image file {path} is missing, so the output cannot show the image"
+                    weavon_ast::join_text!(
+                        "the image file ",
+                        path,
+                        " is missing, so the output cannot show the image"
                     ),
                 )
             } else {
                 (
                     LossSeverity::Degraded,
-                    format!(
-                        "the local image file {path} was not found, though the {target} output keeps the image reference"
+                    weavon_ast::join_text!(
+                        "the local image file ",
+                        path,
+                        " was not found, though the ",
+                        target,
+                        " output keeps the image reference"
                     ),
                 )
             };
@@ -690,7 +725,7 @@ fn missing_media(
 }
 
 fn is_standard_metadata_key(key: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         key,
         "title"
             | "subtitle"
@@ -718,7 +753,7 @@ fn is_standard_metadata_key(key: &str) -> bool {
 /// Returns `true` for a metadata field that the embedded PDF engine reads
 /// as a setting.
 fn is_embedded_pdf_metadata_key(key: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         key,
         "pdf-align"
             | "pdf-bates"

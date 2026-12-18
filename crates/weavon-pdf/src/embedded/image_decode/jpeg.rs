@@ -1,5 +1,7 @@
 //! Pure-Rust JPEG decoder (baseline SOF0 + progressive SOF2, CMYK/YCCK/RGB/Gray).
 
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::Context;
 
 use super::super::image::{ColorSpace, Failure, skip, skip_str};
@@ -33,7 +35,7 @@ impl HuffTable {
         let mut code = 0i32;
         let mut sym_idx = 0usize;
         for bits in 1..=16usize {
-            let count = usize::from(counts[bits - 1]);
+            let count = usize::from(counts.copy_at(bits - 1));
             let limit = 1i32 << bits;
             table.min_code[bits] = code;
             table.val_offset[bits] = sym_idx;
@@ -139,7 +141,7 @@ impl<'a> JpegBits<'a> {
         for bits in 1..=16usize {
             let bit = i32::from(self.read_bits(1)?);
             code = (code << 1) | bit;
-            if table.max_code[bits] >= 0 && code <= table.max_code[bits] {
+            if table.max_code.copy_at(bits) >= 0 && code <= table.max_code[bits] {
                 let idx = table.val_offset[bits] + (code - table.min_code[bits]) as usize;
                 return table
                     .values
@@ -314,7 +316,7 @@ pub(in super::super) fn decode_jpeg(
     // Inverse DCT per component plane, freeing each coefficient array as we go.
     let mut planes: Vec<(usize, usize, Vec<u8>)> = Vec::with_capacity(state.comps.len());
     for comp in &mut state.comps {
-        let Some(qt) = state.qtables[comp.qt] else {
+        let Some(qt) = state.qtables.copy_at(comp.qt) else {
             return skip("JPEG component references missing quantization table");
         };
         let coeffs_vec = std::mem::take(&mut comp.coeffs);
@@ -326,11 +328,13 @@ pub(in super::super) fn decode_jpeg(
                 context.check_deadline()?;
             }
             for bx in 0..comp.blocks_w {
-                let coeffs = &coeffs_vec[by * comp.blocks_w + bx];
+                let coeffs = coeffs_vec.at(by * comp.blocks_w + bx);
                 let block = idct_8x8(coeffs, &qt);
                 for y in 0..8 {
                     let row = (by * 8 + y) * pw + bx * 8;
-                    plane[row..row + 8].copy_from_slice(&block[y * 8..y * 8 + 8]);
+                    plane
+                        .at_mut(row..row + 8)
+                        .copy_all(&block[y * 8..y * 8 + 8]);
                 }
             }
         }
@@ -341,11 +345,11 @@ pub(in super::super) fn decode_jpeg(
     let h = state.height as usize;
     let mut out = vec![0u8; w * h * out_channels];
     let sample = |comp_idx: usize, x: usize, y: usize| -> u8 {
-        let comp = &state.comps[comp_idx];
-        let (pw, _ph, plane) = &planes[comp_idx];
+        let comp = state.comps.at(comp_idx);
+        let (pw, _ph, plane) = planes.at(comp_idx);
         let sx = x * comp.h / state.max_h;
         let sy = y * comp.v / state.max_v;
-        plane[sy * pw + sx]
+        plane.copy_at(sy * pw + sx)
     };
 
     for y in 0..h {
@@ -355,7 +359,7 @@ pub(in super::super) fn decode_jpeg(
         for x in 0..w {
             match state.comps.len() {
                 1 => {
-                    out[y * w + x] = sample(0, x, y);
+                    *out.at_mut(y * w + x) = sample(0, x, y);
                 }
                 3 => {
                     let c0 = sample(0, x, y);
@@ -367,9 +371,9 @@ pub(in super::super) fn decode_jpeg(
                         ycbcr_to_rgb(c0, c1, c2)
                     };
                     let idx = (y * w + x) * 3;
-                    out[idx] = r;
-                    out[idx + 1] = g;
-                    out[idx + 2] = b;
+                    *out.at_mut(idx) = r;
+                    *out.at_mut(idx + 1) = g;
+                    *out.at_mut(idx + 2) = b;
                 }
                 4 => {
                     let c0 = sample(0, x, y);
@@ -378,9 +382,9 @@ pub(in super::super) fn decode_jpeg(
                     let k = sample(3, x, y);
                     let (r, g, b) = cmyk_pixel(c0, c1, c2, k, state.adobe_transform);
                     let idx = (y * w + x) * 3;
-                    out[idx] = r;
-                    out[idx + 1] = g;
-                    out[idx + 2] = b;
+                    *out.at_mut(idx) = r;
+                    *out.at_mut(idx + 1) = g;
+                    *out.at_mut(idx + 2) = b;
                 }
                 _ => {}
             }
@@ -531,8 +535,8 @@ impl JpegState {
         }
         let mut scan_comps = Vec::with_capacity(ns);
         for i in 0..ns {
-            let cid = seg[1 + 2 * i];
-            let td_ta = seg[1 + 2 * i + 1];
+            let cid = seg.copy_at(1 + 2 * i);
+            let td_ta = seg.copy_at(1 + 2 * i + 1);
             let td = usize::from(td_ta >> 4);
             let ta = usize::from(td_ta & 0x0F);
             let Some(cidx) = self.comps.iter().position(|c| c.id == cid) else {
@@ -591,7 +595,7 @@ fn parse_dqt(seg: &[u8], qtables: &mut [Option<[u16; 64]>; 4]) -> Result<(), Fai
                 return skip("truncated JPEG DQT");
             }
             for k in 0..64 {
-                qt[usize::from(ZIGZAG[k])] = u16::from(seg[i + k]);
+                qt[usize::from(ZIGZAG[k])] = u16::from(seg.copy_at(i + k));
             }
             i += 64;
         } else {
@@ -600,7 +604,7 @@ fn parse_dqt(seg: &[u8], qtables: &mut [Option<[u16; 64]>; 4]) -> Result<(), Fai
             }
             for k in 0..64 {
                 qt[usize::from(ZIGZAG[k])] =
-                    u16::from_be_bytes([seg[i + 2 * k], seg[i + 2 * k + 1]]);
+                    u16::from_be_bytes([seg.copy_at(i + 2 * k), seg[i + 2 * k + 1]]);
             }
             i += 128;
         }
@@ -630,7 +634,7 @@ fn parse_dht(
         if i + total > seg.len() {
             return skip("truncated JPEG DHT symbols");
         }
-        let table = HuffTable::build(&counts, &seg[i..i + total])?;
+        let table = HuffTable::build(&counts, seg.at(i..i + total))?;
         i += total;
         if tc == 0 {
             dc_tables[th] = Some(table);
@@ -705,8 +709,8 @@ fn decode_jpeg_scan(
 
     let interleaved = scan_comps.len() > 1;
     if !interleaved {
-        let (cidx, td, ta) = scan_comps[0];
-        let comp = &mut comps[cidx];
+        let (cidx, td, ta) = scan_comps.copy_at(0);
+        let comp = comps.at_mut(cidx);
         let bw = width.div_ceil(8 * max_h / comp.h).min(comp.blocks_w);
         let bh = height.div_ceil(8 * max_v / comp.v).min(comp.blocks_h);
         for by in 0..bh {
@@ -720,14 +724,14 @@ fn decode_jpeg_scan(
                     eobrun = 0;
                     mcus_since_rst = 0;
                 }
-                let block = &mut comp.coeffs[by * comp.blocks_w + bx];
+                let block = comp.coeffs.at_mut(by * comp.blocks_w + bx);
                 decode_jpeg_block(
                     bits,
                     block,
-                    &mut dc_pred[cidx],
+                    dc_pred.at_mut(cidx),
                     &mut eobrun,
-                    dc_tables[td].as_ref(),
-                    ac_tables[ta].as_ref(),
+                    dc_tables.at(td).as_ref(),
+                    ac_tables.at(ta).as_ref(),
                     progressive,
                     ss,
                     se,
@@ -752,19 +756,19 @@ fn decode_jpeg_scan(
                     mcus_since_rst = 0;
                 }
                 for &(cidx, td, ta) in scan_comps {
-                    let comp = &mut comps[cidx];
+                    let comp = comps.at_mut(cidx);
                     for v in 0..comp.v {
                         for h in 0..comp.h {
                             let bx = mx * comp.h + h;
                             let by = my * comp.v + v;
-                            let block = &mut comp.coeffs[by * comp.blocks_w + bx];
+                            let block = comp.coeffs.at_mut(by * comp.blocks_w + bx);
                             decode_jpeg_block(
                                 bits,
                                 block,
-                                &mut dc_pred[cidx],
+                                dc_pred.at_mut(cidx),
                                 &mut eobrun,
-                                dc_tables[td].as_ref(),
-                                ac_tables[ta].as_ref(),
+                                dc_tables.at(td).as_ref(),
+                                ac_tables.at(ta).as_ref(),
                                 progressive,
                                 ss,
                                 se,

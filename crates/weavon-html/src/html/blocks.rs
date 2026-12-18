@@ -100,7 +100,7 @@ impl Html<'_> {
                 let mut at = digits.len();
                 loop {
                     at -= 1;
-                    digits[at] = b'0' + (n % 10) as u8;
+                    *digits.at_mut(at) = b'0' + (n % 10) as u8;
                     n /= 10;
                     if n == 0 {
                         break;
@@ -118,7 +118,7 @@ impl Html<'_> {
                 let mut attr = attr.clone();
                 for class in &mut attr.classes {
                     if class == "haskell" {
-                        *class = "literatehaskell".into();
+                        *class = "literatehaskell".into_text();
                     }
                 }
                 Cow::Owned(attr)
@@ -178,12 +178,9 @@ impl Html<'_> {
     pub(super) fn report_skipped_block(&self, block: &Block) {
         match block {
             Block::RawBlock(..) => {
-                self.warnings
-                    .borrow_mut()
-                    .push(LogMessage::BlockNotRendered(weavon_native::show_block(
-                        block,
-                        self.max_depth,
-                    )));
+                self.warnings.write_ref().push(LogMessage::BlockNotRendered(
+                    weavon_native::show_block(block, self.max_depth),
+                ));
             }
             Block::Plain(inlines) | Block::Para(inlines) => {
                 for inline in inlines {
@@ -198,7 +195,7 @@ impl Html<'_> {
 
     pub(super) fn report_skipped_inline(&self, inline: &Inline) {
         self.warnings
-            .borrow_mut()
+            .write_ref()
             .push(LogMessage::InlineNotRendered(weavon_native::show_inline(
                 inline,
                 self.max_depth,

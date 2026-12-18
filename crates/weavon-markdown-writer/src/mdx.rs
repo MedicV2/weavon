@@ -7,6 +7,7 @@
 //! `<br />{/* x */}<img className="a" />`.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The HTML elements that have no content and no closing tag.
 const VOID_ELEMENTS: &[&str] = &[
@@ -23,11 +24,11 @@ pub(crate) fn sanitize_html(text: &str) -> Text {
     let mut out = Text::with_capacity(text.len() + 8);
     let mut rest = text;
     while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
-        rest = &rest[start..];
+        out.push_str(rest.at(..start));
+        rest = rest.at(start..);
         if let Some(body) = rest.strip_prefix("<!--") {
             let (comment, after) = match body.find("-->") {
-                Some(end) => (&body[..end], &body[end + 3..]),
+                Some(end) => (body.at(..end), body.at(end + 3..)),
                 None => (body, ""),
             };
             let comment = comment.trim();
@@ -37,11 +38,11 @@ pub(crate) fn sanitize_html(text: &str) -> Text {
                 out.push_str(" */}");
             }
             rest = after;
-        } else if rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) {
+        } else if rest.at(1..).starts_with(|c: char| c.is_ascii_alphabetic()) {
             rest = open_tag(rest, &mut out);
         } else {
             out.push('<');
-            rest = &rest[1..];
+            rest = rest.at(1..);
         }
     }
     out.push_str(rest);
@@ -52,14 +53,15 @@ pub(crate) fn sanitize_html(text: &str) -> Text {
 /// text after it. An unterminated tag is written with only its attribute
 /// names changed.
 fn open_tag<'a>(text: &'a str, out: &mut Text) -> &'a str {
-    let name_end = text[1..]
+    let name_end = text
+        .at(1..)
         .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | ':' | '.' | '_')))
         .map_or(text.len(), |end| end + 1);
-    let name = &text[1..name_end];
+    let name = text.at(1..name_end);
     let html = name.starts_with(|c: char| c.is_ascii_lowercase()) && !name.contains('.');
     let void = html && VOID_ELEMENTS.contains(&name);
-    out.push_str(&text[..name_end]);
-    let mut rest = &text[name_end..];
+    out.push_str(text.at(..name_end));
+    let mut rest = text.at(name_end..);
     let mut self_closed = false;
     loop {
         let Some(c) = rest.chars().next() else {
@@ -75,31 +77,31 @@ fn open_tag<'a>(text: &'a str, out: &mut Text) -> &'a str {
                 } else {
                     out.push('>');
                 }
-                return &rest[1..];
+                return rest.at(1..);
             }
             '/' => {
                 self_closed = true;
                 out.push('/');
-                rest = &rest[1..];
+                rest = rest.at(1..);
             }
             '=' => {
                 out.push('=');
-                rest = value(&rest[1..], out);
+                rest = value(rest.at(1..), out);
             }
             '{' => {
                 let end = braces_end(rest);
-                out.push_str(&rest[..end]);
-                rest = &rest[end..];
+                out.push_str(rest.at(..end));
+                rest = rest.at(end..);
             }
             c if c.is_whitespace() => {
                 out.push(c);
-                rest = &rest[c.len_utf8()..];
+                rest = rest.at(c.len_utf8()..);
             }
             _ => {
                 let end = rest
                     .find(|c: char| c.is_whitespace() || matches!(c, '=' | '>' | '/' | '{'))
                     .unwrap_or(rest.len());
-                let attribute = &rest[..end];
+                let attribute = rest.at(..end);
                 out.push_str(match attribute {
                     _ if !html => attribute,
                     _ if attribute.eq_ignore_ascii_case("class") => "className",
@@ -107,7 +109,7 @@ fn open_tag<'a>(text: &'a str, out: &mut Text) -> &'a str {
                     _ => attribute,
                 });
                 self_closed = false;
-                rest = &rest[end..];
+                rest = rest.at(end..);
             }
         }
     }
@@ -117,9 +119,10 @@ fn open_tag<'a>(text: &'a str, out: &mut Text) -> &'a str {
 /// space) to `out` and returns the text after it.
 fn value<'a>(text: &'a str, out: &mut Text) -> &'a str {
     let trimmed = text.trim_start();
-    out.push_str(&text[..text.len() - trimmed.len()]);
+    out.push_str(text.at(..text.len() - trimmed.len()));
     let end = match trimmed.chars().next() {
-        Some(quote @ ('"' | '\'')) => trimmed[1..]
+        Some(quote @ ('"' | '\'')) => trimmed
+            .at(1..)
             .find(quote)
             .map_or(trimmed.len(), |end| end + 2),
         Some('{') => braces_end(trimmed),
@@ -127,8 +130,8 @@ fn value<'a>(text: &'a str, out: &mut Text) -> &'a str {
             .find(|c: char| c.is_whitespace() || c == '>')
             .unwrap_or(trimmed.len()),
     };
-    out.push_str(&trimmed[..end]);
-    &trimmed[end..]
+    out.push_str(trimmed.at(..end));
+    trimmed.at(end..)
 }
 
 /// Returns the length of the JSX expression `{...}` at the start of `text`,

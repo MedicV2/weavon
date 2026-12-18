@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct DelimSpec {
@@ -191,8 +192,8 @@ impl<'a, 'e> Parser<'a, 'e> {
                     Kind::Many(out.into_vec(), depth)
                 }
             };
-            let start = self.nodes[l].source.start;
-            let end = self.nodes[r].source.start;
+            let start = self.nodes.at(l).source.start;
+            let end = self.nodes.at(r).source.start;
             let index = self.insert_after(l, kind);
             if self.positions.is_some() || self.env.spans.is_some() {
                 let start = start + open.count - used;

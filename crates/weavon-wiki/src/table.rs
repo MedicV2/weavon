@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColSpec, ColWidth, Inline, Row, Table, TableBody};
 
 use crate::reader::{Parser, append_paragraph, is_code_block_tag};
@@ -296,8 +297,9 @@ impl Parser<'_> {
                     .and_then(|area| area.checked_sub(1))
                     .ok_or_else(cell_error)?,
             )?;
-            attr.attributes
-                .retain(|(key, _)| !matches!(key.as_str(), "align" | "rowspan" | "colspan"));
+            attr.attributes.retain(|(key, _)| {
+                !weavon_ast::is_name!(key.as_str(), "align" | "rowspan" | "colspan")
+            });
             let mut content = if source.rescan {
                 // The table split a region which hid markup from the document scan.
                 let cell = Scan::new(
@@ -615,9 +617,9 @@ fn after_cell_attribute(text: &str) -> Option<&str> {
     let rest = if let Some(quote @ ('"' | '\'')) = value.chars().next() {
         weavon_core::shared::str_from(value, 1).split_once(quote)?.1
     } else {
-        &value[value
+        value.at(value
             .find(|ch: char| ch == '|' || ch.is_whitespace())
-            .unwrap_or(value.len())..]
+            .unwrap_or(value.len())..)
     };
     Some(rest.trim_start())
 }

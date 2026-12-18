@@ -1,6 +1,7 @@
 //! The compiled form of a template, the pipes and the renderer
 //! (`Text.DocTemplates.Internal`).
 
+use weavon_ast::slicing::EditExt as _;
 use weavon_layout::{
     Doc, cblock, chomp, lblock, literal, nest, nowrap, rblock, remove_final_newline, vfill,
 };
@@ -368,7 +369,7 @@ fn apply_pipe(pipe: &Pipe, val: Val) -> Val {
         },
         Pipe::Rest => match val {
             Val::List(mut xs) if !xs.is_empty() => {
-                xs.remove(0);
+                xs.remove_at(0);
                 Val::List(xs)
             }
             other => other,

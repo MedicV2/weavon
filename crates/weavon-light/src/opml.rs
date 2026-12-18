@@ -2,7 +2,10 @@ use crate::CrateResult as Result;
 use weavon_archive::xml::{
     self, QName, XmlBudget, XmlElement, XmlError, XmlNode, XmlOptions, XmlParseError,
 };
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Inline, Meta, MetaValue, Pandoc, Target};
+use weavon_core::shared::IntoText as _;
 use weavon_core::shared::{meta_context, stringify_meta};
 use weavon_core::{Context, Error, Reader, ReaderOptions, Sources, WriterOptions};
 use weavon_layout::literal;
@@ -111,7 +114,7 @@ fn metadata_text(text: &str) -> Vec<Inline> {
         out.push(Inline::Str(weavon_core::shared::text_from(word)));
     }
     if text.starts_with(inline::markup_space) {
-        out.insert(0, Inline::Space);
+        out.insert_at(0, Inline::Space);
     }
     if text.ends_with(inline::markup_space) && !matches!(out.last(), Some(Inline::Space)) {
         out.push(Inline::Space);
@@ -142,7 +145,7 @@ fn read_label(text: &str, budget: &XmlBudget, smart: bool) -> Result<Vec<Inline>
             let trimmed = text.trim();
             if let Some((tag, closing, token)) = label_tag(trimmed)
                 && token == trimmed
-                && !matches!(tag, "html" | "head" | "body")
+                && !weavon_ast::is_name!(tag, "html" | "head" | "body")
                 && (closing || !matches!(tag, "div" | "p"))
             {
                 vec![Inline::raw_inline(
@@ -194,7 +197,7 @@ fn close_void_tags(text: &str) -> String {
         let name_end = rest
             .find(|c: char| !c.is_ascii_alphanumeric())
             .unwrap_or(rest.len());
-        if matches!(
+        if weavon_ast::is_name!(
             weavon_core::shared::str_to(rest, name_end)
                 .to_ascii_lowercase()
                 .as_str(),
@@ -266,13 +269,14 @@ fn recover_label(mut text: &str, budget: &XmlBudget) -> Result<Vec<XmlNode>> {
                         XmlNode::Text(_) => None,
                     })
                     .unwrap_or(element);
-                if token.ends_with("/>") || matches!(tag.as_str(), "br" | "img" | "hr") {
+                if token.ends_with("/>") || weavon_ast::is_name!(tag.as_str(), "br" | "img" | "hr")
+                {
                     content.push(XmlNode::Element(element));
                 } else {
                     check_depth(open.len() + 1, budget.limits.max_depth)?;
                     open.push(element);
                 }
-            } else if !matches!(tag.as_str(), "html" | "head" | "body" | "div" | "p") {
+            } else if !weavon_ast::is_name!(tag.as_str(), "html" | "head" | "body" | "div" | "p") {
                 // An empty element name marks raw HTML for label_nodes.
                 content.push(XmlNode::Element(XmlElement {
                     name: QName {
@@ -391,7 +395,7 @@ fn label_text(text: &str, smart: bool, limit: usize) -> Result<Vec<Inline>> {
     }
     .parse(&adjusted, 0)?;
     if text.starts_with(inline::markup_space) {
-        xs.insert(0, Inline::Space);
+        xs.insert_at(0, Inline::Space);
     }
     if text.ends_with(inline::markup_space) && !matches!(xs.last(), Some(Inline::Space)) {
         xs.push(Inline::Space);
@@ -556,7 +560,7 @@ pub(crate) fn write(
                 Block::Header(..) => {
                     let mut current = parent;
                     while let Some(index) = current {
-                        let (parent, ptr) = parents[index];
+                        let (parent, ptr) = parents.copy_at(index);
                         if heading_divs.contains(&ptr) {
                             break;
                         }
@@ -741,7 +745,7 @@ fn label_tags(element: &XmlElement) -> (String, Option<String>) {
         opening.push('"');
     }
     opening.push('>');
-    let closing = (!matches!(
+    let closing = (!weavon_ast::is_name!(
         element.name.local.as_str(),
         "meta" | "link" | "hr" | "input"
     ))
@@ -755,7 +759,7 @@ fn label_attributes(element: &XmlElement, consumed: &[&str]) -> Attr {
             .attr_local("id")
             .or_else(|| element.attr_local("name"))
             .unwrap_or("")
-            .into(),
+            .into_text(),
         ..Attr::default()
     };
     for (name, value) in &element.attrs {

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 impl<'a> Evaluator<'a, '_> {
     pub(super) fn table(
@@ -22,15 +23,15 @@ impl<'a> Evaluator<'a, '_> {
             if let Value::Element(item) = value
                 && let Some((_, name)) = item.name.split_once('.')
             {
-                match name {
+                weavon_ast::match_name! { name,
                     "header" => {
                         head.extend(item.pos.iter().cloned());
                         continue;
-                    }
+                    },
                     "footer" => {
                         foot.extend(item.pos.iter().cloned());
                         continue;
-                    }
+                    },
                     "hline" | "vline" => continue,
                     _ => {}
                 }
@@ -266,7 +267,7 @@ impl<'a> Evaluator<'a, '_> {
                         .unwrap_or_default()
                         .fill(COVERED);
                 }
-                slots[slot] = index + 1;
+                *slots.at_mut(slot) = index + 1;
                 if coordinates == 0 {
                     next = slot + width;
                 }
@@ -282,7 +283,7 @@ impl<'a> Evaluator<'a, '_> {
                     COVERED => {}
                     0 => row.cells.push(Cell::default()),
                     _ => {
-                        let cell = &mut cells[slot - 1];
+                        let cell = cells.at_mut(slot - 1);
                         let value = std::mem::replace(&mut cell.value, Value::None);
                         row.cells.push(Cell {
                             content: finish(self.content(value, depth, cell.origin)?),
@@ -327,7 +328,7 @@ impl<'a> TableCell<'a> {
 fn alignment(text: &str) -> Alignment {
     match text
         .split(" + ")
-        .find(|s| matches!(*s, "left" | "right" | "center"))
+        .find(|s| weavon_ast::is_name!(*s, "left" | "right" | "center"))
     {
         Some("left") => Alignment::AlignLeft,
         Some("right") => Alignment::AlignRight,

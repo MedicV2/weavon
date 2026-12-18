@@ -155,7 +155,7 @@ pub(crate) fn parse_css(value: &str) -> Option<Rgb> {
         *slot = Some(part);
     }
     let argument = |index: usize| arguments.get(index).copied().flatten();
-    let rgb = match function {
+    let rgb = weavon_ast::match_name! { function,
         "rgb" | "rgba" => {
             let channel = |text: &str| -> Option<f32> {
                 match text.strip_suffix('%') {
@@ -168,7 +168,7 @@ pub(crate) fn parse_css(value: &str) -> Option<Rgb> {
                 channel(argument(1)?)?,
                 channel(argument(2)?)?,
             )
-        }
+        },
         "hsl" | "hsla" => {
             let hue = argument(0)?
                 .trim_end_matches("deg")
@@ -181,7 +181,7 @@ pub(crate) fn parse_css(value: &str) -> Option<Rgb> {
                 unit(percent(argument(1)?)? / 100.0),
                 unit(percent(argument(2)?)? / 100.0),
             )
-        }
+        },
         _ => return None,
     };
     let alpha = argument(3).and_then(|alpha| match alpha.trim().strip_suffix('%') {

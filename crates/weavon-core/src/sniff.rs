@@ -30,7 +30,7 @@ pub fn input_not_text_error(name: &str) -> Error {
     let source: Text = if name.is_empty() {
         text_from("stdin")
     } else {
-        format!("file '{name}'").into_text()
+        weavon_ast::join_text!("file '", name, "'").into_text()
     };
     Error::InputNotText(source)
 }
@@ -284,7 +284,7 @@ fn sniff_json(text: &str) -> Option<SniffedFormat> {
 // Markup
 
 fn is_html_element(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "html"
             | "head"
@@ -422,7 +422,7 @@ fn sniff_markup(text: &str) -> Option<SniffedFormat> {
 // Line signatures
 
 fn is_bibtex_type(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "article"
             | "book"

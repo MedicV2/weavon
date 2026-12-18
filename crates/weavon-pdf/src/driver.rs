@@ -92,7 +92,7 @@ pub(crate) fn run(
             if let Some(paper) = options.variables.get("papersize") {
                 invocation
                     .arguments
-                    .push(text_owned(format!("-P-p{paper}")));
+                    .push(text_owned(weavon_ast::join_text!("-P-p", paper)));
             }
             invocation.arguments.extend_from_slice(args);
             invocation.stdin = input;
@@ -131,7 +131,7 @@ impl Invocation<'_> {
             .unwrap_or(&staging.root);
         self.arguments = if engine == Engine::LatexMk {
             let mut a = text_words("-interaction=batchmode -halt-on-error -pdf -quiet");
-            a.push(text_owned(format!("-outdir={directory}")));
+            a.push(text_owned(weavon_ast::join_text!("-outdir=", directory)));
             a
         } else {
             let mut a = text_words("-halt-on-error -interaction nonstopmode -output-directory");
@@ -175,7 +175,7 @@ impl Invocation<'_> {
         let extension = engine.temp_file_extension().ok_or_else(|| {
             Error::Pdf(text_from("The engine has no intermediate file extension."))
         })?;
-        let source = staging.caller_file(&format!("0.{extension}"), input)?;
+        let source = staging.caller_file(&weavon_ast::join_text!("0.", extension), input)?;
         let output = staging.caller_file("1.pdf", &[])?;
         match engine {
             Engine::WeasyPrint => self.arguments.push(text_from("--presentational-hints")),
@@ -258,9 +258,9 @@ pub(crate) fn run_process(
     let program = request.program;
     let output = staging.run_process(request).map_err(|err| {
         if err.kind() == io::ErrorKind::NotFound {
-            Error::PdfProgramNotFound(text_owned(format!("'{program}'")))
+            Error::PdfProgramNotFound(text_owned(weavon_ast::join_text!("'", program, "'")))
         } else {
-            Error::Pdf(text_owned(format!("{program}: {err}")))
+            Error::Pdf(text_owned(weavon_ast::join_text!(program, ": ", err)))
         }
     })?;
     check_process_output(&output, options, limits, pdf_on_stdout)?;

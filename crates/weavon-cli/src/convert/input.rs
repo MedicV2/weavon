@@ -16,7 +16,7 @@ use weavon::shared::percent_decode;
 pub(super) fn extension_of(path: &str) -> String {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     name.rsplit_once('.')
-        .map_or(String::new(), |(_, ext)| format!(".{ext}"))
+        .map_or(String::new(), |(_, ext)| weavon::ast::join_text!(".", ext))
 }
 
 /// Picks the input format from the first input file name with a known
@@ -78,13 +78,18 @@ pub(super) fn guess_output_format(path: Option<&str>, context: &mut Context) -> 
 pub(super) fn format_spec(spec: &str) -> Result<FormatSpec> {
     let unexpected = match spec.chars().next() {
         None => Some("end of input".to_owned()),
-        Some(c @ ('+' | '-')) => Some(format!("'{c}'")),
+        Some(c @ ('+' | '-')) => Some(weavon::ast::join_text!("'", c, "'")),
         Some(_) => None,
     };
     if let Some(unexpected) = unexpected {
         return Err(Error::Format(
-            format!("Error parsing format '{spec}': (line 1, column 1):\nunexpected {unexpected}")
-                .into_text(),
+            weavon::ast::join_text!(
+                "Error parsing format '",
+                spec,
+                "': (line 1, column 1):\nunexpected ",
+                unexpected
+            )
+            .into_text(),
         ));
     }
     Ok(FormatSpec::parse(spec))
@@ -170,7 +175,7 @@ pub(crate) fn decode_owned(name: &str, bytes: Vec<u8>, context: &mut Context) ->
     let mut text = if context.compat_mode().is_native() {
         let decoded = weavon::decode_text(bytes).map_err(|error| match error {
             DecodeTextError::Binary => weavon::input_not_text_error(name),
-            error => Error::Parse(format!("{source}: {error}").into_text()),
+            error => Error::Parse(weavon::ast::join_text!(source, ": ", error).into_text()),
         })?;
         if let Some(warning) = decoded.warning(source) {
             context.emit_diagnostic(warning);
@@ -296,7 +301,7 @@ pub(crate) fn decode_input(
         bytes.into_iter().map(char::from).collect()
     } else {
         return Err(Error::UnsupportedCharset(
-            format!("'{}'", charset.to_ascii_uppercase()).into_text(),
+            weavon::ast::join_text!("'", charset.to_ascii_uppercase(), "'").into_text(),
         ));
     };
     if text.contains('\r') {
@@ -328,7 +333,7 @@ pub(super) fn fetch_input_url(
     {
         headers.push((
             "User-Agent".into_text(),
-            format!("pandoc/{}", weavon::PANDOC_VERSION).into_text(),
+            weavon::ast::join_text!("pandoc/", weavon::PANDOC_VERSION).into_text(),
         ));
     }
     let max_bytes = context.limits.max_input_size.min(MAX_HTTP_INPUT_BYTES);
@@ -360,7 +365,7 @@ pub(super) fn fetch_input_url(
     if !response.is_success() {
         return Err(Error::Http {
             url: url.into_text(),
-            message: format!("HTTP status {}", response.status).into_text(),
+            message: weavon::ast::join_text!("HTTP status ", response.status).into_text(),
         });
     }
     Ok((response.body, response.content_type.map(Text::into_string)))
@@ -481,7 +486,7 @@ pub(crate) fn check_utf8(name: &str, bytes: &[u8]) -> Result<()> {
 pub(super) fn utf8_decoding_error(name: &str, bytes: &[u8], error: std::str::Utf8Error) -> Error {
     let offset = utf8_error_offset(bytes, error.valid_up_to());
     Error::Utf8Decoding {
-        source: format!("'{name}'").into_text(),
+        source: weavon::ast::join_text!("'", name, "'").into_text(),
         offset: offset as u64,
         byte: bytes.get(offset).copied().unwrap_or(0),
     }
@@ -533,7 +538,7 @@ struct FileScope<'a> {
 impl FileScope<'_> {
     fn prefix_id(&self, attr: &mut Attr) {
         if !self.prefix.is_empty() && !attr.id.is_empty() {
-            attr.id = format!("{}__{}", self.prefix, attr.id).into_text();
+            attr.id = weavon::ast::join_text!(self.prefix, "__", attr.id).into_text();
         }
     }
 
@@ -552,9 +557,9 @@ impl FileScope<'_> {
         };
         let id = percent_decode(id);
         *url = match (prefix.is_empty(), id.is_empty()) {
-            (true, _) => format!("#{id}").into_text(),
-            (_, true) => format!("#{prefix}").into_text(),
-            _ => format!("#{prefix}__{id}").into_text(),
+            (true, _) => weavon::ast::join_text!("#", id).into_text(),
+            (_, true) => weavon::ast::join_text!("#", prefix).into_text(),
+            _ => weavon::ast::join_text!("#", prefix, "__", id).into_text(),
         };
     }
 }

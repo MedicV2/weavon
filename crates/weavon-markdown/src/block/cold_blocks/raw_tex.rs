@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 /// The commands that define macros for `latex_macros`.
@@ -305,7 +306,7 @@ fn arguments_after(line: &str) -> Arguments {
     let definer_start = definer.trim_end_matches(char::is_alphabetic);
     let definer_name = definer.get(definer_start.len()..).unwrap_or("");
     if definer_start.ends_with('\\')
-        && !matches!(definer_name, "def" | "gdef" | "edef" | "xdef" | "let")
+        && !weavon_ast::is_name!(definer_name, "def" | "gdef" | "edef" | "xdef" | "let")
         && DEFINITIONS.iter().any(|d| d.get(1..) == Some(definer_name))
     {
         Arguments::AfterLineBreak
@@ -455,16 +456,16 @@ impl Cold<'_> {
             return Ok(Some(used));
         }
         while out.len() == start + 1 {
-            let Some(more) = self.raw_tex_unit(&lines[used..], out)? else {
+            let Some(more) = self.raw_tex_unit(lines.at(used..), out)? else {
                 break;
             };
             used += more;
-            let [Block::RawBlock(first), Block::RawBlock(second), ..] = &mut out[start..] else {
+            let [Block::RawBlock(first), Block::RawBlock(second), ..] = out.at_mut(start..) else {
                 break;
             };
             first.1.push('\n');
             first.1.push_str(&second.1);
-            out.remove(start + 1);
+            out.remove_at(start + 1);
         }
         Ok(Some(used))
     }

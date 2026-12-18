@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::opc::Relationship;
@@ -460,8 +461,8 @@ fn sheet_table(
     let mut rows = Vec::with_capacity(last_nonempty - first_row + 1);
     for row in first_row..=last_nonempty {
         active.retain(|rect| rect.row_end >= row);
-        while next_rect < merges.rects.len() && merges.rects[next_rect].row_start <= row {
-            let rect = merges.rects[next_rect];
+        while next_rect < merges.rects.len() && merges.rects.at(next_rect).row_start <= row {
+            let rect = merges.rects.copy_at(next_rect);
             next_rect += 1;
             if rect.row_end >= row {
                 active.push(rect);
@@ -492,11 +493,11 @@ fn sheet_table(
         let mut iv_idx = 0usize;
         let mut col = first_col;
         while col <= last_col {
-            while iv_idx < covered.len() && covered[iv_idx].1 < col {
+            while iv_idx < covered.len() && covered.at(iv_idx).1 < col {
                 iv_idx += 1;
             }
-            if iv_idx < covered.len() && col >= covered[iv_idx].0 {
-                let end = covered[iv_idx].1;
+            if iv_idx < covered.len() && col >= covered.at(iv_idx).0 {
+                let end = covered.at(iv_idx).1;
                 iv_idx += 1;
                 match end.checked_add(1) {
                     Some(next) => {

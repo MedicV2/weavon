@@ -78,7 +78,7 @@ MUTANTS = [
         "M07",
         "the suffix trim keeps only equal keys",
         f"{ALIGN}/chain.rs",
-        "while a0 < a1 && b0 < b1 && a[a1 - 1] == b[b1 - 1] {",
+        "while a0 < a1 && b0 < b1 && a.copy_at(a1 - 1) == b.copy_at(b1 - 1) {",
         "while a0 < a1 && b0 < b1 {",
         "weavon-align",
     ),
@@ -86,7 +86,7 @@ MUTANTS = [
         "M08",
         "the prefix trim keeps only equal keys",
         f"{ALIGN}/chain.rs",
-        "while a0 < a1 && b0 < b1 && a[a0] == b[b0] {",
+        "while a0 < a1 && b0 < b1 && a.copy_at(a0) == b.copy_at(b0) {",
         "while a0 < a1 && b0 < b1 {",
         "weavon-align",
     ),
@@ -134,7 +134,7 @@ MUTANTS = [
         "X02",
         "a cross pair that is not positional is dropped",
         f"{ALIGN}/seq.rs",
-        "            pairs[t as usize] = None;\n",
+        "            *pairs.at_mut(t as usize) = None;\n",
         "",
         "weavon-align",
     ),
@@ -158,7 +158,10 @@ MUTANTS = [
         "X05",
         "a split covers half the weight of its source",
         f"{ALIGN}/similar.rs",
-        ".filter(|&i| cover[i as usize] * 100 >= SPLIT_COVER_PERCENT * src_total[i as usize])",
+        ".filter(|&i| {\n"
+        "                cover.copy_at(i as usize) * 100\n"
+        "                    >= SPLIT_COVER_PERCENT * src_total.copy_at(i as usize)\n"
+        "            })",
         ".filter(|_| true)",
         "weavon-align",
     ),
@@ -232,7 +235,7 @@ MUTANTS = [
         "X14",
         "equal counts pair by position only when the roles match",
         f"{ALIGN}/similar.rs",
-        "            if src.roles[s as usize] == tree.roles[t as usize] {\n"
+        "            if src.roles.copy_at(s as usize) == tree.roles.copy_at(t as usize) {\n"
         "                out.push((s, t, How::Edited));",
         "            if true {\n"
         "                out.push((s, t, How::Edited));",

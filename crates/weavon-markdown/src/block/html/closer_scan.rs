@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CellExt as _;
 
 mod steps;
 
@@ -327,8 +328,8 @@ impl<'a> CloserScan<'a> {
     ) -> Option<Pos> {
         let fences_rc = Rc::clone(tokens.ensure_fences());
         let index_rc = Rc::clone(tokens.ensure_index());
-        let mut no_fence_closer = fences_rc.borrow_mut();
-        let mut index = index_rc.borrow_mut();
+        let mut no_fence_closer = fences_rc.write_ref();
+        let mut index = index_rc.write_ref();
         let off = tokens.offset;
         let mut st = RunState {
             block_start: true,

@@ -174,7 +174,7 @@ impl PeekError {
     #[cold]
     #[inline(never)]
     pub(crate) fn with_retrieving(self, what: &str) -> Self {
-        self.with_context(format!("retrieving {}", what))
+        self.with_context(weavon_ast::join_text!("retrieving ", what))
     }
 
     /// Appends function argument and function contexts to a failure.
@@ -182,8 +182,14 @@ impl PeekError {
     #[inline(never)]
     pub(crate) fn with_argument(mut self, parameter: &str, function: &str) -> Self {
         if let PeekErrorKind::Failure { context, .. } = self.0.as_mut() {
-            context.push(format!("retrieving function argument {}", parameter));
-            context.push(format!("retrieving arguments for function {}", function));
+            context.push(weavon_ast::join_text!(
+                "retrieving function argument ",
+                parameter
+            ));
+            context.push(weavon_ast::join_text!(
+                "retrieving arguments for function ",
+                function
+            ));
         }
         self
     }
@@ -191,19 +197,19 @@ impl PeekError {
     #[cold]
     #[inline(never)]
     fn with_index(self, index: usize) -> Self {
-        self.with_context(format!("retrieving index {}", index))
+        self.with_context(weavon_ast::join_text!("retrieving index ", index))
     }
 
     #[cold]
     #[inline(never)]
     fn with_raw_field(self, name: &str) -> Self {
-        self.with_context(format!("retrieving raw field '{}'", name))
+        self.with_context(weavon_ast::join_text!("retrieving raw field '", name, "'"))
     }
 
     #[cold]
     #[inline(never)]
     fn with_raw_index(self, index: usize) -> Self {
-        self.with_context(format!("retrieving raw index '{}'", index))
+        self.with_context(weavon_ast::join_text!("retrieving raw index '", index, "'"))
     }
 }
 
@@ -354,9 +360,9 @@ pub(crate) fn described_type(value: &Value) -> String {
 #[cold]
 #[inline(never)]
 pub(crate) fn mismatch(expected: &str, value: &Value) -> PeekError {
-    PeekError::failure(format!(
-        "{} expected, got {}",
+    PeekError::failure(weavon_ast::join_text!(
         expected,
+        " expected, got ",
         described_type(value)
     ))
 }
@@ -628,21 +634,27 @@ impl Cx<'_> {
             _ => Value::Nil,
         };
         match field {
-            Value::Nil => Err(PeekError::failure(format!(
-                "object has no {} metamethod",
-                name
+            Value::Nil => Err(PeekError::failure(weavon_ast::join_text!(
+                "object has no ",
+                name,
+                " metamethod"
             ))),
             Value::Function(function) => {
                 let result = function.call::<Value>(value.clone());
                 crate::runtime::check_stopped(self.lua)?;
                 self.check_budget()?;
                 result.map_err(|error| {
-                    PeekError::failure(format!("failure in {}: {}", name, runtime::message(&error)))
+                    PeekError::failure(weavon_ast::join_text!(
+                        "failure in ",
+                        name,
+                        ": ",
+                        runtime::message(&error)
+                    ))
                 })
             }
-            _ => Err(PeekError::failure(format!(
-                "{} metafield does not contain a function",
-                name
+            _ => Err(PeekError::failure(weavon_ast::join_text!(
+                name,
+                " metafield does not contain a function"
             ))),
         }
     }
@@ -746,16 +758,17 @@ impl Cx<'_> {
 #[cold]
 #[inline(never)]
 fn could_not_read(text: &str) -> PeekError {
-    PeekError::failure(format!("Could not read: {}", text))
+    PeekError::failure(weavon_ast::join_text!("Could not read: ", text))
 }
 
 /// Returns the message of the error for a value that is nested too deep.
 #[cold]
 #[inline(never)]
 pub(crate) fn depth_message(max_depth: usize) -> String {
-    format!(
-        "the value is nested deeper than the limit of {} levels",
-        max_depth
+    weavon_ast::join_text!(
+        "the value is nested deeper than the limit of ",
+        max_depth,
+        " levels"
     )
 }
 

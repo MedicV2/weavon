@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use weavon_ast::slicing::EditExt as _;
 
 use crate::VecResult;
 use crate::scene::{ClipPath, Item, TextAnchor, TextChunk, TextItem, TextSpan, Transform};
@@ -310,7 +311,7 @@ impl SvgParser<'_> {
             if trimmed_len == 0 {
                 raw_spans.pop();
             } else {
-                last.span.text.truncate(trimmed_len);
+                last.span.text.truncate_at(trimmed_len);
                 break;
             }
         }
@@ -322,7 +323,7 @@ impl SvgParser<'_> {
             self.charge_text_bytes(raw.span.text.len())?;
         }
         if raw_spans.len() == 1 {
-            let single = raw_spans.remove(0).span;
+            let single = raw_spans.remove_at(0).span;
             items.push(Item::Text(TextItem {
                 text: single.text,
                 x: builder.chunk_x + single.dx,

@@ -67,7 +67,7 @@ impl CalloutKind {
     /// Reads a kind name. Letter case and surrounding spaces have no effect.
     pub fn parse(name: &str) -> Self {
         let name = name.trim().to_lowercase();
-        match name.as_str() {
+        crate::match_name! { name.as_str(),
             "note" => CalloutKind::Note,
             "tip" | "hint" => CalloutKind::Tip,
             "important" => CalloutKind::Important,

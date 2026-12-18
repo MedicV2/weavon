@@ -5,7 +5,7 @@ pub(crate) fn name(text: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn builtin_function(text: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         text,
         "cos"
             | "cosh"

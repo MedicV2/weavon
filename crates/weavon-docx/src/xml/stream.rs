@@ -38,7 +38,7 @@ pub(crate) fn stream_docx_body<S: BodySink>(
     if source.len() > MAX_INDEX {
         return Err(StreamError::xml(XmlError::DomBudget));
     }
-    let content = &source[start_offset..];
+    let content = source.at(start_offset..);
     if let Some((idx, ch)) = first_invalid_xml_char(content) {
         return Err(StreamError::xml(syntax_at(
             content,
@@ -197,12 +197,12 @@ impl ParserState {
         }
 
         if let Some(open) = self.stack.last() {
-            let raw = &source[open.raw_start..open.raw_end];
+            let raw = source.at(open.raw_start..open.raw_end);
             return Err(StreamError::xml(self.syntax(
                 source,
                 len,
                 len,
-                format!("unclosed element <{raw}>"),
+                weavon_ast::join_text!("unclosed element <", raw, ">"),
             )));
         }
         if !self.seen_root {
@@ -444,7 +444,7 @@ impl ParserState {
         // `</w:body></w:document>` (with only optional XML whitespace to EOF),
         // it is guaranteed to be the first direct `<w:sectPr>` child of `<w:body>`
         // with the exact same active namespace bindings as `self`.
-        let rest = &source[self.pos..];
+        let rest = source.at(self.pos..);
         let Some(rel) = rest.find("sectPr") else {
             return;
         };
@@ -468,7 +468,7 @@ impl ParserState {
         let mut tag_start = sect_name_pos;
         while tag_start > search_start {
             tag_start -= 1;
-            let b = bytes[tag_start];
+            let b = bytes.copy_at(tag_start);
             if b == b'<' {
                 break;
             }
@@ -480,7 +480,7 @@ impl ParserState {
             return false;
         }
         // Ensure `sectPr` is the entire local name (preceded by `<` or `:`, followed by ws, `/`, or `>`).
-        if sect_name_pos > tag_start + 1 && bytes[sect_name_pos - 1] != b':' {
+        if sect_name_pos > tag_start + 1 && bytes.copy_at(sect_name_pos - 1) != b':' {
             return false;
         }
         let after_name = sect_name_pos + 6;
@@ -505,7 +505,7 @@ impl ParserState {
         look.ns_bindings = self.ns_bindings.clone();
         look.w_binding = self.w_binding;
         look.seen_root = true;
-        for frame in &self.stack[..2] {
+        for frame in self.stack.at(..2) {
             look.stack.push(OpenFrame {
                 elem_id: NONE,
                 raw_start: frame.raw_start,
@@ -569,8 +569,8 @@ impl ParserState {
 
         // Verify that only closing `</body_raw>` and `</root_raw>` (with optional XML whitespace)
         // remain to EOF — proving this `<sectPr>` sits directly inside `<w:body>`.
-        let body_raw = &bytes[self.stack[1].raw_start..self.stack[1].raw_end];
-        let root_raw = &bytes[self.stack[0].raw_start..self.stack[0].raw_end];
+        let body_raw = bytes.at(self.stack.at(1).raw_start..self.stack[1].raw_end);
+        let root_raw = bytes.at(self.stack.at(0).raw_start..self.stack[0].raw_end);
         let mut tail_pos = look.pos;
         let len = bytes.len();
         for expected in [body_raw, root_raw] {
@@ -635,7 +635,7 @@ impl ParserState {
         look.ns_bindings = self.ns_bindings.clone();
         look.w_binding = self.w_binding;
         look.seen_root = true;
-        for frame in &self.stack[..2] {
+        for frame in self.stack.at(..2) {
             look.stack.push(OpenFrame {
                 elem_id: NONE,
                 raw_start: frame.raw_start,
@@ -683,7 +683,7 @@ impl ParserState {
                         }
                     }
                     b'!' => {
-                        let mat = look.stack.len() >= 3 && look.stack[2].elem_id != NONE;
+                        let mat = look.stack.len() >= 3 && look.stack.at(2).elem_id != NONE;
                         if look
                             .parse_bang(source, &mut scratch, tag_start, mat)
                             .ok()
@@ -698,7 +698,7 @@ impl ParserState {
                         let materialize = if depth_before == 2 {
                             tag_name_ends_with_sect_pr(bytes, look.pos)
                         } else {
-                            depth_before > 2 && look.stack[2].elem_id != NONE
+                            depth_before > 2 && look.stack.at(2).elem_id != NONE
                         };
                         let Ok((elem_id, empty)) =
                             look.parse_start_tag(source, &mut scratch, tag_start, materialize)
@@ -730,7 +730,7 @@ impl ParserState {
                     }
                 }
             } else {
-                let mat = look.stack.len() >= 3 && look.stack[2].elem_id != NONE;
+                let mat = look.stack.len() >= 3 && look.stack.at(2).elem_id != NONE;
                 if look.parse_text(source, &mut scratch, mat).is_err() {
                     return;
                 }
@@ -752,5 +752,5 @@ fn tag_name_ends_with_sect_pr(bytes: &[u8], start: usize) -> bool {
     {
         pos += 1;
     }
-    bytes[start..pos].ends_with(b"sectPr")
+    bytes.at(start..pos).ends_with(b"sectPr")
 }

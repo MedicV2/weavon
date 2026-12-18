@@ -1,6 +1,7 @@
 //! The instance and the interpreter.
 
 use std::time::Instant;
+use weavon_ast::slicing::CopyExt as _;
 
 use weavon_core::{CancelToken, Context};
 
@@ -603,7 +604,7 @@ impl<'m> Instance<'m> {
             let step = CHUNK.min(len - done);
             let (from, to) = (s + done..s + done + step, d + done..d + done + step);
             if let (Some(to), Some(from)) = (self.memory.get_mut(to), bytes.get(from)) {
-                to.copy_from_slice(from);
+                to.copy_all(from);
             }
             done += step;
             if done < len {
@@ -627,7 +628,7 @@ impl<'m> Instance<'m> {
         ) {
             (Some((s, se)), Some((d, de))) => {
                 if let (Some(to), Some(from)) = (target.get_mut(d..de), items.get(s..se)) {
-                    to.copy_from_slice(from);
+                    to.copy_all(from);
                 }
                 Ok(())
             }
@@ -704,7 +705,7 @@ impl<'m> Instance<'m> {
                 match check_range(dst, len, target.len()) {
                     Some((d, de)) => {
                         if let Some(to) = target.get_mut(d..de) {
-                            to.copy_from_slice(&copied);
+                            to.copy_all(&copied);
                         }
                     }
                     None => return Err(trap("out of bounds table access")),

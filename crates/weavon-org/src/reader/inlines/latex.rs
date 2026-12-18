@@ -1,4 +1,5 @@
 use weavon_ast::{Attr, Format, Inline, MathType};
+use weavon_core::shared::IntoText as _;
 
 use super::index::Index;
 use super::{Token, TokenItem, entities, token};
@@ -103,13 +104,13 @@ impl Parser<'_> {
                 };
                 return Some((end, TokenItem::Latex(vec![item], "")));
             }
-            if matches!(name, "dots" | "ldots" | "cdots")
+            if weavon_ast::is_name!(name, "dots" | "ldots" | "cdots")
                 && let Some(value) = entities::get(name)
             {
                 return token(end, Inline::Str(weavon_core::shared::text_from(value)));
             }
-            let number = Inline::Str(command.get(..digits)?.into());
-            let item = match name {
+            let number = Inline::Str(command.get(..digits)?.into_text());
+            let item = weavon_ast::match_name! { name,
                 "textbf" => Inline::Strong(vec![number]),
                 "textit" => Inline::Emph(vec![number]),
                 "texttt" => Inline::code(

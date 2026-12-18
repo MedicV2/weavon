@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 
 pub use weavon_highlight_core::syntax::*;
 
@@ -10,7 +11,7 @@ use crate::token::TokenType;
 use crate::xml::Element;
 
 fn v_bool(default: bool, value: &str) -> bool {
-    match value {
+    weavon_ast::match_name! { value,
         "true" | "yes" | "1" => true,
         "false" | "no" | "0" => false,
         _ => default,
@@ -126,7 +127,7 @@ fn get_list(el: &Element) -> Result<(String, Vec<ListItem>), String> {
 fn split_context(t: &str) -> (String, String) {
     let t = t.trim();
     match t.find("##") {
-        Some(i) => (t[i + 2..].to_string(), t[..i].to_string()),
+        Some(i) => (t.at(i + 2..).to_string(), t.at(..i).to_string()),
         None => (String::new(), t.to_string()),
     }
 }
@@ -226,7 +227,7 @@ fn get_rule(
         .collect::<Result<Vec<_>, _>>()?;
     let tilde_regex = name == "RegExpr" && string_attr.starts_with('^');
     let string = if tilde_regex {
-        &string_attr[1..]
+        string_attr.at(1..)
     } else {
         string_attr
     };
@@ -275,7 +276,7 @@ fn get_rule(
         },
         "DetectSpaces" => Matcher::DetectSpaces,
         "DetectIdentifier" => Matcher::DetectIdentifier,
-        other => return Err(format!("Unknown element {other}")),
+        other => return Err(weavon_ast::join_text!("Unknown element ", other)),
     };
     let attr_name = if attribute.is_empty() {
         context_attribute
@@ -326,7 +327,7 @@ fn read_char(t: &str) -> char {
 
 fn read_haskell_char_escape(t: &str) -> Option<char> {
     let rest = t.strip_prefix('\\')?;
-    let simple = match rest {
+    let simple = weavon_ast::match_name! { rest,
         "\\" => Some('\\'),
         "'" => Some('\''),
         "\"" => Some('"'),

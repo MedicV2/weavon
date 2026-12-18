@@ -2,6 +2,7 @@
 //! from the command line and the environment. The writer adds the variables
 //! that depend on the document and renders the template.
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::ast::{Block, Inline, MetaValue, Pandoc};
 use weavon::shared::IntoText;
 use weavon::{Context, Error, FormatId, LogMessage, Result};
@@ -178,16 +179,16 @@ fn scan_template_refs(source: &str, refs: &mut TemplateRefs) {
             continue;
         }
         if bytes.get(next..next + 2) == Some(b"--") {
-            i = match source[next + 2..].find('\n') {
+            i = match source.at(next + 2..).find('\n') {
                 Some(offset) => next + 2 + offset + 1,
                 None => bytes.len(),
             };
             continue;
         }
         let (directive, after) = if bytes[next] == b'{' {
-            let rest = &source[next + 1..];
+            let rest = source.at(next + 1..);
             match rest.find('}') {
-                Some(offset) => (&rest[..offset], next + 1 + offset + 1),
+                Some(offset) => (rest.at(..offset), next + 1 + offset + 1),
                 None => {
                     i = next;
                     continue;
@@ -196,15 +197,15 @@ fn scan_template_refs(source: &str, refs: &mut TemplateRefs) {
         } else if bytes[next].is_ascii_alphabetic() || matches!(bytes[next], b' ' | b'\t') {
             // <!-- fact:pandoc_version -->Pandoc 3.14<!-- /fact --> permits white space inside the delimiters, as in
             // `$ pagetitle $`.
-            let rest = &source[next..];
+            let rest = source.at(next..);
             let first = rest.trim_start_matches([' ', '\t']);
             if !first.starts_with(|c: char| c.is_ascii_alphabetic()) {
                 i = next;
                 continue;
             }
             let line_end = rest.find('\n').unwrap_or(rest.len());
-            match rest[..line_end].find('$') {
-                Some(offset) => (&rest[..offset], next + offset + 1),
+            match rest.at(..line_end).find('$') {
+                Some(offset) => (rest.at(..offset), next + offset + 1),
                 None => {
                     i = next;
                     continue;
@@ -478,7 +479,10 @@ pub fn number_display(token: &str) -> Option<String> {
         None => (false, token.strip_prefix('+').unwrap_or(token)),
     };
     let (mantissa, exponent) = match unsigned.find(['e', 'E']) {
-        Some(at) => (&unsigned[..at], unsigned[at + 1..].parse::<i64>().ok()?),
+        Some(at) => (
+            unsigned.at(..at),
+            unsigned.at(at + 1..).parse::<i64>().ok()?,
+        ),
         None => (unsigned, 0),
     };
     let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
@@ -489,10 +493,11 @@ pub fn number_display(token: &str) -> Option<String> {
     let length = i64::try_from(digits.len()).ok()?;
     let point = i64::try_from(whole.len()).ok()?.saturating_add(exponent);
     let after_point = usize::try_from(point.clamp(0, length)).ok()?;
-    if digits[after_point..].bytes().all(|b| b == b'0') && point.saturating_sub(length) <= MAX_ZEROS
+    if digits.at(after_point..).bytes().all(|b| b == b'0')
+        && point.saturating_sub(length) <= MAX_ZEROS
     {
         let zeros = usize::try_from(point.saturating_sub(length).max(0)).ok()?;
-        let integer = format!("{}{}", &digits[..after_point], "0".repeat(zeros));
+        let integer = weavon::ast::join_text!(&digits[..after_point], "0".repeat(zeros));
         let integer = integer.trim_start_matches('0');
         return Some(match (integer.is_empty(), negative) {
             (true, _) => "0".to_owned(),
@@ -662,7 +667,7 @@ fn val_text(val: &Val) -> String {
 fn base_name(path: &str) -> String {
     let file = path.rsplit('/').next().unwrap_or(path);
     file.rfind('.')
-        .map_or(file, |index| &file[..index])
+        .map_or(file, |index| file.at(..index))
         .to_owned()
 }
 

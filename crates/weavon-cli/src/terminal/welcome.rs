@@ -6,6 +6,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use weavon::ast::slicing::SliceExt as _;
 
 use weavon::ast::SortCold as _;
 
@@ -169,7 +170,7 @@ enum Text {
 impl Text {
     fn line(self) -> String {
         match self {
-            Text::Title => format!("weavon {}", weavon::WEAVON_VERSION),
+            Text::Title => weavon::ast::join_text!("weavon ", weavon::WEAVON_VERSION),
             Text::Example => EXAMPLE.to_owned(),
             Text::Help => HELP.to_owned(),
             Text::ShortHelp => SHORT_HELP.to_owned(),
@@ -268,7 +269,7 @@ fn text_only(at: f32, columns: usize, room: usize) -> Vec<String> {
     shown.sort_cold();
     shown
         .into_iter()
-        .map(|text| format!("  {}", typed(text, at)))
+        .map(|text| weavon::ast::join_text!("  ", typed(text, at)))
         .collect()
 }
 
@@ -290,7 +291,7 @@ fn page(at: f32, pose: Pose, layout: &Layout) -> Vec<String> {
         .enumerate()
         .map(|(row, art)| {
             let ink = inks.get(row).map_or(&[][..], Vec::as_slice);
-            let mut line = format!("  {}", palette.art(&art, ink));
+            let mut line = weavon::ast::join_text!("  ", palette.art(&art, ink));
             if let Some(text) = text_at(row) {
                 line.push_str(GAP);
                 line.push_str(&typed(*text, at));
@@ -304,7 +305,7 @@ fn page(at: f32, pose: Pose, layout: &Layout) -> Vec<String> {
             layout
                 .below
                 .iter()
-                .map(|text| format!("  {}", typed(*text, at))),
+                .map(|text| weavon::ast::join_text!("  ", typed(*text, at))),
         );
     }
     rows
@@ -347,7 +348,7 @@ fn typed(text: Text, at: f32) -> String {
     let line = text.line();
     let (from, to) = text.typing();
     let shown = (((at - from) / (to - from)).clamp(0.0, 1.0) * line.len() as f32) as usize;
-    let typed = &line[..shown.min(line.len())];
+    let typed = line.at(..shown.min(line.len()));
     if text != Text::Title {
         return typed.to_owned();
     }

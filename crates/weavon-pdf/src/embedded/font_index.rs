@@ -285,7 +285,7 @@ fn write_cache(context: &mut Context, path: &str, bytes: &[u8]) {
     {
         let _ = context.host().create_directory(parent, true);
     }
-    let tmp = format!("{path}.tmp");
+    let tmp = weavon_ast::join_text!(path, ".tmp");
     if context.host().write_file(&tmp, bytes).is_ok() {
         if context.host().rename(&tmp, path).is_err() {
             let _ = context.host().remove_file(&tmp);
@@ -308,9 +308,9 @@ fn cache_file_path(context: &mut Context) -> Option<String> {
     if let Some(home) = context.host().environment_variable("HOME")
         && !home.is_empty()
     {
-        return Some(format!(
-            "{}/Library/Caches/weavon/font-index-v1.bin",
-            home.trim_end_matches('/')
+        return Some(weavon_ast::join_text!(
+            home.trim_end_matches('/'),
+            "/Library/Caches/weavon/font-index-v1.bin"
         ));
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -318,17 +318,17 @@ fn cache_file_path(context: &mut Context) -> Option<String> {
         if let Some(xdg) = context.host().environment_variable("XDG_CACHE_HOME")
             && !xdg.is_empty()
         {
-            return Some(format!(
-                "{}/weavon/font-index-v1.bin",
-                xdg.trim_end_matches('/')
+            return Some(weavon_ast::join_text!(
+                xdg.trim_end_matches('/'),
+                "/weavon/font-index-v1.bin"
             ));
         }
         if let Some(home) = context.host().environment_variable("HOME")
             && !home.is_empty()
         {
-            return Some(format!(
-                "{}/.cache/weavon/font-index-v1.bin",
-                home.trim_end_matches('/')
+            return Some(weavon_ast::join_text!(
+                home.trim_end_matches('/'),
+                "/.cache/weavon/font-index-v1.bin"
             ));
         }
     }
@@ -336,9 +336,9 @@ fn cache_file_path(context: &mut Context) -> Option<String> {
     if let Some(local) = context.host().environment_variable("LOCALAPPDATA")
         && !local.is_empty()
     {
-        return Some(format!(
-            "{}/weavon/cache/font-index-v1.bin",
-            local.replace('\\', "/").trim_end_matches('/')
+        return Some(weavon_ast::join_text!(
+            local.replace('\\', "/").trim_end_matches('/'),
+            "/weavon/cache/font-index-v1.bin"
         ));
     }
     context
@@ -346,7 +346,7 @@ fn cache_file_path(context: &mut Context) -> Option<String> {
         .user_data_dir
         .as_deref()
         .filter(|d| !d.is_empty())
-        .map(|d| format!("{}/font-index-v1.bin", d.trim_end_matches('/')))
+        .map(|d| weavon_ast::join_text!(d.trim_end_matches('/'), "/font-index-v1.bin"))
 }
 
 /// Returns platform system font directories with search depths.
@@ -365,7 +365,10 @@ pub(super) fn platform_font_dirs(context: &mut Context) -> Vec<(String, usize)> 
             ("/Library/Fonts".to_owned(), 1),
         ];
         if let Some(home) = var(context, "HOME") {
-            dirs.push((format!("{}/Library/Fonts", home.trim_end_matches('/')), 2));
+            dirs.push((
+                weavon_ast::join_text!(home.trim_end_matches('/'), "/Library/Fonts"),
+                2,
+            ));
         }
         dirs
     }
@@ -377,12 +380,12 @@ pub(super) fn platform_font_dirs(context: &mut Context) -> Vec<(String, usize)> 
             "/usr/local/share/fonts".to_owned(),
         ];
         if let Some(xdg) = var(context, "XDG_DATA_HOME") {
-            defaults.push(format!("{}/fonts", xdg.trim_end_matches('/')));
+            defaults.push(weavon_ast::join_text!(xdg.trim_end_matches('/'), "/fonts"));
         }
         if let Some(home) = var(context, "HOME") {
             let base = home.trim_end_matches('/');
-            defaults.push(format!("{base}/.local/share/fonts"));
-            defaults.push(format!("{base}/.fonts"));
+            defaults.push(weavon_ast::join_text!(base, "/.local/share/fonts"));
+            defaults.push(weavon_ast::join_text!(base, "/.fonts"));
         }
         for d in defaults {
             if !dirs.iter().any(|(existing, _)| existing == &d) {
@@ -397,14 +400,14 @@ pub(super) fn platform_font_dirs(context: &mut Context) -> Vec<(String, usize)> 
         let mut dirs = vec![(format!("{}/Fonts", win.trim_end_matches('/')), 1)];
         if let Some(local) = var(context, "LOCALAPPDATA") {
             dirs.push((
-                format!("{}/Microsoft/Windows/Fonts", local.trim_end_matches('/')),
+                weavon_ast::join_text!(local.trim_end_matches('/'), "/Microsoft/Windows/Fonts"),
                 1,
             ));
         } else if let Some(profile) = var(context, "USERPROFILE") {
             dirs.push((
-                format!(
-                    "{}/AppData/Local/Microsoft/Windows/Fonts",
-                    profile.trim_end_matches('/')
+                weavon_ast::join_text!(
+                    profile.trim_end_matches('/'),
+                    "/AppData/Local/Microsoft/Windows/Fonts"
                 ),
                 1,
             ));
@@ -433,16 +436,19 @@ pub(super) fn collect_fontconfig_dirs(context: &mut Context) -> Vec<(String, usi
     if let Some(xdg) = context.host().environment_variable("XDG_CONFIG_HOME")
         && !xdg.is_empty()
     {
-        seeds.push(format!(
-            "{}/fontconfig/fonts.conf",
-            xdg.trim_end_matches('/')
+        seeds.push(weavon_ast::join_text!(
+            xdg.trim_end_matches('/'),
+            "/fontconfig/fonts.conf"
         ));
     } else if let Some(home) = context.host().environment_variable("HOME")
         && !home.is_empty()
     {
         let base = home.trim_end_matches('/');
-        seeds.push(format!("{base}/.config/fontconfig/fonts.conf"));
-        seeds.push(format!("{base}/.fonts.conf"));
+        seeds.push(weavon_ast::join_text!(
+            base,
+            "/.config/fontconfig/fonts.conf"
+        ));
+        seeds.push(weavon_ast::join_text!(base, "/.fonts.conf"));
     }
 
     let mut out = Vec::new();
@@ -495,7 +501,7 @@ fn parse_fontconfig_file(
                 names.sort_cold_by(|a, b| a.as_str().cmp(b.as_str()));
                 for name in names {
                     if name.ends_with(".conf") {
-                        let child = format!("{}/{}", inc.trim_end_matches('/'), name);
+                        let child = weavon_ast::join_text!(inc.trim_end_matches('/'), "/", name);
                         parse_fontconfig_file(context, &child, depth + 1, visited, out);
                     }
                 }
@@ -605,18 +611,18 @@ fn resolve_fc_path(
             if let Some(xdg) = context.host().environment_variable("XDG_DATA_HOME")
                 && !xdg.is_empty()
             {
-                return format!(
-                    "{}/{}",
+                return weavon_ast::join_text!(
                     xdg.trim_end_matches('/'),
+                    "/",
                     trimmed.trim_start_matches('/')
                 );
             }
             if let Some(home) = context.host().environment_variable("HOME")
                 && !home.is_empty()
             {
-                return format!(
-                    "{}/.local/share/{}",
+                return weavon_ast::join_text!(
                     home.trim_end_matches('/'),
+                    "/.local/share/",
                     trimmed.trim_start_matches('/')
                 );
             }
@@ -626,14 +632,14 @@ fn resolve_fc_path(
             if trimmed.starts_with('/') {
                 trimmed.to_owned()
             } else {
-                format!("{}/{}", parent_dir.trim_end_matches('/'), trimmed)
+                weavon_ast::join_text!(parent_dir.trim_end_matches('/'), "/", trimmed)
             }
         }
         _ => {
             if trimmed.starts_with('/') {
                 trimmed.to_owned()
             } else {
-                format!("{}/{}", parent_dir.trim_end_matches('/'), trimmed)
+                weavon_ast::join_text!(parent_dir.trim_end_matches('/'), "/", trimmed)
             }
         }
     }

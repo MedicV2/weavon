@@ -1,4 +1,6 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, Cell, ColSpec, ColWidth, Row, Table, TableBody, TableHead};
 
 use super::{Cursor, Font, Parser, Stop, styled};
@@ -91,9 +93,9 @@ impl Parser {
                     let mut sub = Cursor::new(cursor.lines.get(start..end).unwrap_or_default());
                     let mut content = self.blocks(&mut sub, Stop::Document, level)?;
                     if let [Block::Para(text)] = content.as_mut_slice()
-                        && !cursor.lines[start..end]
-                            .iter()
-                            .any(|line| matches!(line.request(true).0, "PP" | "P" | "LP"))
+                        && !cursor.lines.at(start..end).iter().any(|line| {
+                            weavon_ast::is_name!(line.request(true).0, "PP" | "P" | "LP")
+                        })
                     {
                         content = vec![Block::Plain(std::mem::take(text))];
                     }
@@ -142,7 +144,7 @@ impl Parser {
             charge_cells(cols - row.cells.len(), &mut self.cells)?;
             row.cells.resize_with(cols, Cell::default);
         }
-        let body = rows.split_off(head_count);
+        let body = rows.split_from(head_count);
         Ok(Block::Table(Box::new(Table {
             col_specs: columns,
             head: TableHead {

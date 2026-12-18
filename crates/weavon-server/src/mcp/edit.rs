@@ -1,6 +1,7 @@
 use std::fs::Permissions;
 use std::io::{self, Write as _};
 use std::path::{Component, Path, PathBuf};
+use weavon_ast::slicing::SliceExt as _;
 
 #[cfg(unix)]
 use nix::errno::Errno;
@@ -102,7 +103,7 @@ impl McpServer {
             if number % ITEMS_PER_DEADLINE_CHECK == 0 {
                 cx.check_deadline()?;
             }
-            edited.push_str(&text[copied..offset]);
+            edited.push_str(text.at(copied..offset));
             edited.push_str(new);
             copied = offset + old.len();
             let Place {
@@ -124,7 +125,7 @@ impl McpServer {
                 return Err(limit("list of changes"));
             }
         }
-        edited.push_str(&text[copied..]);
+        edited.push_str(text.at(copied..));
         let result = Sha256Digest::of(edited.as_bytes());
         if !dry_run {
             self.publish(path, &destination, &target, edited.as_bytes(), cx)?;
@@ -150,9 +151,9 @@ impl McpServer {
             Destination::NewFile(output) => ("output", output.as_str()),
             Destination::Source { .. } => ("path", path),
         };
-        let name = &shown[shown
+        let name = shown.at(shown
             .rfind(std::path::is_separator)
-            .map_or(0, |end| end + 1)..];
+            .map_or(0, |end| end + 1)..);
         let full = self.full_path(shown)?;
         let mut parts = Path::new(name).components();
         let (Some(Component::Normal(_)), None, Some(folder)) =
@@ -393,7 +394,7 @@ impl<'t> DecodeCursor<'t> {
 
 fn edited_name(path: &str) -> String {
     let name = path.rfind(std::path::is_separator).map_or(0, |end| end + 1);
-    match path[name..].rfind('.') {
+    match path.at(name..).rfind('.') {
         Some(dot) if dot > 0 => {
             let (stem, extension) = path.split_at(name + dot);
             weavon_data::concat3(stem, ".edited", extension)
@@ -407,7 +408,12 @@ fn edited_name(path: &str) -> String {
 fn ambiguous(path: &str, count: usize) -> ToolError {
     ToolError::new(
         "E_AMBIGUOUS",
-        format!("{path} holds `old` {count} times; give more text in `old`, or set `replace_all`"),
+        weavon_ast::join_text!(
+            path,
+            " holds `old` ",
+            count,
+            " times; give more text in `old`, or set `replace_all`"
+        ),
     )
 }
 

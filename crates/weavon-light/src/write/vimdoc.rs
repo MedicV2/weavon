@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Block, ColWidth, MetaValue, Pandoc, Table};
 use weavon_core::shared::stringify;
 use weavon_layout as layout;
@@ -81,7 +82,7 @@ impl<'a, 'd> State<'a, 'd> {
             for (i, width) in widths.iter_mut().enumerate() {
                 *width = rows
                     .iter()
-                    .flat_map(|row| row[i].trim_matches('\n').split('\n'))
+                    .flat_map(|row| row.at(i).trim_matches('\n').split('\n'))
                     .map(display_width)
                     .max()
                     .unwrap_or(0);
@@ -92,7 +93,7 @@ impl<'a, 'd> State<'a, 'd> {
             if let ColWidth::ColWidth(fraction) = spec.width {
                 let minimum = rows
                     .iter()
-                    .flat_map(|row| row[i].split_whitespace())
+                    .flat_map(|row| row.at(i).split_whitespace())
                     .map(display_width)
                     .max()
                     .unwrap_or(0);
@@ -150,8 +151,8 @@ impl<'a, 'd> State<'a, 'd> {
                     .map(|(i, lines)| {
                         pad(
                             lines.get(y).map_or("", String::as_str),
-                            widths[i],
-                            table.col_specs[i].align,
+                            widths.copy_at(i),
+                            table.col_specs.at(i).align,
                         )
                     })
                     .collect::<Vec<_>>()
@@ -269,7 +270,7 @@ pub(super) fn vim_variables(
             let label = stringify(xs);
             let prefix = if state.options.number_sections && unnumbered.is_none() {
                 sections.resize(level, 0);
-                sections[level - 1] = sections[level - 1].saturating_add(1);
+                sections[level - 1] = sections.at(level - 1).saturating_add(1);
                 let extra = if level >= 3 { 2 } else { 0 };
                 weavon_data::concat3(
                     &(" ".repeat(base_indent + extra)),

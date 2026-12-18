@@ -230,7 +230,7 @@ fn meta_value(value: &Value) -> Decoded<MetaValue> {
     let [arg] = args.as_slice() else {
         return None;
     };
-    Some(match name.as_str() {
+    Some(weavon_ast::match_name! { name.as_str(),
         "MetaMap" => MetaValue::MetaMap(meta_map(arg)?),
         "MetaList" => MetaValue::MetaList(list_of(arg, meta_value)?),
         "MetaBool" => MetaValue::MetaBool(bool_value(arg)?),

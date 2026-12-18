@@ -1,3 +1,5 @@
+use weavon_ast::slicing::CellExt as _;
+
 mod fb2;
 mod inlines;
 mod jats;
@@ -100,8 +102,8 @@ impl TextWriter for XmlWriter {
             &doc.meta,
             &opts.variables,
             depth,
-            &mut |blocks| state.borrow_mut().blocks(blocks, 0),
-            &mut |inlines| state.borrow_mut().inlines_with_breaks(inlines, true),
+            &mut |blocks| state.write_ref().blocks(blocks, 0),
+            &mut |inlines| state.write_ref().inlines_with_breaks(inlines, true),
         )?;
         if self.0.docbook() {
             vars.insert(
@@ -375,7 +377,7 @@ impl Write<'_> {
                 }
                 if docbook
                     && let Some(kind) = a.classes.iter().find(|class| {
-                        matches!(
+                        weavon_ast::is_name!(
                             class.as_str(),
                             "note" | "tip" | "caution" | "warning" | "important"
                         )

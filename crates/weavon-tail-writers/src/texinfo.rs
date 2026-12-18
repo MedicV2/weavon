@@ -1,4 +1,6 @@
 use std::cell::RefCell;
+use weavon_ast::slicing::CellExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Block, Inline, ListNumberStyle, MathType, MetaValue, Pandoc, QuoteType, Table};
@@ -47,7 +49,7 @@ pub(super) fn write(
                 });
                 pending.push((content, Some(index)));
                 if let Some(parent) = parent {
-                    let parent_node: &mut Node<'_> = &mut nodes[parent];
+                    let parent_node: &mut Node<'_> = nodes.at_mut(parent);
                     parent_node.children.push(index);
                 } else {
                     roots.push(index);
@@ -60,7 +62,7 @@ pub(super) fn write(
     let mut pending: Vec<_> = roots.iter().rev().copied().collect();
     let mut order = Vec::new();
     while let Some(index) = pending.pop() {
-        let node = &mut nodes[index];
+        let node = nodes.at_mut(index);
         pending.extend(node.children.iter().rev().copied());
         order.push(index);
         if !(1..=4).contains(&node.level) {
@@ -130,7 +132,7 @@ pub(super) fn write(
     }
     parts.push(top_menu);
     for (position, &index) in order.iter().enumerate() {
-        let node = &nodes[index];
+        let node = nodes.at(index);
         if !(1..=4).contains(&node.level) {
             parts.push(node.title.clone() + cr());
             let (body, line) = render.document_blocks(node.content);
@@ -182,14 +184,14 @@ pub(super) fn write(
         context,
         body,
         &mut |blocks| {
-            let body = chomp(render.borrow_mut().blocks(blocks));
-            render.borrow().check_output()?;
+            let body = chomp(render.write_ref().blocks(blocks));
+            render.read_ref().check_output()?;
             super::check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
         &mut |items| {
-            let body = render.borrow_mut().inlines(items);
-            render.borrow().check_output()?;
+            let body = render.write_ref().inlines(items);
+            render.read_ref().check_output()?;
             super::check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
@@ -284,7 +286,7 @@ fn node_name(title: &str) -> String {
 fn menu(nodes: &[Node<'_>], entries: &[usize], level: i64) -> Doc {
     let mut out = String::new();
     for &i in entries {
-        let item = &nodes[i];
+        let item = nodes.at(i);
         if level <= 4 && item.level == level {
             if !out.is_empty() {
                 out.push('\n');

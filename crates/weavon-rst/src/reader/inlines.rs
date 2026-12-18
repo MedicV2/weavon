@@ -1,3 +1,5 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Citation, CitationMode, Format, Inline, MathType, QuoteType, Target};
 use weavon_core::{Extension, SourcePos};
 
@@ -87,11 +89,13 @@ fn closing(text: &str, start: usize, marker: &str) -> Option<usize> {
         let tail = weavon_core::shared::str_from(text, i).strip_prefix(marker);
         // Pandoc ends emphasis at the first marker, also after white space.
         if !escaped
-            && tail.is_some_and(|tail| match marker {
-                "*" | "**" => true,
-                "`" => first(tail).is_none_or(|c| !c.is_alphanumeric()),
-                "|" => after_text,
-                _ => after_text && after(first(tail)),
+            && tail.is_some_and(|tail| {
+                weavon_ast::match_name! { marker,
+                    "*" | "**" => true,
+                    "`" => first(tail).is_none_or(|c| !c.is_alphanumeric()),
+                    "|" => after_text,
+                    _ => after_text && after(first(tail)),
+                }
             })
         {
             return Some(i);
@@ -170,7 +174,7 @@ fn uri_end(text: &str) -> Option<usize> {
         .take(16)
         .take_while(u8::is_ascii_alphabetic)
         .count();
-    if !matches!(
+    if !weavon_ast::is_name!(
         text.get(..scheme)?,
         "http" | "https" | "ftp" | "ftps" | "mailto" | "tel" | "news" | "irc" | "file"
     ) || text.as_bytes().get(scheme) != Some(&b':')
@@ -223,7 +227,7 @@ fn email_end(text: &str) -> (Option<usize>, usize) {
 
 fn autolink(label: &str, email: bool) -> Inline {
     let url = if email {
-        format!("mailto:{label}")
+        weavon_ast::join_text!("mailto:", label)
     } else {
         label.to_owned()
     };
@@ -563,7 +567,7 @@ impl Parser<'_> {
                     continue;
                 }
                 let start = cursor + offset + marker.len();
-                if s.closers[kind] <= start {
+                if s.closers.copy_at(kind) <= start {
                     s.closers[kind] = if kind == 2 {
                         weavon_core::shared::str_from(text, start)
                             .find(marker)
@@ -668,7 +672,7 @@ impl Parser<'_> {
         {
             return None;
         }
-        let name = s.word.split_off(s.name_start);
+        let name = s.word.split_from(s.name_start);
         let label = vec![str_inline(&name)];
         let reference = if len == 2 {
             Reference::Anonymous(label)
@@ -681,8 +685,10 @@ impl Parser<'_> {
     fn internal_target(&mut self, value: &str) -> Inline {
         let label = words(value, self.enabled(Extension::EastAsianLineBreaks));
         let id = weavon_core::shared::auto_identifier(&label, self.options.extensions);
-        self.targets
-            .insert(key(value), super::TargetDef::Url(format!("#{id}")));
+        self.targets.insert(
+            key(value),
+            super::TargetDef::Url(weavon_ast::join_text!("#", id)),
+        );
         Inline::span(attr(id, &[]), label)
     }
 
@@ -788,7 +794,7 @@ impl Parser<'_> {
 }
 
 fn citation(role: &str, value: &str) -> Inline {
-    let mode = match role {
+    let mode = weavon_ast::match_name! { role,
         "cite:t" | "cite:ct" => CitationMode::AuthorInText,
         "cite:year" | "cite:yearpar" => CitationMode::SuppressAuthor,
         _ => CitationMode::NormalCitation,

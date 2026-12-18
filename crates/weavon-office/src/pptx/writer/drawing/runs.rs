@@ -12,7 +12,7 @@ pub(super) fn length(value: Option<&str>, area: i64, dpi: i64) -> Option<i64> {
         .unwrap_or(value.len());
     let (value, unit) = value.split_at(index);
     let value = weavon_data::parse_f64(value)?;
-    let scale = match unit {
+    let scale = weavon_ast::match_name! { unit,
         "%" => area as f64 / 100.0,
         "in" => 914_400.0,
         "cm" => 360_000.0,

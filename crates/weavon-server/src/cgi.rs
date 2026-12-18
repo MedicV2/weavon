@@ -125,7 +125,8 @@ fn write_response(
     head: bool,
     preflight_headers: bool,
 ) -> io::Result<()> {
-    let mut header = format!("Status: {} {}\n", response.status, response.reason());
+    let mut header =
+        weavon_ast::join_text!("Status: ", response.status, " ", response.reason(), "\n");
     let content_type = response
         .headers
         .iter()

@@ -134,7 +134,7 @@ impl LatexWriter<'_> {
             if !is_note && !self.emphasis_split.contains(&key) {
                 continue;
             }
-            let chunk = self.record(|w| w.write_soul_seq(soul, &inlines[start..index]))?;
+            let chunk = self.record(|w| w.write_soul_seq(soul, inlines.at(start..index)))?;
             segment.append(&chunk);
             self.out.recycle(chunk);
             start = index + 1;
@@ -171,7 +171,7 @@ impl LatexWriter<'_> {
                 }
             }
         }
-        let tail = self.record(|w| w.write_soul_seq(soul, &inlines[start..]))?;
+        let tail = self.record(|w| w.write_soul_seq(soul, inlines.at(start..)))?;
         segment.append(&tail);
         self.out.recycle(tail);
         parts.push(wrap(self, segment));

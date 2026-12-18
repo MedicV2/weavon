@@ -94,9 +94,9 @@ pub fn epub_identifier(prefix: &str, id: &str) -> String {
 
 fn prefixed_id(prefix: &str, id: &str, requires_letter: bool) -> String {
     if requires_letter && id.chars().next().is_some_and(|c| !c.is_alphabetic()) {
-        format!("{prefix}id_{id}")
+        weavon_ast::join_text!(prefix, "id_", id)
     } else {
-        format!("{prefix}{id}")
+        weavon_ast::join_text!(prefix, id)
     }
 }
 

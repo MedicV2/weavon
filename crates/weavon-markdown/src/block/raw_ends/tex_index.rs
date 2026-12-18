@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 /// A `\begin{name}` or an `\end{name}` in a line.
@@ -168,10 +169,10 @@ impl TexIndex {
         }
         let mut next_blank = vec![lines.len(); lines.len() + 1];
         for (j, line) in lines.iter().enumerate().rev() {
-            next_blank[j] = if line.is_blank() {
+            *next_blank.at_mut(j) = if line.is_blank() {
                 j
             } else {
-                next_blank[j + 1]
+                next_blank.copy_at(j + 1)
             };
         }
         let group_mins = MinTree::new(group_sums.get(1..).unwrap_or(&[]));

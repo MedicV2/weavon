@@ -189,7 +189,7 @@ pub(super) fn is_running_page_number_only(norm: &str) -> bool {
         });
         if stripped == "#" {
             saw_hash = true;
-        } else if stripped.is_empty() || matches!(tok, "page" | "p." | "pp." | "of") {
+        } else if stripped.is_empty() || weavon_ast::is_name!(tok, "page" | "p." | "pp." | "of") {
             continue;
         } else {
             return false;

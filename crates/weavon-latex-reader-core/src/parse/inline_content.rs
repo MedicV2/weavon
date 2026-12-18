@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 mod blocks;
 mod fast_list;
@@ -332,7 +333,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             && !tok.frozen
         {
             let start_byte = tok.span.byte_start();
-            let source = &self.input[start_byte..start_byte + tok.span.len()];
+            let source = self.input.at(start_byte..start_byte + tok.span.len());
             if self.word_bytes_cannot_expand(source.as_bytes()) {
                 self.round(rounds)?;
                 let name = source.strip_prefix('\\').unwrap_or(source);
@@ -570,7 +571,7 @@ impl<'a, 'c> Parser<'a, 'c> {
     }
 
     fn starts_block(&self, name: &str) -> bool {
-        match name {
+        weavon_ast::match_name! { name,
             "begin" => self
                 .environment_name_ahead_cow()
                 .is_none_or(|environment| !(self.cold.is_inline_environment)(&environment)),
@@ -595,7 +596,7 @@ impl<'a, 'c> Parser<'a, 'c> {
 /// True for a declaration such as `\bf` that in Pandoc reads the rest of
 /// the paragraph, also a group word that closes its group.
 pub fn is_declaration(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "em" | "it"
             | "itshape"

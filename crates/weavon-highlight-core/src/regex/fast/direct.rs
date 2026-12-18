@@ -1,4 +1,5 @@
 use super::{Bail, Chars, GROUPS, Node, Pred, Slots, may_be_wide};
+use weavon_ast::slicing::SliceExt as _;
 
 /// Direct flat matcher for the most common capture-free regex shapes
 /// (identifiers, integer literals, simple character runs, exact ASCII literals).
@@ -292,7 +293,7 @@ impl DirectCaptureAlt2 {
         let lit1 = Self::ascii_lit(a)?;
         let lit2 = Self::ascii_lit(b)?;
         if let Some(p) = &prefix
-            && ((p.ascii >> lit1[0]) & 1 != 0 || (p.ascii >> lit2[0]) & 1 != 0)
+            && ((p.ascii >> lit1.copy_at(0)) & 1 != 0 || (p.ascii >> lit2.copy_at(0)) & 1 != 0)
         {
             return None;
         }
@@ -335,7 +336,7 @@ impl DirectCaptureAlt2 {
                 });
             }
             if tail.starts_with(lit) {
-                slots[self.group] = Some((start, lit.len()));
+                *slots.at_mut(self.group) = Some((start, lit.len()));
                 return Ok((Some(start + lit.len()), need.max(1)));
             }
             steps += 1;

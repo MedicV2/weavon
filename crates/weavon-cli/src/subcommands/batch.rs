@@ -15,6 +15,7 @@
 //! any conversion starts.
 
 use crate::CliResult;
+use weavon::ast::slicing::SliceExt as _;
 mod assemble;
 mod book_args;
 mod dep_hash;
@@ -94,7 +95,7 @@ const MAX_DEFAULT_JOBS: usize = 8;
 
 /// Returns `true` for file extensions that a folder walk takes as documents.
 fn is_document_extension(ext: &str) -> bool {
-    matches!(
+    weavon::ast::is_name!(
         ext,
         "adoc"
             | "asciidoc"
@@ -133,7 +134,7 @@ fn is_document_extension(ext: &str) -> bool {
 /// beside a markup source file (for example `notes.html` or `notes.docx`
 /// alongside `notes.md`).
 fn is_rendered_output_extension(ext: &str) -> bool {
-    matches!(
+    weavon::ast::is_name!(
         ext,
         "docx" | "epub" | "htm" | "html" | "odt" | "rtf" | "xhtml"
     )
@@ -147,9 +148,9 @@ fn name_key(name: &str) -> String {
 
 fn relative_stem_key(relative: &str) -> Option<String> {
     let slash = relative.rfind('/').map_or(0, |idx| idx + 1);
-    let name = &relative[slash..];
+    let name = relative.at(slash..);
     let (stem, _) = name.rsplit_once('.')?;
-    Some(name_key(&relative[..slash + stem.len()]))
+    Some(name_key(relative.at(..slash + stem.len())))
 }
 
 /// One file of the batch.
@@ -323,13 +324,15 @@ fn note_summary(
 ) {
     let not_started = total.saturating_sub(done + failed);
     let groups = match not_started {
-        0 => format!("{failed} failed"),
-        _ => format!("{failed} failed, {not_started} not started"),
+        0 => weavon::ast::join_text!(failed, " failed"),
+        _ => weavon::ast::join_text!(failed, " failed, ", not_started, " not started"),
     };
     note(&line(&format!("{done}/{total} {items} ({groups})")));
     if not_started > 0 {
-        note(&format!(
-            "hint: add --keep-going to build the other {items} after a failure"
+        note(&weavon::ast::join_text!(
+            "hint: add --keep-going to build the other ",
+            items,
+            " after a failure"
         ));
     }
 }
@@ -513,7 +516,7 @@ fn run_multi_target_book(
             if let Some(progress) = &progress {
                 progress.step(outcome.is_ok());
             }
-            if let Ok(mut slot) = results[index].lock() {
+            if let Ok(mut slot) = results.at(index).lock() {
                 *slot = Some(outcome);
             }
         }
@@ -669,9 +672,10 @@ fn tally_book_targets(
             }
             Some(Err(err)) => {
                 failed += 1;
-                note(&format!(
-                    "target {}: {}",
+                note(&weavon::ast::join_text!(
+                    "target ",
                     plan.target.format,
+                    ": ",
                     err.trim_end()
                 ));
             }

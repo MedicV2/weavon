@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::mem::discriminant;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::align::{KeyHasher, NoteBodies, StructuralHash};
 use weavon_ast::{Block, Inline, MetaValue, Pandoc, Row, Table, Text};
@@ -268,14 +269,14 @@ impl TreeNode<'_> {
 
 /// The children of `index` in order.
 pub fn children<'n>(nodes: &'n [TreeNode<'_>], index: u32) -> impl Iterator<Item = u32> + 'n {
-    let end = nodes[index as usize].end;
+    let end = nodes.at(index as usize).end;
     let mut next = index + 1;
     std::iter::from_fn(move || {
         if next >= end {
             return None;
         }
         let child = next;
-        next = nodes[child as usize].end;
+        next = nodes.at(child as usize).end;
         Some(child)
     })
 }
@@ -330,17 +331,17 @@ pub fn nodes(doc: &Pandoc) -> Vec<TreeNode<'_>> {
         stack.extend(children.drain(..).rev());
     }
     for i in (0..out.len()).rev() {
-        if let Some(parent) = out[i].parent {
-            let end = out[i].end;
-            let parent = &mut out[parent as usize];
+        if let Some(parent) = out.at(i).parent {
+            let end = out.at(i).end;
+            let parent = out.at_mut(parent as usize);
             parent.end = parent.end.max(end);
         }
     }
     for i in (0..out.len()).rev() {
         let mut hasher = KeyHasher::new(NoteBodies::Mark);
-        own_hash(&out[i], &mut hasher);
+        own_hash(out.at(i), &mut hasher);
         for child in self::children(&out, i as u32) {
-            let child = &out[child as usize];
+            let child = out.at(child as usize);
             if matches!(child.slot, Slot::Note { .. }) {
                 continue;
             }
@@ -353,7 +354,7 @@ pub fn nodes(doc: &Pandoc) -> Vec<TreeNode<'_>> {
 }
 
 fn meta_role(name: &str) -> Role {
-    match name {
+    weavon_ast::match_name! { name,
         "title" => Role::Title,
         "subtitle" => Role::Subtitle,
         "author" => Role::Author,

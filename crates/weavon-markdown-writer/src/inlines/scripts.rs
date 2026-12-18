@@ -68,8 +68,11 @@ impl W<'_> {
                 self.delimited(content, mark, mark)
             } else {
                 let tag = if superscript { "sup" } else { "sub" };
-                self.inline_list(content, false)
-                    .map(|inner| literal(format!("<{tag}>")) + inner + literal(format!("</{tag}>")))
+                self.inline_list(content, false).map(|inner| {
+                    literal(weavon_ast::join_text!("<", tag, ">"))
+                        + inner
+                        + literal(weavon_ast::join_text!("</", tag, ">"))
+                })
             }
         } else {
             self.unicode_script_doc(content, superscript)
@@ -112,7 +115,7 @@ impl W<'_> {
         let mark = if superscript { "^(" } else { "_(" };
         Ok(match mapped {
             Some(mapped) => lines(&mapped),
-            None => lines(&format!("{mark}{text})")),
+            None => lines(&weavon_ast::join_text!(mark, "", text, ")")),
         })
     }
 

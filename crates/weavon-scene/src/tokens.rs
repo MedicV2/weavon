@@ -10,6 +10,7 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::align::{SpacelessTokens, contains_spaceless_script};
 use weavon_ast::{Block, Inline, MetaValue, QuoteType, Text};
@@ -174,7 +175,7 @@ impl Tokenizer {
     fn close(&mut self) {
         if let Some((start, markup)) = self.word.take() {
             let end = self.out.text.len();
-            let key = hash_of(0, &self.out.text[start..end]);
+            let key = hash_of(0, self.out.text.at(start..end));
             self.out.tokens.push(Token {
                 kind: TokenKind::Word,
                 text: start as u32..end as u32,

@@ -116,7 +116,7 @@ pub(super) fn run(arguments: &[String]) -> Result<i32> {
             let fonts_dir = dir.unwrap_or_else(default_fonts_dir);
             let offline = std::env::var("WEAVON_OFFLINE")
                 .ok()
-                .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"));
+                .is_some_and(|v| weavon::ast::is_name!(v.as_str(), "1" | "true" | "TRUE" | "yes"));
             let mut host = ConfiguredNativeHost::new(if offline {
                 NetworkPolicy::Disabled
             } else {

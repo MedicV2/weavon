@@ -14,10 +14,10 @@ struct Environment {
 }
 
 fn environment(name: &str) -> Option<Environment> {
-    let (open, close, aligns) = match name {
+    let (open, close, aligns) = weavon_ast::match_name! { name,
         "matrix" | "smallmatrix" | "gather" | "gathered" | "multline" => {
             (None, None, Aligns::All("center"))
-        }
+        },
         "pmatrix" => (Some("("), Some(")"), Aligns::All("center")),
         "bmatrix" => (Some("["), Some("]"), Aligns::All("center")),
         "Bmatrix" => (Some("{"), Some("}"), Aligns::All("center")),
@@ -149,7 +149,7 @@ impl Parser {
                 }
             }
             _ => {
-                let found = format!("unexpected control sequence \\{name}");
+                let found = weavon_ast::join_text!("unexpected control sequence \\", name);
                 return self.fail_expect(&found, Expect::SizedDelimiter);
             }
         };
@@ -524,7 +524,9 @@ impl Parser {
                     continue;
                 }
                 None => "unexpected eof".to_string(),
-                Some(c @ ('&' | '$' | '#' | '"')) => format!("unexpected {}", quoted(c)),
+                Some(c @ ('&' | '$' | '#' | '"')) => {
+                    weavon_ast::join_text!("unexpected ", quoted(c))
+                }
                 Some(_) => {
                     items.push(self.scripted()?);
                     continue;
@@ -582,7 +584,12 @@ impl Parser {
             self.pos = start + same;
             let found = self.found();
             self.pos = start;
-            return self.fail(format!("{found}\n  expecting \"{name}\""));
+            return self.fail(weavon_ast::join_text!(
+                found,
+                "\n  expecting \"",
+                name,
+                "\""
+            ));
         }
         self.pos += name.len();
         self.environment_name_end()

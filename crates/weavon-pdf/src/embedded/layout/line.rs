@@ -1,4 +1,6 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The author's box around inline code: padding, border and corner radius.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -147,7 +149,7 @@ impl Typeset {
                     .map_err(|_| pdf_err("The document has too many different text styles."))?;
                 self.fonts.prepare_stack(style.font())?;
                 self.styles.push(style.clone());
-                self.index.insert(i, (key, id));
+                self.index.insert_at(i, (key, id));
                 Ok(id)
             }
         }
@@ -155,7 +157,7 @@ impl Typeset {
 
     #[inline(never)]
     pub(in super::super) fn style(&self, id: StyleId) -> &RunStyle {
-        &self.styles[usize::from(id.0)]
+        self.styles.at(usize::from(id.0))
     }
 
     #[inline(never)]
@@ -623,7 +625,7 @@ pub(in super::super) enum Align {
 
 impl Align {
     pub(in super::super) fn parse(value: &str) -> Option<Self> {
-        match value.trim().to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { value.trim().to_ascii_lowercase().as_str(),
             "start" => Some(Align::Start),
             "end" => Some(Align::End),
             "left" => Some(Align::Left),

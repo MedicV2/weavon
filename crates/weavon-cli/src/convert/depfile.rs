@@ -271,7 +271,8 @@ fn escape(path: &str, target: bool, windows: bool, out: &mut String) -> Result<(
     let name = slashed.rsplit('/').next().unwrap_or_default();
     let special = name.len() > 1
         && name.starts_with('.')
-        && name[1..]
+        && name
+            .at(1..)
             .bytes()
             .all(|b| b.is_ascii_uppercase() || b == b'_');
     if path.is_empty()

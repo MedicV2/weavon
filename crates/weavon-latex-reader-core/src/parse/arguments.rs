@@ -1,4 +1,6 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::text_from;
 
 impl<'a, 'c> Parser<'a, 'c> {
@@ -210,7 +212,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                         )
                     })
                     .collect();
-                let first = letters.remove(0);
+                let first = letters.remove_at(0);
                 self.pending.extend(letters.into_iter().rev());
                 Some(vec![first])
             }
@@ -389,7 +391,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                 self.position = close_idx + 1;
                 self.bumps += consumed;
                 self.expansion_call = None;
-                return Ok(text_from(&self.input[start_byte..end_byte]));
+                return Ok(text_from(self.input.at(start_byte..end_byte)));
             }
         }
         self.argument_text_with(false, |_| true)
@@ -623,9 +625,9 @@ impl<'a, 'c> Parser<'a, 'c> {
                 weavon_ast::json::show_string(&spelling)
             )
         } else if let Kind::Param(n @ 1..) = tok.kind() {
-            format!("(Arg {n}) \"#{n}\"")
+            weavon_ast::join_text!("(Arg ", n, ") \"#", n, "\"")
         } else {
-            format!("Symbol \"{}\"", self.tok_first_text(tok))
+            weavon_ast::join_text!("Symbol \"", self.tok_first_text(tok), "\"")
         };
         let SourcePos {
             source,
@@ -635,7 +637,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         let source = if source.is_empty() {
             String::new()
         } else {
-            format!("\"{source}\" ")
+            weavon_ast::join_text!("\"", source, "\" ")
         };
         let message = format!(
             "unexpected Tok {source}(line {line}, column {column}) {shown}\nexpecting end of input"
@@ -644,7 +646,7 @@ impl<'a, 'c> Parser<'a, 'c> {
         // first token of the input.
         if (line, column) == (1, 1) && self.pending.is_empty() {
             return Stop::Unexpected(
-                format!("Error at \"source\" (line 1, column 1):\n{message}").into(),
+                weavon_ast::join_text!("Error at \"source\" (line 1, column 1):\n", message).into(),
             );
         }
         self.error_at(tok, &message)
@@ -674,13 +676,13 @@ impl<'a, 'c> Parser<'a, 'c> {
         let index = usize::try_from(line).unwrap_or(1).saturating_sub(1);
         let source_line = offsets.get(index).map_or("", |&start| {
             let end = offsets.get(index + 1).copied().unwrap_or(self.input.len());
-            self.input[start..end].trim_end_matches(['\r', '\n'])
+            self.input.at(start..end).trim_end_matches(['\r', '\n'])
         });
         let caret = " ".repeat(usize::try_from(column).unwrap_or(1).saturating_sub(1));
         let source = if self.source_name.is_empty() {
             String::new()
         } else {
-            format!("\"{}\" ", self.source_name)
+            weavon_ast::join_text!("\"", self.source_name, "\" ")
         };
         Stop::Unexpected(
             format!(
@@ -715,7 +717,7 @@ impl<'a, 'c> Parser<'a, 'c> {
     /// The end of the input, or a paragraph break, is `unexpected ()`.
     pub fn check_argument(&self, name: &str, skip: usize) -> R<()> {
         let skip = skip + self.overlay_len(skip, true).unwrap_or(0);
-        if matches!(
+        if weavon_ast::is_name!(
             name,
             "item"
                 | "end"
@@ -745,7 +747,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     if !matches!(
                         b0,
                         b'd' | b'g' | b'e' | b'x' | b'l' | b'n' | b'r' | b'p' | b'D' | b'i'
-                    ) || !matches!(
+                    ) || !weavon_ast::is_name!(
                         name,
                         "includegraphics"
                             | "def"
@@ -762,7 +764,7 @@ impl<'a, 'c> Parser<'a, 'c> {
                     }
                 }
                 KindTag::Word | KindTag::Symbol
-                    if matches!(name, "def" | "gdef" | "edef" | "xdef" | "let") =>
+                    if weavon_ast::is_name!(name, "def" | "gdef" | "edef" | "xdef" | "let") =>
                 {
                     return Ok(());
                 }
@@ -794,7 +796,7 @@ pub fn name_in_cow<'a, 't>(
         if second.span.is_source() {
             let start = second.span.byte_start();
             return Some(std::borrow::Cow::Borrowed(
-                &input[start..start + second.span.len()],
+                input.at(start..start + second.span.len()),
             ));
         }
         return Some(std::borrow::Cow::Owned(second.text(input, pool).to_owned()));

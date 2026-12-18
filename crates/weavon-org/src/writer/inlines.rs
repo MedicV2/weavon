@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{CitationMode, Inline, MathType, QuoteType, Target};
 use weavon_core::{Extension, LogMessage, WrapOption};
 use weavon_layout::{Doc, after_break, cr, hang, literal, space};
@@ -131,7 +132,7 @@ impl Render<'_> {
                 let label = weavon_data::wrap_u64("[fn:", (index + 1) as u64, "]");
                 self.notes.push(Doc::default());
                 let note = self.blocks(blocks, depth + 1)?;
-                self.notes[index] = hang(
+                *self.notes.at_mut(index) = hang(
                     label.len() + 1,
                     literal(weavon_data::concat2(&label, " ")),
                     note,

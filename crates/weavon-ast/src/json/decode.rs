@@ -128,8 +128,8 @@ impl Decode for Text {
     fn decode(value: Value<'_>) -> Decoded<Self> {
         match value.kind() {
             Kind::String(text) => Ok(Text::new(text)),
-            _ => Err(DecodeError::new(format!(
-                "parsing Text failed, expected String, but encountered {}",
+            _ => Err(DecodeError::new(crate::join_text!(
+                "parsing Text failed, expected String, but encountered ",
                 value.type_name()
             ))),
         }
@@ -145,16 +145,13 @@ impl Decode for i64 {
                 }
                 let number = Decimal::parse(text);
                 number.to_i64().ok_or_else(|| {
-                    let mut error = DecodeError::new(format!(
-                        "parsing Int failed, value is either floating or will cause over or underflow {}",
-                        number.show()
-                    ));
+                    let mut error = DecodeError::new(crate::join_text!("parsing Int failed, value is either floating or will cause over or underflow ", number.show()));
                     error.0.stops_scientific = number.stops_int_conversion();
                     error
                 })
             }
-            _ => Err(DecodeError::new(format!(
-                "parsing Int failed, expected Number, but encountered {}",
+            _ => Err(DecodeError::new(crate::join_text!(
+                "parsing Int failed, expected Number, but encountered ",
                 value.type_name()
             ))),
         }
@@ -168,8 +165,8 @@ impl Decode for f64 {
             Kind::Null => Ok(f64::NAN),
             Kind::String("+inf") => Ok(f64::INFINITY),
             Kind::String("-inf") => Ok(f64::NEG_INFINITY),
-            _ => Err(DecodeError::new(format!(
-                "parsing Double failed, unexpected {}",
+            _ => Err(DecodeError::new(crate::join_text!(
+                "parsing Double failed, unexpected ",
                 value.type_name()
             ))),
         }
@@ -180,8 +177,8 @@ impl Decode for bool {
     fn decode(value: Value<'_>) -> Decoded<Self> {
         match value.kind() {
             Kind::Bool(flag) => Ok(flag),
-            _ => Err(DecodeError::new(format!(
-                "expected Bool, but encountered {}",
+            _ => Err(DecodeError::new(crate::join_text!(
+                "expected Bool, but encountered ",
                 value.type_name()
             ))),
         }
@@ -198,8 +195,8 @@ impl<T: Decode> Decode for Vec<T> {
                 }
                 Ok(out)
             }
-            _ => Err(DecodeError::new(format!(
-                "parsing [] failed, expected Array, but encountered {}",
+            _ => Err(DecodeError::new(crate::join_text!(
+                "parsing [] failed, expected Array, but encountered ",
                 value.type_name()
             ))),
         }
@@ -219,9 +216,10 @@ impl<T: Decode> Decode for Option<T> {
 fn tuple(value: Value<'_>, len: usize) -> Decoded<Items<'_>> {
     if value.kind() != Kind::Array {
         let parts = ["a", "b", "c", "d", "e", "f"];
-        return Err(DecodeError::new(format!(
-            "parsing ({}) failed, expected Array, but encountered {}",
+        return Err(DecodeError::new(crate::join_text!(
+            "parsing (",
             parts[..len].join(", "),
+            ") failed, expected Array, but encountered ",
             value.type_name()
         )));
     }
@@ -411,8 +409,8 @@ fn decode_sum<T>(
         Some(found) => match found.as_str() {
             Some(tag) => tag,
             None => {
-                return Err(DecodeError::new(format!(
-                    "parsing Key failed, expected String, but encountered {}",
+                return Err(DecodeError::new(crate::join_text!(
+                    "parsing Key failed, expected String, but encountered ",
                     found.type_name()
                 ))
                 .within(PathItem::Key("t".to_owned())));
@@ -600,8 +598,8 @@ impl Decode for MetaValue {
 /// Reads a map. The first of two equal keys wins, and the keys are read in sorted order.
 fn decode_map(value: Value<'_>) -> Decoded<BTreeMap<Text, MetaValue>> {
     if value.kind() != Kind::Object {
-        return Err(DecodeError::new(format!(
-            "parsing Map ~Text failed, expected Object, but encountered {}",
+        return Err(DecodeError::new(crate::join_text!(
+            "parsing Map ~Text failed, expected Object, but encountered ",
             value.type_name()
         )));
     }
@@ -654,17 +652,16 @@ impl Decode for Meta {
 impl Decode for Citation {
     fn decode(value: Value<'_>) -> Decoded<Self> {
         if value.kind() != Kind::Object {
-            return Err(DecodeError::new(format!(
-                "When parsing the constructor Citation of type Text.Pandoc.Definition.Citation expected Object but got {}.",
-                value.type_name()
+            return Err(DecodeError::new(crate::join_text!(
+                "When parsing the constructor Citation of type Text.Pandoc.Definition.Citation expected Object but got ",
+                value.type_name(),
+                "."
             )));
         }
         let entries = value;
         fn field<T: Decode>(entries: Value<'_>, key: &str) -> Decoded<T> {
             let item = entries.lookup(key).ok_or_else(|| {
-                DecodeError::new(format!(
-                    "When parsing the record Citation of type Text.Pandoc.Definition.Citation the key {key} was not present."
-                ))
+                DecodeError::new(crate::join_text!("When parsing the record Citation of type Text.Pandoc.Definition.Citation the key ", key, " was not present."))
             })?;
             at_key(key, T::decode(item))
         }
@@ -764,10 +761,12 @@ impl Decode for Pandoc {
             Some(found) => at_key(VERSION_KEY, Vec::<i64>::decode(found))?,
         };
         if version.len() < 2 || version[..2] != API_VERSION[..2] {
-            return Err(DecodeError::new(format!(
-                "Incompatible API versions: encoded with {} but attempted to decode with {}.",
+            return Err(DecodeError::new(crate::join_text!(
+                "Incompatible API versions: encoded with ",
                 show_int_list(&version),
-                show_int_list(&API_VERSION)
+                " but attempted to decode with ",
+                show_int_list(&API_VERSION),
+                "."
             )));
         }
         let meta = value
@@ -784,7 +783,7 @@ impl Decode for Pandoc {
 
 fn show_int_list(values: &[i64]) -> String {
     let items: Vec<String> = values.iter().map(i64::to_string).collect();
-    format!("[{}]", items.join(","))
+    crate::join_text!("[", items.join(","), "]")
 }
 
 #[cfg(test)]

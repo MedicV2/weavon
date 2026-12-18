@@ -188,7 +188,7 @@ impl<'a> Read<'a, '_> {
         let block = convert(self, el, level, depth)?;
         let block = if docbook
             && let Some(role) = el.attr_local("role")
-            && (matches!(
+            && (weavon_ast::is_name!(
                 tag,
                 "para" | "simpara" | "blockquote" | "abstract" | "equation"
             ) || matches!(tag, "orderedlist" | "itemizedlist")
@@ -421,7 +421,8 @@ impl<'a> Read<'a, '_> {
 
     fn is_section(&self, name: &str) -> bool {
         weavon_data::cold::contains_line(weavon_data::cold::XMLF_SECTIONS, name)
-            || self.dialect.jats() && matches!(name, "back" | "ack" | "app" | "app-group")
+            || self.dialect.jats()
+                && weavon_ast::is_name!(name, "back" | "ack" | "app" | "app-group")
             || self.dialect.docbook() && name == "qandadiv"
     }
 
@@ -461,7 +462,7 @@ impl<'a> Read<'a, '_> {
             }
         } else if docbook {
             out.push(Block::header(level, heading_attr(el, docbook), Vec::new()));
-        } else if matches!(tag, "dedication" | "foreword" | "preface") {
+        } else if weavon_ast::is_name!(tag, "dedication" | "foreword" | "preface") {
             let mut title = tag.to_owned();
             if let Some(first) = title.get_mut(..1) {
                 first.make_ascii_uppercase();
@@ -498,7 +499,7 @@ impl<'a> Read<'a, '_> {
         let typ = attr(el, "list-type");
         let mut items = Vec::new();
         for child in el.elements().filter(|child| {
-            matches!(
+            weavon_ast::is_name!(
                 name(child),
                 "listitem" | "list-item" | "member" | "callout" | "step"
             )
@@ -515,7 +516,7 @@ impl<'a> Read<'a, '_> {
             items.push(item);
         }
         let jats_style = style(typ);
-        let list = if matches!(tag, "orderedlist" | "procedure" | "substeps")
+        let list = if weavon_ast::is_name!(tag, "orderedlist" | "procedure" | "substeps")
             || jats_style != ListNumberStyle::DefaultStyle
         {
             Block::ordered_list(
@@ -562,7 +563,7 @@ impl<'a> Read<'a, '_> {
         };
         for entry in el
             .elements()
-            .filter(|el| matches!(name(el), "varlistentry" | "def-item" | "glossentry"))
+            .filter(|el| weavon_ast::is_name!(name(el), "varlistentry" | "def-item" | "glossentry"))
         {
             let mut terms = Vec::new();
             for term in entry.children_local(term_tag) {
@@ -588,7 +589,7 @@ impl<'a> Read<'a, '_> {
             let mut definitions = Vec::new();
             for def in entry
                 .elements()
-                .filter(|el| matches!(name(el), "def" | "listitem" | "glossdef"))
+                .filter(|el| weavon_ast::is_name!(name(el), "def" | "listitem" | "glossdef"))
             {
                 definitions.push(self.blocks(&def.children, level, depth)?);
             }
@@ -706,7 +707,7 @@ impl InlineContainer {
             Self::JatsParagraph => jats_nested_block(child),
             Self::TableCell => {
                 jats_nested_block(child)
-                    || matches!(
+                    || weavon_ast::is_name!(
                         name(child),
                         "para"
                             | "simpara"

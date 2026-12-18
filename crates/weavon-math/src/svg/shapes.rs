@@ -30,14 +30,14 @@ pub(super) fn delimiter(text: &str, top: f64, bottom: f64, s: f64) -> Option<Lay
     let h = (bottom - top).max(0.0);
     let mid = (top + bottom) / 2.0;
     let stroke = (0.05 * s + 0.01 * h).min(0.09 * s);
-    let left = matches!(
+    let left = weavon_ast::is_name!(
         text,
         "(" | "[" | "{" | "\u{230a}" | "\u{2308}" | "\u{27e8}" | "\u{2329}" | "\u{27e6}" | "/"
     );
-    let width = match text {
+    let width = weavon_ast::match_name! { text,
         "(" | ")" | "\u{27e8}" | "\u{27e9}" | "\u{2329}" | "\u{232a}" => {
             (0.35 * s + 0.05 * h).min(0.8 * s)
-        }
+        },
         "[" | "]" | "\u{230a}" | "\u{230b}" | "\u{2308}" | "\u{2309}" => 0.42 * s,
         "{" | "}" => 0.55 * s,
         "|" | "\u{2223}" => 0.28 * s,
@@ -48,7 +48,7 @@ pub(super) fn delimiter(text: &str, top: f64, bottom: f64, s: f64) -> Option<Lay
     // `x(f)` is the point at the fraction `f` of the width from the outer
     // side of the delimiter.
     let x = |f: f64| if left { f * width } else { (1.0 - f) * width };
-    let elems = match text {
+    let elems = weavon_ast::match_name! { text,
         "(" | ")" => vec![path(
             vec![
                 Move(x(0.85), top),
@@ -86,7 +86,7 @@ pub(super) fn delimiter(text: &str, top: f64, bottom: f64, s: f64) -> Option<Lay
                 ],
                 stroke,
             )]
-        }
+        },
         "|" | "\u{2223}" => vec![vline(width / 2.0, top, bottom, stroke)],
         "\u{2016}" | "\u{2225}" => vec![
             vline(0.3 * width, top, bottom, stroke),
@@ -151,19 +151,19 @@ pub(super) fn delimiter(text: &str, top: f64, bottom: f64, s: f64) -> Option<Lay
 pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
     use Seg::{Cubic, Line, Move, Quad};
     let stroke = rule(s);
-    let (w, h, elems) = match mark {
+    let (w, h, elems) = weavon_ast::match_name! { mark,
         "\u{302}" | "^" | "\u{2c6}" => {
             let w = width.max(0.3 * s);
             let h = (0.16 * s + 0.05 * w).min(0.3 * s);
             let segs = vec![Move(0.0, 0.0), Line(w / 2.0, -h), Line(w, 0.0)];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{30c}" | "\u{2c7}" => {
             let w = width.max(0.3 * s).min(0.6 * s);
             let h = 0.18 * s;
             let segs = vec![Move(0.0, -h), Line(w / 2.0, 0.0), Line(w, -h)];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{303}" | "\u{330}" | "\u{2dc}" | "~" => {
             let w = width.max(0.3 * s);
             let h = 0.15 * s;
@@ -172,7 +172,7 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 Cubic(0.35 * w, -1.3 * h, 0.65 * w, 0.3 * h, w, -0.8 * h),
             ];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{203e}" | "\u{af}" | "_" | "\u{304}" | "\u{305}" | "\u{332}" => {
             let w = width.max(0.2 * s);
             let line = Elem::Line {
@@ -183,14 +183,14 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 stroke,
             };
             (w, 0.0, vec![line])
-        }
+        },
         "\u{2192}" | "\u{20d7}" | "\u{20ef}" | "\u{2190}" | "\u{20d6}" | "\u{20ee}"
         | "\u{20e1}" | "\u{2194}" => {
             let w = width.max(0.45 * s);
             let h = 0.2 * s;
             let a = (0.15 * s).min(w / 3.0);
-            let right = !matches!(mark, "\u{2190}" | "\u{20d6}" | "\u{20ee}");
-            let left = matches!(
+            let right = !weavon_ast::is_name!(mark, "\u{2190}" | "\u{20d6}" | "\u{20ee}");
+            let left = weavon_ast::is_name!(
                 mark,
                 "\u{2190}" | "\u{20d6}" | "\u{20ee}" | "\u{20e1}" | "\u{2194}"
             );
@@ -202,9 +202,9 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 segs.extend([Move(a, -h), Line(0.0, -h / 2.0), Line(a, 0.0)]);
             }
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{307}" | "\u{308}" | "\u{20db}" | "\u{20dc}" | "\u{2d9}" | "\u{a8}" => {
-            let n: u32 = match mark {
+            let n: u32 = weavon_ast::match_name! { mark,
                 "\u{307}" | "\u{2d9}" => 1,
                 "\u{308}" | "\u{a8}" => 2,
                 "\u{20db}" => 3,
@@ -219,7 +219,7 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 })
                 .collect();
             (pitch * f64::from(n), 2.0 * r, dots)
-        }
+        },
         "\u{23de}" | "\u{23df}" => {
             let w = width.max(0.4 * s);
             let h = 0.28 * s;
@@ -235,13 +235,13 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 Quad(w, m, w, 0.0),
             ];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{23b4}" | "\u{23b5}" => {
             let w = width.max(0.3 * s);
             let h = 0.15 * s;
             let segs = vec![Move(0.0, 0.0), Line(0.0, -h), Line(w, -h), Line(w, 0.0)];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{23dc}" | "\u{23dd}" | "\u{2322}" | "\u{2323}" => {
             let w = width.max(0.3 * s);
             let h = 0.18 * s;
@@ -250,7 +250,7 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 Cubic(0.2 * w, -1.33 * h, 0.8 * w, -1.33 * h, w, 0.0),
             ];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{301}" | "\u{b4}" | "\u{300}" | "`" => {
             let (w, h) = (0.3 * s, 0.2 * s);
             let lean = if matches!(mark, "\u{301}" | "\u{b4}") {
@@ -266,12 +266,12 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 stroke,
             };
             (w, h, vec![line])
-        }
+        },
         "\u{306}" | "\u{2d8}" => {
             let (w, h) = (0.3 * s, 0.15 * s);
             let segs = vec![Move(0.02 * s, -h), Quad(w / 2.0, 0.6 * h, w - 0.02 * s, -h)];
             (w, h, vec![path(segs, stroke)])
-        }
+        },
         "\u{30a}" | "\u{2da}" => {
             let r = 0.07 * s;
             let ring = Elem::Ring {
@@ -281,7 +281,7 @@ pub(super) fn accent(mark: &str, width: f64, s: f64) -> Option<LayoutBox> {
                 stroke,
             };
             (0.3 * s, 2.0 * r, vec![ring])
-        }
+        },
         _ => return None,
     };
     // The stroke extends half its width past each point.

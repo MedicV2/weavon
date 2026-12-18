@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::syntax::{self, Syntax};
 use crate::token::{SourceLine, TokenType};
@@ -272,8 +274,11 @@ fn definition_files(dir: &str, names: Vec<String>) -> Result<Vec<String>, String
             Path::new(&name).extension().is_some_and(|x| x == "xml") && !name.starts_with("._");
         if wanted {
             if files.len() == MAX_DEFINITION_FILES {
-                return Err(format!(
-                    "{dir}: more than {MAX_DEFINITION_FILES} syntax definitions"
+                return Err(weavon_ast::join_text!(
+                    dir,
+                    ": more than ",
+                    MAX_DEFINITION_FILES,
+                    " syntax definitions"
                 ));
             }
             let sep = if dir.contains('\\') && !dir.contains('/') {
@@ -452,8 +457,11 @@ impl Registry {
             let bytes = read(path)?;
             total_bytes = total_bytes.saturating_add(bytes.len());
             if total_bytes > MAX_TOTAL_DEFINITION_BYTES {
-                return Err(format!(
-                    "{dir}: syntax definitions exceed {MAX_TOTAL_DEFINITION_BYTES} bytes"
+                return Err(weavon_ast::join_text!(
+                    dir,
+                    ": syntax definitions exceed ",
+                    MAX_TOTAL_DEFINITION_BYTES,
+                    " bytes"
                 ));
             }
             let syntax = parse_bytes(path, &bytes)
@@ -494,14 +502,18 @@ impl Registry {
         let mut total_bytes: usize = 0;
         for (path, bytes) in files {
             if parsed.len() == MAX_DEFINITION_FILES {
-                return Err(format!(
-                    "more than {MAX_DEFINITION_FILES} syntax definitions"
+                return Err(weavon_ast::join_text!(
+                    "more than ",
+                    MAX_DEFINITION_FILES,
+                    " syntax definitions"
                 ));
             }
             total_bytes = total_bytes.saturating_add(bytes.len());
             if total_bytes > MAX_TOTAL_DEFINITION_BYTES {
-                return Err(format!(
-                    "syntax definitions exceed {MAX_TOTAL_DEFINITION_BYTES} bytes"
+                return Err(weavon_ast::join_text!(
+                    "syntax definitions exceed ",
+                    MAX_TOTAL_DEFINITION_BYTES,
+                    " bytes"
                 ));
             }
             parsed.push(parse_bytes(path, bytes)?);
@@ -563,7 +575,7 @@ impl Registry {
             let owned;
             let lower = match buf.get_mut(..lang.len()) {
                 Some(bytes) if lang.is_ascii() => {
-                    bytes.copy_from_slice(lang.as_bytes());
+                    bytes.copy_all(lang.as_bytes());
                     bytes.make_ascii_lowercase();
                     std::str::from_utf8(bytes).unwrap_or_default()
                 }
@@ -602,10 +614,12 @@ impl Registry {
         let file = if lang.len() + 2 <= stack_buf.len() {
             stack_buf[0] = b'*';
             stack_buf[1] = b'.';
-            stack_buf[2..2 + lang.len()].copy_from_slice(lang.as_bytes());
+            stack_buf
+                .at_mut(2..2 + lang.len())
+                .copy_all(lang.as_bytes());
             std::str::from_utf8(&stack_buf[..2 + lang.len()]).unwrap_or_default()
         } else {
-            owned = format!("*.{lang}");
+            owned = weavon_ast::join_text!("*.", lang);
             owned.as_str()
         };
         self.merged_entries()
@@ -782,8 +796,11 @@ impl Registry {
 /// UTF-8 check: Pandoc stops for a byte that is not UTF-8 also in a comment.
 fn parse_bytes(path: &str, bytes: &[u8]) -> Result<Syntax, String> {
     if bytes.len() > MAX_DEFINITION_BYTES {
-        return Err(format!(
-            "{path}: a syntax definition is larger than {MAX_DEFINITION_BYTES} bytes"
+        return Err(weavon_ast::join_text!(
+            path,
+            ": a syntax definition is larger than ",
+            MAX_DEFINITION_BYTES,
+            " bytes"
         ));
     }
     let text = std::str::from_utf8(bytes).map_err(|error| utf8_message(bytes, &error))?;
@@ -844,7 +861,7 @@ fn match_glob(glob: &str, name: &str) -> bool {
     };
     for part in parts {
         match remaining.find(part) {
-            Some(i) => remaining = &remaining[i + part.len()..],
+            Some(i) => remaining = remaining.at(i + part.len()..),
             None => return false,
         }
     }

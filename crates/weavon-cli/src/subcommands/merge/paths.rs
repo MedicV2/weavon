@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::CliResult;
+use weavon::ast::slicing::SliceExt as _;
 
 /// Maximum byte length of a rendered `--filename` relative path.
 pub(super) const MAX_FILENAME_BYTES: usize = 4_096;
@@ -93,7 +94,7 @@ pub(super) fn check_path_conflicts(
         )).into());
     }
     for (slash_pos, _) in key.match_indices('/') {
-        let dir_prefix = &key[..slash_pos];
+        let dir_prefix = key.at(..slash_pos);
         if let Some(&prev_idx) = seen_files.get(dir_prefix) {
             return Err(crate::opt_err_fmt(format_args!(
                 "weavon merge: output filename '{rel_display}' for row {} conflicts with file path '{dir_prefix}' of row {}{suffix}.",
@@ -112,7 +113,7 @@ pub(super) fn commit_path_reservation(
     seen_dirs: &mut HashMap<String, usize>,
 ) {
     for (slash_pos, _) in key.match_indices('/') {
-        let dir_prefix = &key[..slash_pos];
+        let dir_prefix = key.at(..slash_pos);
         seen_dirs.entry(dir_prefix.to_owned()).or_insert(index);
     }
     seen_files.insert(key.to_owned(), index);

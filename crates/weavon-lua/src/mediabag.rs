@@ -245,7 +245,7 @@ fn data_uri(mime: &str, data: &[u8]) -> String {
     } else {
         ";charset=utf-8"
     };
-    let mut result = format!("data:{mime}{charset},");
+    let mut result = weavon_ast::join_text!("data:", mime, "", charset, ",");
     for &byte in data {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
             result.push(char::from(byte));
@@ -320,8 +320,9 @@ fn fill_image(cx: &Cx, host: &Host, context: &mut Context, inline: &mut Inline) 
 fn write_items(context: &mut Context, dir: &str, selected: Option<&str>) -> Peek<()> {
     let paths = if let Some(path) = selected {
         if context.media.get(path).is_none() {
-            return Err(PeekError::throw(format!(
-                "Resource not in mediabag: {path}"
+            return Err(PeekError::throw(weavon_ast::join_text!(
+                "Resource not in mediabag: ",
+                path
             )));
         }
         vec![weavon_core::shared::text_from(path)]

@@ -7,6 +7,7 @@
 
 use std::collections::HashMap;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::config::MermaidConfig;
 use super::graph::{Limits, MAX_GROUP_DEPTH, MAX_GROUPS, check_label, one_line};
@@ -100,9 +101,10 @@ impl Diagram {
             return Ok(index);
         }
         if self.participants.len() >= self.max_nodes {
-            return Err(format!(
-                "the diagram has more than {} participants (the node limit)",
-                self.max_nodes
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                self.max_nodes,
+                " participants (the node limit)"
             )
             .into());
         }
@@ -206,9 +208,14 @@ pub(crate) fn render_sequence(
             }
             "box" => {
                 if open.len() >= MAX_GROUP_DEPTH {
-                    return Err(fail(format!(
-                        "the frames are nested more than {MAX_GROUP_DEPTH} deep (the group limit)"
-                    ).into()));
+                    return Err(fail(
+                        weavon_ast::join_text!(
+                            "the frames are nested more than ",
+                            MAX_GROUP_DEPTH,
+                            " deep (the group limit)"
+                        )
+                        .into(),
+                    ));
                 }
                 open.push(false);
                 let (color, title) = split_box_header(rest);
@@ -224,7 +231,9 @@ pub(crate) fn render_sequence(
             },
             "else" | "and" => {
                 if !open.last().copied().unwrap_or(false) {
-                    return Err(fail(format!("'{first}' outside a frame").into()));
+                    return Err(fail(
+                        weavon_ast::join_text!("'", first, "' outside a frame").into(),
+                    ));
                 }
                 diagram.events.push(Event::FrameElse {
                     text: rest.to_owned(),
@@ -234,14 +243,23 @@ pub(crate) fn render_sequence(
                 frames += 1;
                 if frames > MAX_GROUPS {
                     return Err(fail(
-                        format!("the diagram has more than {MAX_GROUPS} frames (the group limit)")
-                            .into(),
+                        weavon_ast::join_text!(
+                            "the diagram has more than ",
+                            MAX_GROUPS,
+                            " frames (the group limit)"
+                        )
+                        .into(),
                     ));
                 }
                 if open.len() >= MAX_GROUP_DEPTH {
-                    return Err(fail(format!(
-                        "the frames are nested more than {MAX_GROUP_DEPTH} deep (the group limit)"
-                    ).into()));
+                    return Err(fail(
+                        weavon_ast::join_text!(
+                            "the frames are nested more than ",
+                            MAX_GROUP_DEPTH,
+                            " deep (the group limit)"
+                        )
+                        .into(),
+                    ));
                 }
                 open.push(true);
                 diagram.events.push(Event::FrameStart {
@@ -258,16 +276,19 @@ pub(crate) fn render_sequence(
                 if let Some(Numbering { next, step }) = autonumber.as_mut()
                     && let Event::Message { text, .. } = &mut event
                 {
-                    *text = format!("{next}. {text}");
+                    *text = weavon_ast::join_text!(next, ". ", text);
                     *next = next.saturating_add(*step);
                 }
                 diagram.events.push(event);
             }
         }
         if diagram.events.len() > max_edges {
-            return Err(
-                format!("the diagram has more than {max_edges} events (the edge limit)").into(),
-            );
+            return Err(weavon_ast::join_text!(
+                "the diagram has more than ",
+                max_edges,
+                " events (the edge limit)"
+            )
+            .into());
         }
     }
     if !open.is_empty() {
@@ -310,7 +331,7 @@ fn parse_note(diagram: &mut Diagram, rest: &str) -> crate::StrResult<Event> {
     } else if lower.starts_with("right of ") {
         (NoteSide::Right, 9)
     } else {
-        return Err(format!("unknown note place '{place}'").into());
+        return Err(weavon_ast::join_text!("unknown note place '", place, "'").into());
     };
     let names = place.get(prefix_len..).unwrap_or("");
     let mut indices = Vec::new();
@@ -338,7 +359,7 @@ fn parse_message(diagram: &mut Diagram, line: &str) -> crate::StrResult<Event> {
         }
         let rest = head.get(index..)?;
         ARROWS.iter().find_map(|&(arrow, len, stroke, marker)| {
-            let arrow = std::str::from_utf8(&arrow[..usize::from(len)]).ok()?;
+            let arrow = std::str::from_utf8(arrow.at(..usize::from(len))).ok()?;
             if rest.starts_with(arrow) {
                 Some((index, (usize::from(len), stroke, marker)))
             } else {
@@ -353,7 +374,7 @@ fn parse_message(diagram: &mut Diagram, line: &str) -> crate::StrResult<Event> {
     });
     let Some((index, (arrow_len, stroke, marker))) = found else {
         let shown: String = line.chars().take(24).collect();
-        return Err(format!("cannot read the statement '{shown}'").into());
+        return Err(weavon_ast::join_text!("cannot read the statement '", shown, "'").into());
     };
     let from = diagram.participant(head.get(..index).unwrap_or(""))?;
     let raw_target = head.get(index + arrow_len..).unwrap_or("").trim();
@@ -785,7 +806,7 @@ fn draw_frames(svg: &mut Svg, mut frames: Vec<Frame>, left_edge: f64, right_edge
             svg.text(
                 x0 + tab + 8.0,
                 start + (LINE_HEIGHT + 6.0) / 2.0,
-                &[format!("[{text}]")],
+                &[weavon_ast::join_text!("[", text, "]")],
                 Anchor::Start,
                 false,
             );
@@ -796,7 +817,7 @@ fn draw_frames(svg: &mut Svg, mut frames: Vec<Frame>, left_edge: f64, right_edge
                 svg.text(
                     (x0 + x1) / 2.0,
                     divider + (LINE_HEIGHT + 4.0) / 2.0,
-                    &[format!("[{label}]")],
+                    &[weavon_ast::join_text!("[", label, "]")],
                     Anchor::Middle,
                     false,
                 );

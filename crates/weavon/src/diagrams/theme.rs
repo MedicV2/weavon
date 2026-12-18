@@ -210,7 +210,7 @@ impl Theme {
 
     /// The theme of a Mermaid theme name, if it is one that Weavon draws.
     pub(crate) fn mermaid(name: &str) -> Option<Theme> {
-        Some(match name {
+        Some(weavon_ast::match_name! { name,
             "default" => Theme::mermaid_default(),
             "dark" => Theme::mermaid_dark(),
             "forest" => Theme::mermaid_forest(),

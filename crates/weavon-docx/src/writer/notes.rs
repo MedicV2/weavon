@@ -43,7 +43,7 @@ impl Renderer<'_> {
         result?;
         note.raw("</w:footnote>");
         self.notes.append(note);
-        let reference = format!("<w:footnoteReference w:id=\"{id}\" />");
+        let reference = weavon_ast::join_text!("<w:footnoteReference w:id=\"", id, "\" />");
         // Pandoc gives the reference run only the character style.
         Run::default()
             .styled(self.styles.id(Kind::Character, "FootnoteReference"))
@@ -174,6 +174,9 @@ impl Renderer<'_> {
     /// Writes the reference run of the comment `id`.
     pub(super) fn comment_reference(&mut self, out: &mut Xml, id: u64, run: Run<'_>) {
         run.styled(self.styles.id(Kind::Character, "CommentReference"))
-            .markup(out, &format!("<w:commentReference w:id=\"{id}\" />"));
+            .markup(
+                out,
+                &weavon_ast::join_text!("<w:commentReference w:id=\"", id, "\" />"),
+            );
     }
 }

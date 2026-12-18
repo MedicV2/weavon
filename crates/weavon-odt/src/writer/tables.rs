@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, ColWidth, Row, Table};
 use weavon_core::{CaptionPosition, Error};
 use weavon_layout::{Doc, text, vcat};
@@ -185,7 +186,9 @@ impl Renderer<'_> {
             } else {
                 "TableRowCell"
             };
-            let parent = layout.styles[usize::from(!heading)]
+            let parent = layout
+                .styles
+                .at(usize::from(!heading))
                 .get(column)
                 .map_or_else(|| cell_parent(heading), String::as_str);
             let style = alignment_properties(cell.align).map_or_else(

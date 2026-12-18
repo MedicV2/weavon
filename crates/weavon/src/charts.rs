@@ -125,8 +125,10 @@ pub fn render_chart_svg(
     context: &mut Context,
 ) -> std::result::Result<String, String> {
     if source.len() > MAX_SOURCE {
-        return Err(format!(
-            "the chart source has more than {MAX_SOURCE} bytes (the source limit)"
+        return Err(weavon_ast::join_text!(
+            "the chart source has more than ",
+            MAX_SOURCE,
+            " bytes (the source limit)"
         ));
     }
     let parsed = parse::parse_spec(source, options)?;
@@ -152,7 +154,7 @@ pub fn render_chart_svg(
 /// Returns the media bag path for a rendered chart SVG.
 pub fn media_path(key: &str) -> String {
     let prefix: String = key.chars().take(12).collect();
-    format!("media/chart-{prefix}.svg")
+    weavon_ast::join_text!("media/chart-", prefix, ".svg")
 }
 
 /// Replaces each `chart` / `weavon-chart` code block in `doc` with its vector SVG.
@@ -216,7 +218,7 @@ pub fn expand_charts(
                 stats.unsupported += 1;
                 let mut diagnostic = Diagnostic::warning(
                     "W_CHART_UNSUPPORTED",
-                    format!("the {kind} block is not drawn: {message}"),
+                    weavon_ast::join_text!("the ", kind, " block is not drawn: ", message),
                 )
                 .with_help("the code block stays as it is");
                 if let Some(span) = span {
@@ -281,7 +283,7 @@ fn chart_block(
             );
         }
         DiagramOutput::DataUriImage => {
-            format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes()))
+            weavon_ast::join_text!("data:image/svg+xml;base64,", base64(svg.as_bytes()))
         }
         DiagramOutput::MediaBagSvg => {
             let path = media_path(key);
@@ -299,7 +301,10 @@ fn chart_block(
         .attributes
         .iter()
         .find(|(k, _)| k == "alt")
-        .map_or_else(|| format!("{kind} chart"), |(_, v)| v.to_string());
+        .map_or_else(
+            || weavon_ast::join_text!(kind, " chart"),
+            |(_, v)| v.to_string(),
+        );
     Block::Para(vec![Inline::image(
         Attr {
             id: attr.id.clone(),

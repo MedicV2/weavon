@@ -253,8 +253,8 @@ pub fn tokenize(input: &str) -> Vec<Token> {
     let mut attrs = borrowed.attrs.into_iter();
     let mut out = Vec::with_capacity(borrowed.tokens.len());
     let cow_to_text = |c: Cow<'_, str>| match c {
-        Cow::Borrowed(s) => Text::new(s),
-        Cow::Owned(s) => Text::new(&s),
+        Cow::Borrowed(s) => weavon_core::shared::text_from(s),
+        Cow::Owned(s) => weavon_core::shared::text_from(&s),
     };
     let bytes = input.as_bytes();
     let mut cursor = 0usize;
@@ -442,9 +442,9 @@ pub fn show_token(kind: &TokenKind) -> String {
             name,
             attributes.iter().map(|(k, v)| (k.as_str(), v.as_str())),
         ),
-        TokenKind::Close(name) => format!("TagClose {}", show_string(name)),
-        TokenKind::Text(text) => format!("TagText {}", show_string(text)),
-        TokenKind::Comment(text) => format!("TagComment {}", show_string(text)),
+        TokenKind::Close(name) => weavon_ast::join_text!("TagClose ", show_string(name)),
+        TokenKind::Text(text) => weavon_ast::join_text!("TagText ", show_string(text)),
+        TokenKind::Comment(text) => weavon_ast::join_text!("TagComment ", show_string(text)),
     }
 }
 
@@ -459,9 +459,11 @@ pub fn show_borrowed_token(kind: &BorrowedTokenKind<'_>, attrs: &[BorrowedAttr<'
                 .iter()
                 .map(|(k, v)| (k.as_ref(), v.as_ref())),
         ),
-        BorrowedTokenKind::Close(name) => format!("TagClose {}", show_string(name)),
-        BorrowedTokenKind::Text(text) => format!("TagText {}", show_string(text)),
-        BorrowedTokenKind::Comment(text) => format!("TagComment {}", show_string(text)),
+        BorrowedTokenKind::Close(name) => weavon_ast::join_text!("TagClose ", show_string(name)),
+        BorrowedTokenKind::Text(text) => weavon_ast::join_text!("TagText ", show_string(text)),
+        BorrowedTokenKind::Comment(text) => {
+            weavon_ast::join_text!("TagComment ", show_string(text))
+        }
     }
 }
 
@@ -475,9 +477,13 @@ pub fn show_compact_token(input: &str, tokens: &CompactTokens, index: usize) -> 
                 .iter()
                 .map(|a| (tokens.resolve(input, a.key), tokens.resolve(input, a.value))),
         ),
-        Some(CompactTokenView::Close(name)) => format!("TagClose {}", show_string(name)),
-        Some(CompactTokenView::Text(text)) => format!("TagText {}", show_string(text)),
-        Some(CompactTokenView::Comment(text)) => format!("TagComment {}", show_string(text)),
+        Some(CompactTokenView::Close(name)) => {
+            weavon_ast::join_text!("TagClose ", show_string(name))
+        }
+        Some(CompactTokenView::Text(text)) => weavon_ast::join_text!("TagText ", show_string(text)),
+        Some(CompactTokenView::Comment(text)) => {
+            weavon_ast::join_text!("TagComment ", show_string(text))
+        }
         None => String::new(),
     }
 }

@@ -1,5 +1,6 @@
 use super::{BailReason, MAX_DEPTH, MAX_TRIES, Node, Pred, Slots};
 use crate::regex::characters::is_word_char;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The rest of the pattern after a node.
 pub(super) enum Cont<'n, 'k> {
@@ -239,7 +240,7 @@ impl Run<'_> {
             if let Some(found) = self.proceed(end, k)? {
                 return Ok(Some(found));
             }
-            if bytes[end - 1] < 128 {
+            if bytes.copy_at(end - 1) < 128 {
                 end -= 1;
             } else {
                 end = self

@@ -40,7 +40,7 @@ pub(super) fn scan_fast_para(
             if let Some((vs, vl, next)) =
                 scan_w_val_tag(bytes, p, b"<w:ilvl w:val=\"", max_attr_bytes)
             {
-                let Some(parsed) = parse_fast_i64(&bytes[vs..vs + vl]) else {
+                let Some(parsed) = parse_fast_i64(bytes.at(vs..vs + vl)) else {
                     return Ok(None);
                 };
                 ilvl = parsed;

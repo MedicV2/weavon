@@ -37,7 +37,7 @@ impl Eqn {
             Exp::Sym(Class::Func | Class::FuncLimits, text) if !builtin_function(text) => {
                 quote(text)
             }
-            Exp::Sym(Class::Text, text) => format!("roman {}", quote(text)),
+            Exp::Sym(Class::Text, text) => weavon_ast::join_text!("roman ", quote(text)),
             Exp::Sym(Class::Op, text) if operator_text(text) => {
                 format!("roman{{{}}}", quote(&format!("{text} ")))
             }
@@ -63,10 +63,11 @@ impl Eqn {
                 let operator = if *line { "over" } else { "/" };
                 format!("{} {operator} {}", self.argument(num), self.argument(den))
             }
-            Exp::Sqrt(body) => format!("sqrt {}", self.argument(body)),
-            Exp::Root(body, index) => format!(
-                "\"\" sup {} sqrt {}",
+            Exp::Sqrt(body) => weavon_ast::join_text!("sqrt ", self.argument(body)),
+            Exp::Root(body, index) => weavon_ast::join_text!(
+                "\"\" sup ",
                 self.argument(index),
+                " sqrt ",
                 self.argument(body)
             ),
             Exp::Fenced { open, body, close } => {
@@ -93,14 +94,14 @@ impl Eqn {
                         .trim_end_matches("em")
                         .parse::<f64>()
                         .unwrap_or_default();
-                    format!("fwd {}", (em * 100.0).trunc())
+                    weavon_ast::join_text!("fwd ", (em * 100.0).trunc())
                 }
             },
             Exp::Text(style, text) => {
                 let text = quote(text);
                 match style.map(|style| style.other) {
-                    None | Some("normal") => format!("roman {text}"),
-                    Some("bold") => format!("bold {text}"),
+                    None | Some("normal") => weavon_ast::join_text!("roman ", text),
+                    Some("bold") => weavon_ast::join_text!("bold ", text),
                     _ => text,
                 }
             }
@@ -109,7 +110,7 @@ impl Eqn {
                 let (open, close) = if style.upright_bold {
                     ("roman {bold ", "}")
                 } else {
-                    match style.other {
+                    weavon_ast::match_name! { style.other,
                         "bold" => ("bold ", ""),
                         "italic" => ("italic ", ""),
                         "bold-italic" => ("bold italic ", ""),
@@ -123,7 +124,7 @@ impl Eqn {
             | Exp::Sized(_, body)
             | Exp::Display(_, body)
             | Exp::Enclose(_, body) => self.expression(body),
-            Exp::Phantom(body) => format!("hphantom {}", self.argument(body)),
+            Exp::Phantom(body) => weavon_ast::join_text!("hphantom ", self.argument(body)),
             Exp::Table { aligns, rows, .. } => self.table(aligns, rows),
         }
     }
@@ -139,7 +140,10 @@ impl Eqn {
             Exp::Group(..) => value,
             Exp::Styled(style, items)
                 if !style.upright_bold
-                    && !matches!(style.other, "normal" | "bold" | "italic" | "bold-italic")
+                    && !weavon_ast::is_name!(
+                        style.other,
+                        "normal" | "bold" | "italic" | "bold-italic"
+                    )
                     && empty_or_one_atom(items) =>
             {
                 value
@@ -230,7 +234,11 @@ fn group(text: &str) -> String {
 }
 
 fn quote(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\[rs]").replace('"', "\\\""))
+    weavon_ast::join_text!(
+        "\"",
+        text.replace('\\', "\\[rs]").replace('"', "\\\""),
+        "\""
+    )
 }
 
 fn symbol(text: &str) -> String {

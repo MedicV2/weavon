@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use weavon_core::shared::IntoText as _;
 
 use crate::CrateResult as Result;
 use weavon_core::{Error, HighlightMethod, WriterOptions};
@@ -19,7 +20,7 @@ impl Highlight {
             })
         };
         let theme = if let Some(file) = &options.highlight_theme {
-            Style::from_json(decode(&file.bytes)?).map_err(|e| Error::App(e.into()))?
+            Style::from_json(decode(&file.bytes)?).map_err(|e| Error::App(e.into_text()))?
         } else {
             Style::builtin(name).ok_or_else(|| {
                 crate::app_err_fmt(format_args!("Unknown highlight style {name}."))
@@ -35,7 +36,7 @@ impl Highlight {
                         .iter()
                         .map(|file| (file.path.as_str(), file.bytes.as_ref())),
                 )
-                .map_err(|e| Error::App(e.into()))?;
+                .map_err(|e| Error::App(e.into_text()))?;
         }
         Ok(Self { registry, theme })
     }

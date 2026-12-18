@@ -513,7 +513,7 @@ pub(crate) fn check_url(sink: &mut Sink<'_>, site: &Site, url: &str, owner: &str
             ShieldSeverity::Medium,
             site,
             url,
-            format!("The {owner} runs code when a reader opens the link."),
+            weavon_ast::join_text!("The ", owner, " runs code when a reader opens the link."),
         );
     }
     if loads && exfil_url(url) {

@@ -3,6 +3,7 @@ use std::net::{Shutdown, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_core::CancelToken;
 
@@ -508,7 +509,7 @@ fn drain_unread_body(mut stream: &TcpStream) {
             break;
         }
         let chunk = bytes_left.min(buffer.len());
-        match stream.read(&mut buffer[..chunk]) {
+        match stream.read(buffer.at_mut(..chunk)) {
             Ok(0) | Err(_) => break,
             Ok(bytes) => bytes_left -= bytes,
         }

@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Block, Caption, Inline, ListAttributes, ListNumberDelim};
 use weavon_core::{Error, Extension, FormatId, LogMessage};
 use weavon_layout::{Doc, Parts, blankline, chomp, cr, hang, literal, nest, nowrap, real_length};
@@ -224,7 +225,7 @@ impl Render<'_> {
                 } else {
                     cr()
                 };
-                tail + sep + self.blocks(&item[1..], depth + 1)?
+                tail + sep + self.blocks(item.at(1..), depth + 1)?
             } else if item
                 .first()
                 .is_none_or(|block| matches!(block, Block::Plain(_) | Block::Para(_)))
@@ -302,19 +303,19 @@ impl Render<'_> {
                     + blankline())
             }
             [class]
-                if matches!(
+                if weavon_ast::is_name!(
                     class.to_ascii_lowercase().as_str(),
                     "note" | "tip" | "important" | "caution" | "warning" | "center" | "quote"
                 ) =>
             {
-                let admonition = matches!(
+                let admonition = weavon_ast::is_name!(
                     class.as_str(),
                     "note" | "tip" | "important" | "caution" | "warning"
                 );
                 let blocks = if admonition
                     && matches!(blocks.first(), Some(Block::Div(b)) if b.0.classes == ["title"])
                 {
-                    &blocks[1..]
+                    blocks.at(1..)
                 } else {
                     blocks
                 };

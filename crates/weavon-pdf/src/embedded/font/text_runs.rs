@@ -1,4 +1,6 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 
 /// Appends glyph IDs as a `Tj` hex string, or as a `TJ` array when a glyph
 /// has an adjustment.
@@ -120,7 +122,7 @@ impl Fonts {
                 && !c.is_whitespace()
                 && let Err(pos) = self.missing.binary_search(&c)
             {
-                self.missing.insert(pos, c);
+                self.missing.insert_at(pos, c);
             }
         }
         let mut runs: Vec<GlyphRun> = Vec::new();
@@ -161,7 +163,7 @@ impl Fonts {
             };
             let used = &mut face_entry.used;
             let actual = if glyph.mirrored && !chars.is_empty() {
-                let visual = mirror_bidi_char(chars[0]).unwrap_or(chars[0]);
+                let visual = mirror_bidi_char(chars.copy_at(0)).unwrap_or(chars.copy_at(0));
                 if used.get(&GlyphId(glyph.glyph)).is_none() {
                     used.insert(GlyphId(glyph.glyph), vec![visual]);
                 }
@@ -409,9 +411,15 @@ impl Fonts {
             context.emit_diagnostic(
                 Diagnostic::warning(
                     "W_PDF_SCRIPT_NEEDS_SHAPER",
-                    format!("The embedded PDF engine has no complex shaper for {script} text. Rendered glyphs appear without reordering or conjuncts."),
+                    weavon_ast::join_text!(
+                        "The embedded PDF engine has no complex shaper for ",
+                        script,
+                        " text. Rendered glyphs appear without reordering or conjuncts."
+                    ),
                 )
-                .with_help("Use an external engine, for example --pdf-engine=lualatex, for this script."),
+                .with_help(
+                    "Use an external engine, for example --pdf-engine=lualatex, for this script.",
+                ),
             );
         }
         type MissingGroup = ((Script, Option<&'static str>), Vec<char>);

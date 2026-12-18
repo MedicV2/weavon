@@ -240,8 +240,11 @@ pub(super) mod rules {
                 LossCategory::OfficeElement,
                 part,
                 text_boxes,
-                format!(
-                    "{text_boxes} text box(es) in {part}: the text stays, but the box, its position and its frame go"
+                weavon_ast::join_text!(
+                    text_boxes,
+                    " text box(es) in ",
+                    part,
+                    ": the text stays, but the box, its position and its frame go"
                 ),
             ));
         }
@@ -253,7 +256,12 @@ pub(super) mod rules {
                 LossCategory::OfficeElement,
                 part,
                 smart_art,
-                format!("{smart_art} SmartArt diagram(s) in {part} are not in the output"),
+                weavon_ast::join_text!(
+                    smart_art,
+                    " SmartArt diagram(s) in ",
+                    part,
+                    " are not in the output"
+                ),
             ));
         }
         let charts = counts.get("c:chart");
@@ -264,7 +272,7 @@ pub(super) mod rules {
                 LossCategory::OfficeElement,
                 part,
                 charts,
-                format!("{charts} chart(s) in {part} are not in the output"),
+                weavon_ast::join_text!(charts, " chart(s) in ", part, " are not in the output"),
             ));
         }
         // A shape with a text box is a text box. The other shapes, the
@@ -278,7 +286,12 @@ pub(super) mod rules {
                 LossCategory::OfficeElement,
                 part,
                 shapes,
-                format!("{shapes} drawing shape(s) in {part} are not in the output"),
+                weavon_ast::join_text!(
+                    shapes,
+                    " drawing shape(s) in ",
+                    part,
+                    " are not in the output"
+                ),
             ));
         }
     }
@@ -319,8 +332,11 @@ pub(super) mod rules {
                     LossCategory::TrackedChange,
                     document_part,
                     changes,
-                    format!(
-                        "{changes} tracked change(s): the output keeps only {kept}, without the authors and dates (use --track-changes=all to keep them)"
+                    weavon_ast::join_text!(
+                        changes,
+                        " tracked change(s): the output keeps only ",
+                        kept,
+                        ", without the authors and dates (use --track-changes=all to keep them)"
                     ),
                 ));
             }
@@ -336,8 +352,9 @@ pub(super) mod rules {
                     LossCategory::Comment,
                     comments_part,
                     comments,
-                    format!(
-                        "{comments} comment(s) are not in the output (use --track-changes=all to keep them)"
+                    weavon_ast::join_text!(
+                        comments,
+                        " comment(s) are not in the output (use --track-changes=all to keep them)"
                     ),
                 ));
             }
@@ -358,10 +375,11 @@ pub(super) mod rules {
                     LossCategory::Style,
                     "word/styles.xml",
                     used.len(),
-                    format!(
-                        "{} custom style(s) go: {} (use -f docx+styles to keep them as custom-style attributes)",
+                    weavon_ast::join_text!(
                         used.len(),
-                        used.join(", ")
+                        " custom style(s) go: ",
+                        used.join(", "),
+                        " (use -f docx+styles to keep them as custom-style attributes)"
                     ),
                 ));
             }
@@ -399,7 +417,7 @@ pub(super) mod rules {
                 LossCategory::Comment,
                 "ppt/comments",
                 comments,
-                format!("{comments} slide comment(s) are not in the output"),
+                weavon_ast::join_text!(comments, " slide comment(s) are not in the output"),
             ));
         }
         Ok(events)
@@ -424,7 +442,7 @@ pub(super) mod rules {
                 LossCategory::Comment,
                 content_part,
                 comments,
-                format!("{comments} comment(s) are not in the output"),
+                weavon_ast::join_text!(comments, " comment(s) are not in the output"),
             ));
         }
         let changes = counts.get("text:changed-region");
@@ -435,7 +453,7 @@ pub(super) mod rules {
                 LossCategory::TrackedChange,
                 content_part,
                 changes,
-                format!("{changes} tracked change(s) are not in the output"),
+                weavon_ast::join_text!(changes, " tracked change(s) are not in the output"),
             ));
         }
         Ok(events)

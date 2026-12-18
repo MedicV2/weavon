@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use std::ops::ControlFlow::{self, Break, Continue};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Format as RawFormat, Inline, MathType, Target};
 
 use super::{Atom, Cursor, MUSE_RAW_TAGS, Matches, Parser, advance, is_image, muse_literal_open};
@@ -128,7 +129,7 @@ impl Parser<'_> {
                 .enumerate()
                 .find(|(_, (open, _))| rest.starts_with(open))
         {
-            let (positions, cursor) = &mut look.muse_raw_closers[index];
+            let (positions, cursor) = look.muse_raw_closers.at_mut(index);
             let start = pos + open.len();
             let Some(end) = advance(positions, cursor, start) else {
                 if let Some(scan) = self.scan.as_mut().filter(|_| depth == 0) {
@@ -163,7 +164,7 @@ impl Parser<'_> {
             && rest.starts_with("<literal")
             && let Some(end) = look.next('>', pos + 8)
             && look.next('<', pos + 8).is_none_or(|next| next > end)
-            && let Some((format, _)) = muse_literal_open(&text[pos..=end])
+            && let Some((format, _)) = muse_literal_open(text.at(pos..=end))
         {
             let (positions, cursor) = &mut look.muse_literal_closers;
             if let Some(close) = advance(positions, cursor, end + 1) {

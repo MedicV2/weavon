@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::SortCold as _;
 use weavon_ast::align::{Budget, add_words};
@@ -162,12 +163,15 @@ pub(crate) fn pair_gap(
     }
     let mut by_key: HashMap<u64, VecDeque<u32>> = HashMap::new();
     for &s in gap_src {
-        by_key.entry(src.keys[s as usize]).or_default().push_back(s);
+        by_key
+            .entry(src.keys.copy_at(s as usize))
+            .or_default()
+            .push_back(s);
     }
     let mut left_tree = Vec::new();
     for &t in gap_tree {
         match by_key
-            .get_mut(&tree.keys[t as usize])
+            .get_mut(tree.keys.at(t as usize))
             .and_then(VecDeque::pop_front)
         {
             Some(s) => out.push((s, t, How::Key)),
@@ -186,7 +190,7 @@ pub(crate) fn pair_gap(
     }
     if by_position && left_tree.len() == left_src.len() {
         for (&s, &t) in left_src.iter().zip(&left_tree) {
-            if src.roles[s as usize] == tree.roles[t as usize] {
+            if src.roles.copy_at(s as usize) == tree.roles.copy_at(t as usize) {
                 out.push((s, t, How::Edited));
             }
         }
@@ -223,17 +227,17 @@ pub(crate) fn pair_gap(
             }
             let weight = rarity.weight(token);
             for &i in list {
-                if !seen[i as usize] {
-                    seen[i as usize] = true;
+                if !seen.copy_at(i as usize) {
+                    *seen.at_mut(i as usize) = true;
                     touched.push(i);
                 }
-                inter[i as usize] += weight;
+                *inter.at_mut(i as usize) += weight;
                 if list.len() == 1 {
-                    own[i as usize] += weight;
+                    *own.at_mut(i as usize) += weight;
                 }
             }
         }
-        let role = tree.roles[t as usize];
+        let role = tree.roles.copy_at(t as usize);
         let mut item = Scored {
             tree: t,
             bag,
@@ -247,17 +251,19 @@ pub(crate) fn pair_gap(
         budget.spend(touched.len());
         for &i in &touched {
             let ix = i as usize;
-            let s = left_src[ix];
-            if src.roles[s as usize] != role {
+            let s = left_src.copy_at(ix);
+            if src.roles.copy_at(s as usize) != role {
                 continue;
             }
-            if own[ix] > 0 && own[ix] * 100 >= JOIN_OWN_PERCENT * src_total[ix] {
+            if own.copy_at(ix) > 0
+                && own.copy_at(ix) * 100 >= JOIN_OWN_PERCENT * src_total.copy_at(ix)
+            {
                 joined.push(i);
             }
-            if total > 0 && inter[ix] * 100 >= SPLIT_IN_PERCENT * total {
+            if total > 0 && inter.copy_at(ix) * 100 >= SPLIT_IN_PERCENT * total {
                 inside.push(i);
             }
-            let (num, den) = (2 * inter[ix], total + src_total[ix]);
+            let (num, den) = (2 * inter.copy_at(ix), total + src_total.copy_at(ix));
             if den > 0 && num * 100 >= THRESHOLD_PERCENT * den {
                 let better = item.dice.is_none_or(|(_, bn, bd)| {
                     u128::from(num) * u128::from(bd) >= u128::from(bn) * u128::from(den)
@@ -270,12 +276,12 @@ pub(crate) fn pair_gap(
         if joined.len() >= 2 {
             item.join = joined.last().copied();
         } else if inside.len() == 1 {
-            item.split = Some(inside[0]);
+            item.split = Some(inside.copy_at(0));
         }
         for &i in &touched {
-            inter[i as usize] = 0;
-            own[i as usize] = 0;
-            seen[i as usize] = false;
+            *inter.at_mut(i as usize) = 0;
+            *own.at_mut(i as usize) = 0;
+            *seen.at_mut(i as usize) = false;
         }
         touched.clear();
         scored.push(item);
@@ -286,20 +292,22 @@ pub(crate) fn pair_gap(
         let Some(i) = item.split else { continue };
         let ix = i as usize;
         for &token in item.bag.tokens() {
-            if src_bags[ix].contains(token) && covered[ix].insert(token) {
-                cover[ix] += rarity.weight(token);
+            if src_bags.at(ix).contains(token) && covered.at_mut(ix).insert(token) {
+                *cover.at_mut(ix) += rarity.weight(token);
             }
         }
         budget.spend(item.bag.tokens().len());
     }
     for item in &scored {
         let pick = item.join.or_else(|| {
-            item.split
-                .filter(|&i| cover[i as usize] * 100 >= SPLIT_COVER_PERCENT * src_total[i as usize])
+            item.split.filter(|&i| {
+                cover.copy_at(i as usize) * 100
+                    >= SPLIT_COVER_PERCENT * src_total.copy_at(i as usize)
+            })
         });
         let pick = pick.or(item.dice.map(|(i, _, _)| i));
         if let Some(i) = pick {
-            out.push((left_src[i as usize], item.tree, How::Edited));
+            out.push((left_src.copy_at(i as usize), item.tree, How::Edited));
         }
     }
     out

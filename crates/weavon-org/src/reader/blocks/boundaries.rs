@@ -4,6 +4,7 @@ use super::{
 };
 use crate::reader::lists::marker;
 use crate::reader::tables::grid_table_len;
+use weavon_ast::slicing::SliceExt as _;
 
 /// The list that is open while `Boundaries::note_end` reads a definition.
 struct OpenList {
@@ -84,7 +85,7 @@ impl Boundaries {
             if first == b':'
                 && let Some(name) = drawer(trimmed)
             {
-                drawers[index] = end_drawer;
+                *drawers.at_mut(index) = end_drawer;
                 if name.eq_ignore_ascii_case("end") {
                     end_drawer = Some(index);
                 }
@@ -116,7 +117,7 @@ impl Boundaries {
 
     pub(in crate::reader) fn opaque_end(&self, index: usize) -> Option<usize> {
         self.block_end(index)
-            .or(self.drawers[index])
+            .or(self.drawers.copy_at(index))
             .or_else(|| lookup_pos(&self.latex, index))
             .or_else(|| lookup_pos(&self.dynamic, index))
     }

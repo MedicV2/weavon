@@ -2,6 +2,7 @@
 //! draw order.
 
 use std::collections::{HashMap, HashSet};
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::SortCold as _;
 use weavon_ast::align::Budget;
@@ -34,7 +35,7 @@ impl Nearest {
             if let Some(t) = d {
                 next = Some((i as u32, *t));
             }
-            after[i] = next;
+            *after.at_mut(i) = next;
         }
         Self { before, after }
     }
@@ -67,7 +68,7 @@ impl Nearest {
 }
 
 fn gap_at(linked: &Linked<'_, '_>, t: u32, offset: u32) -> Gap {
-    let node = &linked.nodes[t as usize];
+    let node = linked.nodes.at(t as usize);
     Gap {
         parent: node.parent.map(TreeIx),
         slot: node.slot,
@@ -110,7 +111,7 @@ pub(crate) fn finish(
     let mut drawn_paras: HashMap<ParaId, u32> = HashMap::new();
     let mut drawn_tables: HashMap<TableId, u32> = HashMap::new();
     for t in 0..meta_start {
-        let Some(s) = linked.placed[t as usize].format.source() else {
+        let Some(s) = linked.placed.at(t as usize).format.source() else {
             continue;
         };
         match &mirror[s.index()].attach {
@@ -194,13 +195,13 @@ pub(crate) fn finish(
     }
     let names: Vec<&str> = linked.doc.meta.0.keys().map(|k| k.as_str()).collect();
     for m in meta_start..linked.nodes.len() as u32 {
-        let node = &linked.nodes[m as usize];
+        let node = linked.nodes.at(m as usize);
         let (None, Slot::Meta { key }) = (node.parent, node.slot) else {
             continue;
         };
-        let format = linked.placed[m as usize].format;
+        let format = linked.placed.at(m as usize).format;
         let Some(s) = format.source() else { continue };
-        let end = mirror[s.index()].end.index();
+        let end = mirror.at(s.index()).end.index();
         let first = (s.index()..end).find_map(|i| match &mirror[i].attach {
             Some(Attach::Paras { pieces }) => Some(pieces.first().para),
             _ => None,
@@ -345,7 +346,7 @@ fn drawings(
         };
         let Some(anchor) = anchor else { continue };
         let section = match anchor {
-            AnchorAt::Block { ix } => linked.placed[ix.0 as usize].at.sections.first,
+            AnchorAt::Block { ix } => linked.placed.at(ix.0 as usize).at.sections.first,
             AnchorAt::Ghost { para } => scene.para_section(para).unwrap_or(scene.first_section()),
             AnchorAt::Section => scene.first_section(),
         };

@@ -203,7 +203,7 @@ fn magnitude(call: &Call, index: usize, name: &str) -> Peek<usize> {
 
 fn color(cx: &Cx, value: &Value) -> Peek<Color> {
     let name = cx.text(value)?;
-    Ok(match name.as_str() {
+    Ok(weavon_ast::match_name! { name.as_str(),
         "black" => Color::Black,
         "red" => Color::Red,
         "green" => Color::Green,
@@ -238,8 +238,9 @@ fn render(call: &Call, value: &Value) -> Peek<Value> {
             match style.as_str() {
                 "plain" => Ok(false),
                 "ansi" => Ok(true),
-                _ => Err(PeekError::failure(format!(
-                    "Unknown rendering style: {style}"
+                _ => Err(PeekError::failure(weavon_ast::join_text!(
+                    "Unknown rendering style: ",
+                    style
                 ))),
             }
         })?
@@ -356,7 +357,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
             check_doc_budget(cx.lua, extra)?;
             let a = operands.required(0, "a", |v| read(cx, v))?;
             let b = operands.required(1, "b", |v| read(cx, v))?;
-            match op {
+            weavon_ast::match_name! { op,
                 "__add" => a.spaced(b),
                 "__div" => a.above(b),
                 "__idiv" => a.above_blank(b),
@@ -377,7 +378,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
             let arg0 = call.argument(0);
             // Borrow LuaDoc in place for read-only and block-rendering operations
             // so we never deep-clone just to inspect or render.
-            if matches!(
+            if weavon_ast::is_name!(
                 name,
                 "cblock"
                     | "lblock"
@@ -401,7 +402,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                     owned = call.required(0, parameter, |v| read(cx, v))?;
                     &owned
                 };
-                match name {
+                weavon_ast::match_name! { name,
                     "cblock" | "lblock" | "rblock" => {
                         let width = bounded_number(call.integral(1, "width")?);
                         let limit = render_limit(cx.lua);
@@ -416,7 +417,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                             (built.estimated_size() as u64).max(1),
                         )?;
                         return userdata(cx.lua, built);
-                    }
+                    },
                     "height" => {
                         let limit = render_limit(cx.lua);
                         let text = doc.render_limited(limit).ok_or_else(size_error)?;
@@ -427,7 +428,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                         return Ok(Value::Integer(
                             text.bytes().filter(|&b| b == b'\n').count() as i64 + 1,
                         ));
-                    }
+                    },
                     "is_empty" => return Ok(Value::Boolean(doc.is_empty())),
                     "min_offset" => return Ok(Value::Integer(doc.min_offset() as i64)),
                     "offset" => return Ok(Value::Integer(doc.offset() as i64)),
@@ -439,40 +440,40 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                             (text.len() as u64).saturating_mul(4).max(1),
                         )?;
                         return Ok(push::text(cx.lua, &text)?);
-                    }
+                    },
                     "update_column" => {
                         let column = call.integral(1, "i")? as isize;
                         return Ok(Value::Integer(doc.update_column_signed(column) as i64));
-                    }
+                    },
                     _ => unreachable!(),
                 }
             }
             call.required(0, parameter, validate_doc_arg)?;
             let mut extra = peek_doc_bytes(&arg0);
-            match name {
+            weavon_ast::match_name! { name,
                 "nest" => {
                     let ind = magnitude(call, 1, "ind")?;
                     extra = extra.saturating_add(ind);
-                }
+                },
                 "hang" => {
                     let ind = magnitude(call, 1, "ind")?;
                     extra = extra
                         .saturating_add(ind)
                         .saturating_add(peek_doc_bytes(&call.argument(2)));
-                }
+                },
                 "inside" => {
                     extra = extra
                         .saturating_add(peek_doc_bytes(&call.argument(1)))
                         .saturating_add(peek_doc_bytes(&call.argument(2)));
-                }
+                },
                 "prefixed" => {
                     extra = extra.saturating_add(peek_doc_bytes(&call.argument(1)));
-                }
+                },
                 _ => {}
             }
             check_doc_budget(cx.lua, extra)?;
             let doc = call.required(0, parameter, |v| read(cx, v))?;
-            match name {
+            weavon_ast::match_name! { name,
                 "before_non_blank" => layout::before_non_blank(doc),
                 "bold" => layout::bold(doc),
                 "italic" => layout::italic(doc),

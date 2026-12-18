@@ -1,7 +1,10 @@
+use weavon_ast::slicing::EditExt as _;
+
 mod expand;
 mod table;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{
     Attr, Block, Inline, ListAttributes, ListNumberDelim, ListNumberStyle, Meta, MetaValue, Pandoc,
     Target,
@@ -71,7 +74,7 @@ fn stop_at(mode: Stop, mac: &str, rest: &str) -> bool {
         Stop::Document => false,
         Stop::Quote => mac == "RE",
         Stop::Item | Stop::Definition | Stop::Indent => {
-            matches!(
+            weavon_ast::is_name!(
                 mac,
                 "SH" | "SS" | "TP" | "TQ" | "HP" | "PP" | "P" | "LP" | "RE"
             ) || (mac == "IP" && (mode == Stop::Indent || !rest.is_empty()))
@@ -283,7 +286,7 @@ impl Parser {
             if body.is_empty()
                 || (mac == "IP" && term.is_empty() && !matches!(body.first(), Some(Block::Para(_))))
             {
-                body.insert(0, Block::Para(Vec::new()));
+                body.insert_at(0, Block::Para(Vec::new()));
             }
             if kind == Kind::Definition {
                 terms.push((term, vec![body]));
@@ -293,7 +296,9 @@ impl Parser {
             let Some(next) = cursor.peek() else {
                 break;
             };
-            if !matches!(next.request(true).0, "TP" | "TQ" | "IP") || !kind.same(list_item(next)) {
+            if !weavon_ast::is_name!(next.request(true).0, "TP" | "TQ" | "IP")
+                || !kind.same(list_item(next))
+            {
                 break;
             }
             cursor.next();
@@ -340,7 +345,7 @@ fn list_item(line: &Line) -> Kind {
     };
     let tag = decode(arg.text, true);
 
-    if matches!(tag.as_str(), "-" | "*" | "·" | "•" | "−") {
+    if weavon_ast::is_name!(tag.as_str(), "-" | "*" | "·" | "•" | "−") {
         return Kind::Bullet;
     }
     if let Some(attrs) = ordered(&tag) {
@@ -367,7 +372,7 @@ fn ordered(tag: &str) -> Option<ListAttributes> {
         });
     }
     let upper = number.bytes().all(|ch| ch.is_ascii_uppercase());
-    if matches!(
+    if weavon_ast::is_name!(
         number,
         "i" | "ii"
             | "iii"
@@ -419,7 +424,7 @@ fn request_words(rest: &str) -> Vec<Inline> {
 
 fn inline_request(cursor: &mut Cursor<'_>, line: &Line) -> Vec<Inline> {
     let (mac, rest) = line.request(true);
-    let fonts = match mac {
+    let fonts = weavon_ast::match_name! { mac,
         "B" | "SB" => "B",
         "I" => "I",
         "SM" => "R",
@@ -433,7 +438,7 @@ fn inline_request(cursor: &mut Cursor<'_>, line: &Line) -> Vec<Inline> {
     }
     let mut out = Vec::new();
     for (i, arg) in args(rest).into_iter().enumerate() {
-        let font = weavon_core::shared::str_to(&fonts[i % fonts.len()..], 1);
+        let font = weavon_core::shared::str_to(fonts.at(i % fonts.len()..), 1);
         let value = styled(arg.text, Font::Roman);
         if fonts.len() == 1 {
             append(&mut out, value, true);
@@ -474,7 +479,7 @@ enum Font {
 
 impl Font {
     fn from(name: &str) -> Self {
-        match name {
+        weavon_ast::match_name! { name,
             "B" | "3" => Self::Bold,
             "I" | "2" => Self::Italic,
             "BI" | "4" => Self::BoldItalic,

@@ -3,6 +3,8 @@ use weavon_archive::{
     media::{hashed_media_path, is_safe_media_path},
     zip::ArchiveWriter,
 };
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::walk::{query_inlines, walk_inlines_mut};
 use weavon_ast::{Block, Inline, Pandoc};
 use weavon_core::shared::chunks::{Chunk, split_into_chunks};
@@ -117,7 +119,7 @@ fn write_inner(doc: &Pandoc, options: &WriterOptions, context: &mut Context) -> 
         bodies.push(std::mem::take(&mut page.blocks));
     }
     for (index, blocks) in bodies.into_iter().enumerate() {
-        let page = &pages[index];
+        let page = pages.at(index);
         if used.contains(&page.path) {
             continue;
         }
@@ -131,9 +133,11 @@ fn write_inner(doc: &Pandoc, options: &WriterOptions, context: &mut Context) -> 
             .variables
             .insert("pagetitle", Val::text(escape_attribute(title, false)));
         if index > 0 {
-            current.variables.insert("up", nav(&pages[page.up]));
-            current.variables.insert("top", nav(&pages[0]));
-            current.variables.insert("previous", nav(&pages[index - 1]));
+            current.variables.insert("up", nav(pages.at(page.up)));
+            current.variables.insert("top", nav(pages.at(0)));
+            current
+                .variables
+                .insert("previous", nav(pages.at(index - 1)));
         } else if let Some(toc) = &toc {
             current.variables.insert("toc", Val::Bool(true));
             current
@@ -292,7 +296,7 @@ fn index_chunks(
             &mut blocks,
         );
         let page_title = if chunk.level == 0 {
-            pages[0].title.clone()
+            pages.at(0).title.clone()
         } else {
             stringify(&chunk.title).into_string()
         };
@@ -419,7 +423,7 @@ fn flatten_sections(
             while ancestors.len() > 1
                 && ancestors
                     .last()
-                    .is_some_and(|index| sections[*index].level >= level)
+                    .is_some_and(|index| sections.at(*index).level >= level)
             {
                 ancestors.pop();
             }
@@ -448,7 +452,7 @@ fn flatten_sections(
             }
             if let Some(number) = number {
                 attr.attributes.retain(|(key, _)| key != "number");
-                attr.attributes.insert(
+                attr.attributes.insert_at(
                     0,
                     (
                         weavon_core::shared::text_from("number"),
@@ -493,7 +497,7 @@ fn sitemap(sections: &[Section]) -> String {
     while let Some(event) = work.pop() {
         match event {
             Event::Section(index) => {
-                let section = &sections[index];
+                let section = sections.at(index);
                 let number = section
                     .number
                     .as_deref()
@@ -549,18 +553,18 @@ fn toc(sections: &[Section], options: &WriterOptions) -> String {
                         .rev()
                         .copied()
                         .filter(|&i| {
-                            let section = &sections[i];
+                            let section = sections.at(i);
                             !section.unlisted && section.level <= options.toc_depth
                         })
                         .map(Event::Item),
                 );
                 if work.len() != start {
                     out.push_str("\n<ul>\n");
-                    work.insert(start, Event::EndList);
+                    work.insert_at(start, Event::EndList);
                 }
             }
             Event::Item(index) => {
-                let section = &sections[index];
+                let section = sections.at(index);
                 weavon_data::push_slices(
                     &mut out,
                     &[

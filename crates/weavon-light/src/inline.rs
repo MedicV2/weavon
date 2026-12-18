@@ -1,3 +1,5 @@
+use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Inline, QuoteType};
 use weavon_core::ReaderOptions;
 
@@ -174,7 +176,7 @@ impl Matches {
     }
 
     fn next(&mut self, ch: char, start: usize) -> Option<usize> {
-        let (positions, cursor) = &mut self.positions[pos_slot(ch)?];
+        let (positions, cursor) = self.positions.at_mut(pos_slot(ch)?);
         advance(positions, cursor, start)
     }
 
@@ -447,7 +449,7 @@ pub(crate) fn attributes(mut text: &str) -> (Attr, &str) {
     });
     if let Some(index) = style_index {
         attr.attributes
-            .insert(index, (weavon_core::shared::text_from("style"), style));
+            .insert_at(index, (weavon_core::shared::text_from("style"), style));
     }
     (attr, text)
 }

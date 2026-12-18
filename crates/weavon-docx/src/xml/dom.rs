@@ -109,14 +109,14 @@ impl StringPool {
         let mask = self.buckets.len() - 1;
         let mut slot = (fnv1a(text.as_bytes()) as usize) & mask;
         loop {
-            let id = self.buckets[slot];
+            let id = self.buckets.copy_at(slot);
             if id == 0 {
                 let start = self.buf.len() as u32;
                 let len = text.len() as u32;
                 self.buf.push_str(text);
                 let new_id = self.spans.len() as u32;
                 self.spans.push((start, len));
-                self.buckets[slot] = new_id;
+                *self.buckets.at_mut(slot) = new_id;
                 return (new_id, true);
             }
             if self.get(id) == text {
@@ -132,12 +132,12 @@ impl StringPool {
         let mut new_buckets = vec![0u32; new_cap];
         for id in 1..self.spans.len() {
             let (start, len) = self.spans[id];
-            let s = &self.buf[start as usize..(start + len) as usize];
+            let s = self.buf.at(start as usize..(start + len) as usize);
             let mut slot = (fnv1a(s.as_bytes()) as usize) & mask;
-            while new_buckets[slot] != 0 {
+            while new_buckets.copy_at(slot) != 0 {
                 slot = (slot + 1) & mask;
             }
-            new_buckets[slot] = id as u32;
+            *new_buckets.at_mut(slot) = id as u32;
         }
         self.buckets = new_buckets;
     }
@@ -249,7 +249,7 @@ impl CompactDoc {
         if source.len() > MAX_INDEX {
             return Err(XmlError::DomBudget.into());
         }
-        let content = &source[start_offset..];
+        let content = source.at(start_offset..);
         if let Some((idx, ch)) = first_invalid_xml_char(content) {
             return Err(syntax_at(
                 content,
@@ -284,7 +284,7 @@ impl CompactDoc {
         match outcome {
             ParseOutcome::Done => Ok(CompactDoc { source, arena }),
             ParseOutcome::HasDoctype => {
-                let doc = limits.parse(&source[start_offset..], XmlOptions::default())?;
+                let doc = limits.parse(source.at(start_offset..), XmlOptions::default())?;
                 let compact = Self::from_xml_doc(&doc);
                 let bytes = compact.arena.memory_bytes();
                 if bytes > limits.remaining() {
@@ -424,15 +424,17 @@ pub(crate) struct ElemRef<'a> {
 impl<'a> ElemRef<'a> {
     #[inline]
     fn data(self) -> &'a ElemData {
-        &self.arena.elems.as_slice()[self.id as usize]
+        self.arena.elems.as_slice().at(self.id as usize)
     }
 
     /// Returns the element's numeric ID inside its [`Arena`].
     /// Returns the original element text when the parser has byte offsets.
     pub(crate) fn raw_xml(self) -> Option<&'a str> {
         let data = self.data();
-        (data.raw_end > data.raw_start)
-            .then(|| &self.source[data.raw_start as usize..data.raw_end as usize])
+        (data.raw_end > data.raw_start).then(|| {
+            self.source
+                .at(data.raw_start as usize..data.raw_end as usize)
+        })
     }
 
     #[inline]
@@ -557,7 +559,7 @@ impl<'a> ElemRef<'a> {
             if (cur & TEXT_TAG) == 0 {
                 return true;
             }
-            cur = self.arena.texts[(cur & !TEXT_TAG) as usize].next_sibling;
+            cur = self.arena.texts.at((cur & !TEXT_TAG) as usize).next_sibling;
         }
         false
     }
@@ -591,7 +593,7 @@ impl<'a> ElemRef<'a> {
             return Cow::Borrowed("");
         }
         if (first & TEXT_TAG) != 0 {
-            let td = &self.arena.texts.as_slice()[(first & !TEXT_TAG) as usize];
+            let td = self.arena.texts.as_slice().at((first & !TEXT_TAG) as usize);
             if td.next_sibling == NONE {
                 return Cow::Borrowed(td.span.resolve(self.source, &self.arena.decoded));
             }
@@ -634,14 +636,19 @@ impl<'a> Iterator for ElemIter<'a> {
         while self.next != NONE {
             let cur = self.next;
             if (cur & TEXT_TAG) == 0 {
-                self.next = self.arena.elems.as_slice()[cur as usize].next_sibling;
+                self.next = self.arena.elems.as_slice().at(cur as usize).next_sibling;
                 return Some(ElemRef {
                     source: self.source,
                     arena: self.arena,
                     id: cur,
                 });
             }
-            self.next = self.arena.texts.as_slice()[(cur & !TEXT_TAG) as usize].next_sibling;
+            self.next = self
+                .arena
+                .texts
+                .as_slice()
+                .at((cur & !TEXT_TAG) as usize)
+                .next_sibling;
         }
         None
     }
@@ -662,11 +669,11 @@ impl<'a> Iterator for TextChunkIter<'a> {
         while self.next != NONE {
             let cur = self.next;
             if (cur & TEXT_TAG) != 0 {
-                let td = &self.arena.texts.as_slice()[(cur & !TEXT_TAG) as usize];
+                let td = self.arena.texts.as_slice().at((cur & !TEXT_TAG) as usize);
                 self.next = td.next_sibling;
                 return Some(td.span.resolve(self.source, &self.arena.decoded));
             }
-            self.next = self.arena.elems.as_slice()[cur as usize].next_sibling;
+            self.next = self.arena.elems.as_slice().at(cur as usize).next_sibling;
         }
         None
     }

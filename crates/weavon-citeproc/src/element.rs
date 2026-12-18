@@ -9,6 +9,7 @@ use crate::types::{
     TermMatch, TermNumber, TextCase, TextDecoration, Variable, VerticalAlign,
 };
 use crate::xml::XmlElement;
+use weavon_ast::slicing::EditExt as _;
 
 /// The formatting attributes of an element (`getFormatting`).
 pub(crate) fn formatting(node: &XmlElement) -> Formatting {
@@ -170,7 +171,7 @@ fn parse_term(terms: &mut Vec<(String, Vec<(Term, String)>)>, node: &XmlElement)
     let idx = match terms.binary_search_by(|(k, _)| k.as_str().cmp(term.name.as_str())) {
         Ok(idx) => idx,
         Err(idx) => {
-            terms.insert(idx, (term.name.clone(), Vec::new()));
+            terms.insert_at(idx, (term.name.clone(), Vec::new()));
             idx
         }
     };

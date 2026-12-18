@@ -1,6 +1,7 @@
 //! Typed ids of the arenas of a scene.
 
 use std::sync::atomic::{AtomicU32, Ordering};
+use weavon_ast::slicing::SliceExt as _;
 
 static NEXT_TAG: AtomicU32 = AtomicU32::new(1);
 
@@ -124,7 +125,7 @@ impl<T> NonEmpty<T> {
 
     /// The first item.
     pub fn first(&self) -> &T {
-        &self.0[0]
+        self.0.at(0)
     }
 
     /// The last item.

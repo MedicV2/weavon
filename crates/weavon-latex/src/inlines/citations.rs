@@ -49,7 +49,8 @@ fn clean_suffix<'a>(
         if let Some(label) = weavon_citeproc::biblatex_page_label(suffix, lang) {
             start = label.inline_index;
             if let Some(Inline::Str(text)) = suffix.get(start) {
-                items[start] = SuffixPiece::Text(text[label.byte_offset..].replace(['{', '}'], ""));
+                *items.at_mut(start) =
+                    SuffixPiece::Text(text.at(label.byte_offset..).replace(['{', '}'], ""));
             }
         }
         // Biblatex sets the leading locators itself, so their emphasis goes.

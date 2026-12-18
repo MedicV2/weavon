@@ -172,19 +172,19 @@ pub(super) fn parse_link_pseudo_body(decls: &[(String, String)]) -> Option<LinkP
     let mut font_size = None;
     for (name, value) in decls {
         let lower = value.to_ascii_lowercase();
-        match name.as_str() {
+        weavon_ast::match_name! { name.as_str(),
             "content" => {
                 if let Some(Some(items)) = parse_content(value) {
                     content = Some(items);
                 }
-            }
+            },
             "color" => color = parse_color(value).or(color),
             "font-weight" => {
                 bold = Some(
                     matches!(lower.as_str(), "bold" | "bolder")
                         || lower.parse::<u32>().is_ok_and(|w| w >= 600),
                 );
-            }
+            },
             "font-style" => italic = Some(lower == "italic" || lower == "oblique"),
             "font-size" => font_size = size(value).or(font_size),
             _ => {}

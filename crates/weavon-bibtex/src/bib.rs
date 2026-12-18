@@ -420,7 +420,7 @@ fn identifier_fields(record: &Record<'_>, map: &mut Fields, kind: &str) {
         && let Some(id) = record.get("eprint")
         && let Some(provider) = record.first(&["eprinttype", "archiveprefix"])
     {
-        let base = match provider.to_ascii_lowercase().as_str() {
+        let base = weavon_ast::match_name! { provider.to_ascii_lowercase().as_str(),
             "arxiv" => Some("https://arxiv.org/abs/"),
             "googlebooks" => Some("https://books.google.com?id="),
             "jstor" => Some("https://www.jstor.org/stable/"),

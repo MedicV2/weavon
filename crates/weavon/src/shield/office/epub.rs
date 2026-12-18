@@ -93,13 +93,13 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
             continue;
         }
         let site = Site::part(item.name.as_str());
-        match item.media_type.as_str() {
+        weavon_ast::match_name! { item.media_type.as_str(),
             "application/xhtml+xml" | "text/html" | "image/svg+xml" => {
                 if let Some(text) = package.text(sink, &item.name) {
                     sink.unicode(&site, &text);
                     sink.html(&text, Mode::Html, &sheet, &site);
                 }
-            }
+            },
             "application/x-dtbncx+xml" => {
                 if let Some(root) = package.xml(sink, &item.name) {
                     let text = paragraph_text(&root);
@@ -107,7 +107,7 @@ pub(super) fn scan(sink: &mut Sink<'_>, package: &mut Package<'_>) {
                         sink.visible(&site, &text);
                     }
                 }
-            }
+            },
             _ => {}
         }
     }

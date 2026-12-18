@@ -62,7 +62,11 @@ impl MemoryLimit {
             .and_then(NonZeroU64::new)
             .map(Self::from_mib)
             .ok_or_else(|| {
-                format!("--max-memory must be a whole number of MiB from 1, not '{value}'")
+                weavon_ast::join_text!(
+                    "--max-memory must be a whole number of MiB from 1, not '",
+                    value,
+                    "'"
+                )
             })
     }
 
@@ -91,7 +95,12 @@ impl MemoryLimit {
             LimitOptions::Memory => " Raise the limit with --max-memory.",
             LimitOptions::None => "",
         };
-        format!("The conversion needs more than {mib} MiB of memory.{advice}")
+        weavon_ast::join_text!(
+            "The conversion needs more than ",
+            mib,
+            " MiB of memory.",
+            advice
+        )
     }
 }
 

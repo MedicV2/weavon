@@ -164,8 +164,10 @@ pub fn render_diagram_svg(
     options: &DiagramOptions,
 ) -> std::result::Result<String, String> {
     if source.len() > MAX_SOURCE {
-        return Err(format!(
-            "the diagram source has more than {MAX_SOURCE} bytes (the source limit)"
+        return Err(weavon_ast::join_text!(
+            "the diagram source has more than ",
+            MAX_SOURCE,
+            " bytes (the source limit)"
         ));
     }
     let limits = graph::Limits::new(options.max_nodes, options.max_edges);
@@ -185,7 +187,11 @@ pub fn render_diagram_svg(
             let graph = d2::parse_d2(source, limits)?;
             Ok(graph::render(&graph, "D2 diagram", ids, &theme)?)
         }
-        other => Err(format!("the diagram language '{other}' is not supported")),
+        other => Err(weavon_ast::join_text!(
+            "the diagram language '",
+            other,
+            "' is not supported"
+        )),
     }
 }
 
@@ -225,7 +231,12 @@ fn render_mermaid(
             state::render_state(&source.body, limits, ids, &theme)
         }
         "gantt" => gantt::render_gantt(&source.body, limits, ids, &theme),
-        other => Err(format!("the Mermaid diagram type '{other}' is not supported").into()),
+        other => {
+            Err(
+                weavon_ast::join_text!("the Mermaid diagram type '", other, "' is not supported")
+                    .into(),
+            )
+        }
     }
 }
 
@@ -342,7 +353,7 @@ impl Cache<'_> {
         if let Err(error) = crate::util::replace_file(context.host(), &path, svg.as_bytes(), true) {
             context.emit_diagnostic(Diagnostic::warning(
                 "W_DIAGRAM_CACHE",
-                format!("cannot write the diagram cache file {path}: {error}"),
+                weavon_ast::join_text!("cannot write the diagram cache file ", path, ": ", error),
             ));
             self.dir = None;
         }
@@ -371,7 +382,7 @@ pub(crate) fn is_safe_svg(text: &str, ids: &str) -> bool {
     if !text.starts_with(SVG_START) || !text.ends_with("</svg>") || text.contains("\n\n") {
         return false;
     }
-    let id_prefix = format!("rd-{ids}-");
+    let id_prefix = weavon_ast::join_text!("rd-", ids, "-");
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('<') {
         if before.contains('>') {
@@ -529,7 +540,7 @@ pub fn expand_diagrams_with_cache(
                     stats.unsupported += 1;
                     let mut diagnostic = Diagnostic::warning(
                         "W_DIAGRAM_UNSUPPORTED",
-                        format!("the {kind} diagram is not drawn: {message}"),
+                        weavon_ast::join_text!("the ", kind, " diagram is not drawn: ", message),
                     )
                     .with_help("the code block stays as it is");
                     let span = own_span.or_else(|| {
@@ -634,7 +645,7 @@ fn find_span_from(source: &str, text: &str, from: usize) -> Option<(ByteSpan, us
 /// Returns the media bag path of a drawing with a cache key.
 pub fn media_path(key: &str) -> String {
     let prefix: String = key.chars().take(12).collect();
-    format!("media/diagram-{prefix}.svg")
+    weavon_ast::join_text!("media/diagram-", prefix, ".svg")
 }
 
 /// Makes the block that holds a drawing. [`DiagramOutput::MediaBagSvg`]
@@ -664,7 +675,7 @@ fn diagram_block(
             );
         }
         DiagramOutput::DataUriImage => {
-            format!("data:image/svg+xml;base64,{}", base64(svg.as_bytes()))
+            weavon_ast::join_text!("data:image/svg+xml;base64,", base64(svg.as_bytes()))
         }
         DiagramOutput::MediaBagSvg => {
             let path = media_path(key);
@@ -682,7 +693,10 @@ fn diagram_block(
         .attributes
         .iter()
         .find(|(key, _)| key == "alt")
-        .map_or_else(|| format!("{kind} diagram"), |(_, value)| value.to_string());
+        .map_or_else(
+            || weavon_ast::join_text!(kind, " diagram"),
+            |(_, value)| value.to_string(),
+        );
     Block::Para(vec![Inline::image(
         Attr {
             id: attr.id.clone(),

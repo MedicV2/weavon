@@ -4,6 +4,7 @@
 //! The parser does not use recursion. The error messages are the messages of
 //! the token parser of the Haskell library `aeson` 2.2, which Pandoc uses.
 
+use crate::slicing::SliceExt as _;
 use std::sync::OnceLock;
 
 use weavon_ast_core::json::unescape::{unescape, unescaped_len};
@@ -472,17 +473,17 @@ impl<'a> Parser<'a> {
                     let number = self.number()?;
                     self.nodes.push(Node::Number(number));
                 }
-                Some(b't') if self.bytes[self.pos..].starts_with(b"true") => {
+                Some(b't') if self.bytes.at(self.pos..).starts_with(b"true") => {
                     self.count_value()?;
                     self.pos += 4;
                     self.nodes.push(Node::Bool(true));
                 }
-                Some(b'f') if self.bytes[self.pos..].starts_with(b"false") => {
+                Some(b'f') if self.bytes.at(self.pos..).starts_with(b"false") => {
                     self.count_value()?;
                     self.pos += 5;
                     self.nodes.push(Node::Bool(false));
                 }
-                Some(b'n') if self.bytes[self.pos..].starts_with(b"null") => {
+                Some(b'n') if self.bytes.at(self.pos..).starts_with(b"null") => {
                     self.count_value()?;
                     self.pos += 4;
                     self.nodes.push(Node::Null);
@@ -553,7 +554,10 @@ impl<'a> Parser<'a> {
     }
 
     fn end(&self, expected: &str) -> ParseError {
-        ParseError::Syntax(format!("Unexpected end-of-input, expecting {expected}"))
+        ParseError::Syntax(crate::join_text!(
+            "Unexpected end-of-input, expecting ",
+            expected
+        ))
     }
 
     fn unexpected(&self, expected: &str) -> ParseError {
@@ -671,7 +675,7 @@ impl<'a> Parser<'a> {
                 other => return Err(number_error(other, true)),
             }
         }
-        Ok(&self.text[start..self.pos])
+        Ok(self.text.at(start..self.pos))
     }
 
     fn digits(&mut self) {
@@ -685,11 +689,12 @@ impl<'a> Parser<'a> {
 fn number_error(byte: Option<u8>, in_exponent: bool) -> ParseError {
     ParseError::Syntax(match byte {
         None => "Unexpected end-of-input while parsing number literal".to_owned(),
-        Some(byte) if in_exponent => format!(
-            "Unexpected {} while parsing number literal",
-            show_byte_char(byte)
+        Some(byte) if in_exponent => crate::join_text!(
+            "Unexpected ",
+            show_byte_char(byte),
+            " while parsing number literal"
         ),
-        Some(byte) => format!("Unexpected {byte} while parsing number literal"),
+        Some(byte) => crate::join_text!("Unexpected ", byte, " while parsing number literal"),
     })
 }
 

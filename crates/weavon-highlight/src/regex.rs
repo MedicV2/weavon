@@ -242,7 +242,11 @@ pub(crate) fn substitute_dynamic<'c>(
                 };
                 bytes += text.len().saturating_mul(copies).min(MAX_TREE_NODES + 1);
                 if bytes > MAX_TREE_NODES {
-                    return Err(format!("captured text exceeds {MAX_TREE_NODES} bytes"));
+                    return Err(weavon_ast::join_text!(
+                        "captured text exceeds ",
+                        MAX_TREE_NODES,
+                        " bytes"
+                    ));
                 }
                 replacements.push(text);
                 if text.is_empty() {

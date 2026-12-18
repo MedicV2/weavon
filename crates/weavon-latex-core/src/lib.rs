@@ -9,6 +9,7 @@ pub mod highlight;
 pub mod sink;
 
 use std::ops::ControlFlow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::{Block, Inline, MathType, Row, Text};
 use weavon_layout_core::{FastLine, Sink};
@@ -859,7 +860,7 @@ pub fn try_write_simple_table_rows_fast(
             }
         }
         // Slow fallback for the current row (or cell 0 of row 0 when `cr` is pending).
-        let row = &rows[row_index];
+        let row = rows.at(row_index);
         if row_index > 0 {
             sink.cr();
         }

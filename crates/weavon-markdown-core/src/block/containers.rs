@@ -199,7 +199,7 @@ impl Parser {
 }
 
 fn alert_kind(s: &str) -> Option<(&'static str, &'static str)> {
-    match s {
+    weavon_ast::match_name! { s,
         "[!NOTE]" => Some(("note", "Note")),
         "[!TIP]" => Some(("tip", "Tip")),
         "[!IMPORTANT]" => Some(("important", "Important")),

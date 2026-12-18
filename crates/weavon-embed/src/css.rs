@@ -1,3 +1,4 @@
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 use weavon_core::{Result, Text};
 
@@ -34,7 +35,7 @@ fn resolve_http(base: &str, relative: &str) -> Text {
     };
     if relative.starts_with("//") {
         let scheme = scheme_parts(origin).map_or("http", |(scheme, _)| scheme);
-        return format!("{scheme}:{relative}").into_text();
+        return weavon_ast::join_text!(scheme, ":", relative).into_text();
     }
     let path = path_part(relative);
     if path.is_empty() {
@@ -48,10 +49,10 @@ fn resolve_http(base: &str, relative: &str) -> Text {
     let full = if path.starts_with('/') {
         path.to_owned()
     } else {
-        format!("{directory}/{path}")
+        weavon_ast::join_text!(directory, "/", path)
     };
     let mut segments = Vec::new();
-    let mut parts = full[1..].split('/').peekable();
+    let mut parts = full.at(1..).split('/').peekable();
     while let Some(part) = parts.next() {
         match part {
             ".." => {
@@ -125,7 +126,7 @@ fn scan(
         if let Some(comment) = input.strip_prefix(b"/*")
             && let Some(end) = delimiters.comment_end(comment)
         {
-            input = &comment[end + 2..];
+            input = comment.at(end + 2..);
         } else if whitespace(byte) {
             // Imported CSS collapses whitespace at the boundaries of its own imports.
             let follows_whitespace = depth > 0
@@ -143,7 +144,7 @@ fn scan(
                     None => false,
                 };
                 if !expanded {
-                    output.emit(&input[..input.len() - tail.len()], external, fetcher)?;
+                    output.emit(input.at(..input.len() - tail.len()), external, fetcher)?;
                 }
                 input = tail;
             } else {
@@ -176,7 +177,7 @@ fn scan(
                 .position(|&byte| whitespace(byte) || matches!(byte, b'/' | b'@' | b'u'))
                 .map_or(input.len(), |index| index + 1);
             output.emit(&input[..end], external, fetcher)?;
-            input = &input[end..];
+            input = input.at(end..);
         }
     }
     Ok(())
@@ -310,10 +311,10 @@ fn url_target<'a>(input: &'a [u8], delimiters: &mut Delimiters) -> Option<(Targe
     let end = Delimiters::search(input, b')', &mut delimiters.paren)?;
     Some((
         Target {
-            value: trim(&input[..end]),
+            value: trim(input.at(..end)),
             quote: None,
         },
-        &input[end + 1..],
+        input.at(end + 1..),
     ))
 }
 
@@ -330,10 +331,10 @@ fn quoted_target<'a>(
     let end = Delimiters::search(rest, quote, missing)?;
     Some((
         Target {
-            value: trim(&rest[..end]),
+            value: trim(rest.at(..end)),
             quote: Some(quote),
         },
-        &rest[end + 1..],
+        rest.at(end + 1..),
     ))
 }
 
@@ -346,7 +347,7 @@ fn trim_start(bytes: &[u8]) -> &[u8] {
         .iter()
         .position(|&byte| !whitespace(byte))
         .unwrap_or(bytes.len());
-    &bytes[start..]
+    bytes.at(start..)
 }
 
 fn trim(bytes: &[u8]) -> &[u8] {
@@ -355,5 +356,5 @@ fn trim(bytes: &[u8]) -> &[u8] {
         .iter()
         .rposition(|&byte| !whitespace(byte))
         .map_or(0, |index| index + 1);
-    &bytes[..end]
+    bytes.at(..end)
 }

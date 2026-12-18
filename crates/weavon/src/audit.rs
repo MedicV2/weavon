@@ -32,6 +32,7 @@ mod target;
 mod tests;
 
 use std::collections::BTreeMap;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::source::{NodeKind, NodePath, NodeRef, resolve};
 use weavon_ast::{Inline, Pandoc};
@@ -443,7 +444,7 @@ impl FailOn {
     /// Returns the threshold for a `--fail-on` value: `dropped`, `degraded`,
     /// `any` or `never`.
     pub fn parse(value: &str) -> Option<Self> {
-        match value {
+        weavon_ast::match_name! { value,
             "dropped" => Some(FailOn::Dropped),
             "degraded" => Some(FailOn::Degraded),
             "any" => Some(FailOn::Any),
@@ -677,7 +678,7 @@ fn drop_paired_raw_events(events: Vec<LossEvent>) -> Vec<LossEvent> {
             .to_ascii_uppercase();
         let candidates = || {
             events.iter().enumerate().filter(|(index, event)| {
-                !drop[*index]
+                !drop.copy_at(*index)
                     && is_raw(event)
                     && event.severity == LossSeverity::Dropped
                     && event.origin == LossOrigin::Writer
@@ -691,7 +692,7 @@ fn drop_paired_raw_events(events: Vec<LossEvent>) -> Vec<LossEvent> {
             .or_else(|| candidates().find(|(_, event)| format != "HTML" && !names(event, "HTML")))
             .map(|(index, _)| index);
         if let Some(index) = pair {
-            drop[index] = true;
+            *drop.at_mut(index) = true;
         }
     }
     events
@@ -713,7 +714,7 @@ fn drop_paired_math_events(events: Vec<LossEvent>) -> Vec<LossEvent> {
     for target in tree {
         let candidates = || {
             events.iter().enumerate().filter(|(index, event)| {
-                !drop[*index]
+                !drop.copy_at(*index)
                     && event.category == LossCategory::Math
                     && event.origin == LossOrigin::Writer
             })
@@ -723,7 +724,7 @@ fn drop_paired_math_events(events: Vec<LossEvent>) -> Vec<LossEvent> {
             .or_else(|| candidates().next())
             .map(|(index, _)| index);
         if let Some(index) = pair {
-            drop[index] = true;
+            *drop.at_mut(index) = true;
         }
     }
     events

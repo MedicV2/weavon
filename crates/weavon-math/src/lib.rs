@@ -31,6 +31,7 @@ mod typst_symbols;
 pub use svg::{
     DisplayList, EstimatedMetrics, GlyphMetrics, MathFont, MathItem, MathMetrics, MathPathSeg,
 };
+use weavon_ast::slicing::SliceExt as _;
 
 /// Public TeX math box-layout display list and pluggable glyph metrics API.
 pub mod layout {
@@ -255,7 +256,7 @@ fn try_simple_html_mathml(display: bool, tex: &str, out: &mut String) -> bool {
                 j += 1;
             }
             out.push_str("<mn>");
-            out.push_str(&tex[start..j]);
+            out.push_str(tex.at(start..j));
             out.push_str("</mn>");
         } else {
             j += 1;

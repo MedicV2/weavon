@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::{IntoText, text_from};
 mod css;
 mod data_uri;
@@ -154,7 +155,7 @@ fn rewrite_external(
 fn rewrite_attributes(attributes: &mut [(Text, Text)], fetcher: &mut Fetcher<'_>) -> Result<()> {
     let hint = attribute(attributes, "type").map(str::to_owned);
     for (name, value) in attributes {
-        if matches!(
+        if weavon_ast::is_name!(
             name.as_str(),
             "src" | "poster" | "data-src" | "data-background-image"
         ) && let Fetched::Item(item) = fetcher.fetch(value, hint.as_deref())?
@@ -185,7 +186,7 @@ fn attribute<'a>(attributes: &'a [(Text, Text)], key: &str) -> Option<&'a str> {
 
 fn move_first(attributes: &mut Vec<(Text, Text)>, key: &str, value: Text) {
     attributes.retain(|(name, _)| name != key);
-    attributes.insert(0, (key.into_text(), value));
+    attributes.insert_at(0, (key.into_text(), value));
 }
 
 fn inline_tag(name: &str, mime: Option<&str>, text: Text) -> [TokenKind; 3] {

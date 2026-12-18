@@ -7,6 +7,7 @@
 //! element without a close tag is the parse error of Pandoc.
 
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::ReaderOptions;
 
 use super::muse::{last_brace_close, raw_open, raw_region_end};
@@ -38,7 +39,7 @@ impl<'a> Lines<'a> {
     }
 
     fn end(&self, index: usize) -> usize {
-        self.starts[index] + self.lines[index].len()
+        self.starts.copy_at(index) + self.lines.at(index).len()
     }
 
     /// Returns the index of the line that holds `offset`, or whose line end
@@ -50,7 +51,7 @@ impl<'a> Lines<'a> {
     }
 
     fn blank(&self, index: usize) -> bool {
-        self.lines[index].trim().is_empty()
+        self.lines.at(index).trim().is_empty()
     }
 
     fn raw_open(&self, index: usize) -> bool {
@@ -87,33 +88,33 @@ pub(super) fn join<'a>(
     let mut index = 0;
     while index < count {
         if source.blank(index) {
-            out.push(source.lines[index]);
+            out.push(source.lines.copy_at(index));
             index += 1;
             continue;
         }
         if let Some(last) = source.raw_region(index) {
-            out.extend_from_slice(&source.lines[index..=last]);
+            out.extend_from_slice(source.lines.at(index..=last));
             index = last + 1;
             continue;
         }
         let mut end = source.run_end(index + 1, false);
-        if !may_span(&input[source.starts[index]..source.end(end - 1)]) {
-            out.extend_from_slice(&source.lines[index..end]);
+        if !may_span(input.at(source.starts.copy_at(index)..source.end(end - 1))) {
+            out.extend_from_slice(source.lines.at(index..end));
             index = end;
             continue;
         }
         let mut class_open = false;
-        let mut cursor = source.starts[index];
+        let mut cursor = source.starts.copy_at(index);
         let mut joins = Vec::new();
         loop {
             // The scan of the whole run, when no join changed the run.
             let mut whole = None;
             'raw: while cursor < source.end(end - 1) {
                 let base = cursor;
-                let scan = muse_scan(&input[base..source.end(end - 1)], options);
+                let scan = muse_scan(input.at(base..source.end(end - 1)), options);
                 for &(at, tag) in &scan.raw {
                     let at = base + at;
-                    let (open, close) = MUSE_RAW_TAGS[tag];
+                    let (open, close) = MUSE_RAW_TAGS.copy_at(tag);
                     let Some(close_at) =
                         find_close(input, at + open.len(), close, &mut missing[tag])
                     else {
@@ -128,12 +129,12 @@ pub(super) fn join<'a>(
                     end = end.max(source.run_end(last + 1, class_open));
                     continue 'raw;
                 }
-                whole = (base == source.starts[index]).then_some(scan);
+                whole = (base == source.starts.copy_at(index)).then_some(scan);
                 break;
             }
-            let base = source.starts[index];
+            let base = source.starts.copy_at(index);
             let scan =
-                whole.unwrap_or_else(|| muse_scan(&input[base..source.end(end - 1)], options));
+                whole.unwrap_or_else(|| muse_scan(input.at(base..source.end(end - 1)), options));
             for (start, finish) in scan.pairs {
                 let (first, last) = (
                     source.line_of(base + start),
@@ -146,7 +147,7 @@ pub(super) fn join<'a>(
             if scan.class.is_some() {
                 if !class_open && end < count && !source.blank(end) {
                     class_open = true;
-                    cursor = source.starts[end];
+                    cursor = source.starts.copy_at(end);
                     end = source.run_end(end, true);
                     continue;
                 }
@@ -169,11 +170,11 @@ pub(super) fn join<'a>(
                 last = last.max(other_last);
                 joins.next();
             }
-            out.extend_from_slice(&source.lines[next..first]);
-            out.push(&input[source.starts[first]..source.end(last)]);
+            out.extend_from_slice(source.lines.at(next..first));
+            out.push(input.at(source.starts.copy_at(first)..source.end(last)));
             next = last + 1;
         }
-        out.extend_from_slice(&source.lines[next..end]);
+        out.extend_from_slice(source.lines.at(next..end));
         index = end;
     }
     Ok(out)
@@ -216,13 +217,15 @@ fn parse_error(
         .copied()
         .unwrap_or(source.input.len());
     let file = names.partition_point(|&(start, _)| start <= offset);
-    let (file_start, name) = file.checked_sub(1).map_or((0, ""), |file| names[file]);
+    let (file_start, name) = file
+        .checked_sub(1)
+        .map_or((0, ""), |file| names.copy_at(file));
     let row = index + 1 - source.line_of(file_start);
     let text = source.lines.get(index).copied().unwrap_or("");
     let name = if name.is_empty() {
         String::new()
     } else {
-        format!("{} ", weavon_ast::json::show_string(name))
+        weavon_ast::join_text!(weavon_ast::json::show_string(name), " ")
     };
     crate::BoxError(Box::new(weavon_core::Error::Parse(
         weavon_core::shared::text_owned(format!(

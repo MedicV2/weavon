@@ -2,6 +2,7 @@
 //! stream; the crate decompresses the bundle once when a Lua state first needs it.
 
 use std::sync::OnceLock;
+use weavon_ast::slicing::SliceExt as _;
 
 static STREAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunks.bwt"));
 
@@ -83,18 +84,19 @@ fn split_meta_table_part(text: &str, index: usize) -> &str {
     let mut start = 0usize;
     let mut pos = 0usize;
     while pos <= bytes.len() {
-        let line_end = bytes[pos..]
+        let line_end = bytes
+            .at(pos..)
             .iter()
             .position(|&b| b == b'\n')
             .map_or(bytes.len(), |off| pos + off);
-        let trimmed_end = if line_end > pos && bytes[line_end - 1] == b'\r' {
+        let trimmed_end = if line_end > pos && bytes.copy_at(line_end - 1) == b'\r' {
             line_end - 1
         } else {
             line_end
         };
-        if &text[pos..trimmed_end] == "---" {
+        if text.at(pos..trimmed_end) == "---" {
             if current == index {
-                return text[start..pos].trim_end_matches(['\r', '\n']);
+                return text.at(start..pos).trim_end_matches(['\r', '\n']);
             }
             current += 1;
             start = (line_end + 1).min(bytes.len());
@@ -105,7 +107,7 @@ fn split_meta_table_part(text: &str, index: usize) -> &str {
         pos = line_end + 1;
     }
     if current == index {
-        text[start..].trim_end_matches(['\r', '\n'])
+        text.at(start..).trim_end_matches(['\r', '\n'])
     } else {
         ""
     }

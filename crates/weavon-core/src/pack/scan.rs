@@ -41,7 +41,7 @@ struct Scan<'t> {
 
 impl Scan<'_> {
     fn error(&self) -> String {
-        format!("The manifest is not valid JSON at byte {}.", self.at)
+        weavon_ast::join_text!("The manifest is not valid JSON at byte ", self.at, ".")
     }
 
     fn raw_peek(&self) -> Option<u8> {
@@ -189,8 +189,10 @@ impl Scan<'_> {
             match self.peek() {
                 Some(open @ (b'{' | b'[')) => {
                     if depth + 1 >= MAX_DEPTH {
-                        return Err(format!(
-                            "The manifest nests more than {MAX_DEPTH} arrays and objects."
+                        return Err(weavon_ast::join_text!(
+                            "The manifest nests more than ",
+                            MAX_DEPTH,
+                            " arrays and objects."
                         ));
                     }
                     self.at += 1;

@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 fn line_baseline(top: f64, lh: f64, base: f64) -> f64 {
     top - (lh - base) / 2.0 - 0.78 * base
@@ -232,7 +233,7 @@ impl<'d> Layout<'d, '_> {
                     .binary_search_by(|(k, _)| k.as_str().cmp(anchor.as_str()))
                 {
                     self.anchors
-                        .insert(i, (anchor.clone(), (page, x + self.col_dx, top)));
+                        .insert_at(i, (anchor.clone(), (page, x + self.col_dx, top)));
                 }
             }
         }

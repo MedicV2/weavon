@@ -6,6 +6,7 @@
 use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_ast::Text;
@@ -380,7 +381,7 @@ impl XmlPos {
     /// Returns the position of `byte_offset` in `input`. An offset inside a
     /// character counts as the start of that character.
     pub fn at(input: &str, byte_offset: usize) -> Self {
-        let prefix = &input[..floor_char_boundary(input, byte_offset)];
+        let prefix = input.at(..floor_char_boundary(input, byte_offset));
         let mut pos = Self {
             line: 1,
             column: 1,
@@ -450,7 +451,7 @@ impl XmlError {
                 format!("{start}-{end}: Unresolved entity &{name};").into_text()
             }
             XmlError::Depth(limit) => {
-                format!("XML nesting exceeded limit of {limit} levels").into_text()
+                weavon_ast::join_text!("XML nesting exceeded limit of ", limit, " levels").into_text()
             }
             XmlError::EntityBudget => "XML entity expansion exceeded limit".into_text(),
             XmlError::DomBudget => "XML DOM allocation exceeded limit".into_text(),
@@ -477,9 +478,9 @@ const MAX_SHOWN_SYSTEM_ID: usize = 200;
 /// or `%name;` for a parameter entity.
 fn reference(name: &str) -> String {
     if name.starts_with('%') {
-        format!("{name};")
+        weavon_ast::join_text!(name, ";")
     } else {
-        format!("&{name};")
+        weavon_ast::join_text!("&", name, ";")
     }
 }
 

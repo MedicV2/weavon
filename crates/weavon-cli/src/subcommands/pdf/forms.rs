@@ -62,7 +62,13 @@ fn fields_text(fields: &[FormField]) -> String {
     let blocks: Vec<String> = fields
         .iter()
         .map(|field| {
-            let mut block = format!("Field: {}\nType: {}\n", field.name, kind_name(field.kind));
+            let mut block = weavon::ast::join_text!(
+                "Field: ",
+                field.name,
+                "\nType: ",
+                kind_name(field.kind),
+                "\n"
+            );
             let value = match &field.value {
                 Some(FieldValue::Text(text) | FieldValue::State(text)) => Some(text.clone()),
                 Some(FieldValue::Choices(list)) => Some(list.join(", ")),
@@ -70,7 +76,7 @@ fn fields_text(fields: &[FormField]) -> String {
                 _ => None,
             };
             if let Some(value) = value {
-                block.push_str(&format!("Value: {value}\n"));
+                block.push_str(&weavon::ast::join_text!("Value: ", value, "\n"));
             }
             if !field.options.is_empty() {
                 let options: Vec<String> = field
@@ -81,14 +87,18 @@ fn fields_text(fields: &[FormField]) -> String {
                         None => option.value.clone(),
                     })
                     .collect();
-                block.push_str(&format!("Options: {}\n", options.join(", ")));
+                block.push_str(&weavon::ast::join_text!(
+                    "Options: ",
+                    options.join(", "),
+                    "\n"
+                ));
             }
             let flags: Vec<&str> = [(field.read_only, "read-only"), (field.required, "required")]
                 .into_iter()
                 .filter_map(|(on, name)| on.then_some(name))
                 .collect();
             if !flags.is_empty() {
-                block.push_str(&format!("Flags: {}\n", flags.join(", ")));
+                block.push_str(&weavon::ast::join_text!("Flags: ", flags.join(", "), "\n"));
             }
             block
         })
@@ -198,9 +208,10 @@ pub(super) fn settings(flags: &Flags<'_>) -> Result<Vec<Setting>> {
 
 fn data(file: &str) -> Result<Vec<Setting>> {
     let bytes = read(Path::new(file), MAX_DATA)?;
-    let refuse = |reason: &str| Error::Option(format!("{file} {reason}").into());
+    let refuse = |reason: &str| Error::Option(weavon::ast::join_text!(file, " ", reason).into());
     let text = std::str::from_utf8(&bytes).map_err(|_| refuse("is not UTF-8 text."))?;
-    let tape = parse_value(text, 4).map_err(|e| refuse(&format!("is not valid JSON. {e}")))?;
+    let tape = parse_value(text, 4)
+        .map_err(|e| refuse(&weavon::ast::join_text!("is not valid JSON. ", e)))?;
     let root = tape.root();
     if !matches!(root.kind(), JsonKind::Object) {
         return Err(refuse(
@@ -217,10 +228,18 @@ fn data(file: &str) -> Result<Vec<Setting>> {
                 .map(|item| item.as_str().map(str::to_owned))
                 .collect::<Option<_>>()
                 .map(UntypedValue::List)
-                .ok_or_else(|| refuse(&format!("gives field {name} a list that is not text.")))?,
+                .ok_or_else(|| {
+                    refuse(&weavon::ast::join_text!(
+                        "gives field ",
+                        name,
+                        " a list that is not text."
+                    ))
+                })?,
             _ => {
-                return Err(refuse(&format!(
-                    "gives field {name} a value that is not text, a number, true, false or a list."
+                return Err(refuse(&weavon::ast::join_text!(
+                    "gives field ",
+                    name,
+                    " a value that is not text, a number, true, false or a list."
                 )));
             }
         };
@@ -244,7 +263,9 @@ pub(super) fn resolve<'s>(
             let field = fields
                 .iter()
                 .find(|field| field.name == *name)
-                .ok_or_else(|| failed(format!("The form has no field {name}.")))?;
+                .ok_or_else(|| {
+                    failed(weavon::ast::join_text!("The form has no field ", name, "."))
+                })?;
             let value = match (field.kind, &setting.value) {
                 (FieldKind::Text, UntypedValue::Text(text)) => FillValue::Text(text.clone()),
                 (FieldKind::Checkbox | FieldKind::Radio, UntypedValue::Bool(on)) => {

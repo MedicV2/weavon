@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::CopyExt as _;
 
 /// Attempts to render an entire simple `<ul>` or `<ol>` (with optional 1-level
 /// nested `<ul>`) directly into `buf` in a single pass and emit it via one
@@ -204,7 +205,7 @@ pub fn fmt_prefixed_usize<'a>(buf: &'a mut [u8; 32], prefix: &[u8], mut n: usize
     let mut at = digits.len();
     loop {
         at -= 1;
-        digits[at] = b'0' + (n % 10) as u8;
+        *digits.at_mut(at) = b'0' + (n % 10) as u8;
         n /= 10;
         if n == 0 {
             break;
@@ -213,7 +214,7 @@ pub fn fmt_prefixed_usize<'a>(buf: &'a mut [u8; 32], prefix: &[u8], mut n: usize
     let dlen = digits.len() - at;
     let plen = prefix.len();
     buf[..plen].copy_from_slice(prefix);
-    buf[plen..plen + dlen].copy_from_slice(&digits[at..]);
+    buf[plen..plen + dlen].copy_all(&digits[at..]);
     std::str::from_utf8(&buf[..plen + dlen]).unwrap_or_default()
 }
 

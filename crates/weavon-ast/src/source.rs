@@ -46,6 +46,8 @@
 //! A step that changes the finished tree, for example a filter, calls
 //! [`SourceMap::follow`] to move the entries to the changed tree.
 
+use crate::slicing::SliceExt as _;
+
 mod follow;
 mod recorder;
 
@@ -453,7 +455,7 @@ impl LineIndex {
         let Some(range) = self.line_range(text, position.line as usize) else {
             return text.len();
         };
-        let row = &text[range.clone()];
+        let row = text.at(range.clone());
         let wanted = position.character as usize;
         let mut units = 0;
         for (index, c) in row.char_indices() {

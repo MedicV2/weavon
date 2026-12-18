@@ -189,12 +189,12 @@ impl Parser<'_> {
             .split('/')
             .next()
             .unwrap_or_default();
-        let mode = match style {
+        let mode = weavon_ast::match_name! { style,
             "t" | "text" => CitationMode::AuthorInText,
             "na" | "noauthor" => CitationMode::SuppressAuthor,
             "" | "a" | "author" | "n" | "nocite" | "b" | "bare" | "c" | "caps" | "f" => {
                 CitationMode::NormalCitation
-            }
+            },
             _ => return Ok(None),
         };
         let mut citations = Vec::new();
@@ -262,7 +262,7 @@ pub(super) fn org_ref_citation(tail: &str) -> Option<(usize, Inline)> {
         .find(|c: char| !(c.is_ascii_lowercase() || c == '*'))
         .filter(|&length| weavon_core::shared::str_from(tail, length).starts_with(':'))?;
     let command = weavon_core::shared::str_to(tail, length);
-    let mode = match command {
+    let mode = weavon_ast::match_name! { command,
         "cite" | "citet" | "citet*" => CitationMode::AuthorInText,
         "citep" | "citep*" => CitationMode::NormalCitation,
         "citeyear" => CitationMode::SuppressAuthor,

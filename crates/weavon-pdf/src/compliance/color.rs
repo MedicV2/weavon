@@ -32,9 +32,10 @@ pub(super) fn validate_icc_profile(
     doc: &mut Document<'_>,
 ) -> std::result::Result<IccColorSpace, String> {
     if decoded.len() < 128 {
-        return Err(format!(
-            "ICC profile is too short ({} bytes; minimum ICC header is 128 bytes)",
-            decoded.len()
+        return Err(weavon_ast::join_text!(
+            "ICC profile is too short (",
+            decoded.len(),
+            " bytes; minimum ICC header is 128 bytes)"
         ));
     }
     let declared_size =
@@ -56,8 +57,10 @@ pub(super) fn validate_icc_profile(
         b"GRAY" => IccColorSpace::Gray,
         other => {
             let tag = String::from_utf8_lossy(other);
-            return Err(format!(
-                "ICC profile color space '{tag}' is not supported for PDF/A-2u OutputIntent (expected RGB, CMYK, or GRAY)"
+            return Err(weavon_ast::join_text!(
+                "ICC profile color space '",
+                tag,
+                "' is not supported for PDF/A-2u OutputIntent (expected RGB, CMYK, or GRAY)"
             ));
         }
     };
@@ -92,7 +95,10 @@ pub(super) fn scan_object_device_color(
     let resolved = match doc.resolve(obj) {
         Ok(val) => val,
         Err(err) => {
-            usage.incomplete = Some(format!("could not resolve ColorSpace object: {err}"));
+            usage.incomplete = Some(weavon_ast::join_text!(
+                "could not resolve ColorSpace object: ",
+                err
+            ));
             return;
         }
     };
@@ -185,14 +191,18 @@ pub(super) fn scan_device_color_spaces(doc: &mut Document<'_>, pages: &[Page]) -
     while let Some((res_dict, depth)) = resource_queue.pop() {
         res_nodes += 1;
         if res_nodes > MAX_RESOURCE_NODES {
-            usage.incomplete = Some(format!(
-                "resource traversal exceeded {MAX_RESOURCE_NODES}-node limit during color-space audit"
+            usage.incomplete = Some(weavon_ast::join_text!(
+                "resource traversal exceeded ",
+                MAX_RESOURCE_NODES,
+                "-node limit during color-space audit"
             ));
             return usage;
         }
         if depth > MAX_XOBJECT_DEPTH {
-            usage.incomplete = Some(format!(
-                "Form XObject nesting exceeded {MAX_XOBJECT_DEPTH}-level limit during color-space audit"
+            usage.incomplete = Some(weavon_ast::join_text!(
+                "Form XObject nesting exceeded ",
+                MAX_XOBJECT_DEPTH,
+                "-level limit during color-space audit"
             ));
             return usage;
         }
@@ -231,13 +241,17 @@ pub(super) fn scan_device_color_spaces(doc: &mut Document<'_>, pages: &[Page]) -
                         match doc.decode_stream(&stream) {
                             Ok(Ok(bytes)) => scan_content_device_color(&bytes, &mut usage),
                             Ok(Err(msg)) => {
-                                usage.incomplete =
-                                    Some(format!("Form XObject decode failed: {msg}"));
+                                usage.incomplete = Some(weavon_ast::join_text!(
+                                    "Form XObject decode failed: ",
+                                    msg
+                                ));
                                 return usage;
                             }
                             Err(err) => {
-                                usage.incomplete =
-                                    Some(format!("Form XObject budget error: {err}"));
+                                usage.incomplete = Some(weavon_ast::join_text!(
+                                    "Form XObject budget error: ",
+                                    err
+                                ));
                                 return usage;
                             }
                         }
@@ -301,8 +315,10 @@ pub(super) fn check_output_intents(
                     }
                     Err(reason) => profile_errors.push(reason),
                 },
-                Ok(Err(msg)) => profile_errors.push(format!("ICC stream decode failed: {msg}")),
-                Err(err) => profile_errors.push(format!("ICC stream error: {err}")),
+                Ok(Err(msg)) => {
+                    profile_errors.push(weavon_ast::join_text!("ICC stream decode failed: ", msg))
+                }
+                Err(err) => profile_errors.push(weavon_ast::join_text!("ICC stream error: ", err)),
             },
             _ => profile_errors.push("missing /DestOutputProfile stream".to_owned()),
         }
@@ -312,9 +328,10 @@ pub(super) fn check_output_intents(
             "Catalog /OutputIntents has no /GTS_PDFA1 entry with a valid /DestOutputProfile ICC profile."
                 .to_owned()
         } else {
-            format!(
-                "Invalid /GTS_PDFA1 OutputIntent ICC profile: {}.",
-                profile_errors.join("; ")
+            weavon_ast::join_text!(
+                "Invalid /GTS_PDFA1 OutputIntent ICC profile: ",
+                profile_errors.join("; "),
+                "."
             )
         };
         return (false, detail);
@@ -324,32 +341,39 @@ pub(super) fn check_output_intents(
     if let Some(reason) = usage.incomplete {
         return (
             false,
-            format!("Could not verify color space compatibility with OutputIntent: {reason}."),
+            weavon_ast::join_text!(
+                "Could not verify color space compatibility with OutputIntent: ",
+                reason,
+                "."
+            ),
         );
     }
     if usage.rgb && space != IccColorSpace::Rgb {
         return (
             false,
-            format!(
-                "PDF uses DeviceRGB color space but /GTS_PDFA1 OutputIntent ICC profile is {} (expected RGB).",
-                space.label()
+            weavon_ast::join_text!(
+                "PDF uses DeviceRGB color space but /GTS_PDFA1 OutputIntent ICC profile is ",
+                space.label(),
+                " (expected RGB)."
             ),
         );
     }
     if usage.cmyk && space != IccColorSpace::Cmyk {
         return (
             false,
-            format!(
-                "PDF uses DeviceCMYK color space but /GTS_PDFA1 OutputIntent ICC profile is {} (expected CMYK).",
-                space.label()
+            weavon_ast::join_text!(
+                "PDF uses DeviceCMYK color space but /GTS_PDFA1 OutputIntent ICC profile is ",
+                space.label(),
+                " (expected CMYK)."
             ),
         );
     }
     (
         true,
-        format!(
-            "Catalog has /OutputIntents with /S /GTS_PDFA1 and valid {} ICC /DestOutputProfile matching device color space usage.",
-            space.label()
+        weavon_ast::join_text!(
+            "Catalog has /OutputIntents with /S /GTS_PDFA1 and valid ",
+            space.label(),
+            " ICC /DestOutputProfile matching device color space usage."
         ),
     )
 }

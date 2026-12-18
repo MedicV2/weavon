@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ops::{Deref, DerefMut};
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_archive::opc::{self, Relationship};
@@ -232,7 +233,7 @@ pub(crate) fn rel_index(relationships: Vec<Relationship>) -> RelIndex {
     let mut index: HashMap<Text, usize> = HashMap::with_capacity(relationships.len());
     for rel in relationships {
         if let Some(&slot) = index.get(rel.id.as_str()) {
-            entries[slot] = rel;
+            *entries.at_mut(slot) = rel;
         } else {
             let slot = entries.len();
             index.insert(rel.id.clone(), slot);

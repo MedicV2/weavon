@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 fn intern_slice(tokens: &mut [Tok], input: &str, pool: &mut TextPool) -> Result<(), SpanLimit> {
@@ -351,7 +352,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
                 continue;
             }
             if self.math_mode.is_some()
-                && matches!(
+                && weavon_ast::is_name!(
                     name_str,
                     "newtoggle" | "toggletrue" | "togglefalse" | "iftoggle"
                 )
@@ -471,9 +472,9 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
             && first.kind() == Kind::Letters
             && self.tok_text(&first).chars().all(char::is_alphabetic)
         {
-            let combined = format!("{}{}", self.tok_text(&next), self.tok_text(&first));
+            let combined = weavon_ast::join_text!(self.tok_text(&next), self.tok_text(&first));
             next.span = self.pool.push_str(&combined)?;
-            expanded.remove(0);
+            expanded.remove_at(0);
         }
         expanded.insert(0, next);
         self.push_tokens("expandafter", depth, expanded)
@@ -629,7 +630,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
         // Pandoc keeps the end code of an xparse environment in a macro that
         // the begin code defines.
         let end_macro = (definition.signature.is_some() && !self.native_features)
-            .then(|| format!("\\pandocxparseenvend{name}"));
+            .then(|| weavon_ast::join_text!("\\pandocxparseenvend", name));
         if !begin {
             if let Some(end_macro) = &end_macro {
                 let end = vec![
@@ -787,7 +788,7 @@ impl<'a, 'c> Cold<'_, 'a, 'c> {
 
 #[inline]
 fn is_document_helper_candidate(name: &str) -> bool {
-    matches!(
+    weavon_ast::is_name!(
         name,
         "IfNoValueTF"
             | "IfNoValueT"

@@ -1,3 +1,5 @@
+use weavon_ast::slicing::CellExt as _;
+
 mod blocks;
 mod inlines;
 mod marks;
@@ -46,10 +48,10 @@ pub(super) fn write(
             &doc.meta,
             &mut |blocks| {
                 meta_renderer
-                    .borrow_mut()
+                    .write_ref()
                     .blocks(blocks, blocks::ListDepth::default(), 0)
             },
-            &mut |inlines| meta_renderer.borrow().inlines(inlines, false, false),
+            &mut |inlines| meta_renderer.read_ref().inlines(inlines, false, false),
         );
         renderer
             .messages

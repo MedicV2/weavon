@@ -1,3 +1,5 @@
+use weavon_ast::slicing::SliceExt as _;
+
 const LC: usize = 2;
 const NUM_STATES: usize = 12;
 const BIT_MODEL_BITS: u32 = 11;
@@ -86,7 +88,7 @@ impl Dec<'_> {
     fn tree(&mut self, probs: &mut [u16], bits: u32) -> u32 {
         let mut sym = 1usize;
         for _ in 0..bits {
-            let b = self.bit(&mut probs[sym]) as usize;
+            let b = self.bit(probs.at_mut(sym)) as usize;
             sym = (sym << 1) | b;
         }
         (sym - (1 << bits)) as u32
@@ -96,7 +98,7 @@ impl Dec<'_> {
         let mut m = 1usize;
         let mut res = 0u32;
         for i in 0..bits {
-            let b = self.bit(&mut probs[start + m]);
+            let b = self.bit(probs.at_mut(start + m));
             m = (m << 1) | (b as usize);
             res |= b << i;
         }
@@ -202,7 +204,7 @@ fn decode_literal(
         while sym < 0x100 {
             let match_bit = (match_byte >> 7) & 1;
             match_byte <<= 1;
-            let bit = dec.bit(&mut lit[lit_ctx + ((1 + match_bit as usize) << 8) + sym]);
+            let bit = dec.bit(lit.at_mut(lit_ctx + ((1 + match_bit as usize) << 8) + sym));
             sym = (sym << 1) | (bit as usize);
             if match_bit != bit {
                 break;
@@ -210,7 +212,7 @@ fn decode_literal(
         }
     }
     while sym < 0x100 {
-        let bit = dec.bit(&mut lit[lit_ctx + sym]);
+        let bit = dec.bit(lit.at_mut(lit_ctx + sym));
         sym = (sym << 1) | (bit as usize);
     }
     out.push(sym as u8);
@@ -277,7 +279,7 @@ fn decode_match(
     }
     let take = len.min(target_len - out.len());
     for _ in 0..take {
-        let b = out[out.len() - dist];
+        let b = out.copy_at(out.len() - dist);
         out.push(b);
     }
     Some(())

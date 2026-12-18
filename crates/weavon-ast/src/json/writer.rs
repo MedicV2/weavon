@@ -5,6 +5,7 @@ use super::haskell::show_double;
 use super::parse::{
     Entries as JsonEntries, Items as JsonItems, Kind as JsonKind, Value as JsonValue,
 };
+use crate::slicing::SliceExt as _;
 
 /// Appends `text` as a quoted, escaped JSON string literal using the `aeson`
 /// escape rules of [`super::to_json`].
@@ -18,13 +19,13 @@ fn write_u64(out: &mut String, mut rest: u64) {
     let mut at = buffer.len();
     loop {
         at -= 1;
-        buffer[at] = b'0' + (rest % 10) as u8;
+        *buffer.at_mut(at) = b'0' + (rest % 10) as u8;
         rest /= 10;
         if rest == 0 {
             break;
         }
     }
-    out.extend(buffer[at..].iter().map(|&b| char::from(b)));
+    out.extend(buffer.at(at..).iter().map(|&b| char::from(b)));
 }
 
 /// Formats a decimal lexeme as an exact integer string when it represents an
@@ -36,7 +37,7 @@ fn exact_decimal_integer(lexeme: &str) -> Option<String> {
         None => (false, lexeme),
     };
     let (mantissa, exp) = match rest.find(['e', 'E']) {
-        Some(pos) => (&rest[..pos], rest[pos + 1..].parse::<i32>().ok()?),
+        Some(pos) => (rest.at(..pos), rest.at(pos + 1..).parse::<i32>().ok()?),
         None => (rest, 0),
     };
     let (int_part, frac_part) = match mantissa.split_once('.') {
@@ -72,7 +73,7 @@ fn exact_decimal_integer(lexeme: &str) -> Option<String> {
         s
     } else {
         let keep = usize::try_from(int_digits_len).ok()?;
-        trimmed[..keep].to_owned()
+        trimmed.at(..keep).to_owned()
     };
     if out_digits.len() == 20 && out_digits != "10000000000000000000" {
         return None;
@@ -637,7 +638,7 @@ impl JsonWriter {
         for _ in 0..spaces / PAD.len() {
             self.out.push_str(PAD);
         }
-        self.out.push_str(&PAD[..spaces % PAD.len()]);
+        self.out.push_str(PAD.at(..spaces % PAD.len()));
     }
 }
 

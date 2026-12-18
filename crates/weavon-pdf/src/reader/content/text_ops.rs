@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::EditExt as _;
 
 impl Interpreter<'_, '_> {
     pub(super) fn font(&mut self, resources: &Dict, name: &str) -> Result<Rc<Font>> {
@@ -19,7 +20,7 @@ impl Interpreter<'_, '_> {
         if let Some(id) = id
             && let Err(i) = self.cache.fonts.binary_search_by_key(&id, |&(k, _)| k)
         {
-            self.cache.fonts.insert(i, (id, Rc::clone(&font)));
+            self.cache.fonts.insert_at(i, (id, Rc::clone(&font)));
         }
         Ok(font)
     }
@@ -115,7 +116,7 @@ impl Interpreter<'_, '_> {
                 let glyph_id = font.glyph_id(glyph.code);
                 let push = geometry.recorder.push_glyph;
                 if !push(shown, geometry, glyph_id, from..text.len(), place) {
-                    text.truncate(from);
+                    text.truncate_at(from);
                     full_page = true;
                     return false;
                 }

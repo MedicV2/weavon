@@ -49,8 +49,10 @@ impl McpServer {
         let Some(_place) = ChildPlace::take(&self.children) else {
             let error = ToolError::new(
                 "E_BUSY",
-                format!(
-                    "The server runs {MAX_CHILDREN} tool calls at one time. Send the call again when one ends."
+                weavon_ast::join_text!(
+                    "The server runs ",
+                    MAX_CHILDREN,
+                    " tool calls at one time. Send the call again when one ends."
                 ),
             );
             return Ok(tools::failure(error, version));

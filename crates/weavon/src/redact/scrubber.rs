@@ -212,19 +212,23 @@ impl Scrubber<'_> {
         }
         if !matches!(category, Category::Term | Category::Pattern) || self.options.case_insensitive
         {
-            let label = [Inline::Str(format!("x {matched}").into_text())];
+            let label = [Inline::Str(
+                weavon_ast::join_text!("x ", matched).into_text(),
+            )];
             for slug in [
                 auto_identifier(&label, Default::default()),
                 commonmark_auto_identifier(&label, Default::default()),
             ] {
                 if let Some(token) = slug.strip_prefix("x-").filter(|token| !token.is_empty()) {
-                    self.pii_slug_tokens.insert(format!("-{token}-"));
+                    self.pii_slug_tokens
+                        .insert(weavon_ast::join_text!("-", token, "-"));
                 }
             }
         } else if matched.chars().any(char::is_whitespace) {
             let hyphenated = matched.split_whitespace().collect::<Vec<_>>().join("-");
             if !hyphenated.is_empty() {
-                self.term_slug_tokens.insert(format!("-{hyphenated}-"));
+                self.term_slug_tokens
+                    .insert(weavon_ast::join_text!("-", hyphenated, "-"));
             }
         }
     }
@@ -248,7 +252,7 @@ impl Scrubber<'_> {
             false,
         );
         let has_sensitive_slug = |id: &str| {
-            let wrapped = format!("-{id}-");
+            let wrapped = weavon_ast::join_text!("-", id, "-");
             let mut matches = Vec::new();
             pii_slugs.matches(&wrapped, &mut matches);
             if !matches.is_empty() {
@@ -294,7 +298,7 @@ impl Scrubber<'_> {
         walk::walk_inlines_mut(doc, |inline| match inline {
             Inline::Link(link) => {
                 if let Some(id) = link.2.url.strip_prefix('#').and_then(&mut fragment) {
-                    link.2.url = format!("#{id}").into_text();
+                    link.2.url = weavon_ast::join_text!("#", id).into_text();
                 }
             }
             Inline::RawInline(raw) if raw.0.0 == FormatId::Html => {
@@ -427,7 +431,7 @@ impl Scrubber<'_> {
             self.text(&mut name);
             if name != *path {
                 // A generated name preserves the file extension and cannot contain source text.
-                let extension = match image.mime_type.as_str() {
+                let extension = weavon_ast::match_name! { image.mime_type.as_str(),
                     "image/jpeg" => ".jpg",
                     "image/png" => ".png",
                     "image/gif" => ".gif",
@@ -436,7 +440,8 @@ impl Scrubber<'_> {
                 };
                 let mut suffix = index;
                 loop {
-                    name = format!("redacted-media/{suffix}{extension}").into_text();
+                    name = weavon_ast::join_text!("redacted-media/", suffix, "", extension)
+                        .into_text();
                     if original.get(&name).is_none() && media.get(&name).is_none() {
                         break;
                     }

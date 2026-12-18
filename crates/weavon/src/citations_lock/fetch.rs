@@ -13,7 +13,7 @@ use super::{
 /// DOI suffix is one encoded path part and the arXiv identifier is one
 /// encoded query value, so neither can change the path of the request.
 pub(super) fn fetch_url(scheme: &str, id: &str) -> String {
-    match scheme {
+    weavon_ast::match_name! { scheme,
         "doi" => {
             let (prefix, suffix) = id.split_once('/').unwrap_or((id, ""));
             let mut url = String::from("https://api.crossref.org/works/");
@@ -21,12 +21,12 @@ pub(super) fn fetch_url(scheme: &str, id: &str) -> String {
             url.push('/');
             percent_encode(suffix, b"-._~:;()", &mut url);
             url
-        }
+        },
         "arxiv" => {
             let mut url = String::from("https://export.arxiv.org/api/query?id_list=");
             percent_encode(id, b"-._~", &mut url);
             url
-        }
+        },
         "pmid" => format!(
             "https://api.ncbi.nlm.nih.gov/lit/ctxp/v1/pubmed/?format=csl&id={}",
             id
@@ -62,17 +62,16 @@ fn fetch_body(url: &str, accept: &str, context: &mut Context) -> Result<Vec<u8>>
     if !response.is_success() {
         return Err(Error::Http {
             url: tf(url),
-            message: weavon_core::shared::text_owned(format!(
-                "the server gives the HTTP status {}",
+            message: weavon_core::shared::text_owned(weavon_ast::join_text!(
+                "the server gives the HTTP status ",
                 response.status
             )),
         });
     }
     if response.body.len() > limit {
-        return Err(Error::Parse(weavon_core::shared::text_owned(format!(
-            "{}: the reply has more than {} bytes",
-            url, limit
-        ))));
+        return Err(Error::Parse(weavon_core::shared::text_owned(
+            weavon_ast::join_text!(url, ": the reply has more than ", limit, " bytes"),
+        )));
     }
     Ok(response.body)
 }
@@ -87,8 +86,9 @@ pub(super) fn fetch_entry(
     let url = fetch_url(scheme, id);
     let body = fetch_body(&url, accept(scheme), context)?;
     let text = String::from_utf8_lossy(&body);
-    let invalid = |message: &str| Error::Parse(format!("{}: {}", url, message).into_text());
-    let mut entry = match scheme {
+    let invalid =
+        |message: &str| Error::Parse(weavon_ast::join_text!(url, ": ", message).into_text());
+    let mut entry = weavon_ast::match_name! { scheme,
         "doi" => {
             let tape = parse_value(&text, MAX_JSON_DEPTH).map_err(|e| invalid(&e.to_string()))?;
             let root = tape.root();
@@ -106,10 +106,10 @@ pub(super) fn fetch_entry(
                 .find_map(|field| message.lookup(field).and_then(|date| csl_year(&date)));
             }
             entry
-        }
+        },
         "arxiv" => {
             parse_arxiv(key, &text).ok_or_else(|| invalid("the reply has no arXiv entry"))?
-        }
+        },
         "pmid" => {
             let tape = parse_value(&text, MAX_JSON_DEPTH).map_err(|e| invalid(&e.to_string()))?;
             let root = tape.root();
@@ -121,14 +121,14 @@ pub(super) fn fetch_entry(
                 root
             };
             LockEntry::from_csl(key, record)
-        }
+        },
         _ => parse_open_library(key, &text, context).map_err(|message| invalid(&message))?,
     };
     if entry.title.is_empty() {
         return Err(invalid("the record has no title"));
     }
     entry.id = key.to_owned();
-    match scheme {
+    weavon_ast::match_name! { scheme,
         "doi" => entry.doi = Some(id.to_owned()),
         "arxiv" => entry.arxiv = Some(id.to_owned()),
         "pmid" => entry.pmid = Some(id.to_owned()),
@@ -149,7 +149,7 @@ fn accept(scheme: &str) -> &'static str {
 
 /// Maps a Crossref work type to a CSL type.
 fn crossref_type(kind: &str) -> &str {
-    match kind {
+    weavon_ast::match_name! { kind,
         "journal-article" => "article-journal",
         "book-chapter" | "book-section" | "book-part" => "chapter",
         "proceedings-article" => "paper-conference",
@@ -208,7 +208,7 @@ pub(super) fn parse_arxiv(key: &str, xml: &str) -> Option<LockEntry> {
 
 /// Returns the content of the first element with the name, or `None`.
 fn element<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
-    let open = format!("<{}", name);
+    let open = weavon_ast::join_text!("<", name);
     let mut rest = xml;
     loop {
         let (_, after) = rest.split_once(&open)?;
@@ -218,7 +218,7 @@ fn element<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
             if tag_attrs.ends_with('/') {
                 return Some("");
             }
-            let close = format!("</{}>", name);
+            let close = weavon_ast::join_text!("</", name, ">");
             let (inner, _) = content.split_once(&close)?;
             return Some(inner);
         }
@@ -245,7 +245,7 @@ pub(super) fn xml_text(text: &str) -> String {
             .filter(|end| *end <= 10)
             .and_then(|end| {
                 let name = after.get(..end)?;
-                let c = match name {
+                let c = weavon_ast::match_name! { name,
                     "amp" => Some('&'),
                     "lt" => Some('<'),
                     "gt" => Some('>'),
@@ -291,7 +291,7 @@ pub(super) fn parse_open_library(
     let get = |name: &str| root.lookup(name).and_then(|v| scalar_text(&v));
     let mut title = get("title").unwrap_or_default();
     if let Some(subtitle) = get("subtitle") {
-        title = format!("{}: {}", title, subtitle);
+        title = weavon_ast::join_text!(title, ": ", subtitle);
     }
     let mut author_keys: Vec<String> = Vec::new();
     if let Some(list) = root.lookup("authors") {
@@ -304,9 +304,11 @@ pub(super) fn parse_open_library(
                 && !author_keys.contains(&key)
             {
                 if author_keys.len() == MAX_AUTHOR_LOOKUPS {
-                    return Err(format!(
-                        "the record has more than {} authors, and the resolver fetches at most {}",
-                        MAX_AUTHOR_LOOKUPS, MAX_AUTHOR_LOOKUPS
+                    return Err(weavon_ast::join_text!(
+                        "the record has more than ",
+                        MAX_AUTHOR_LOOKUPS,
+                        " authors, and the resolver fetches at most ",
+                        MAX_AUTHOR_LOOKUPS
                     ));
                 }
                 author_keys.push(key);

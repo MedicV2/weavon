@@ -104,7 +104,8 @@ impl Delimiters {
                     || wiki == Wiki::Doku && mark == "%%";
                 // A DokuWiki mark after a space or a tab cannot close, and it
                 // cancels the open mark of its kind.
-                let space_bounds = wiki == Wiki::Doku && matches!(mark, "**" | "//" | "__");
+                let space_bounds =
+                    wiki == Wiki::Doku && weavon_ast::is_name!(mark, "**" | "//" | "__");
                 let (can_open, can_close) = if word_bounds {
                     (
                         (wiki == Wiki::Doku || !before.ends_with(char::is_alphanumeric))

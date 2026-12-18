@@ -46,7 +46,7 @@ pub(crate) fn read_docx(
         let args = [
             "-f".to_owned(),
             docx_format(options.extensions),
-            format!("--track-changes={track}"),
+            weavon_ast::join_text!("--track-changes=", track),
             "input.docx".to_owned(),
         ];
         finish(&dir, options.extensions, &args, None);
@@ -75,7 +75,7 @@ pub(crate) fn writer_input(
         format!("--dpi={}", options.dpi),
     ];
     if let Some(reference) = &options.reference_doc {
-        args.push(format!("--reference-doc={reference}"));
+        args.push(weavon_ast::join_text!("--reference-doc=", reference));
     }
     args.extend([
         "-o".to_owned(),
@@ -120,7 +120,9 @@ fn docx_format(extensions: Extensions) -> String {
 
 fn finish(dir: &Path, extensions: Extensions, args: &[String], epoch: Option<String>) {
     std::fs::write(dir.join("args"), args.join("\n") + "\n").unwrap();
-    let env = epoch.map_or_else(String::new, |value| format!("SOURCE_DATE_EPOCH={value}\n"));
+    let env = epoch.map_or_else(String::new, |value| {
+        weavon_ast::join_text!("SOURCE_DATE_EPOCH=", value, "\n")
+    });
     std::fs::write(dir.join("env"), env).unwrap();
     let other: Vec<_> = extensions
         .iter()
@@ -128,7 +130,11 @@ fn finish(dir: &Path, extensions: Extensions, args: &[String], epoch: Option<Str
         .map(Extension::name)
         .collect();
     if !other.is_empty() {
-        let reason = format!("the extensions {} have no Pandoc form\n", other.join(", "));
+        let reason = weavon_ast::join_text!(
+            "the extensions ",
+            other.join(", "),
+            " have no Pandoc form\n"
+        );
         std::fs::write(dir.join("skip"), reason).unwrap();
     }
 }

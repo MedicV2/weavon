@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 
 impl Parser {
     /// Tells whether the text of a bracket label is a bracketed citation, as
@@ -130,14 +131,14 @@ impl Parser {
             if i == len {
                 if !spans_ready {
                     crate::step(raw_len);
-                    return Some(vec![Inline::Str(Text::new(trimmed))]);
+                    return Some(vec![Inline::Str(weavon_core::shared::text_from(trimmed))]);
                 }
                 inline_count += 1;
                 spans.push((word_start as u32, (word_end as u32) << 1));
                 break;
             }
             let mut has_newline = false;
-            if bytes[i] == b' ' && i + 1 < len && bytes[i + 1] > b' ' {
+            if bytes.copy_at(i) == b' ' && i + 1 < len && bytes[i + 1] > b' ' {
                 i += 1;
             } else {
                 let mut spaces_before_nl = 0usize;
@@ -164,7 +165,7 @@ impl Parser {
                 }
             }
             if smart && !has_newline {
-                let last_byte = bytes[word_end - 1];
+                let last_byte = bytes.copy_at(word_end - 1);
                 let maybe = if only_dot {
                     last_byte == b'.'
                 } else {
@@ -173,14 +174,14 @@ impl Parser {
                 if maybe {
                     let mut tail_start = word_end;
                     while tail_start > word_start {
-                        let c = bytes[tail_start - 1];
+                        let c = bytes.copy_at(tail_start - 1);
                         if c.is_ascii_alphanumeric() || c == b'.' {
                             tail_start -= 1;
                         } else {
                             break;
                         }
                     }
-                    if abbrev_ends.contains(&trimmed[tail_start..word_end]) {
+                    if abbrev_ends.contains(trimmed.at(tail_start..word_end)) {
                         return None;
                     }
                 }
@@ -202,7 +203,9 @@ impl Parser {
         for (idx, &(ws, we_nl)) in spans.iter().enumerate() {
             let start = ws as usize;
             let end = (we_nl >> 1) as usize;
-            out.push(Inline::Str(Text::new(&trimmed[start..end])));
+            out.push(Inline::Str(weavon_core::shared::text_from(
+                trimmed.at(start..end),
+            )));
             if idx + 1 < word_count {
                 out.push(if (we_nl & 1) != 0 {
                     Inline::SoftBreak

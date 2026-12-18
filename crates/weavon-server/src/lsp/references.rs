@@ -1,3 +1,5 @@
+use weavon_ast::slicing::SliceExt as _;
+
 /// A heading of a Markdown source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Heading {
@@ -40,14 +42,15 @@ pub(crate) fn headings(text: &str) -> Vec<Heading> {
         let indent = line.len() - trimmed.len();
         if indent < 4
             && (1..=6).contains(&hashes)
-            && trimmed[hashes..]
+            && trimmed
+                .at(hashes..)
                 .chars()
                 .next()
                 .is_none_or(char::is_whitespace)
         {
-            let mut title = trimmed[hashes..].trim();
+            let mut title = trimmed.at(hashes..).trim();
             if let Some(cut) = title.rfind(" {").filter(|_| title.ends_with('}')) {
-                title = &title[..cut];
+                title = title.at(..cut);
             }
             out.push(Heading {
                 level: hashes,
@@ -82,11 +85,11 @@ pub(crate) fn headings(text: &str) -> Vec<Heading> {
 pub(super) fn labels(text: &str) -> Vec<(&str, usize)> {
     text.match_indices("{#")
         .filter_map(|(at, _)| {
-            let rest = &text[at + 2..];
+            let rest = text.at(at + 2..);
             let len = rest
                 .find(|c: char| c.is_whitespace() || c == '}')
                 .unwrap_or(rest.len());
-            (len > 0).then(|| (&rest[..len], at + 2))
+            (len > 0).then(|| (rest.at(..len), at + 2))
         })
         .collect()
 }
@@ -109,13 +112,13 @@ pub(crate) fn bib_entries(text: &str) -> Vec<BibEntry> {
     let mut line_no = 0usize;
     let mut last_at = 0usize;
     for (at, _) in text.match_indices('@') {
-        line_no += text[last_at..at].bytes().filter(|&b| b == b'\n').count();
+        line_no += text.at(last_at..at).bytes().filter(|&b| b == b'\n').count();
         last_at = at;
-        let rest = &text[at + 1..];
+        let rest = text.at(at + 1..);
         let Some(open) = rest.find(['{', '(']) else {
             continue;
         };
-        let kind = rest[..open].trim();
+        let kind = rest.at(..open).trim();
         if kind.is_empty()
             || !kind.bytes().all(|b| b.is_ascii_alphabetic())
             || ["string", "preamble", "comment"]
@@ -124,17 +127,17 @@ pub(crate) fn bib_entries(text: &str) -> Vec<BibEntry> {
         {
             continue;
         }
-        let body = &rest[open + 1..];
+        let body = rest.at(open + 1..);
         let end = body.find("\n@").unwrap_or(body.len());
-        let entry = &body[..end];
+        let entry = body.at(..end);
         let Some(comma) = entry.find(',') else {
             continue;
         };
-        let key = entry[..comma].trim();
+        let key = entry.at(..comma).trim();
         if key.is_empty() || key.contains(char::is_whitespace) {
             continue;
         }
-        let fields = &entry[comma..];
+        let fields = entry.at(comma..);
         out.push(BibEntry {
             key: key.to_owned(),
             line: line_no,
@@ -149,17 +152,17 @@ pub(crate) fn bib_entries(text: &str) -> Vec<BibEntry> {
 fn bib_field(fields: &str, name: &str) -> String {
     let lower = fields.to_ascii_lowercase();
     let mut from = 0;
-    while let Some(found) = lower[from..].find(name) {
+    while let Some(found) = lower.at(from..).find(name) {
         let at = from + found;
         from = at + name.len();
-        let before = lower[..at].chars().next_back();
-        let after = lower[from..].trim_start();
+        let before = lower.at(..at).chars().next_back();
+        let after = lower.at(from..).trim_start();
         if !before.is_some_and(|c| c == ',' || c.is_whitespace()) || !after.starts_with('=') {
             continue;
         }
-        let value = after[1..].trim_start();
+        let value = after.at(1..).trim_start();
         let offset = fields.len() - value.len();
-        let value = &fields[offset..];
+        let value = fields.at(offset..);
         let text = match value.chars().next() {
             Some('{') => {
                 let mut depth = 0;
@@ -170,9 +173,9 @@ fn bib_field(fields: &str, name: &str) -> String {
                         depth == 0
                     })
                     .map_or(value.len(), |(i, _)| i);
-                &value[1..end]
+                value.at(1..end)
             }
-            Some('"') => value[1..].split('"').next().unwrap_or_default(),
+            Some('"') => value.at(1..).split('"').next().unwrap_or_default(),
             _ => value.split([',', '\n', '}']).next().unwrap_or_default(),
         };
         return text

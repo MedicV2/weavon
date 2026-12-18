@@ -343,13 +343,13 @@ pub(crate) fn listings_language(attr: &Attr) -> Option<&'static str> {
         LISTINGS_LANGUAGES
             .binary_search_by(|&(name, _)| language_text(name).cmp(lower.as_str()))
             .ok()
-            .map(|index| language_text(LISTINGS_LANGUAGES[index].1))
+            .map(|index| language_text(LISTINGS_LANGUAGES.at(index).1))
     })
 }
 
 pub(crate) fn listings_attributes(attr: &Attr) -> impl Iterator<Item = (&str, &str)> {
     attr.attributes.iter().filter_map(|(key, value)| {
-        (!matches!(key.as_str(), "exports" | "tangle" | "results"))
+        (!weavon_ast::is_name!(key.as_str(), "exports" | "tangle" | "results"))
             .then_some((key.as_str(), value.as_str()))
     })
 }

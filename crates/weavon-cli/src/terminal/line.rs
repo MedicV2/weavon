@@ -1,6 +1,8 @@
 //! The status line: a glyph, a label, a bar, a count, the time and the item
 //! in work, cut to the width of the terminal.
 
+use weavon::ast::slicing::SliceExt as _;
+
 pub(super) const BOLD: &str = "\x1b[1m";
 pub(super) const FAINT: &str = "\x1b[2m";
 pub(super) const NORMAL: &str = "\x1b[22m";
@@ -27,13 +29,13 @@ fn clusters(text: &str) -> Vec<&str> {
             || weavon_layout::is_skin_tone_modifier(c)
             || previous.is_some_and(weavon_layout::is_zwj);
         if index > 0 && !joins {
-            clusters.push(&text[start..index]);
+            clusters.push(text.at(start..index));
             start = index;
         }
         previous = Some(c);
     }
     if start < text.len() {
-        clusters.push(&text[start..]);
+        clusters.push(text.at(start..));
     }
     clusters
 }
@@ -73,7 +75,7 @@ pub(super) fn tail(text: &str, room: usize) -> String {
     };
     let folders = text
         .rmatch_indices(std::path::is_separator)
-        .map(|(index, _)| &text[index..])
+        .map(|(index, _)| text.at(index..))
         .take_while(|folders| columns(folders) <= room)
         .last();
     let name = text
@@ -81,7 +83,7 @@ pub(super) fn tail(text: &str, room: usize) -> String {
         .next()
         .filter(|name| columns(name) <= room);
     if let Some(end) = folders.or(name) {
-        return format!("…{end}");
+        return weavon::ast::join_text!("…", end);
     }
     let mut kept = fitting(clusters(text).into_iter().rev(), room);
     kept.reverse();
@@ -94,7 +96,7 @@ pub(super) fn elapsed(seconds: f32) -> String {
     if seconds < 10.0 {
         format!("{seconds:.1}s")
     } else if seconds < 60.0 {
-        format!("{}s", seconds as u32)
+        weavon::ast::join_text!(seconds as u32, "s")
     } else {
         let whole = seconds as u32;
         format!("{}m {:02}s", whole / 60, whole % 60)
@@ -149,7 +151,7 @@ impl Line<'_> {
         out.push_str(&label);
         let count = self
             .count
-            .map(|(done, total)| (done, total, format!("  {done}/{total}")))
+            .map(|(done, total)| (done, total, weavon::ast::join_text!("  ", done, "/", total)))
             .filter(|(_, _, text)| take(&mut free, columns(text)));
         let time = self
             .seconds

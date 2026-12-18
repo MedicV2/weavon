@@ -21,6 +21,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
+use weavon::ast::slicing::SliceExt as _;
 
 use weavon::ast::SortCold as _;
 
@@ -201,10 +202,12 @@ impl OutputRecord {
             return Err(self.refusal(&refused).into());
         }
         if self.damaged_lines > 0 {
-            note(&format!(
-                "[WARNING] weavon build: ignoring {} line(s) of '{}' that Weavon cannot read",
+            note(&weavon::ast::join_text!(
+                "[WARNING] weavon build: ignoring ",
                 self.damaged_lines,
-                self.root.join(RECORD_FILE).display()
+                " line(s) of '",
+                self.root.join(RECORD_FILE).display(),
+                "' that Weavon cannot read"
             ));
         }
         if adopted {
@@ -319,9 +322,10 @@ impl OutputRecord {
             ));
         }
         for path in kept {
-            note(&format!(
-                "kept '{}' because it changed after Weavon wrote it; Weavon no longer tracks this file",
-                self.root.join(path).display()
+            note(&weavon::ast::join_text!(
+                "kept '",
+                self.root.join(path).display(),
+                "' because it changed after Weavon wrote it; Weavon no longer tracks this file"
             ));
         }
         Ok(())
@@ -397,7 +401,7 @@ impl OutputRecord {
         paths.sort_cold();
         let body: String = paths
             .iter()
-            .map(|rel| format!("{}\n", escape(rel)))
+            .map(|rel| weavon::ast::join_text!(escape(rel), "\n"))
             .collect();
         let _ = write_bytes_atomic(&pending, body.as_bytes());
     }
@@ -552,10 +556,12 @@ pub(super) fn recover_interrupted_build(root: &Path) {
     record.interrupted = interrupted;
     record.finish();
     if recovered > 0 {
-        note(&format!(
-            "recorded {} in '{}' that an interrupted build wrote",
+        note(&weavon::ast::join_text!(
+            "recorded ",
             count_files(recovered),
-            root.display()
+            " in '",
+            root.display(),
+            "' that an interrupted build wrote"
         ));
     }
 }
@@ -575,7 +581,7 @@ fn count_files(count: usize) -> String {
     if count == 1 {
         "1 file".to_owned()
     } else {
-        format!("{count} files")
+        weavon::ast::join_text!(count, " files")
     }
 }
 
@@ -656,7 +662,8 @@ pub(crate) fn relative_from(root: &Path, target: &Path) -> String {
     }
     let mut parts: Vec<String> = vec!["..".to_owned(); root_parts.len() - common];
     parts.extend(
-        target_parts[common..]
+        target_parts
+            .at(common..)
             .iter()
             .map(|part| part.as_os_str().to_string_lossy().into_owned()),
     );
@@ -681,16 +688,16 @@ fn unescape(text: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(at) = rest.find('%') {
-        out.push_str(&rest[..at]);
+        out.push_str(rest.at(..at));
         let code = rest.get(at + 1..at + 3)?;
-        out.push(match code {
+        out.push(weavon::ast::match_name! { code,
             "25" => '%',
             "09" => '\t',
             "0A" => '\n',
             "0D" => '\r',
             _ => return None,
         });
-        rest = &rest[at + 3..];
+        rest = rest.at(at + 3..);
     }
     out.push_str(rest);
     Some(out)

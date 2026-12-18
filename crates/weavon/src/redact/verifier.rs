@@ -168,7 +168,11 @@ impl RedactionVerifier {
                 leaks.push(RedactionLeak {
                     location: location.to_owned(),
                     category: cat_name.to_owned(),
-                    detail: format!("Detected unredacted {cat_name} match in output."),
+                    detail: weavon_ast::join_text!(
+                        "Detected unredacted ",
+                        cat_name,
+                        " match in output."
+                    ),
                 });
             }
         }

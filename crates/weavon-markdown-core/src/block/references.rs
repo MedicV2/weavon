@@ -1,5 +1,6 @@
 use super::*;
 use crate::tables::GRID_MARK;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 mod mmd;
@@ -134,7 +135,7 @@ impl Parser {
         {
             let pos = self.pos(first.n);
             self.warn(LogMessage::DuplicateLinkReference(
-                format!("[{label}]").into(),
+                weavon_ast::join_text!("[", label, "]").into(),
                 pos,
             ));
         }
@@ -176,7 +177,7 @@ impl Parser {
             if !pairs_ok {
                 continue;
             }
-            let prev_ws = if t_bytes[i - 1] < 0x80 {
+            let prev_ws = if t_bytes.copy_at(i - 1) < 0x80 {
                 t_bytes[i - 1] == b' ' || (0x09..=0x0D).contains(&t_bytes[i - 1])
             } else {
                 t.get(..i).is_some_and(|b| b.ends_with(char::is_whitespace))
@@ -306,7 +307,7 @@ impl Parser {
             if i == 0 {
                 continue;
             }
-            let prev_ws = if bytes[i - 1] < 0x80 {
+            let prev_ws = if bytes.copy_at(i - 1) < 0x80 {
                 bytes[i - 1] == b' ' || (0x09..=0x0D).contains(&bytes[i - 1])
             } else {
                 text.get(..i)
@@ -508,14 +509,14 @@ fn bracket_label(s: &str) -> Option<(&str, &str)> {
             b'\\' => {
                 i += 1;
                 if i < bytes.len() {
-                    i += inner[i..].chars().next().map_or(1, char::len_utf8);
+                    i += inner.at(i..).chars().next().map_or(1, char::len_utf8);
                 }
             }
             b'[' => {
                 depth += 1;
                 i += 1;
             }
-            b']' if depth == 0 => return Some((&inner[..i], &inner[i + 1..])),
+            b']' if depth == 0 => return Some((&inner[..i], inner.at(i + 1..))),
             b']' => {
                 depth -= 1;
                 i += 1;
@@ -535,7 +536,7 @@ fn title_of_cow(s: &str) -> Option<(Cow<'_, str>, &str)> {
         b'(' => b')',
         _ => return None,
     };
-    let inner = &s[1..];
+    let inner = s.at(1..);
     let ib = inner.as_bytes();
     let mut last = None;
     let mut i = 0usize;
@@ -544,12 +545,12 @@ fn title_of_cow(s: &str) -> Option<(Cow<'_, str>, &str)> {
         if b == b'\\' {
             i += 1;
             if i < ib.len() {
-                i += inner[i..].chars().next().map_or(1, char::len_utf8);
+                i += inner.at(i..).chars().next().map_or(1, char::len_utf8);
             }
             continue;
         }
         if b == close {
-            let after = &inner[i + 1..];
+            let after = inner.at(i + 1..);
             if blank(after) || after.trim_start_matches(SPACE).starts_with('{') {
                 last = Some(i);
             }
@@ -557,8 +558,8 @@ fn title_of_cow(s: &str) -> Option<(Cow<'_, str>, &str)> {
         i += 1;
     }
     let end = last?;
-    let title = crate::inline::unescape_cow(&inner[..end]);
-    Some((title, &inner[end + 1..]))
+    let title = crate::inline::unescape_cow(inner.at(..end));
+    Some((title, inner.at(end + 1..)))
 }
 
 /// Parses a link title at the start of `s` and returns it with the text after it.
@@ -588,7 +589,7 @@ pub fn normalize_key_into(label: &str, out: &mut Text) {
                         }
                         n = 0;
                     }
-                    buf[n] = b' ';
+                    *buf.at_mut(n) = b' ';
                     n += 1;
                     need_space = false;
                 }
@@ -598,13 +599,13 @@ pub fn normalize_key_into(label: &str, out: &mut Text) {
                     }
                     n = 0;
                 }
-                buf[n] = b.to_ascii_lowercase();
+                *buf.at_mut(n) = b.to_ascii_lowercase();
                 n += 1;
                 has_output = true;
             }
         }
         if n > 0
-            && let Ok(s) = std::str::from_utf8(&buf[..n])
+            && let Ok(s) = std::str::from_utf8(buf.at(..n))
         {
             out.push_str(s);
         }

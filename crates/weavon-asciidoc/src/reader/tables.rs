@@ -1,4 +1,5 @@
 use std::path::Path;
+use weavon_ast::slicing::SliceExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{Alignment, Block, Cell, ColSpec, ColWidth, Inline, Row, Table, TableBody};
@@ -95,7 +96,7 @@ impl State<'_> {
         let mut col = 0;
         let mut occupied = vec![0_usize; width];
         for item in entries {
-            while col == width || occupied[col] > rows.len() {
+            while col == width || occupied.copy_at(col) > rows.len() {
                 if col == width {
                     if row.cells.is_empty() {
                         charge_cells(generated, width)?;
@@ -112,7 +113,7 @@ impl State<'_> {
             let mut parsed: Vec<ParsedCell> = Vec::new();
             let mut styles = Vec::new();
             for copy in 0..count {
-                while col < width && occupied[col] > rows.len() {
+                while col < width && occupied.copy_at(col) > rows.len() {
                     col += 1;
                 }
                 if col == width {
@@ -129,7 +130,7 @@ impl State<'_> {
                     .get_mut(col..col + span)
                     .unwrap_or_default()
                     .fill(rows.len().saturating_add(item.row));
-                let style = column_style(item.spec).or(columns[col].style);
+                let style = column_style(item.spec).or(columns.at(col).style);
                 // Each parsing mode reads the input once. Inline styles apply after parsing.
                 let mode = style.filter(|style| matches!(style, 'a' | 'l'));
                 if copy != 0 {

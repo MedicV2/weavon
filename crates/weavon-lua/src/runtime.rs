@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
+use weavon_ast::slicing::CellExt as _;
 
 use mlua::{HookTriggers, Lua, LuaOptions, StdLib, VmState};
 use weavon_core::{CancelToken, Error};
@@ -143,7 +144,7 @@ impl VmControl {
 
     fn set_memory(&self, limit: Option<usize>, host_used: Rc<Cell<usize>>) {
         self.max_memory.set(limit);
-        *self.host_used.borrow_mut() = Some(host_used);
+        *self.host_used.write_ref() = Some(host_used);
     }
 
     /// Returns `true` when `lua_used + host_used + extra_bytes` fits inside
@@ -167,7 +168,7 @@ impl VmControl {
 
     fn set_interrupt(&self, deadline: Option<Instant>, cancel: Option<CancelToken>) {
         self.deadline.set(deadline);
-        *self.cancel.borrow_mut() = cancel;
+        *self.cancel.write_ref() = cancel;
     }
 
     /// Charges `steps` against any instruction budget and checks fatal error,
@@ -233,7 +234,7 @@ impl VmControl {
     }
 
     fn record_fatal(&self, message: String) -> bool {
-        let mut slot = self.fatal.borrow_mut();
+        let mut slot = self.fatal.write_ref();
         if slot.is_some() {
             return false;
         }
@@ -242,7 +243,7 @@ impl VmControl {
     }
 
     fn take_fatal(&self) -> Option<String> {
-        self.fatal.borrow_mut().take()
+        self.fatal.write_ref().take()
     }
 
     pub(crate) fn taint(&self) {
@@ -255,10 +256,10 @@ impl VmControl {
 
     pub(crate) fn reset(&self, budget: Option<u64>) {
         self.deadline.set(None);
-        *self.cancel.borrow_mut() = None;
+        *self.cancel.write_ref() = None;
         self.remaining_instructions.set(budget);
         self.stopped.set(None);
-        *self.fatal.borrow_mut() = None;
+        *self.fatal.write_ref() = None;
     }
 }
 

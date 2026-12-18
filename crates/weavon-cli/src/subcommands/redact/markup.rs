@@ -1,6 +1,7 @@
 //! The text and the attributes of XML, HTML and Markdown markup.
 
 use super::*;
+use weavon::ast::slicing::SliceExt as _;
 
 /// Visits every element in an [`XmlElement`] tree iteratively without recursion.
 #[inline(never)]
@@ -30,7 +31,7 @@ pub(super) fn collect_xml_dom_text_and_attrs(root: &XmlElement) -> String {
         Break,
     }
     let is_block = |local: &str| {
-        matches!(
+        weavon::ast::is_name!(
             local,
             "p" | "tr"
                 | "tc"
@@ -85,13 +86,13 @@ pub(super) fn extract_xml_comments(text: &str) -> Vec<String> {
     let mut comments = Vec::new();
     let mut rest = text;
     while let Some(start) = rest.find("<!--") {
-        let after = &rest[start + 4..];
+        let after = rest.at(start + 4..);
         if let Some(end) = after.find("-->") {
-            let body = after[..end].trim();
+            let body = after.at(..end).trim();
             if !body.is_empty() {
                 comments.push(body.to_owned());
             }
-            rest = &after[end + 3..];
+            rest = after.at(end + 3..);
         } else {
             let body = after.trim();
             if !body.is_empty() {
@@ -111,11 +112,11 @@ pub(super) fn unwrap_cdata_markers(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find("<![CDATA[") {
-        out.push_str(&rest[..start]);
-        let after = &rest[start + 9..];
+        out.push_str(rest.at(..start));
+        let after = rest.at(start + 9..);
         if let Some(end) = after.find("]]>") {
-            out.push_str(&after[..end]);
-            rest = &after[end + 3..];
+            out.push_str(after.at(..end));
+            rest = after.at(end + 3..);
         } else {
             out.push_str(after);
             return out;
@@ -133,20 +134,20 @@ pub(super) fn extract_markup_text_and_attrs(src: &str) -> String {
     let mut attrs_out = String::new();
     let mut pos = 0usize;
     while pos < bytes.len() {
-        if src[pos..].starts_with("<![CDATA[") {
+        if src.at(pos..).starts_with("<![CDATA[") {
             let start = pos + 9;
-            if let Some(end_rel) = src[start..].find("]]>") {
-                text_out.push_str(&src[start..start + end_rel]);
+            if let Some(end_rel) = src.at(start..).find("]]>") {
+                text_out.push_str(src.at(start..start + end_rel));
                 pos = start + end_rel + 3;
             } else {
-                text_out.push_str(&src[start..]);
+                text_out.push_str(src.at(start..));
                 break;
             }
             continue;
         }
-        if src[pos..].starts_with("<!--") {
+        if src.at(pos..).starts_with("<!--") {
             let start = pos + 4;
-            if let Some(end_rel) = src[start..].find("-->") {
+            if let Some(end_rel) = src.at(start..).find("-->") {
                 pos = start + end_rel + 3;
             } else {
                 break;
@@ -158,13 +159,14 @@ pub(super) fn extract_markup_text_and_attrs(src: &str) -> String {
             // span or a line break as different runs, so the text here gets
             // a line break too. Thus `secret: <img src="u">.` does not give
             // the assignment `secret: .`.
-            let name: String = src[pos + 1..]
+            let name: String = src
+                .at(pos + 1..)
                 .trim_start_matches('/')
                 .chars()
                 .take_while(char::is_ascii_alphanumeric)
                 .map(|ch| ch.to_ascii_lowercase())
                 .collect();
-            if matches!(
+            if weavon::ast::is_name!(
                 name.as_str(),
                 "img" | "br" | "hr" | "input" | "code" | "math" | "svg" | "video" | "audio"
             ) {
@@ -177,7 +179,7 @@ pub(super) fn extract_markup_text_and_attrs(src: &str) -> String {
                 let b = bytes[pos];
                 match quote {
                     Some(q) if b == q => {
-                        let raw_attr = &src[attr_start..pos];
+                        let raw_attr = src.at(attr_start..pos);
                         if !raw_attr.is_empty() {
                             attrs_out.push('\n');
                             attrs_out.push_str(&decode_html_and_xml_entities(raw_attr));
@@ -200,8 +202,8 @@ pub(super) fn extract_markup_text_and_attrs(src: &str) -> String {
             }
             continue;
         }
-        let next_lt = src[pos..].find('<').map_or(bytes.len(), |r| pos + r);
-        text_out.push_str(&decode_html_and_xml_entities(&src[pos..next_lt]));
+        let next_lt = src.at(pos..).find('<').map_or(bytes.len(), |r| pos + r);
+        text_out.push_str(&decode_html_and_xml_entities(src.at(pos..next_lt)));
         pos = next_lt;
     }
     text_out.push_str(&attrs_out);
@@ -225,16 +227,16 @@ pub(super) fn decode_html_and_xml_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        let after_amp = &rest[amp + 1..];
+        out.push_str(rest.at(..amp));
+        let after_amp = rest.at(amp + 1..);
         let search_end = floor_char_boundary(after_amp, 36);
-        let semi = after_amp[..search_end].find(';');
+        let semi = after_amp.at(..search_end).find(';');
         let Some(semi) = semi else {
             out.push('&');
             rest = after_amp;
             continue;
         };
-        let entity = &after_amp[..semi];
+        let entity = after_amp.at(..semi);
         let decoded: Option<std::borrow::Cow<'static, str>> = match entity {
             "amp" => Some(std::borrow::Cow::Borrowed("&")),
             "lt" => Some(std::borrow::Cow::Borrowed("<")),
@@ -242,7 +244,7 @@ pub(super) fn decode_html_and_xml_entities(text: &str) -> String {
             "quot" => Some(std::borrow::Cow::Borrowed("\"")),
             "apos" => Some(std::borrow::Cow::Borrowed("'")),
             _ if entity.starts_with('#') => {
-                let body = &entity[1..];
+                let body = entity.at(1..);
                 let (digits, is_hex) = match body.strip_prefix(['x', 'X']) {
                     Some(hex) => (hex, true),
                     None => (body, false),
@@ -258,7 +260,7 @@ pub(super) fn decode_html_and_xml_entities(text: &str) -> String {
         };
         if let Some(val) = decoded {
             out.push_str(&val);
-            rest = &after_amp[semi + 1..];
+            rest = after_amp.at(semi + 1..);
         } else {
             out.push('&');
             rest = after_amp;

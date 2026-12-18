@@ -1,4 +1,5 @@
 use std::{collections::HashSet, path::Path};
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 use weavon_archive::media::{base64_encode, decode_data_uri, mime_from_extension};
@@ -520,7 +521,7 @@ impl BoundedWriter {
                 b':' => (i + 1, false),
                 _ => continue,
             };
-            self.push_str(&json[start..end])?;
+            self.push_str(json.at(start..end))?;
             if newline {
                 self.newline_indent(depth)?;
             } else {
@@ -528,7 +529,7 @@ impl BoundedWriter {
             }
             start = end;
         }
-        self.push_str(&json[start..])
+        self.push_str(json.at(start..))
     }
 }
 

@@ -4,6 +4,7 @@
 //! rules were found with Pandoc as a black box.
 
 use weavon_ast::Text;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 use weavon_core::{Context, Extension, Extensions};
 
@@ -59,7 +60,7 @@ pub struct RawTex {
 pub fn command_class(name: &str) -> CommandClass {
     if parse::is_block_only(name) || matches!(name, "titleformat" | "write") {
         CommandClass::Block
-    } else if matches!(
+    } else if weavon_ast::is_name!(
         name,
         "newpage"
             | "clearpage"
@@ -224,7 +225,7 @@ fn bounded(text: &str) -> &str {
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    &text[..end]
+    text.at(..end)
 }
 
 /// `\begin{name}` to the first `\end{name}` after it.
@@ -292,7 +293,7 @@ impl<'t> Scan<'t> {
             let Some(end) = rest.find(['<', '>', '\n', '\r']) else {
                 break;
             };
-            if rest.as_bytes()[end] != b'>' {
+            if rest.as_bytes().copy_at(end) != b'>' {
                 break;
             }
             self.take(end + 2);
@@ -438,7 +439,7 @@ impl<'t> Scan<'t> {
     /// the groups of the body.
     fn definition(&mut self, name: &str) -> Option<()> {
         self.spaces();
-        match name {
+        weavon_ast::match_name! { name,
             "def" | "gdef" | "edef" | "xdef" => {
                 let rest = self.rest();
                 let defined = control_word(rest, self.at_letter)?;
@@ -451,7 +452,7 @@ impl<'t> Scan<'t> {
                 self.take(open);
                 let len = self.group_len()?;
                 self.take(len);
-            }
+            },
             "let" => {
                 let rest = self.rest();
                 let defined = control_word(rest, self.at_letter)?;
@@ -470,7 +471,7 @@ impl<'t> Scan<'t> {
                     return None;
                 }
                 self.take(len);
-            }
+            },
             "global" => return None,
             _ => {
                 self.star();
@@ -530,7 +531,7 @@ fn argument_count(name: &str) -> usize {
     if caption_term(name).is_some() || parse::letter_symbol(name).is_some() {
         return 0;
     }
-    match name {
+    weavon_ast::match_name! { name,
         "ifstrequal" => 4,
         "textfrench" | "textgerman" | "textngerman" | "textswissgerman" | "textnswissgerman"
         | "textenglish" | "textitalian" | "textspanish" | "vref" => 1,
@@ -551,19 +552,19 @@ fn argument_count(name: &str) -> usize {
 fn dimension_len(text: &str) -> usize {
     let number = text.strip_prefix('-').unwrap_or(text);
     let integer = number.bytes().take_while(u8::is_ascii_digit).count();
-    let fraction = number[integer..].strip_prefix('.').map_or(0, |rest| {
+    let fraction = number.at(integer..).strip_prefix('.').map_or(0, |rest| {
         rest.bytes().take_while(u8::is_ascii_digit).count()
     });
     if integer == 0 && fraction == 0 {
         return 0;
     }
     let end = integer + if fraction > 0 { 1 + fraction } else { 0 };
-    let unit = &number[end..];
-    let unit = &unit[..unit
+    let unit = number.at(end..);
+    let unit = unit.at(..unit
         .find(|c: char| !c.is_alphabetic())
-        .unwrap_or(unit.len())];
+        .unwrap_or(unit.len()));
     if unit.is_empty()
-        || matches!(
+        || weavon_ast::is_name!(
             unit,
             "pt" | "pc" | "in" | "bp" | "cm" | "mm" | "dd" | "cc" | "sp" | "em" | "ex" | "mu"
         )
@@ -679,7 +680,7 @@ impl Macros {
                 let Some(len) = scan.group_len() else {
                     return raw.into_text();
                 };
-                *argument = &scan.rest()[1..len - 1];
+                *argument = scan.rest().at(1..len - 1);
                 scan.take(len);
             }
             let [left, right, yes, no] = arguments;

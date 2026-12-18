@@ -118,7 +118,7 @@ fn custom(doc: &Pandoc) -> String {
         .0
         .keys()
         .filter(|name| {
-            !matches!(
+            !weavon_ast::is_name!(
                 name.as_str(),
                 "title" | "author" | "description" | "lang" | "subject" | "keywords"
             )

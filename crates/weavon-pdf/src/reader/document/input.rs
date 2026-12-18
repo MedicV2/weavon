@@ -94,6 +94,6 @@ fn read(source: &dyn ByteSource, range: Range<usize>) -> Result<Vec<u8>> {
     let mut data = vec![0; range.len()];
     source
         .read_exact_at(range.start as u64, &mut data)
-        .map_err(|error| parse_error(format!("the input does not read: {error}")))?;
+        .map_err(|error| parse_error(weavon_ast::join_text!("the input does not read: ", error)))?;
     Ok(data)
 }

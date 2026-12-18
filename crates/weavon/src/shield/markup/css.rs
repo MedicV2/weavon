@@ -288,7 +288,7 @@ fn function_hides(name: &str, arguments: &str) -> bool {
         far |= pixels(argument).is_some_and(|px| px <= -1000.0);
     }
     let factor = |index: usize| factors.get(index).copied().flatten();
-    match name {
+    weavon_ast::match_name! { name,
         "scale" | "scale3d" => tiny_factor(factor(0)) || tiny_factor(factor(1)),
         "scalex" | "scaley" => tiny_factor(factor(0)),
         "matrix" => {
@@ -296,7 +296,7 @@ fn function_hides(name: &str, arguments: &str) -> bool {
                 Some((a? * a? + b? * b?).sqrt()).filter(|length| *length <= 0.05)
             };
             length(factor(0), factor(1)).is_some() || length(factor(2), factor(3)).is_some()
-        }
+        },
         "translate" | "translatex" | "translatey" | "translate3d" => far,
         _ => false,
     }
@@ -615,11 +615,11 @@ fn groups_rules(at_rule: &str) -> bool {
         .unwrap_or(lower.len());
     let (name, condition) = lower.split_at(name_end);
     let condition = condition.trim();
-    match name {
+    weavon_ast::match_name! { name,
         "media" => {
             let print = condition.starts_with("print") || condition.starts_with("only print");
             !print || condition.contains(',')
-        }
+        },
         "supports" | "layer" | "container" | "scope" | "document" | "starting-style" => true,
         _ => false,
     }

@@ -1,6 +1,7 @@
 use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::rc::Rc;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use flate2::read::GzDecoder;
@@ -189,7 +190,7 @@ impl<'a> Fetcher<'a> {
                 .as_deref()
                 .and_then(scheme_parts)
                 .map_or("http", |(scheme, _)| scheme);
-            return self.http(&format!("{scheme}:{url}"), hint);
+            return self.http(&weavon_ast::join_text!(scheme, ":", url), hint);
         }
         if let Some(resolved) =
             weavon_core::resolve_resource_url(self.context.state.source_url.as_deref(), url)
@@ -255,7 +256,7 @@ impl<'a> Fetcher<'a> {
         {
             headers.push((
                 "User-Agent".into_text(),
-                format!("pandoc/{}", weavon_core::PANDOC_VERSION).into_text(),
+                weavon_ast::join_text!("pandoc/", weavon_core::PANDOC_VERSION).into_text(),
             ));
         }
         match self.host().fetch_url(request_url, &headers) {
@@ -324,7 +325,7 @@ impl<'a> Fetcher<'a> {
                         path.to_owned()
                     } else {
                         let dir = dir.trim_end_matches('/');
-                        format!("{dir}/{path}")
+                        weavon_ast::join_text!(dir, "/", path)
                     }
                 })
                 .collect()
@@ -460,7 +461,7 @@ pub(crate) fn http_parts(url: &str) -> Option<(&str, &str)> {
     if end == 0 {
         return None;
     }
-    Some((&url[..scheme.len() + 3 + end], &authority[end..]))
+    Some((url.at(..scheme.len() + 3 + end), authority.at(end..)))
 }
 
 fn fallback_mime(hint: Option<&str>) -> &str {
@@ -492,7 +493,7 @@ fn path_key(path: &str) -> Text {
         }
     }
     if path.starts_with('/') {
-        format!("/{}", keys.join("/")).into_text()
+        weavon_ast::join_text!("/", keys.join("/")).into_text()
     } else {
         keys.join("/").into_text()
     }

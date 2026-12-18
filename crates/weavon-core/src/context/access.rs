@@ -296,7 +296,7 @@ mod unix {
         let unreadable = || {
             io::Error::new(
                 io::ErrorKind::InvalidData,
-                format!("{path} has an access control list that Weavon cannot read"),
+                weavon_ast::join_text!(path, " has an access control list that Weavon cannot read"),
             )
         };
         let mut writers = match xattr(path, "system.nfs4_acl")? {
@@ -372,7 +372,8 @@ mod unix {
     #[cfg(all(test, target_os = "macos"))]
     #[test]
     fn an_entry_that_only_children_inherit_gives_no_writer_of_the_folder() {
-        let folder = std::env::temp_dir().join(format!("weavon-acl-{}", std::process::id()));
+        let folder =
+            std::env::temp_dir().join(weavon_ast::join_text!("weavon-acl-", std::process::id()));
         std::fs::create_dir_all(&folder).expect("the folder is made");
         let path = folder.to_str().expect("the path is text");
         let writers = |entry: &str| {
@@ -510,9 +511,10 @@ mod unix {
             .stdin(std::process::Stdio::null())
             .output()?;
         if !output.status.success() {
-            return Err(io::Error::other(format!(
-                "dscl {} failed",
-                arguments.join(" ")
+            return Err(io::Error::other(weavon_ast::join_text!(
+                "dscl ",
+                arguments.join(" "),
+                " failed"
             )));
         }
         String::from_utf8(output.stdout).map_err(io::Error::other)
@@ -626,7 +628,7 @@ fn local_name_service(nsswitch: &str) -> bool {
         let Some((database, sources)) = line.split_once(':') else {
             return true;
         };
-        if !matches!(
+        if !weavon_ast::is_name!(
             database.trim(),
             "passwd" | "group" | "initgroups" | "passwd_compat" | "group_compat"
         ) {

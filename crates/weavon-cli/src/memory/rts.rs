@@ -3,6 +3,7 @@
 //!
 //! Pandoc reads these options before its own options.
 
+use weavon::ast::slicing::SliceExt as _;
 use weavon::memory::MemoryLimit;
 
 const OPTION_EXIT_CODE: i32 = 1;
@@ -75,7 +76,7 @@ pub(crate) fn apply(program: &str, args: &mut Vec<String>) -> Option<i32> {
     match super::child::limit(MemoryLimit::from_bytes(bytes), report) {
         Ok(code) => code,
         Err(error) => {
-            let _ = crate::stderr::text(&format!("{program}: {error}\n"));
+            let _ = crate::stderr::text(&weavon::ast::join_text!(program, ": ", error, "\n"));
             Some(OPTION_EXIT_CODE)
         }
     }
@@ -172,8 +173,9 @@ fn read(program: &str, args: &[String], ghcrts: Option<&str>) -> Result<Options,
         .max_heap
         .is_some_and(|bytes| (bytes as f64) < reading.allocation_area)
     {
-        warnings.push_str(&format!(
-            "{program}: maximum heap size (-M) is smaller than minimum alloc area size (-A)\n"
+        warnings.push_str(&weavon::ast::join_text!(
+            program,
+            ": maximum heap size (-M) is smaller than minimum alloc area size (-A)\n"
         ));
     }
     Ok(Options {
@@ -187,23 +189,26 @@ fn read(program: &str, args: &[String], ghcrts: Option<&str>) -> Result<Options,
 /// Returns what the oracle does with `option`, one word of `GHCRTS` or of
 /// a `+RTS` block. The rules come from runs of the oracle with each form.
 fn effect(program: &str, option: &str) -> Effect {
-    let error = |text: String| Effect::Error(format!("{program}: {text}\n"));
+    let error = |text: String| Effect::Error(weavon::ast::join_text!(program, ": ", text, "\n"));
     let Some(body) = option.strip_prefix('-') else {
-        return error(format!("unexpected RTS argument: {option}"));
+        return error(weavon::ast::join_text!("unexpected RTS argument: ", option));
     };
     if let Some(name) = body.strip_prefix('-') {
         return long_effect(program, option, name);
     }
-    let unknown = || error(format!("unknown RTS option: {option}"));
+    let unknown = || error(weavon::ast::join_text!("unknown RTS option: ", option));
     let mut chars = body.chars();
     let Some(letter) = chars.next() else {
         return unknown();
     };
     let value = chars.as_str();
-    let flag = &option[..option.len() - value.len()];
+    let flag = option.at(..option.len() - value.len());
     let built = |way: &str| {
-        error(format!(
-            "the flag {option} requires the program to be built with -{way}"
+        error(weavon::ast::join_text!(
+            "the flag ",
+            option,
+            " requires the program to be built with -",
+            way
         ))
     };
     let size = |text: &str, min: u64, max: u64| {
@@ -231,27 +236,36 @@ fn effect(program: &str, option: &str) -> Effect {
         'H' if !value.is_empty() => checked(value, MIN_HEAP, u64::MAX),
         'O' => checked(value, MIN_HEAP, u64::MAX),
         'G' => checked(value, 1, SIGNED_MAX),
-        'B' | 'T' | 'Z' | 'w' if !value.is_empty() => error(format!(
-            "flag {flag} given an argument when none was expected: {option}"
+        'B' | 'T' | 'Z' | 'w' if !value.is_empty() => error(weavon::ast::join_text!(
+            "flag ",
+            flag,
+            " given an argument when none was expected: ",
+            option
         )),
         'C' | 'V' | 'i' if !value.is_empty() && value.trim_start().parse::<f64>().is_err() => {
-            error(format!("bad value for {flag}"))
+            error(weavon::ast::join_text!("bad value for ", flag))
         }
         'e' if !value.is_empty() && c_integer(value).is_none() => {
-            error(format!("bad value for {flag}"))
+            error(weavon::ast::join_text!("bad value for ", flag))
         }
         'N' if !value.is_empty() && c_integer(value).is_none_or(|count| count < 1) => {
-            error(format!("bad value for {flag}"))
+            error(weavon::ast::join_text!("bad value for ", flag))
         }
         'm' if !(starts_with_number(value) && (0.0..=100.0).contains(&c_number(value))) => {
-            Effect::Stop(format!("{program}: bad RTS option: {option}\n"))
+            Effect::Stop(weavon::ast::join_text!(
+                program,
+                ": bad RTS option: ",
+                option,
+                "\n"
+            ))
         }
         'B' | 'C' | 'F' | 'H' | 'I' | 'K' | 'N' | 'S' | 'T' | 'V' | 'Z' | 'c' | 'e' | 'i' | 'l'
         | 'm' | 's' | 't' | 'w' => Effect::Ignored,
         'g' if value == "1" => Effect::Ignored,
-        'h' if value.is_empty() => {
-            Effect::Warning(format!("{program}: -h is deprecated, use -hT instead.\n"))
-        }
+        'h' if value.is_empty() => Effect::Warning(weavon::ast::join_text!(
+            program,
+            ": -h is deprecated, use -hT instead.\n"
+        )),
         'h' if value.starts_with('T') => Effect::Ignored,
         'L' | 'P' | 'R' | 'h' | 'p' => built("prof"),
         'r' => built("ticky"),
@@ -265,30 +279,36 @@ fn effect(program: &str, option: &str) -> Effect {
             )),
         },
         'q' => match value.as_bytes().first() {
-            None => error(format!("incomplete RTS option: {option}")),
-            Some(b'n') if c_integer(&value[1..]).is_none_or(|count| count < 1) => {
+            None => error(weavon::ast::join_text!("incomplete RTS option: ", option)),
+            Some(b'n') if c_integer(value.at(1..)).is_none_or(|count| count < 1) => {
                 error("-qn must be 1 or greater".to_owned())
             }
             Some(b'a' | b'b' | b'g' | b'i' | b'm' | b'n' | b'w') => Effect::Ignored,
             Some(_) => unknown(),
         },
         'x' => match value.as_bytes().first() {
-            None => error(format!("incomplete RTS option: {option}")),
+            None => error(weavon::ast::join_text!("incomplete RTS option: ", option)),
             Some(b'b') if value.len() == 1 => error("-xb: requires argument".to_owned()),
             Some(b'b' | b'n') => Effect::Ignored,
             Some(b'c') => {
-                let mut message = format!(
-                    "{program}: the flag {option} requires the program to be built with -prof\n"
+                let mut message = weavon::ast::join_text!(
+                    program,
+                    ": the flag ",
+                    option,
+                    " requires the program to be built with -prof\n"
                 );
                 if value.len() > 1 {
-                    message.push_str(&format!(
-                        "{program}: flag -x given an argument when none was expected: {option}\n"
+                    message.push_str(&weavon::ast::join_text!(
+                        program,
+                        ": flag -x given an argument when none was expected: ",
+                        option,
+                        "\n"
                     ));
                 }
                 Effect::Error(message)
             }
-            Some(b'q') => checked(&value[1..], MIN_HEAP, SIGNED_MAX),
-            Some(b'r') => checked(&value[1..], 1 << 20, u64::MAX),
+            Some(b'q') => checked(value.at(1..), MIN_HEAP, SIGNED_MAX),
+            Some(b'r') => checked(value.at(1..), 1 << 20, u64::MAX),
             Some(b't') => error("The -xt option has been removed (#16795)".to_owned()),
             Some(_) => unknown(),
         },
@@ -319,10 +339,16 @@ fn long_effect(program: &str, option: &str, name: &str) -> Effect {
         )),
         _ => match name.strip_prefix("eventlog-flush-interval=") {
             Some(seconds) if seconds.trim_start().parse::<f64>().is_ok() => Effect::Ignored,
-            Some(_) => Effect::Error(format!(
-                "{program}: bad value for --eventlog-flush-interval\n"
+            Some(_) => Effect::Error(weavon::ast::join_text!(
+                program,
+                ": bad value for --eventlog-flush-interval\n"
             )),
-            None => Effect::Error(format!("{program}: unknown RTS option: {option}\n")),
+            None => Effect::Error(weavon::ast::join_text!(
+                program,
+                ": unknown RTS option: ",
+                option,
+                "\n"
+            )),
         },
     }
 }
@@ -358,15 +384,15 @@ fn heap_size(text: &str) -> Option<u64> {
 fn c_integer(text: &str) -> Option<i64> {
     let text = text.trim_start();
     let (negative, digits) = match text.as_bytes().first() {
-        Some(b'-') => (true, &text[1..]),
-        Some(b'+') => (false, &text[1..]),
+        Some(b'-') => (true, text.at(1..)),
+        Some(b'+') => (false, text.at(1..)),
         _ => (false, text),
     };
     let count = digits.bytes().take_while(u8::is_ascii_digit).count();
     if count == 0 {
         return None;
     }
-    let value = digits[..count].parse::<i64>().unwrap_or(i64::MAX);
+    let value = digits.at(..count).parse::<i64>().unwrap_or(i64::MAX);
     Some(if negative { -value } else { value })
 }
 
@@ -384,8 +410,8 @@ fn starts_with_number(text: &str) -> bool {
 fn c_number(text: &str) -> f64 {
     let text = text.trim_start();
     let (sign, body) = match text.as_bytes().first() {
-        Some(b'-') => (-1.0, &text[1..]),
-        Some(b'+') => (1.0, &text[1..]),
+        Some(b'-') => (-1.0, text.at(1..)),
+        Some(b'+') => (1.0, text.at(1..)),
         _ => (1.0, text),
     };
     let lower = body.get(..8).unwrap_or(body).to_ascii_lowercase();
@@ -452,20 +478,20 @@ fn hex_number(text: &str) -> f64 {
         } else {
             break;
         }
-        rest = &rest[1..];
+        rest = rest.at(1..);
     }
     if digits == 0 {
         return 0.0;
     }
     if let Some(exponent) = rest.strip_prefix(['p', 'P']) {
         let (sign, digits) = match exponent.as_bytes().first() {
-            Some(b'-') => (-1, &exponent[1..]),
-            Some(b'+') => (1, &exponent[1..]),
+            Some(b'-') => (-1, exponent.at(1..)),
+            Some(b'+') => (1, exponent.at(1..)),
             _ => (1, exponent),
         };
         let count = digits.bytes().take_while(u8::is_ascii_digit).count();
         if count > 0 {
-            let power: i32 = digits[..count].parse().unwrap_or(i32::MAX);
+            let power: i32 = digits.at(..count).parse().unwrap_or(i32::MAX);
             value *= 2f64.powi(sign * power);
         }
     }

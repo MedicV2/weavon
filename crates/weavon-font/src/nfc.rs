@@ -10,6 +10,7 @@ mod composition_table;
 
 use std::borrow::Cow;
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_ast::SortCold as _;
 
@@ -60,7 +61,7 @@ fn compose_pair(a: char, b: char) -> Option<char> {
     let b16 = u16::try_from(bu).ok()?;
     COMP.binary_search_by_key(&(a16, b16), |&(x, y, _)| (x, y))
         .ok()
-        .and_then(|i| char::from_u32(u32::from(COMP[i].2)))
+        .and_then(|i| char::from_u32(u32::from(COMP.at(i).2)))
 }
 
 /// Returns the two-character canonical decomposition of `c` if it exists
@@ -160,7 +161,7 @@ fn flush_composed_spans(cluster: &mut [(Range<usize>, char)], pending: &mut Vec<
                 pending[write].end = pending[write].end.max(end);
             } else {
                 write += 1;
-                pending[write] = pending[read].clone();
+                *pending.at_mut(write) = pending.at(read).clone();
             }
         }
         pending.truncate(write + 1);
@@ -212,15 +213,15 @@ pub(crate) fn nfc_clusters(text: &str) -> Vec<(Range<usize>, char)> {
     // Canonical ordering of combining mark runs (stable sort by CCC).
     let mut pos = 0;
     while pos < expanded.len() {
-        if expanded[pos].2 == 0 {
+        if expanded.at(pos).2 == 0 {
             pos += 1;
             continue;
         }
         let start = pos;
-        while pos < expanded.len() && expanded[pos].2 > 0 {
+        while pos < expanded.len() && expanded.at(pos).2 > 0 {
             pos += 1;
         }
-        let marks = &mut expanded[start..pos];
+        let marks = expanded.at_mut(start..pos);
         if !marks.is_sorted_by_key(|m| m.2) {
             marks.sort_cold_by_key(|m| m.2);
         }
@@ -233,7 +234,7 @@ pub(crate) fn nfc_clusters(text: &str) -> Vec<(Range<usize>, char)> {
     for (span, ch, ccc) in expanded {
         if let Some(si) = starter_idx
             && (last_ccc < ccc || last_ccc == 0)
-            && let Some(composed) = compose_pair(out[si].1, ch)
+            && let Some(composed) = compose_pair(out.at(si).1, ch)
         {
             out[si].1 = composed;
             pending.push(span);
@@ -241,7 +242,7 @@ pub(crate) fn nfc_clusters(text: &str) -> Vec<(Range<usize>, char)> {
         }
         if ccc == 0 {
             if let Some(si) = starter_idx {
-                flush_composed_spans(&mut out[si..], &mut pending);
+                flush_composed_spans(out.at_mut(si..), &mut pending);
             }
             starter_idx = Some(out.len());
             last_ccc = 0;
@@ -251,7 +252,7 @@ pub(crate) fn nfc_clusters(text: &str) -> Vec<(Range<usize>, char)> {
         out.push((span, ch));
     }
     if let Some(si) = starter_idx {
-        flush_composed_spans(&mut out[si..], &mut pending);
+        flush_composed_spans(out.at_mut(si..), &mut pending);
     }
     out
 }

@@ -1,5 +1,8 @@
 //! SHA-256 (FIPS 180-4) in pure Rust.
 
+use weavon_ast::slicing::CopyExt as _;
+use weavon_ast::slicing::SliceExt as _;
+
 /// The round constants of SHA-256.
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -77,7 +80,9 @@ impl Sha256Hasher {
         if self.filled > 0 {
             let take = rest.len().min(64 - self.filled);
             let (head, tail) = rest.split_at(take);
-            self.pending[self.filled..self.filled + take].copy_from_slice(head);
+            self.pending
+                .at_mut(self.filled..self.filled + take)
+                .copy_all(head);
             self.filled += take;
             rest = tail;
             if self.filled < 64 {
@@ -90,7 +95,7 @@ impl Sha256Hasher {
         for block in blocks {
             compress(&mut self.state, block);
         }
-        self.pending[..tail.len()].copy_from_slice(tail);
+        self.pending.at_mut(..tail.len()).copy_all(tail);
         self.filled = tail.len();
     }
 
@@ -98,13 +103,15 @@ impl Sha256Hasher {
     pub fn finish(mut self) -> [u8; 32] {
         let bit_length = self.length.wrapping_mul(8);
         let filled = self.filled;
-        self.pending[filled] = 0x80;
-        self.pending[filled + 1..].fill(0);
+        *self.pending.at_mut(filled) = 0x80;
+        self.pending.at_mut(filled + 1..).fill(0);
         if filled >= 56 {
             compress(&mut self.state, &self.pending);
             self.pending = [0u8; 64];
         }
-        self.pending[56..].copy_from_slice(&bit_length.to_be_bytes());
+        self.pending
+            .at_mut(56..)
+            .copy_all(&bit_length.to_be_bytes());
         compress(&mut self.state, &self.pending);
         let mut digest = [0u8; 32];
         for (bytes, word) in digest.as_chunks_mut::<4>().0.iter_mut().zip(self.state) {

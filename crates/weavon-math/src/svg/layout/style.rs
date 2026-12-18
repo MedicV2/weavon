@@ -168,7 +168,7 @@ pub(super) fn variant_font(variant: &str) -> (Font, MathFont, &'static [(char, c
         bold,
         family,
     };
-    match variant {
+    weavon_ast::match_name! { variant,
         "italic" => (font(true, false, Family::Serif), MathFont::Italic, &[]),
         "bold" => (font(false, true, Family::Serif), MathFont::Bold, &[]),
         "bold-italic" => (font(true, true, Family::Serif), MathFont::BoldItalic, &[]),

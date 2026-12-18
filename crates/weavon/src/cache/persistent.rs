@@ -19,6 +19,7 @@
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use weavon_ast::slicing::SliceExt as _;
 
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
@@ -462,7 +463,11 @@ impl PersistentCache {
         if !is_valid_namespace(namespace) || !is_valid_hex_key(key) {
             return None;
         }
-        Some(self.root.join(namespace).join(format!("{key}.wvc")))
+        Some(
+            self.root
+                .join(namespace)
+                .join(weavon_ast::join_text!(key, ".wvc")),
+        )
     }
 
     fn read_envelope(&self, namespace: &str, key: &str) -> Option<Vec<u8>> {
@@ -528,7 +533,7 @@ pub fn is_valid_hex_key(key: &str) -> bool {
 }
 
 fn is_valid_namespace(namespace: &str) -> bool {
-    matches!(namespace, "ast" | "diagrams" | "crossref")
+    weavon_ast::is_name!(namespace, "ast" | "diagrams" | "crossref")
 }
 
 /// Returns `true` when `dir` is a safe cache directory path (non-empty, not a
@@ -592,7 +597,7 @@ fn decode_envelope(raw: &[u8], namespace: &str, key: &str) -> Option<Vec<u8>> {
         return None;
     }
     let stored_checksum = std::str::from_utf8(&raw[17..81]).ok()?;
-    let body = &raw[HEADER_LEN..];
+    let body = raw.at(HEADER_LEN..);
     let payload = match flags {
         FLAG_RAW => {
             if body.len() as u64 != uncompressed_len {
@@ -636,7 +641,7 @@ fn write_atomic_regular(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{}: cache root is not a regular directory", root.display()),
+            weavon_ast::join_text!(root.display(), ": cache root is not a regular directory"),
         ));
     }
     let parent = path
@@ -647,9 +652,9 @@ fn write_atomic_regular(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!(
-                "{}: cache directory is not a regular directory",
-                parent.display()
+            weavon_ast::join_text!(
+                parent.display(),
+                ": cache directory is not a regular directory"
             ),
         ));
     }
@@ -657,16 +662,16 @@ fn write_atomic_regular(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()
     if !is_existing_regular_dir(root) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{}: cache root is not a regular directory", root.display()),
+            weavon_ast::join_text!(root.display(), ": cache root is not a regular directory"),
         ));
     }
     std::fs::create_dir_all(parent)?;
     if !is_existing_regular_dir(parent) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!(
-                "{}: cache directory is not a regular directory",
-                parent.display()
+            weavon_ast::join_text!(
+                parent.display(),
+                ": cache directory is not a regular directory"
             ),
         ));
     }
@@ -675,7 +680,7 @@ fn write_atomic_regular(root: &Path, path: &Path, bytes: &[u8]) -> io::Result<()
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("{}: cache entry is not a regular file", path.display()),
+            weavon_ast::join_text!(path.display(), ": cache entry is not a regular file"),
         ));
     }
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("entry");

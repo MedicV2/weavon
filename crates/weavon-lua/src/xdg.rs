@@ -22,12 +22,12 @@ pub(crate) fn windows(
     variable: &dyn Fn(&str) -> Option<String>,
 ) -> Found {
     let known = |name: &str| variable(name).filter(|value| !value.is_empty());
-    let base = match key {
+    let base = weavon_ast::match_name! { key,
         "datadirs" | "configdirs" => {
             return Found::Many(vec![
                 known("ProgramData").unwrap_or_else(|| r"C:\ProgramData".to_string()),
             ]);
-        }
+        },
         "config" | "data" => (known("APPDATA"), r"AppData\Roaming"),
         _ => (known("LOCALAPPDATA"), r"AppData\Local"),
     };

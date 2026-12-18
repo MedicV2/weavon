@@ -1,4 +1,5 @@
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use super::super::font::Font;
 use super::super::layout::{ImagePiece, MathPiece, RunStyle};
@@ -174,16 +175,18 @@ impl CjkItemStream<'_> {
             if self.items.len() > MAX_KP_ITEMS {
                 return None;
             }
-            let cluster = clusters[ci];
+            let cluster = clusters.copy_at(ci);
             let first_ch = cluster.chars().next().unwrap_or(' ');
             let is_latin_apostrophe = first_ch == '’'
                 && ci > 0
                 && ci + 1 < clusters.len()
-                && clusters[ci - 1]
+                && clusters
+                    .copy_at(ci - 1)
                     .chars()
                     .last()
                     .is_some_and(|c| c.is_ascii_alphanumeric())
-                && clusters[ci + 1]
+                && clusters
+                    .copy_at(ci + 1)
                     .chars()
                     .next()
                     .is_some_and(|c| c.is_ascii_alphanumeric());
@@ -197,21 +200,23 @@ impl CjkItemStream<'_> {
                 let mut run_byte_end = run_byte_start + cluster.len();
                 ci += 1;
                 while ci < clusters.len() {
-                    let next_c = clusters[ci].chars().next().unwrap_or(' ');
+                    let next_c = clusters.at(ci).chars().next().unwrap_or(' ');
                     let next_is_latin_apos = next_c == '’'
                         && ci + 1 < clusters.len()
-                        && clusters[ci - 1]
+                        && clusters
+                            .copy_at(ci - 1)
                             .chars()
                             .last()
                             .is_some_and(|c| c.is_ascii_alphanumeric())
-                        && clusters[ci + 1]
+                        && clusters
+                            .copy_at(ci + 1)
                             .chars()
                             .next()
                             .is_some_and(|c| c.is_ascii_alphanumeric());
                     if cjk::is_cjk_atom(next_c) && !next_is_latin_apos {
                         break;
                     }
-                    run_byte_end += clusters[ci].len();
+                    run_byte_end += clusters.at(ci).len();
                     ci += 1;
                 }
                 let run = clean.get(run_byte_start..run_byte_end).unwrap_or("");

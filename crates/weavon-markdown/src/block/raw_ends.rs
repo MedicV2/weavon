@@ -49,7 +49,7 @@ pub(crate) struct RawEnds {
 /// Tells whether the element `name` holds verbatim text: its first closing
 /// tag ends it, and no other tag nests in it.
 pub(super) fn is_verbatim(name: &str) -> bool {
-    matches!(name, "pre" | "script" | "style" | "textarea")
+    weavon_ast::is_name!(name, "pre" | "script" | "style" | "textarea")
 }
 
 /// Returns the text of `lines` at `p`, or `None` after the last line.

@@ -1,6 +1,7 @@
 //! Pure-Rust PNG encoder (`IHDR`, Paeth-filtered `IDAT`, `IEND`) backed by `flate2`.
 
 use std::io::Write as _;
+use weavon_ast::slicing::SliceExt as _;
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
@@ -43,11 +44,11 @@ pub fn encode_png(image: &Rgba8) -> Result<Vec<u8>, VectorError> {
     let mut prev_row: &[u8] = &[];
 
     for y in 0..(image.height as usize) {
-        let row = &image.data[y * row_bytes..(y + 1) * row_bytes];
+        let row = image.data.at(y * row_bytes..(y + 1) * row_bytes);
         filtered.clear();
         filtered.push(4); // Paeth filter
         for (i, &cur) in row.iter().enumerate() {
-            let a = if i >= 4 { row[i - 4] } else { 0 };
+            let a = if i >= 4 { row.copy_at(i - 4) } else { 0 };
             let b = prev_row.get(i).copied().unwrap_or(0);
             let c = if i >= 4 {
                 prev_row.get(i - 4).copied().unwrap_or(0)

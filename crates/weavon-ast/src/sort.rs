@@ -10,6 +10,7 @@
 //! comparison is a dynamic call, so use these methods on cold paths only, not
 //! in the hot loops of a reader or a writer.
 
+use crate::slicing::SliceExt as _;
 use std::cmp::Ordering;
 
 /// Stable sort methods that share one copy of the sort code. See the
@@ -54,7 +55,7 @@ fn sort_dyn<T>(items: &mut [T], compare: &mut dyn FnMut(&T, &T) -> Ordering) {
     let mut order: Vec<usize> = (0..items.len()).collect();
     {
         let items: &[T] = items;
-        sort_indices(&mut order, &mut |a, b| compare(&items[a], &items[b]));
+        sort_indices(&mut order, &mut |a, b| compare(items.at(a), items.at(b)));
     }
     permute(items, &mut order);
 }
@@ -71,7 +72,7 @@ fn permute<T>(items: &mut [T], order: &mut [usize]) {
     for start in 0..items.len() {
         let mut position = start;
         loop {
-            let source = order[position];
+            let source = order.copy_at(position);
             order[position] = position;
             if source == start {
                 break;

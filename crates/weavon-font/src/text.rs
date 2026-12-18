@@ -1,6 +1,7 @@
 //! Bidirectional reordering, line break opportunities and script detection.
 
 use std::ops::Range;
+use weavon_ast::slicing::SliceExt as _;
 
 use unicode_bidi::{BidiInfo, Level};
 
@@ -316,23 +317,23 @@ pub fn line_break_opportunities_with(
             let mut oi = 0usize;
             let mut ei = 0usize;
             while oi < out.len() && ei < extras.len() {
-                if out[oi].offset < extras[ei] {
-                    merged.push(out[oi]);
+                if out.at(oi).offset < extras.copy_at(ei) {
+                    merged.push(out.copy_at(oi));
                     oi += 1;
-                } else if extras[ei] < out[oi].offset {
+                } else if extras.copy_at(ei) < out.at(oi).offset {
                     merged.push(BreakOpportunity {
-                        offset: extras[ei],
+                        offset: extras.copy_at(ei),
                         mandatory: false,
                     });
                     ei += 1;
                 } else {
-                    merged.push(out[oi]);
+                    merged.push(out.copy_at(oi));
                     oi += 1;
                     ei += 1;
                 }
             }
-            merged.extend_from_slice(&out[oi..]);
-            for &offset in &extras[ei..] {
+            merged.extend_from_slice(out.at(oi..));
+            for &offset in extras.at(ei..) {
                 merged.push(BreakOpportunity {
                     offset,
                     mandatory: false,

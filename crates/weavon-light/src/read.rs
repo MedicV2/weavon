@@ -8,6 +8,7 @@ mod tables;
 mod textile;
 
 use crate::CrateResult as Result;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Alignment, Attr, Block, Inline, Meta, Pandoc};
 use weavon_core::shared::{IdentifierSet, auto_identifier, default_abbreviations};
 use weavon_core::{Extension, Limits, ReaderOptions};
@@ -67,14 +68,16 @@ pub(crate) fn read(
     if format == Format::Muse {
         for (open, close) in match_regions(&lines).into_iter().enumerate() {
             if let Some(close) = close {
-                in_region[open..close].fill(true);
+                in_region.at_mut(open..close).fill(true);
             }
         }
     }
     let mut current = 0;
     let mut content = Vec::new();
     while let Some(&line) = lines.get(current) {
-        if let Some((id, body)) = note_definition(format, line).filter(|_| !in_region[current]) {
+        if let Some((id, body)) =
+            note_definition(format, line).filter(|_| !in_region.copy_at(current))
+        {
             let mut end = current + 1;
             while let Some(next) = lines.get(end)
                 && note_definition(format, next).is_none()
@@ -131,8 +134,8 @@ impl State<'_> {
         let mut boundary = vec![false; region_close.len()];
         for (open, close) in region_close.iter().enumerate() {
             if let Some(close) = *close {
-                boundary[open] = true;
-                boundary[close] = true;
+                *boundary.at_mut(open) = true;
+                *boundary.at_mut(close) = true;
             }
         }
         let mut last_pre_close = None;
@@ -173,7 +176,7 @@ impl State<'_> {
                         continue 'lines;
                     }
                 }
-                if let Some(close) = region_close[i]
+                if let Some(close) = region_close.copy_at(i)
                     && let Some((region, attr, _)) = region_open(line)
                 {
                     check_depth(depth + 1, self.inline.limit)?;
@@ -312,7 +315,7 @@ impl State<'_> {
                     i += 1;
                 }
                 // The leading space keeps the title out of the first column.
-                let mut text = format!(" {}", trim_line(format, title));
+                let mut text = weavon_ast::join_text!(" ", trim_line(format, title));
                 for line in lines.get(start..i).unwrap_or_default() {
                     text.push('\n');
                     text.push_str(muse_indent_mark(format, line));
@@ -569,7 +572,7 @@ fn textile_block(line: &str) -> Option<(&str, Attr, bool, &str)> {
             }
             if let Some(body) = tail.strip_prefix('.') {
                 let (extended, body) = body.strip_prefix('.').map_or((false, body), |s| (true, s));
-                if extended && !matches!(name, "bc" | "pre" | "p") {
+                if extended && !weavon_ast::is_name!(name, "bc" | "pre" | "p") {
                     continue;
                 }
                 if body.is_empty() || body.starts_with(char::is_whitespace) {
@@ -586,7 +589,7 @@ fn block_html(line: &str) -> bool {
         .map(|s| s.trim_start_matches('/'))
         .is_some_and(|s| {
             let name = s.split([' ', '>', '\t']).next().unwrap_or("");
-            matches!(
+            weavon_ast::is_name!(
                 name,
                 "div"
                     | "p"

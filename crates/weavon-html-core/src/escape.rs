@@ -153,9 +153,9 @@ pub fn write_words(out: &mut Sink, text: &str) {
             };
             if end == 0 {
                 out.space();
-                rest = &rest[1..];
+                rest = rest.at(1..);
             } else {
-                out.text(&rest[..end]);
+                out.text(rest.at(..end));
                 rest = &rest[end..];
             }
         }
@@ -168,7 +168,7 @@ pub fn write_words(out: &mut Sink, text: &str) {
 pub fn escape_from(text: &str, first: usize, ascii: bool, attribute: bool) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut start = 0;
-    for (offset, &byte) in text.as_bytes()[first..].iter().enumerate() {
+    for (offset, &byte) in text.as_bytes().at(first..).iter().enumerate() {
         let reference = match byte {
             b'&' => "&amp;",
             b'<' => "&lt;",
@@ -178,11 +178,11 @@ pub fn escape_from(text: &str, first: usize, ascii: bool, attribute: bool) -> St
             _ => continue,
         };
         let index = first + offset;
-        push_text(&mut out, &text[start..index], ascii);
+        push_text(&mut out, text.at(start..index), ascii);
         out.push_str(reference);
         start = index + 1;
     }
-    push_text(&mut out, &text[start..], ascii);
+    push_text(&mut out, text.at(start..), ascii);
     out
 }
 

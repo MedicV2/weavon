@@ -161,8 +161,10 @@ pub(super) fn build_page_stamps(
             };
             let text_w = unit_w * size;
             if text_w * 0.1 > max_w {
-                return Err(pdf_err(format!(
-                    "The Bates label `{label}` is too wide to fit on the page."
+                return Err(pdf_err(weavon_ast::join_text!(
+                    "The Bates label `",
+                    label,
+                    "` is too wide to fit on the page."
                 )));
             }
             let scale_x = if text_w > max_w && text_w > 0.01 {

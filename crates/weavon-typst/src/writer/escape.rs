@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
 
 use weavon_layout::{Doc, after_break, hcat, literal};
 
@@ -50,7 +51,7 @@ pub(super) fn markup(text: &str, smart: bool, start: Option<Start>) -> Doc {
         if replacement.is_some() || backslash {
             let out = out.get_or_insert_with(|| {
                 let mut out = String::with_capacity(text.len());
-                out.push_str(&text[..index]);
+                out.push_str(text.at(..index));
                 out
             });
             match replacement {

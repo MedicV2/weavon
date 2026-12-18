@@ -49,9 +49,9 @@ pub fn format_latex_block(opts: &FormatOptions, lines: &[SourceLine]) -> String 
         let first = if opts.start_number == 1 {
             String::new()
         } else {
-            format!(",firstnumber={}", opts.start_number)
+            weavon_ast::join_text!(",firstnumber=", opts.start_number)
         };
-        format!("numbers=left,{first},")
+        weavon_ast::join_text!("numbers=left,", first, ",")
     } else {
         String::new()
     };

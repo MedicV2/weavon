@@ -377,7 +377,7 @@ impl<'a> Parser<'a> {
         if self.next_definition_part.is_empty() {
             let tokens = &self.tokens.tokens;
             let scan_end = self.pos.saturating_add(16).min(tokens.len());
-            for (offset, tok) in tokens[self.pos..scan_end].iter().enumerate() {
+            for (offset, tok) in tokens.at(self.pos..scan_end).iter().enumerate() {
                 let is_part = match tok.kind() {
                     CompactKind::Open => {
                         matches!(self.tokens.resolve(self.input, tok.text), "dt" | "dd")
@@ -426,13 +426,15 @@ fn list_attributes(clean: &[(&str, &str)]) -> ListAttributes {
     let start = attribute(clean, "start")
         .and_then(read_integer)
         .unwrap_or(1);
-    let from_type = attribute(clean, "type").and_then(|kind| match kind {
-        "1" => Some(ListNumberStyle::Decimal),
-        "a" => Some(ListNumberStyle::LowerAlpha),
-        "A" => Some(ListNumberStyle::UpperAlpha),
-        "i" => Some(ListNumberStyle::LowerRoman),
-        "I" => Some(ListNumberStyle::UpperRoman),
-        _ => None,
+    let from_type = attribute(clean, "type").and_then(|kind| {
+        weavon_ast::match_name! { kind,
+            "1" => Some(ListNumberStyle::Decimal),
+            "a" => Some(ListNumberStyle::LowerAlpha),
+            "A" => Some(ListNumberStyle::UpperAlpha),
+            "i" => Some(ListNumberStyle::LowerRoman),
+            "I" => Some(ListNumberStyle::UpperRoman),
+            _ => None,
+        }
     });
     let from_class = || {
         attribute(clean, "class")
@@ -459,7 +461,7 @@ fn list_attributes(clean: &[(&str, &str)]) -> ListAttributes {
 }
 
 fn style_from_name(name: &str) -> Option<ListNumberStyle> {
-    match name {
+    weavon_ast::match_name! { name,
         "decimal" => Some(ListNumberStyle::Decimal),
         "lower-alpha" => Some(ListNumberStyle::LowerAlpha),
         "upper-alpha" => Some(ListNumberStyle::UpperAlpha),

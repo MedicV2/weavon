@@ -1,5 +1,6 @@
 //! Google Docs HTML detection (SWAR hot path) and cold normalization re-exports.
 
+use weavon_ast::slicing::SliceExt as _;
 use weavon_html_reader_cold::gdocs::verify_google_docs_tokens;
 pub use weavon_html_reader_cold::gdocs::{normalize_google_docs_html, unwrap_google_redirect};
 
@@ -24,17 +25,17 @@ pub fn is_google_docs_html(input: &str) -> bool {
     let mut has_candidate = false;
 
     let check_at = |i: usize, has_candidate: &mut bool| -> bool {
-        match bytes[i] {
+        match bytes.copy_at(i) {
             b'-' => {
                 if (i >= 13
                     && i + 6 <= len
-                    && bytes[i + 1] == b'g'
-                    && &bytes[i + 1..i + 6] == b"guid-"
+                    && bytes.copy_at(i + 1) == b'g'
+                    && bytes.at(i + 1..i + 6) == b"guid-"
                     && &bytes[i - 13..i] == b"docs-internal")
                     || (i >= 3
                         && i + 8 <= len
                         && &bytes[i - 3..i] == b"doc"
-                        && &bytes[i + 1..i + 8] == b"content")
+                        && bytes.at(i + 1..i + 8) == b"content")
                 {
                     *has_candidate = true;
                     return true;
@@ -48,8 +49,8 @@ pub fn is_google_docs_html(input: &str) -> bool {
             }
             b'<' => {
                 if i + 6 <= len
-                    && (bytes[i + 1] | 0x20) == b's'
-                    && bytes[i + 1..i + 6].eq_ignore_ascii_case(b"style")
+                    && (bytes.copy_at(i + 1) | 0x20) == b's'
+                    && bytes.at(i + 1..i + 6).eq_ignore_ascii_case(b"style")
                 {
                     *has_candidate = true;
                     return true;
@@ -57,10 +58,12 @@ pub fn is_google_docs_html(input: &str) -> bool {
             }
             b';' if i >= 18
                 && i + 16 <= len
-                && bytes[i + 1] == b' '
+                && bytes.copy_at(i + 1) == b' '
                 && matches!(bytes[i - 10], b'"' | b'\'')
-                && bytes[i + 15] == bytes[i - 10]
-                && bytes[i + 1..i + 15].eq_ignore_ascii_case(b" charset=utf-8")
+                && bytes.copy_at(i + 15) == bytes[i - 10]
+                && bytes
+                    .at(i + 1..i + 15)
+                    .eq_ignore_ascii_case(b" charset=utf-8")
                 && bytes[i - 9..i].eq_ignore_ascii_case(b"text/html")
                 && bytes[i - 18..i - 10].eq_ignore_ascii_case(b"content=") =>
             {

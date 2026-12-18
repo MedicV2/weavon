@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 use crate::Result;
@@ -132,7 +133,7 @@ pub(super) fn main_child_part(
     if native {
         rels.find_internal_target(main_part, kind)
     } else {
-        Some(format!("word{kind}.xml"))
+        Some(weavon_ast::join_text!("word", kind, ".xml"))
     }
 }
 
@@ -223,7 +224,7 @@ pub(super) fn load_notes_part(
     let mut count = 0usize;
     for el in ns.w_children(doc.root(), elem_local) {
         if let Some(ty) = ns.w_attr(el, "type")
-            && matches!(
+            && weavon_ast::is_name!(
                 ty,
                 "separator" | "continuationSeparator" | "continuationNotice"
             )
@@ -236,7 +237,7 @@ pub(super) fn load_notes_part(
                 if idx >= dense_notes.len() {
                     dense_notes.resize(idx + 1, NOTE_EMPTY);
                 }
-                dense_notes[idx] = el.id();
+                *dense_notes.at_mut(idx) = el.id();
             } else {
                 notes.insert(text_from(id), el.id());
             }
@@ -337,9 +338,10 @@ impl<'a, 'b> Converter<'a, 'b> {
         self.expanded_nodes_used = self.expanded_nodes_used.saturating_add(1);
         if self.expanded_nodes_used > self.max_expanded_nodes {
             return Err(Error::Parse(
-                format!(
-                    "DOCX note/comment expansion exceeded limit of {} nodes",
-                    self.max_expanded_nodes
+                weavon_ast::join_text!(
+                    "DOCX note/comment expansion exceeded limit of ",
+                    self.max_expanded_nodes,
+                    " nodes"
                 )
                 .into_text(),
             )
@@ -365,9 +367,10 @@ impl<'a, 'b> Converter<'a, 'b> {
                 .saturating_add(text.len() as u64);
             if self.expanded_text_bytes_used > self.max_expanded_text_bytes {
                 return Err(Error::Parse(
-                    format!(
-                        "DOCX note/comment expansion exceeded limit of {} text bytes",
-                        self.max_expanded_text_bytes
+                    weavon_ast::join_text!(
+                        "DOCX note/comment expansion exceeded limit of ",
+                        self.max_expanded_text_bytes,
+                        " text bytes"
                     )
                     .into_text(),
                 )
@@ -762,7 +765,7 @@ impl<'a, 'b> Converter<'a, 'b> {
             }
             let start = stack.len();
             stack.extend(el.elements());
-            stack[start..].reverse();
+            stack.at_mut(start..).reverse();
         }
         Ok(())
     }
@@ -911,7 +914,7 @@ fn find_blip_rids<'a>(el: ElemRef<'a>, ns: &DocxNs) -> [Option<&'a str>; 2] {
         }
         let start = stack.len();
         stack.extend(cur.elements().filter(|&c| !ns.is_wps(c, "txbx")));
-        stack[start..].reverse();
+        stack.at_mut(start..).reverse();
     }
     [None, None]
 }
@@ -927,7 +930,7 @@ fn find_txbx_content<'a>(el: ElemRef<'a>, ns: &DocxNs) -> Option<ElemRef<'a>> {
         }
         let start = stack.len();
         stack.extend(cur.elements());
-        stack[start..].reverse();
+        stack.at_mut(start..).reverse();
     }
     None
 }

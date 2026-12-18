@@ -411,7 +411,7 @@ impl Watch {
 
 fn infer_from_extension(name: &str) -> Option<&'static str> {
     let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
-    match ext.as_str() {
+    weavon_ast::match_name! { ext.as_str(),
         "md" | "markdown" | "mdown" | "mdwn" | "mkd" | "mkdn" => Some("markdown"),
         "tex" | "latex" | "ltx" => Some("latex"),
         "html" | "htm" | "xhtml" => Some("html"),
@@ -628,7 +628,7 @@ impl State {
 
     fn handle_sync_post(&self, body: &[u8]) -> Result<String, String> {
         let tape = JsonTape::parse_with_max_values(body, MAX_SYNC_JSON_VALUES)
-            .map_err(|err| format!("malformed JSON: {}", err))?;
+            .map_err(|err| weavon_ast::join_text!("malformed JSON: ", err))?;
         let root = tape.root();
         if !root.is_object() {
             return Err("expected a JSON object".to_owned());
@@ -677,7 +677,7 @@ impl State {
 
     fn handle_cursor_post(&self, body: &[u8]) -> Result<String, String> {
         let tape = JsonTape::parse_with_max_values(body, MAX_SYNC_JSON_VALUES)
-            .map_err(|err| format!("malformed JSON: {}", err))?;
+            .map_err(|err| weavon_ast::join_text!("malformed JSON: ", err))?;
         let root = tape.root();
         if !root.is_object() {
             return Err("expected a JSON object".to_owned());
@@ -775,9 +775,10 @@ fn json_error(message: &str) -> String {
 
 fn error_page(message: &str) -> Page {
     Page {
-        body: format!(
-            "<pre class=\"wv-error\">{}</pre>",
-            escape_html(message, Quotes::None)
+        body: weavon_ast::join_text!(
+            "<pre class=\"wv-error\">",
+            escape_html(message, Quotes::None),
+            "</pre>"
         ),
         ..Page::default()
     }

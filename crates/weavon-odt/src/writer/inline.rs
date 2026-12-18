@@ -1,4 +1,5 @@
 use crate::CrateResult as Result;
+use weavon_ast::slicing::EditExt as _;
 use weavon_ast::{Attr, Inline, MathType, QuoteType};
 use weavon_citeproc::parse_lang;
 use weavon_core::{Extension, FormatId, LogMessage, WrapOption};
@@ -78,7 +79,7 @@ impl Renderer<'_> {
         let Err(idx) = self.languages.binary_search(&lang) else {
             return None;
         };
-        self.languages.insert(idx, lang.clone());
+        self.languages.insert_at(idx, lang.clone());
         Some(lang)
     }
 
@@ -87,7 +88,7 @@ impl Renderer<'_> {
         if let Some(lang) = pushed
             && let Ok(idx) = self.languages.binary_search(&lang)
         {
-            self.languages.remove(idx);
+            self.languages.remove_at(idx);
         }
     }
 

@@ -308,7 +308,7 @@ impl<'a, 'c> Parser<'a, 'c> {
             )?;
             return Ok(LoopStep::Continue);
         }
-        if !matches!(
+        if !weavon_ast::is_name!(
             &*word,
             "emph" | "textbf" | "textit" | "texttt" | "href" | "url" | "cite" | "footnote"
         ) && (self.cold.block_command)(self, &word, blocks)?

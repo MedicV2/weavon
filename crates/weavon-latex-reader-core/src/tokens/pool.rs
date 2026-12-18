@@ -1,4 +1,5 @@
 use super::*;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::IntoText;
 
 /// Error returned when a source buffer, arena, or token index would exceed the
@@ -159,9 +160,9 @@ impl TextPool {
         let start = (span.start & !ARENA_BIT) as usize;
         let end = start + span.len as usize;
         if (span.start & ARENA_BIT) == 0 {
-            &input[start..end]
+            input.at(start..end)
         } else {
-            &self.arena[start..end]
+            self.arena.at(start..end)
         }
     }
 
@@ -176,7 +177,7 @@ impl TextPool {
     pub fn intern_span(&mut self, input: &str, span: TextSpan) -> Result<TextSpan, SpanLimit> {
         if span.is_source() {
             let start = span.start as usize;
-            let text = &input[start..start + span.len as usize];
+            let text = input.at(start..start + span.len as usize);
             self.push_str(text)
         } else {
             Ok(span)
@@ -206,7 +207,7 @@ impl TextPool {
     }
 
     pub fn inline_code<'a>(&'a self, input: &'a str, idx: u32) -> (Option<&'a str>, &'a str) {
-        let (language, span) = &self.inline_codes[idx as usize];
+        let (language, span) = self.inline_codes.at(idx as usize);
         (language.as_deref(), self.resolve(input, *span))
     }
 
@@ -235,7 +236,7 @@ impl TextPool {
             max_end = max_end.max(e);
             if let Kind::InlineCode(idx) = tok.kind() {
                 inline_count += 1;
-                let (_, body) = &temp_pool.inline_codes[idx as usize];
+                let (_, body) = temp_pool.inline_codes.at(idx as usize);
                 debug_assert!(body.is_source());
                 let bs = body.byte_start();
                 let be = bs + body.len();
@@ -243,7 +244,7 @@ impl TextPool {
                 max_end = max_end.max(be);
             }
         }
-        let kept = &source[min_start..max_end];
+        let kept = source.at(min_start..max_end);
         self.check_additional(kept.len())?;
         let new_codes = self
             .inline_codes
@@ -256,7 +257,7 @@ impl TextPool {
         let arena_base = self.arena.len();
         TextSpan::try_arena(arena_base, kept.len())?;
         self.arena.push_str(kept);
-        let (line, column) = advance_position(&source[..min_start], 1, 1);
+        let (line, column) = advance_position(source.at(..min_start), 1, 1);
         self.included.push(IncludedText {
             arena_start: arena_base,
             len: kept.len(),
@@ -268,7 +269,7 @@ impl TextPool {
             let rel_start = tok.span.byte_start() - min_start;
             tok.span = TextSpan::try_arena(arena_base + rel_start, tok.span.len())?;
             if let Kind::InlineCode(idx) = tok.kind() {
-                let (lang, body) = &temp_pool.inline_codes[idx as usize];
+                let (lang, body) = temp_pool.inline_codes.at(idx as usize);
                 let rel_body = body.byte_start() - min_start;
                 let body_span = TextSpan::try_arena(arena_base + rel_body, body.len())?;
                 let new_idx = self.push_inline_code(lang.clone(), body_span)?;

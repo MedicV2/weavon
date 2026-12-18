@@ -7,9 +7,11 @@ pub(super) fn write_image(
     id: u32,
     alpha_id: Option<u32>,
 ) -> Result<()> {
-    let size = format!(
-        " /Type /XObject /Subtype /Image /Width {} /Height {}",
-        image.width, image.height
+    let size = weavon_ast::join_text!(
+        " /Type /XObject /Subtype /Image /Width ",
+        image.width,
+        " /Height ",
+        image.height
     );
     let mut entries = format!(
         "{size} /ColorSpace /{} /BitsPerComponent 8",
@@ -55,7 +57,7 @@ pub(super) fn write_form(
         } => {
             let (w, h) = (width.max(0.01), height.max(0.01));
             let res_ref = if gstates.is_empty() {
-                format!("{resources} 0 R")
+                weavon_ast::join_text!(resources, " 0 R")
             } else {
                 let mut gs_dict = String::new();
                 for gs in gstates {
@@ -67,8 +69,12 @@ pub(super) fn write_form(
                         Real(f64::from(gs.stroke_alpha))
                     );
                 }
-                format!(
-                    "<< /Font <<{font_entries} >> /ExtGState <<{gs_dict} >> /ProcSet [/PDF /Text] >>"
+                weavon_ast::join_text!(
+                    "<< /Font <<",
+                    font_entries,
+                    " >> /ExtGState <<",
+                    gs_dict,
+                    " >> /ProcSet [/PDF /Text] >>"
                 )
             };
             file.flate_stream_fmt(
@@ -183,7 +189,7 @@ pub(super) fn write_imported_document(
             file.flate_stream(content_id, "", content.as_bytes())?;
 
             let gs_entry = watermark_gs_id.map_or(String::new(), |gs_id| {
-                format!(" /ExtGState << /{WATERMARK_GS_NAME} {gs_id} 0 R >>")
+                weavon_ast::join_text!(" /ExtGState << /", WATERMARK_GS_NAME, " ", gs_id, " 0 R >>")
             });
             format!(
                 "<< /XObject << /WvnImpPage {form_id} 0 R >> /Font <<{font_entries} >>{gs_entry} /ProcSet [/PDF /Text /ImageB /ImageC /ImageI] >>"
@@ -203,22 +209,25 @@ pub(super) fn write_imported_document(
         let rotate = page
             .rotate
             .filter(|&angle| angle != 0)
-            .map_or(String::new(), |angle| format!(" /Rotate {angle}"));
+            .map_or(String::new(), |angle| {
+                weavon_ast::join_text!(" /Rotate ", angle)
+            });
         let annots = page.annots.as_ref().map_or(String::new(), |obj| {
-            format!(
-                " /Annots {} /Tabs /S",
-                doc.serialize(obj, &obj_ids, &imported_page_obj_ids)
+            weavon_ast::join_text!(
+                " /Annots ",
+                doc.serialize(obj, &obj_ids, &imported_page_obj_ids),
+                " /Tabs /S"
             )
         });
         let group = page.group.as_ref().map_or(String::new(), |obj| {
-            format!(
-                " /Group {}",
+            weavon_ast::join_text!(
+                " /Group ",
                 doc.serialize(obj, &obj_ids, &imported_page_obj_ids)
             )
         });
-        let user_unit = page
-            .user_unit
-            .map_or(String::new(), |u| format!(" /UserUnit {}", Real(u)));
+        let user_unit = page.user_unit.map_or(String::new(), |u| {
+            weavon_ast::join_text!(" /UserUnit ", Real(u))
+        });
         file.object_fmt(
             page_id,
             format_args!(

@@ -1,3 +1,4 @@
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::{Attr, Format, Inline, Target, Text};
 use weavon_core::shared::{IntoText, text_from};
 
@@ -91,7 +92,7 @@ impl<'a, 'e> Parser<'a, 'e> {
                     }
                     crate::steps::add((pos - sp_start) as u64);
                 }
-                b'.' if !(pos + 2 < len && s[pos + 1] == b'.' && s[pos + 2] == b'.') => {
+                b'.' if !(pos + 2 < len && s.copy_at(pos + 1) == b'.' && s[pos + 2] == b'.') => {
                     crate::steps::add(1);
                     pos += 1;
                 }

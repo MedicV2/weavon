@@ -1,5 +1,6 @@
 use crate::CrateResult as Result;
 use weavon_archive::xml::XmlElement;
+use weavon_ast::slicing::SliceExt as _;
 use weavon_ast::*;
 
 use crate::limit_error;
@@ -15,7 +16,7 @@ pub(crate) fn check_grid(rows: usize, cols: usize, limit: usize) -> Result<usize
 }
 
 pub(crate) fn alignment(s: &str) -> Alignment {
-    match s {
+    weavon_ast::match_name! { s,
         "left" => Alignment::AlignLeft,
         "right" => Alignment::AlignRight,
         "center" => Alignment::AlignCenter,
@@ -38,7 +39,7 @@ fn rows(el: &XmlElement) -> impl Iterator<Item = &XmlElement> {
 
 fn cells(el: &XmlElement) -> impl Iterator<Item = &XmlElement> {
     el.elements()
-        .filter(|el| matches!(name(el), "entry" | "td" | "th"))
+        .filter(|el| weavon_ast::is_name!(name(el), "entry" | "td" | "th"))
 }
 
 pub(crate) fn read<'a>(
@@ -222,7 +223,9 @@ pub(crate) fn read_fb2<'a>(
             if occupied.len() < end {
                 occupied.resize(end, 0);
             }
-            occupied[col..end].fill(r.saturating_add(cell_span(cell, "rowspan")));
+            occupied
+                .at_mut(col..end)
+                .fill(r.saturating_add(cell_span(cell, "rowspan")));
             col = end;
         }
     }
@@ -290,7 +293,7 @@ fn convert_rows<'a>(
         let mut out = Row::default();
         let mut col = 0;
         for cell in cells(row) {
-            while col < cols && occupied[col] > r {
+            while col < cols && occupied.copy_at(col) > r {
                 col += 1;
             }
             if col >= cols {
@@ -336,7 +339,7 @@ fn convert_rows<'a>(
         }
         out.cells.extend(
             (col..cols)
-                .filter(|i| occupied[*i] <= r)
+                .filter(|i| occupied.copy_at(*i) <= r)
                 .map(|_| Cell::default()),
         );
         result.push(out);

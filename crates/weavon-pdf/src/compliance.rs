@@ -73,7 +73,7 @@ impl ComplianceStandard {
             .chars()
             .filter(|c| !matches!(c, '-' | '_' | '/' | ' '))
             .collect();
-        match compact.as_str() {
+        weavon_ast::match_name! { compact.as_str(),
             "pdfa2b" | "a2b" => Some(Self::PdfA2b),
             "pdfa2u" | "a2u" | "pdfa" => Some(Self::PdfA2u),
             "pdfua1" | "ua1" | "pdfua" => Some(Self::PdfUa1),
@@ -246,7 +246,7 @@ fn run_checks(bytes: &[u8], standard: ComplianceStandard, context: &Context) -> 
                 "pdf.parse",
                 std_label,
                 false,
-                format!("PDF structure could not be parsed: {err}"),
+                weavon_ast::join_text!("PDF structure could not be parsed: ", err),
             );
             return ComplianceReport {
                 standard,
@@ -286,7 +286,7 @@ fn run_checks(bytes: &[u8], standard: ComplianceStandard, context: &Context) -> 
                 "pdf.catalog",
                 std_label,
                 false,
-                format!("Document catalog is invalid: {err}"),
+                weavon_ast::join_text!("Document catalog is invalid: ", err),
             );
             return ComplianceReport {
                 standard,
@@ -305,7 +305,7 @@ fn run_checks(bytes: &[u8], standard: ComplianceStandard, context: &Context) -> 
                 "pdf.pages",
                 std_label,
                 false,
-                format!("Page tree is invalid: {err}"),
+                weavon_ast::join_text!("Page tree is invalid: ", err),
             );
             return ComplianceReport {
                 standard,
@@ -527,7 +527,11 @@ fn check_header_and_binary_comment(bytes: &[u8]) -> (bool, String) {
         let preview = std::str::from_utf8(&bytes[..bytes.len().min(12)]).unwrap_or("<binary>");
         return (
             false,
-            format!("Expected %PDF-1.4 through %PDF-1.7 header at byte 0, found '{preview}'."),
+            weavon_ast::join_text!(
+                "Expected %PDF-1.4 through %PDF-1.7 header at byte 0, found '",
+                preview,
+                "'."
+            ),
         );
     }
     let version = std::str::from_utf8(&bytes[..8]).unwrap_or("%PDF-1.x");
@@ -535,7 +539,10 @@ fn check_header_and_binary_comment(bytes: &[u8]) -> (bool, String) {
         .iter()
         .position(|&b| b == b'\n' || b == b'\r')
     else {
-        return (false, format!("Missing newline after {version} header."));
+        return (
+            false,
+            weavon_ast::join_text!("Missing newline after ", version, " header."),
+        );
     };
     let mut pos = nl;
     while matches!(bytes.get(pos), Some(b'\n' | b'\r')) {
@@ -544,7 +551,11 @@ fn check_header_and_binary_comment(bytes: &[u8]) -> (bool, String) {
     if bytes.get(pos) != Some(&b'%') {
         return (
             false,
-            format!("Missing binary comment line (%...) immediately after {version} header."),
+            weavon_ast::join_text!(
+                "Missing binary comment line (%...) immediately after ",
+                version,
+                " header."
+            ),
         );
     }
     let line_end = bytes[pos..bytes.len().min(pos + 64)]
@@ -560,14 +571,20 @@ fn check_header_and_binary_comment(bytes: &[u8]) -> (bool, String) {
     if high_bytes < 4 {
         return (
             false,
-            format!(
-                "Binary comment line has only {high_bytes} high-bit byte(s); PDF/A-2u requires at least 4 bytes >= 0x80."
+            weavon_ast::join_text!(
+                "Binary comment line has only ",
+                high_bytes,
+                " high-bit byte(s); PDF/A-2u requires at least 4 bytes >= 0x80."
             ),
         );
     }
     (
         true,
-        format!("Header is {version} followed by a 4-byte binary comment."),
+        weavon_ast::join_text!(
+            "Header is ",
+            version,
+            " followed by a 4-byte binary comment."
+        ),
     )
 }
 
@@ -577,7 +594,12 @@ fn check_trailer_id(doc: &mut Document<'_>) -> (bool, String) {
     };
     let resolved = match doc.resolve(&id_obj) {
         Ok(obj) => obj,
-        Err(err) => return (false, format!("Trailer /ID could not be resolved: {err}")),
+        Err(err) => {
+            return (
+                false,
+                weavon_ast::join_text!("Trailer /ID could not be resolved: ", err),
+            );
+        }
     };
     let Some(items) = resolved.as_array() else {
         return (false, "Trailer /ID is not an array.".to_owned());
@@ -585,17 +607,20 @@ fn check_trailer_id(doc: &mut Document<'_>) -> (bool, String) {
     if items.len() != 2 {
         return (
             false,
-            format!("Trailer /ID has {} element(s); expected 2.", items.len()),
+            weavon_ast::join_text!("Trailer /ID has ", items.len(), " element(s); expected 2."),
         );
     }
     for (idx, item) in items.iter().enumerate() {
         let Ok(val) = doc.resolve(item) else {
-            return (false, format!("Trailer /ID[{idx}] could not be resolved."));
+            return (
+                false,
+                weavon_ast::join_text!("Trailer /ID[", idx, "] could not be resolved."),
+            );
         };
         if val.as_bytes().is_none_or(|b| b.is_empty()) {
             return (
                 false,
-                format!("Trailer /ID[{idx}] is not a non-empty byte string."),
+                weavon_ast::join_text!("Trailer /ID[", idx, "] is not a non-empty byte string."),
             );
         }
     }

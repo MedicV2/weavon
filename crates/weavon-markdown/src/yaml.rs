@@ -49,7 +49,7 @@ pub(crate) fn parse_yaml_metadata(
 ) -> Result<Option<MetaFields>, YamlError> {
     // Pandoc parses the YAML from the opening line on, so that the line
     // numbers of an error count from that line.
-    let yaml = format!("---\n{text}\n");
+    let yaml = weavon_ast::join_text!("---\n", text, "\n");
     let entrance = Entrance::MetadataBlock {
         name: source_name,
         line: usize::try_from(first_line.saturating_sub(1)).unwrap_or(1),
@@ -88,7 +88,7 @@ fn with_path(path: &str, message: &str) -> String {
     if path.is_empty() {
         message.to_string()
     } else {
-        format!("{path}: {message}")
+        weavon_ast::join_text!(path, ": ", message)
     }
 }
 
@@ -125,7 +125,7 @@ impl Converter<'_> {
             let value_path = if path.is_empty() {
                 name.to_string()
             } else {
-                format!("{path}.{name}")
+                weavon_ast::join_text!(path, ".", name)
             };
             let converted = self.value(value, &value_path, depth + 1)?;
             if !name.ends_with('_') {
@@ -157,7 +157,9 @@ impl Converter<'_> {
                 items
                     .iter()
                     .enumerate()
-                    .map(|(i, item)| self.value(item, &format!("{path}[{i}]"), depth + 1))
+                    .map(|(i, item)| {
+                        self.value(item, &weavon_ast::join_text!(path, "[", i, "]"), depth + 1)
+                    })
                     .collect::<Result<_, _>>()?,
             ),
             Value::Mapping(entries) => {

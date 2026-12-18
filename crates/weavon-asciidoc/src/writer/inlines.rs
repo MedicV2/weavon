@@ -1,4 +1,6 @@
 use std::borrow::Cow;
+use weavon_ast::slicing::SliceExt as _;
+use weavon_core::shared::IntoText as _;
 
 use weavon_ast::ucd::{GeneralCategory, general_category_15_1};
 use weavon_ast::{Attr, Block, Inline, MathType, QuoteType, Target};
@@ -427,7 +429,7 @@ fn url_alt(url: &str) -> Inline {
         .rfind('.')
         .filter(|&dot| dot >= name)
         .unwrap_or(url.len());
-    Inline::Str(url[..end].into())
+    Inline::Str(url.at(..end).into_text())
 }
 
 fn dimension(key: &str, value: &str, dpi: i64) -> Option<String> {
@@ -442,7 +444,7 @@ fn dimension(key: &str, value: &str, dpi: i64) -> Option<String> {
         .parse::<f64>()
         .ok()
         .filter(|value| value.is_finite())?;
-    let pixels = match unit.trim_start_matches(' ') {
+    let pixels = weavon_ast::match_name! { unit.trim_start_matches(' '),
         "%" => return Some(format!("scaled{key}={number:.1}%")),
         "" | "px" => number,
         "in" | "inch" => number * dpi as f64,

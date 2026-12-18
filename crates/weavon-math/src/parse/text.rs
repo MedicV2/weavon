@@ -171,7 +171,7 @@ impl Parser {
             }
             _ => {
                 return self.fail_expect(
-                    &format!("unexpected control sequence \\{name}"),
+                    &weavon_ast::join_text!("unexpected control sequence \\", name),
                     Expect::TextArgument,
                 );
             }
@@ -216,8 +216,10 @@ impl Parser {
                     flush(&mut text, pieces);
                     // Math in text cannot start with white space or a comment.
                     if let Some(c) = self.peek().filter(|c| *c == '%' || is_tex_space(*c)) {
-                        return self
-                            .fail_expect(&format!("unexpected {}", quoted(c)), Expect::Dollar);
+                        return self.fail_expect(
+                            &weavon_ast::join_text!("unexpected ", quoted(c)),
+                            Expect::Dollar,
+                        );
                     }
                     // Nor with a command that the oracle reads as white space.
                     if ["label", "tag", "nonumber", "allowbreak"]
@@ -320,8 +322,10 @@ impl Parser {
             Some(c) => c.to_string(),
             None => String::new(),
         };
-        self.fail(format!(
-            "unexpected \"{shown}\"\n  expecting \" \", \"!\", \",\", \":\", \";\" or \">\""
+        self.fail(weavon_ast::join_text!(
+            "unexpected \"",
+            shown,
+            "\"\n  expecting \" \", \"!\", \",\", \":\", \";\" or \">\""
         ))
     }
 

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::fmt::Write;
 use weavon_ast::SortCold as _;
+use weavon_ast::slicing::CellExt as _;
 
 use crate::CrateResult as Result;
 use weavon_ast::{
@@ -36,17 +37,17 @@ pub(super) fn write(
     });
     if options.template.is_none() {
         let mut body = super::fragment_stream(context, super::columns(options)).chomped();
-        render.borrow_mut().blocks_into(&sections, &mut body);
-        render.borrow().check_text_limit()?;
+        render.write_ref().blocks_into(&sections, &mut body);
+        render.read_ref().check_text_limit()?;
         let mut out = super::finish_fragment(body)?;
         if !out.is_empty() && !out.ends_with('\n') {
             out.push('\n');
         }
         return Ok(out);
     }
-    let body = chomp(render.borrow_mut().blocks(&sections));
+    let body = chomp(render.write_ref().blocks(&sections));
     render
-        .borrow()
+        .read_ref()
         .check_layout(&body, context.limits.max_input_size)?;
     let language = doc
         .meta
@@ -58,7 +59,7 @@ pub(super) fn write(
         .get("dir")
         .map(stringify_meta)
         .map(|dir| direction(&dir));
-    let commands = if options.template.is_some() && render.borrow().highlighting {
+    let commands = if options.template.is_some() && render.read_ref().highlighting {
         highlighting_commands(&super::highlight::theme(options)?)
     } else {
         String::new()
@@ -94,16 +95,16 @@ pub(super) fn write(
         context,
         body,
         &mut |blocks| {
-            let body = chomp(render.borrow_mut().blocks(blocks));
+            let body = chomp(render.write_ref().blocks(blocks));
             render
-                .borrow()
+                .read_ref()
                 .check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
         &mut |items| {
-            let body = render.borrow_mut().inlines(items);
+            let body = render.write_ref().inlines(items);
             render
-                .borrow()
+                .read_ref()
                 .check_layout(&body, context.limits.max_input_size)?;
             Ok(body)
         },
@@ -755,7 +756,7 @@ pub(super) fn dimension(value: &str, dpi: i64) -> Option<String> {
             .unwrap_or(value.len()),
     );
     let number: f64 = number.trim().parse().ok()?;
-    let (number, unit) = match unit {
+    let (number, unit) = weavon_ast::match_name! { unit,
         "%" => (number / 100.0, "\\textwidth"),
         "" | "px" => (number / dpi.max(1) as f64, "in"),
         "in" | "cm" | "mm" | "pt" | "pc" | "em" => (number, unit),

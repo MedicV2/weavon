@@ -296,8 +296,10 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
         "TableBody" => build_table_body(call),
         "TableFoot" => build_table_foot(call),
         "TableHead" => build_table_head(call),
-        other => Err(PeekError::throw(format!(
-            "pandoc.{other} is not a constructor of Weavon"
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "pandoc.",
+            other,
+            " is not a constructor of Weavon"
         ))),
     }
 }
@@ -541,8 +543,9 @@ pub(crate) fn version(cx: &Cx, value: &Value) -> Peek<Vec<i64>> {
     let read = || match value {
         Value::String(text) => {
             let text = text.text();
-            parse(&text)
-                .ok_or_else(|| PeekError::failure(format!("could not parse as Version: {text}")))
+            parse(&text).ok_or_else(|| {
+                PeekError::failure(weavon_ast::join_text!("could not parse as Version: ", text))
+            })
         }
         Value::Integer(number) => Ok(vec![*number]),
         Value::Number(_) => cx.integral(value).map(|number| vec![number]),

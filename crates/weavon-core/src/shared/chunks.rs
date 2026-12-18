@@ -1,5 +1,7 @@
 //! Section-based document chunks and links between chunks.
 
+use weavon_ast::slicing::EditExt as _;
+
 mod tree;
 
 use std::cmp::Ordering;
@@ -113,7 +115,11 @@ pub fn split_into_chunked_doc(
         options.base_heading_level,
         depth,
     )?;
-    let mut toc = toc::toc_entries(&sections, &|id| super::text_owned(format!("#{id}")), depth)?;
+    let mut toc = toc::toc_entries(
+        &sections,
+        &|id| super::text_owned(weavon_ast::join_text!("#", id)),
+        depth,
+    )?;
     let level = (options.level > 0).then_some(options.level);
     let mut chunks = split_sections(sections, level, options.path_template);
     let paths = rewrite_links(chunk_blocks(&mut chunks), super::text_from);
@@ -291,7 +297,7 @@ fn rewrite_links<'a>(
             if !attr.id.is_empty()
                 && let Err(idx) = paths.binary_search_by(|(k, _)| k.as_str().cmp(attr.id.as_str()))
             {
-                paths.insert(idx, (attr.id.clone(), *path));
+                paths.insert_at(idx, (attr.id.clone(), *path));
             }
         };
         walk_blocks_mut(*blocks, |block| block_attrs(block, |attr| record(attr)));

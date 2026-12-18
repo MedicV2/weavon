@@ -189,7 +189,7 @@ impl Walker<'_> {
         }
         let after = name_start + name_len;
         let name = self.text.get(name_start..after).unwrap_or("");
-        match name {
+        weavon_ast::match_name! { name,
             "verb" => self.verb(after),
             "url" | "href" => match self.group(self.skip_space(after)) {
                 Some(group) => {
@@ -220,7 +220,7 @@ impl Walker<'_> {
                     self.page = color;
                 }
                 end
-            }
+            },
             "colorbox" | "fcolorbox" => self.colorbox(name == "fcolorbox", after),
             "cellcolor" | "rowcolor" | "columncolor" => {
                 let (color, end) = self.color_argument(after);
@@ -232,7 +232,7 @@ impl Walker<'_> {
                     self.boxes.push((row_end, color));
                 }
                 end
-            }
+            },
             "setbeamercolor" => self.beamer_color(after),
             _ => after,
         }

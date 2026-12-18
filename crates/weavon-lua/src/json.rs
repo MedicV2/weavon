@@ -51,7 +51,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
                 Fail::NoToJson => no_tojson(call),
                 Fail::Key(found) => argument_error(
                     call,
-                    &format!("string expected, got {}", found),
+                    &weavon_ast::join_text!("string expected, got ", found),
                     &["retrieving key", "retrieving key-value pair"],
                 ),
                 Fail::Error(error) => error,
@@ -103,8 +103,8 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
             };
             Ok(vec![push::text(lua, &text)?])
         }
-        other => Err(PeekError::throw(format!(
-            "internal error: unknown function {}",
+        other => Err(PeekError::throw(weavon_ast::join_text!(
+            "internal error: unknown function ",
             other
         ))),
     }
@@ -121,9 +121,10 @@ pub(crate) fn encode_to_string(cx: &Cx, value: &Value) -> Peek<String> {
     let mut tracker = EncodeTracker::default();
     let json = to_json(cx, value, 0, &mut tracker).map_err(|fail| match fail {
         Fail::NoToJson => PeekError::throw("failed to decode: invalid JSON value".into()),
-        Fail::Key(found) => {
-            PeekError::throw(format!("failed to decode: string expected, got {found}"))
-        }
+        Fail::Key(found) => PeekError::throw(weavon_ast::join_text!(
+            "failed to decode: string expected, got ",
+            found
+        )),
         Fail::Error(error) => error,
     })?;
     let mut out = String::new();
@@ -151,7 +152,10 @@ fn no_tojson(call: &Call) -> PeekError {
 fn argument_error(call: &Call, message: &str, inner: &[&str]) -> PeekError {
     let mut context: Vec<String> = inner.iter().map(|item| item.to_string()).collect();
     context.push("retrieving function argument object".into());
-    context.push(format!("retrieving arguments for function {}", call.name));
+    context.push(weavon_ast::join_text!(
+        "retrieving arguments for function ",
+        call.name
+    ));
     PeekError::failure_with_context(message.into(), context).thrown()
 }
 
@@ -461,13 +465,13 @@ fn number_text(number: f64) -> String {
         let rest = if rest.is_empty() { "0" } else { rest };
         format!("{}.{}e{}", first, rest, e - 1)
     } else if e <= 0 {
-        format!("0.{}{}", "0".repeat(usize::try_from(-e).unwrap_or(0)), text)
+        weavon_ast::join_text!("0.", "0".repeat(usize::try_from(-e).unwrap_or(0)), "", text)
     } else {
         let (whole, fraction) = text.split_at(usize::try_from(e).unwrap_or(0));
         let fraction = if fraction.is_empty() { "0" } else { fraction };
-        format!("{}.{}", whole, fraction)
+        weavon_ast::join_text!(whole, ".", fraction)
     };
-    format!("{}{}", sign, body)
+    weavon_ast::join_text!(sign, body)
 }
 
 /// Fast check for whether `text` can possibly decode as a Pandoc AST JSON
