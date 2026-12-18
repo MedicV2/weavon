@@ -89,6 +89,32 @@ fn titled(title: &str, blocks: Vec<Block>) -> Pandoc {
 }
 
 #[test]
+fn native_mode_writes_separate_publication_languages() {
+    let mut doc = titled("Travel phrases", vec![para("Good morning.")]);
+    doc.meta.insert(
+        "language",
+        MetaValue::MetaList(
+            ["en", "fr-CA"]
+                .map(|tag| MetaValue::MetaString(tag.into()))
+                .to_vec(),
+        ),
+    );
+    let package = native(&doc).part("content.opf");
+    let primary = package.find("<dc:language>en</dc:language>").unwrap();
+    let secondary = package.find("<dc:language>fr-CA</dc:language>").unwrap();
+    assert!(primary < secondary, "{package}");
+    assert!(package.contains("xml:lang=\"en\""), "{package}");
+
+    doc.meta.insert("lang", MetaValue::MetaString("de".into()));
+    let package = native(&doc).part("content.opf");
+    assert!(
+        package.contains("<dc:language>de</dc:language>"),
+        "{package}"
+    );
+    assert_eq!(package.matches("<dc:language>").count(), 1);
+}
+
+#[test]
 fn native_mode_gives_a_language_tag_for_the_c_locale() {
     let doc = Pandoc {
         blocks: vec![para("Text.")],

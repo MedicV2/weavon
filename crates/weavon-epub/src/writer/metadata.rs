@@ -81,25 +81,8 @@ impl Metadata {
                 title_inlines = vec![Inline::Str(title.as_str().into())];
             }
         }
-        let language = extra("language")
-            .next()
-            .map(element_text)
-            .or_else(|| {
-                meta.get("lang")
-                    .or_else(|| meta.get("language"))
-                    .map(|value| stringify_meta(value).into_string())
-            })
-            .unwrap_or_else(|| {
-                let lang = context.host().environment_variable("LANG");
-                if native {
-                    locale_language(lang.as_deref())
-                } else {
-                    lang.map_or_else(
-                        || "en-US".into(),
-                        |lang| lang.split('.').next().unwrap_or(&lang).replace('_', "-"),
-                    )
-                }
-            });
+        let (language, languages) =
+            publication_languages(meta, extra("language").next().map(element_text), context);
         let mut ids = entries("identifier", &["identifier-type"]);
         if ids.is_empty() {
             ids.push(Entry {
@@ -144,6 +127,16 @@ impl Metadata {
             write_entries(&mut xml, "date", "epub-date", dates, false);
         }
         dc(&mut xml, "language", "", &language, &[], modern);
+        for value in languages.iter().skip(1) {
+            dc(
+                &mut xml,
+                "language",
+                "",
+                &stringify_meta(value),
+                &[],
+                modern,
+            );
+        }
 
         let people_fields = ["file-as", "role"];
         let creators = meta
@@ -308,7 +301,7 @@ fn native_title(
     document_title: Option<&str>,
     titles: &[Entry],
     options: &WriterOptions,
-    context: &Context,
+    context: &mut Context,
 ) -> String {
     let named = |text: &&str| !text.trim().is_empty();
     let page_title = options
@@ -333,6 +326,40 @@ fn locale_language(locale: Option<&str>) -> String {
         None | Some("" | "C" | "POSIX") => "en-US".into(),
         Some(name) => name.replace('_', "-"),
     }
+}
+
+fn publication_languages<'a>(
+    meta: &'a Meta,
+    extra_language: Option<String>,
+    context: &mut Context,
+) -> (String, &'a [MetaValue]) {
+    let native = context.compat_mode().is_native();
+    let lang = meta.get("lang");
+    let language = meta.get("language");
+    let languages = match (native, extra_language.as_ref(), lang, language) {
+        (true, None, None, Some(MetaValue::MetaList(values))) => values.as_slice(),
+        _ => &[],
+    };
+    let language = extra_language
+        .or_else(|| {
+            languages
+                .first()
+                .or(lang)
+                .or(language)
+                .map(|value| stringify_meta(value).into_string())
+        })
+        .unwrap_or_else(|| {
+            let lang = context.host().environment_variable("LANG");
+            if native {
+                locale_language(lang.as_deref())
+            } else {
+                lang.map_or_else(
+                    || "en-US".into(),
+                    |lang| lang.split('.').next().unwrap_or(&lang).replace('_', "-"),
+                )
+            }
+        });
+    (language, languages)
 }
 
 fn values(value: &MetaValue) -> impl Iterator<Item = &MetaValue> {

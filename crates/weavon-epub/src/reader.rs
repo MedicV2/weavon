@@ -334,7 +334,7 @@ fn read_metadata(metadata: Option<&XmlElement>, native: bool) -> Meta {
                 .pop()
                 .unwrap_or_else(|| MetaValue::MetaList(Vec::new()))
         } else {
-            if !native || key != "author" {
+            if !native || !matches!(key.as_str(), "author" | "language") {
                 entries.reverse();
             }
             MetaValue::MetaList(entries)

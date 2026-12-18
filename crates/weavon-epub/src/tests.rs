@@ -65,6 +65,25 @@ fn native_epub_keeps_the_primary_creator_first() {
 }
 
 #[test]
+fn native_epub_preserves_publication_languages_in_order() {
+    let package = OPF.replace(
+        "</metadata>",
+        "<dc:language>en</dc:language><dc:language>fr-CA</dc:language></metadata>",
+    );
+    let bytes = fixture(&package, "<p>Good morning.</p>", "<p>Bonjour.</p>");
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let doc = read(&bytes, &mut context).unwrap();
+    assert_eq!(
+        doc.meta.get("language"),
+        Some(&MetaValue::MetaList(
+            ["en", "fr-CA"]
+                .map(|language| MetaValue::MetaInlines(vec![Inline::Str(language.into())]))
+                .to_vec()
+        ))
+    );
+}
+
+#[test]
 fn reads_spine_metadata_links_and_cover() {
     let bytes = fixture(
         OPF,
