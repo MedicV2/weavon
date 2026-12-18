@@ -1,5 +1,4 @@
 use super::*;
-use weavon_ast::slicing::SliceExt as _;
 use weavon_core::shared::{IntoText, text_from};
 
 impl<'a, 'b> Converter<'a, 'b> {

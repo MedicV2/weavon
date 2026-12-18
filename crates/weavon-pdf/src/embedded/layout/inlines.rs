@@ -70,7 +70,6 @@ impl<'d, 'c> Layout<'d, 'c> {
             used_target_anchors: HashSet::new(),
             dry_run,
             pending_diagnostics: Vec::new(),
-            pending_nodes: BTreeMap::new(),
             section_numbers: initial_section_numbers,
             min_heading_level: 1,
             heading_index: HashMap::new(),

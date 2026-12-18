@@ -87,7 +87,7 @@ impl<'a, 'b> Converter<'a, 'b> {
                     if !compatible && idx > start_idx {
                         break;
                     }
-                    reset_deeper_lists(counters, root_ilvl);
+                    counters.reset_deeper(root_ilvl);
                     list_items.push(self.list_item_entry(p, kind));
                     item_indent = p
                         .props
@@ -151,10 +151,11 @@ impl<'a, 'b> Converter<'a, 'b> {
             ListKind::Bullet { .. } => Block::BulletList(list_items),
             ListKind::Ordered { style, delim, .. } => {
                 if item_count > 0 {
-                    counters
-                        .entry(root_ilvl)
-                        .or_default()
-                        .insert(text_from(abstract_id), effective_start + item_count - 1);
+                    counters.record(
+                        root_ilvl,
+                        text_from(abstract_id),
+                        effective_start + item_count - 1,
+                    );
                 }
                 Block::ordered_list(
                     ListAttributes {
@@ -368,10 +369,7 @@ fn list_start_number(resolved: &ResolvedListItem<'_>, ilvl: i64, counters: &List
         ListKind::Ordered { start, .. } => {
             if resolved.has_start_override {
                 *start
-            } else if let Some(&prev) = counters
-                .get(&ilvl)
-                .and_then(|ids| ids.get(resolved.abstract_id))
-            {
+            } else if let Some(prev) = counters.previous(ilvl, resolved.abstract_id) {
                 prev + 1
             } else {
                 *start

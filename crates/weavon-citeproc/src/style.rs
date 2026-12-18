@@ -211,7 +211,7 @@ impl StyleParser {
     }
 
     fn element(&self, node: &XmlElement) -> CiteResult<Element> {
-        match node.name.local.as_str() {
+        weavon_ast::match_name! { node.name.local.as_str(),
             "date" => Ok(date(node)),
             "text" => text(node),
             "group" => Ok(Element {

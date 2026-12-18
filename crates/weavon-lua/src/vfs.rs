@@ -91,7 +91,7 @@ pub(crate) fn call(
     let path = text(arguments, 0);
     let max_read = read_limit(lua, context);
     let host = context.host();
-    match name.as_str() {
+    weavon_ast::match_name! { name.as_str(),
         "read" => {
             let path = match path {
                 Ok(path) => path,
@@ -104,7 +104,7 @@ pub(crate) fn call(
                 }
                 Err(error) => failure(lua, &path, &error),
             }
-        }
+        },
         "write" => {
             let path = match path {
                 Ok(path) => path,
@@ -121,11 +121,11 @@ pub(crate) fn call(
                 Ok(()) => success([Value::Boolean(true)]),
                 Err(error) => failure(lua, &path, &error),
             }
-        }
+        },
         "exists" => {
             let found = path.is_ok_and(|path| host.file_exists(&path));
             success([Value::Boolean(found)])
-        }
+        },
         "remove" => {
             let path = match path {
                 Ok(path) => path,
@@ -135,7 +135,7 @@ pub(crate) fn call(
                 Ok(()) => success([Value::Boolean(true)]),
                 Err(error) => failure(lua, &path, &error),
             }
-        }
+        },
         "rename" => {
             let (from, to) = match (path, text(arguments, 1)) {
                 (Ok(from), Ok(to)) => (from, to),
@@ -145,7 +145,7 @@ pub(crate) fn call(
                 Ok(()) => success([Value::Boolean(true)]),
                 Err(error) => failure(lua, &from, &error),
             }
-        }
+        },
         "getenv" => {
             let value = match path {
                 Ok(name) => host.environment_variable(&name),
@@ -155,12 +155,12 @@ pub(crate) fn call(
                 Some(value) => success([Value::String(lua.create_string(value.as_str())?)]),
                 None => success([Value::Nil]),
             }
-        }
+        },
         "time" => success([Value::Integer(host.current_time().unix_seconds)]),
         "clock" => {
             let time = host.processor_time().unwrap_or_default();
             success([Value::Number(time.as_secs_f64())])
-        }
+        },
         "mktime" => {
             let offset = i64::from(host.current_time().utc_offset_minutes) * 60;
             let fields: Vec<i64> = (0..6)
@@ -170,7 +170,7 @@ pub(crate) fn call(
                 Some(seconds) => success([Value::Integer(seconds)]),
                 None => success([Value::Nil]),
             }
-        }
+        },
         "date" => date(lua, host, arguments),
         "tmpname" => match temporary_name(host) {
             Ok(path) => success([Value::String(lua.create_string(path)?)]),
@@ -187,7 +187,7 @@ pub(crate) fn call(
                 host.write_standard_stream(stream, &bytes.as_bytes());
             }
             success([Value::Boolean(true)])
-        }
+        },
         other => Err(mlua::Error::runtime(weavon_ast::join_text!(
             "internal error: unknown sandbox operation ",
             other

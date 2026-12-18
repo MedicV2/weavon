@@ -100,7 +100,7 @@ impl<'a, 'context> Host<'a, 'context> {
 }
 
 pub(crate) fn call(host: &Host, module: &str, call: &Call) -> Peek<Vec<Value>> {
-    match module {
+    weavon_ast::match_name! { module,
         "mediabag" => crate::mediabag::call(host, call),
         "log" => crate::log::call(host, call),
         "zip" => crate::zip::call(host, call),

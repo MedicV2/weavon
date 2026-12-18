@@ -88,17 +88,15 @@ impl<'d> Layout<'d, '_> {
                     .get_or_insert_with(|| math_paths(blocks))
                     .get(&node)
                     .map(|path| self.s.html.original_path(path));
-                if let Some(path) = path {
+                if let Some(path) = &path {
                     diagnostic.primary = self
                         .ctx
                         .span_table()
-                        .entry(&path)
+                        .entry(path)
                         .filter(|entry| entry.kind.matches(NodeKind::Math))
                         .and_then(|entry| self.ctx.source_map().map_reader_span(entry.span));
-                    self.pending_nodes
-                        .insert(self.pending_diagnostics.len(), path);
                 }
-                self.pending_diagnostics.push(diagnostic);
+                self.pending_diagnostics.push((diagnostic, path));
                 Ok(None)
             }
         }
@@ -164,7 +162,7 @@ impl<'d> Layout<'d, '_> {
         } else {
             "Use --pdf-fallback=fragment to compile it with an external LaTeX engine, --pdf-fallback=document or --pdf-engine=lualatex to typeset the whole document with one."
         };
-        self.pending_diagnostics.push(
+        self.defer(
             Diagnostic::warning(
                 "W_PDF_UNSUPPORTED_RAW_LATEX",
                 concat_parts(&[

@@ -82,7 +82,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
     let cx = call.cx;
     let lua = cx.lua;
     let text = |index, name| call.text(index, name);
-    match call.name {
+    weavon_ast::match_name! { call.name,
         "insert" => {
             let path = text(0, "filepath")?;
             let mime_type = if is_none(&call.argument(1)) {
@@ -114,7 +114,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
             })?;
             record_media_alloc(lua, key, alloc);
             Ok(vec![])
-        }
+        },
         "lookup" => {
             let path = text(0, "filepath")?;
             let item = host.context(|context| Ok(context.media.get(&path).cloned()))?;
@@ -122,7 +122,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 Some(item) => pair(lua, &item.mime_type, &item.contents),
                 None => Ok(vec![Value::Nil, Value::Nil]),
             }
-        }
+        },
         "list" | "items" => {
             if call.name == "items" {
                 let total_bytes: usize = host.context(|context| {
@@ -165,7 +165,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 items.push(Value::Table(entry));
             }
             Ok(vec![push::list_of(lua, "List", items)?])
-        }
+        },
         "delete" => {
             let path = text(0, "filepath")?;
             release_media_alloc(lua, &path);
@@ -173,14 +173,14 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 context.media.remove(&path);
                 Ok(vec![])
             })
-        }
+        },
         "empty" => {
             clear_media_allocs(lua);
             host.context(|context| {
                 context.media = Default::default();
                 Ok(vec![])
             })
-        }
+        },
         "make_data_uri" => {
             let mime = text(0, "mime_type")?;
             let data = call.required(1, "raw_data", |v| bytes(cx, v))?;
@@ -193,12 +193,12 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
             check_can_alloc_peek(cx, est)?;
             crate::runtime::charge_host_work(lua, (raw.len() as u64).min(100_000_000))?;
             Ok(vec![push::text(lua, &data_uri(&mime, &raw))?])
-        }
+        },
         "fetch" => {
             let source = text(0, "source")?;
             let (bytes, mime) = host.system(|context| fetch_one(host, context, &source))?;
             pair(lua, &mime, &bytes)
-        }
+        },
         "fill" => {
             let mut doc = call.pandoc(0, "doc")?;
             check_document(cx, &doc)?;
@@ -217,14 +217,14 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 return Err(err);
             }
             Ok(vec![push::pandoc(lua, &doc)?])
-        }
+        },
         "write" => {
             let dir = text(0, "dir")?;
             let path = call.opt_text(1, "fp")?;
             host.require_full("pandoc.mediabag.write")?;
             host.system(|context| write_items(context, &dir, path.as_deref()))?;
             Ok(vec![])
-        }
+        },
         other => Err(crate::host::missing("pandoc.mediabag", other)),
     }
 }

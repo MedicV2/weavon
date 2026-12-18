@@ -24,7 +24,7 @@ impl TransferEncoding {
         let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
             return TransferEncoding::SevenBit;
         };
-        match value.to_ascii_lowercase().as_str() {
+        weavon_ast::match_name! { value.to_ascii_lowercase().as_str(),
             "7bit" => TransferEncoding::SevenBit,
             "8bit" => TransferEncoding::EightBit,
             "binary" => TransferEncoding::Binary,

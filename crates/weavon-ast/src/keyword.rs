@@ -168,6 +168,17 @@ macro_rules! match_name {
             _ => $otherwise,
         }
     }};
+    ($key:expr, $($first:literal $(| $alt:literal)* => $expr:expr,)+ $other:ident => $otherwise:expr $(,)?) => {
+        match $key {
+            key => $crate::match_name! { key,
+                $($first $(| $alt)* => $expr,)+
+                _ => {
+                    let $other = key;
+                    $otherwise
+                },
+            },
+        }
+    };
 }
 
 #[doc(hidden)]
@@ -186,6 +197,21 @@ macro_rules! is_name {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fallback_binds_the_original_name_once() {
+        let mut calls = 0;
+        let mut next = || {
+            calls += 1;
+            "TaBlE".to_lowercase()
+        };
+        let name = crate::match_name! { next().as_str(),
+            "tr" | "td" => String::new(),
+            other => other.to_owned(),
+        };
+        assert_eq!(name, "table");
+        assert_eq!(calls, 1);
+    }
+
     #[test]
     fn aliases_share_an_arm_and_collisions_compare_the_whole_name() {
         for (name, expected) in [

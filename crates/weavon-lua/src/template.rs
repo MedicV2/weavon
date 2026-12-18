@@ -123,7 +123,7 @@ impl ContextBudget {
 /// a bounded context table and returns the rendered document.
 pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
     let cx = call.cx;
-    match name {
+    weavon_ast::match_name! { name,
         "get" => Ok(Value::Nil),
         "set" => Err(PeekError::string_error(
             "Cannot set unknown property.".into(),
@@ -140,7 +140,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 cx.lua,
                 &format!("Template: {:p}", data.to_pointer()),
             )?)
-        }
+        },
         "apply" => {
             let template = call.required(0, "template", |v| extract_template(cx, v))?;
             let context = call.required(1, "context", |v| context(cx, v))?;
@@ -165,7 +165,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 1_000u64.saturating_add((text.len() as u64).saturating_mul(8)),
             )?;
             doc_userdata(cx.lua, weavon_layout::literal(text))
-        }
+        },
         "meta_to_context" => {
             let meta = call.required(0, "meta", |value| cx.meta(value))?;
             let render_blocks = call.argument(1);
@@ -179,7 +179,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 )?;
             }
             Ok(Value::Table(table))
-        }
+        },
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown function pandoc.template.",
             other

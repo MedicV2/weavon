@@ -51,7 +51,7 @@ pub(super) enum DataFormat {
 impl DataFormat {
     /// Parses an explicit `--data-format` value.
     pub(super) fn parse(name: &str) -> CliResult<Self> {
-        match name.trim().to_ascii_lowercase().as_str() {
+        weavon::ast::match_name! { name.trim().to_ascii_lowercase().as_str(),
             "csv" => Ok(Self::Csv),
             "tsv" => Ok(Self::Tsv),
             "json" => Ok(Self::Json),
@@ -74,7 +74,7 @@ impl DataFormat {
             .rsplit_once('.')
             .map(|(_, ext)| ext.to_ascii_lowercase())
             .unwrap_or_default();
-        match ext.as_str() {
+        weavon::ast::match_name! { ext.as_str(),
             "csv" => Ok(Self::Csv),
             "tsv" => Ok(Self::Tsv),
             "json" => Ok(Self::Json),

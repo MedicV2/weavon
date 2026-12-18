@@ -237,7 +237,7 @@ fn get_rule(
         leading_decimal(el.attr("column"))
     };
     let context_switches = parse_context_switches(syntax_name, el.attr("context"));
-    let matcher = match name {
+    let matcher = weavon_ast::match_name! { name,
         "DetectChar" => Matcher::DetectChar(char0),
         "Detect2Chars" => Matcher::Detect2Chars(char0, char1),
         "AnyChar" => Matcher::AnyChar(string.chars().collect()),
@@ -262,7 +262,7 @@ fn get_rule(
                 },
                 KeywordList::Unresolved(string.to_string()),
             )
-        }
+        },
         "Int" => Matcher::Int,
         "Float" => Matcher::Float,
         "HlCOct" => Matcher::HlCOct,

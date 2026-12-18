@@ -6,16 +6,18 @@ use weavon_ast::slicing::SliceExt as _;
 
 static STREAM: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/chunks.bwt"));
 
+const CHUNK_COUNT: usize = 10;
+
 struct Bundle {
     raw: Vec<u8>,
-    ranges: [(usize, usize); 8],
+    ranges: [(usize, usize); CHUNK_COUNT],
 }
 
 fn bundle() -> &'static Bundle {
     static BUNDLE: OnceLock<Bundle> = OnceLock::new();
     BUNDLE.get_or_init(|| {
         let raw = weavon_core::decompress_bwt(STREAM).unwrap_or_default();
-        let mut ranges = [(0, 0); 8];
+        let mut ranges = [(0, 0); CHUNK_COUNT];
         let mut pos = 0usize;
         for slot in &mut ranges {
             let Some(len_bytes) = raw.get(pos..pos + 4) else {
@@ -74,6 +76,15 @@ pub(crate) fn restrict() -> &'static str {
 /// The `PANDOC_STATE` `__index` helper (`src/state_index.lua`).
 pub(crate) fn state_index() -> &'static str {
     chunk_at(6)
+}
+
+pub(crate) fn pool_control() -> &'static str {
+    chunk_at(8)
+}
+
+/// Only the Rust functions retain access to the original loaders.
+pub(crate) fn guard_wrappers() -> &'static str {
+    chunk_at(9)
 }
 
 /// Splits `meta_tables.txt` on `---` separator lines, tolerating both LF and
@@ -155,6 +166,18 @@ pub(crate) fn writer_names() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn state_helpers_keep_their_source_and_line_numbers() {
+        assert_eq!(
+            pool_control(),
+            include_str!("pool_control.lua").replace("\r\n", "\n")
+        );
+        assert_eq!(
+            guard_wrappers(),
+            include_str!("guard_wrappers.lua").replace("\r\n", "\n")
+        );
+    }
 
     #[test]
     fn each_chunk_decompresses_to_its_source() {

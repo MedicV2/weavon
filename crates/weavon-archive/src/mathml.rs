@@ -493,11 +493,11 @@ impl MmlCtx {
                 return;
             }
         }
-        match trimmed {
+        weavon_ast::match_name! { trimmed,
             "+" | "-" | "\u{2212}" => {
                 let s = if trimmed == "\u{2212}" { "-" } else { trimmed };
                 out.push(Tok::Bin(s.to_owned()));
-            }
+            },
             "(" | "[" | "{" | "⟨" | "〈" | ")" | "]" | "}" | "⟩" | "〉" => {
                 let tex = tex_delim(trimmed).to_owned();
                 if el.attr_local("stretchy") == Some("false") {
@@ -507,11 +507,11 @@ impl MmlCtx {
                 } else {
                     out.push(Tok::Close(tex));
                 }
-            }
+            },
             "⌊" | "⌋" | "⌈" | "⌉" => out.push(Tok::Ident(tex_delim(trimmed).to_owned())),
             "\u{2061}" | "\u{2062}" | "\u{2063}" | "\u{2064}" => {
                 // Invisible FunctionApplication / InvisibleTimes / InvisibleSeparator / InvisiblePlus.
-            }
+            },
             other => {
                 if is_known_func(other) {
                     out.push(Tok::Func(weavon_ast::join_text!("\\", other)));
@@ -728,7 +728,7 @@ fn over_accent_cmd(s: &str) -> Option<&'static str> {
 /// Returns the TeX name of a fence character, for example `\langle` for `⟨`.
 /// An empty fence gives `.`, and any other character gives itself.
 pub fn tex_delim(d: &str) -> &str {
-    match d {
+    weavon_ast::match_name! { d,
         "" => ".",
         "[" => "\\lbrack",
         "]" => "\\rbrack",

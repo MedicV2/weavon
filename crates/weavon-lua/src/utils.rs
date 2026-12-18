@@ -22,7 +22,7 @@ use crate::walk::check_blocks;
 pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
     let cx = call.cx;
     let lua = cx.lua;
-    match name {
+    weavon_ast::match_name! { name,
         "blocks_to_inlines" => {
             let blocks = call.required(0, "blocks", |v| cx.list(v, |b| cx.block(b)))?;
             crate::runtime::charge_host_work(
@@ -32,7 +32,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
             let separator = call.optional(1, "sep", |v| cx.list(v, |i| cx.inline(i)))?;
             let separator = separator.unwrap_or_else(|| vec![Inline::LineBreak]);
             Ok(push::inlines(lua, &blocks_to_inlines(&blocks, &separator))?)
-        }
+        },
         "make_sections" => {
             let number = is_truthy(&call.argument(0));
             let base = call.required(1, "baselevel", |v| match v {
@@ -53,7 +53,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                     .map_err(|error| PeekError::throw(error.to_string()))?;
             check_blocks(cx, &sections)?;
             Ok(push::blocks(lua, &sections)?)
-        }
+        },
         "normalize_date" => {
             let date = call.text(0, "date")?;
             crate::runtime::charge_host_work(lua, 64u64.saturating_add(date.len() as u64))?;
@@ -61,7 +61,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 Some(date) => Ok(push::text(lua, &date)?),
                 None => Ok(Value::Nil),
             }
-        }
+        },
         "sha1" => {
             let input = call.required(0, "input", |v| bytes(cx, v))?;
             crate::runtime::charge_host_work(
@@ -69,11 +69,11 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 256u64.saturating_add((input.len() as u64).saturating_mul(4)),
             )?;
             Ok(push::text(lua, &sha1_hex(&input))?)
-        }
+        },
         "to_roman_numeral" => {
             let number = call.integral(0, "n")?;
             Ok(push::text(lua, &roman_numeral(number))?)
-        }
+        },
         "slide_level" => {
             let blocks = call.required(0, "blocks", |v| document_blocks(cx, v))?;
             crate::runtime::charge_host_work(
@@ -81,7 +81,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 1_000u64.saturating_add((blocks.len() as u64).saturating_mul(64)),
             )?;
             Ok(Value::Integer(slide_level(&blocks)))
-        }
+        },
         "unique_identifier" => {
             let inlines = call.required(0, "inlines", |v| cx.inlines_fuzzy(v))?;
             let used = call.argument(1);
@@ -128,7 +128,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Value> {
                 id = weavon_ast::join_text!(base, "-", count);
             }
             Ok(push::text(lua, &id)?)
-        }
+        },
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown function ",
             other

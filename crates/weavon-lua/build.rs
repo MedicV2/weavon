@@ -211,11 +211,17 @@ fn compress_lua_sources() -> std::io::Result<()> {
         bundle.extend_from_slice(&len.to_le_bytes());
         bundle.extend_from_slice(&source);
     }
-    println!("cargo:rerun-if-changed=src/meta_tables.txt");
-    let meta_tables = normalize_line_endings(&std::fs::read("src/meta_tables.txt")?);
-    let len = u32::try_from(meta_tables.len()).map_err(std::io::Error::other)?;
-    bundle.extend_from_slice(&len.to_le_bytes());
-    bundle.extend_from_slice(&meta_tables);
+    for path in [
+        "src/meta_tables.txt",
+        "src/pool_control.lua",
+        "src/guard_wrappers.lua",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+        let raw = normalize_line_endings(&std::fs::read(path)?);
+        let len = u32::try_from(raw.len()).map_err(std::io::Error::other)?;
+        bundle.extend_from_slice(&len.to_le_bytes());
+        bundle.extend_from_slice(&raw);
+    }
     std::fs::write(
         out.join("chunks.bwt"),
         weavon_buildutil::bwt_compress(&bundle)?,

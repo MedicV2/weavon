@@ -157,16 +157,16 @@ fn object(call: &Call, node: Node) -> Peek<Value> {
 pub(crate) fn construct(call: &Call) -> Peek<Value> {
     let cx = call.cx;
     let lua = cx.lua;
-    match call.name {
+    weavon_ast::match_name! { call.name,
         "Cite" => {
             let content = call.sinlines(0, "content")?;
             let citations = call.required(1, "citations", |v| cx.list(v, |c| cx.scitation(c)))?;
             inline(call, SInlineKind::Cite(citations, content))
-        }
+        },
         "Code" => {
             let text = call.text(0, "code")?;
             inline(call, SInlineKind::Code(call.attr(1)?, text))
-        }
+        },
         "Emph" => inline(call, SInlineKind::Emph(call.sinlines(0, "content")?)),
         "Image" => build_image(call),
         "LineBreak" => inline(call, SInlineKind::LineBreak),
@@ -174,7 +174,7 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
         "Math" => {
             let math_type = call.required(0, "mathtype", |v| cx.math_type(v))?;
             inline(call, SInlineKind::Math(math_type, call.text(1, "text")?))
-        }
+        },
         "Note" => inline(call, SInlineKind::Note(call.sblocks(0, "content")?)),
         "Quoted" => {
             let quote_type = call.required(0, "quotetype", |v| cx.quote_type(v))?;
@@ -182,18 +182,18 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
                 call,
                 SInlineKind::Quoted(quote_type, call.sinlines(1, "content")?),
             )
-        }
+        },
         "RawInline" => {
             let format = call.required(0, "format", |v| cx.format(v))?;
             inline(call, SInlineKind::RawInline(format, call.text(1, "text")?))
-        }
+        },
         "SmallCaps" => inline(call, SInlineKind::SmallCaps(call.sinlines(0, "content")?)),
         "SoftBreak" => inline(call, SInlineKind::SoftBreak),
         "Space" => inline(call, SInlineKind::Space),
         "Span" => {
             let content = call.sinlines(0, "content")?;
             inline(call, SInlineKind::Span(call.attr(1)?, content))
-        }
+        },
         "Str" => inline(call, SInlineKind::Str(call.text(0, "text")?)),
         "Strikeout" => inline(call, SInlineKind::Strikeout(call.sinlines(0, "content")?)),
         "Strong" => inline(call, SInlineKind::Strong(call.sinlines(0, "content")?)),
@@ -208,40 +208,40 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
         "BulletList" => {
             let items = call.required(0, "items", |v| cx.sitems_fuzzy(v))?;
             block(call, SBlockKind::BulletList(items))
-        }
+        },
         "CodeBlock" => {
             let text = call.text(0, "text")?;
             block(call, SBlockKind::CodeBlock(call.attr(1)?, text))
-        }
+        },
         "DefinitionList" => build_definition_list(call),
         "Div" => {
             let content = call.sblocks(0, "content")?;
             block(call, SBlockKind::Div(call.attr(1)?, content))
-        }
+        },
         "Figure" => build_figure(call),
         "Header" => {
             let level = call.integral(0, "level")?;
             let content = call.sinlines(1, "content")?;
             block(call, SBlockKind::Header(level, call.attr(2)?, content))
-        }
+        },
         "HorizontalRule" => block(call, SBlockKind::HorizontalRule),
         "LineBlock" => {
             let lines = call.required(0, "content", |v| cx.list(v, |l| cx.sinlines_fuzzy(l)))?;
             block(call, SBlockKind::LineBlock(lines))
-        }
+        },
         "OrderedList" => {
             let items = call.required(0, "items", |v| cx.sitems_fuzzy(v))?;
             let attributes = call
                 .optional(1, "listAttributes", |v| cx.list_attributes(v))?
                 .unwrap_or_default();
             block(call, SBlockKind::OrderedList(attributes, items))
-        }
+        },
         "Para" => block(call, SBlockKind::Para(call.sinlines(0, "content")?)),
         "Plain" => block(call, SBlockKind::Plain(call.sinlines(0, "content")?)),
         "RawBlock" => {
             let format = call.required(0, "format", |v| cx.format(v))?;
             block(call, SBlockKind::RawBlock(format, call.text(1, "text")?))
-        }
+        },
         "Table" => build_table(call),
         "Blocks" => Ok(push::sblocks(
             lua,
@@ -251,11 +251,11 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
             let attr =
                 cx.attr_arguments(&call.argument(0), &call.argument(1), &call.argument(2))?;
             object(call, Node::Attr(SAttr::new(cx, attr)?))
-        }
+        },
         "AttributeList" => {
             let pairs = call.required(0, "attribs", |v| cx.attribute_list(v))?;
             object(call, Node::AttributeList(SAttributeList::new(cx, pairs)?))
-        }
+        },
         "Caption" => build_caption(call),
         "Cell" => build_cell(call),
         "Citation" => build_citation(call),
@@ -263,25 +263,25 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
         "Meta" => {
             let meta = call.required(0, "meta", |v| cx.smeta(v))?;
             Ok(push::smeta(lua, &meta)?)
-        }
+        },
         "MetaBlocks" => {
             let content = call.sblocks(0, "content")?;
             Ok(push::smeta_value(lua, &SMetaValue::MetaBlocks(content))?)
-        }
+        },
         "MetaBool" => {
             let argument = call.argument(0);
             let falsy = is_none_or_nil(&argument) || argument == Value::Boolean(false);
             Ok(Value::Boolean(!falsy))
-        }
+        },
         "MetaInlines" => {
             let content = call.sinlines(0, "inlines")?;
             Ok(push::smeta_value(lua, &SMetaValue::MetaInlines(content))?)
-        }
+        },
         "MetaList" => {
             let items =
                 call.required(0, "values", |v| cx.list(v, |item| cx.smeta_value(item, 1)))?;
             Ok(push::smeta_value(lua, &SMetaValue::MetaList(items))?)
-        }
+        },
         "MetaMap" => {
             let map = call.required(0, "key_value_map", |v| {
                 // `cx.smeta` adds the context of the type `Meta`, which
@@ -289,7 +289,7 @@ pub(crate) fn construct(call: &Call) -> Peek<Value> {
                 cx.smeta(v).map_err(PeekError::pop_context)
             })?;
             Ok(push::smeta_value(lua, &SMetaValue::MetaMap(map.0))?)
-        }
+        },
         "MetaString" => Ok(push::text(lua, &call.text(0, "s")?)?),
         "Pandoc" => build_pandoc(call),
         "Row" => build_row(call),

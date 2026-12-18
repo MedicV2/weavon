@@ -81,7 +81,7 @@ impl Lsp<'_> {
             num_at(call.params, &["position", "line"]),
             num_at(call.params, &["position", "character"]),
         );
-        let items: Vec<String> = match call.method {
+        let items: Vec<String> = weavon_ast::match_name! { call.method,
             "textDocument/documentSymbol" => {
                 // The outline of the reader works for each format; the
                 // text scan is for Markdown without spans.
@@ -91,7 +91,7 @@ impl Lsp<'_> {
                     headings(text)
                 };
                 return Ok(symbols(&heads, &lines, text.len()));
-            }
+            },
             "textDocument/completion" => return Ok(self.completion(uri, &lines, at, cancel)),
             "textDocument/definition" => {
                 let mut out = Vec::new();
@@ -102,7 +102,7 @@ impl Lsp<'_> {
                     ));
                 }
                 out
-            }
+            },
             "textDocument/references" => {
                 let (start, end) = token(text, at);
                 let key = key_of(text.at(start..end)).unwrap_or(text.at(start..end));
@@ -131,7 +131,7 @@ impl Lsp<'_> {
                     }
                 }
                 out
-            }
+            },
             "textDocument/hover" => {
                 let (start, end) = token(text, at);
                 return Ok(self.hover(uri, text.at(start..end), cancel).map_or_else(
@@ -144,7 +144,7 @@ impl Lsp<'_> {
                         )
                     },
                 ));
-            }
+            },
             "textDocument/formatting" => {
                 let mut cx = self.context(Some(cancel), uri);
                 (doc.from.as_deref() == Some(FormatId::Markdown.as_str()))
@@ -154,7 +154,7 @@ impl Lsp<'_> {
                     .map(|result| lines.edit(0, text.len(), &result.formatted))
                     .into_iter()
                     .collect()
-            }
+            },
             "textDocument/codeAction" => {
                 let range = call.param("range");
                 let point = |key| {
@@ -181,7 +181,7 @@ impl Lsp<'_> {
                     }
                 }
                 out
-            }
+            },
             method => {
                 return Err((
                     METHOD_NOT_FOUND,

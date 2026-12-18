@@ -117,7 +117,7 @@ fn expression(exp: &Exp) -> String {
         }
         Exp::Accent { body, mark } => accent(body, mark.mathml),
         Exp::Stack { base, under, over } => scripts(base, under.as_deref(), over.as_deref(), None),
-        Exp::Space(space) => match space.width.as_str() {
+        Exp::Space(space) => weavon_ast::match_name! { space.width.as_str(),
             "0.167em" => "thin".into(),
             "0.222em" => "med".into(),
             "0.278em" => "thick".into(),

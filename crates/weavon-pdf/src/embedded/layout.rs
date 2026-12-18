@@ -14,7 +14,7 @@
 //! artifact content.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::slice;
 use weavon_ast::SortCold as _;
@@ -625,7 +625,7 @@ pub(super) fn render(
                 .all(|id| anchor_pages.get(id) == new_anchor_pages.get(id));
         if converged || is_final_allowed {
             if !converged {
-                layout.pending_diagnostics.push(Diagnostic::warning(
+                layout.defer(Diagnostic::warning(
                     "W_PDF_TARGET_COUNTER_UNCONVERGED",
                     cat_u(
                         "CSS target-counter page numbers did not stabilize after ",
@@ -710,10 +710,8 @@ struct Layout<'d, 'c> {
     used_target_anchors: HashSet<String>,
     /// True on the initial discovery pass of multi-pass `target-counter` layout.
     dry_run: bool,
-    /// Non-fatal diagnostics collected during this pass; flushed only on the winning pass.
-    pending_diagnostics: Vec<Diagnostic>,
-    /// The node of a pending diagnostic, by its index in `pending_diagnostics`.
-    pending_nodes: BTreeMap<usize, NodePath>,
+    /// Only the final pass reports these diagnostics and their source nodes.
+    pending_diagnostics: Vec<(Diagnostic, Option<NodePath>)>,
     /// Running section number counters for `--number-sections`.
     section_numbers: Vec<i64>,
     /// Minimum heading level seen in the document (for Pandoc-compatible section numbering).

@@ -11,7 +11,7 @@ use weavon_core::{Error, TrackChanges};
 use super::formatting::{
     is_space, normalize_inline_list, push_normalized_inline, trim_para_edges_in_place,
 };
-use super::{BodyItem, Converter, ListCounters, ParaMarkChange, ParsedPara, reset_deeper_lists};
+use super::{BodyItem, Converter, ListCounters, ParaMarkChange, ParsedPara};
 use crate::numbering::{ListKind, ResolvedListItem};
 use crate::styles::{StyleNames, heading_info};
 
@@ -38,7 +38,7 @@ impl<'a, 'b> Converter<'a, 'b> {
         origins: Option<&mut Vec<Option<Range<usize>>>>,
     ) -> Result<Vec<Block>> {
         let mut blocks = Vec::with_capacity(items.len());
-        let mut list_counters = ListCounters::new();
+        let mut list_counters = ListCounters::default();
         self.build_blocks_into(
             &mut items,
             allow_meta,
@@ -260,7 +260,7 @@ impl<'a, 'b> Converter<'a, 'b> {
     ) -> usize {
         let (table_idx, level, caption_idx) = place;
         if let Some(level) = level {
-            reset_deeper_lists(list_counters, level);
+            list_counters.reset_deeper(level);
         }
         let mut table = match merged.at_mut(table_idx) {
             BodyItem::Table(table, ..) => std::mem::take(table),

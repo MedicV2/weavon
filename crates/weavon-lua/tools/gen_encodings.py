@@ -3,7 +3,9 @@
 codec tables (verified against the Pandoc 3.14 black-box oracle).
 
 Format of uncompressed payload:
-  All u16 entries stored in planar form: first all high bytes, then all low bytes.
+  Each entry stores the signed difference from the previous code point.
+  Zigzag encoding maps small differences to small unsigned values.
+  All high bytes precede all low bytes.
   Counts (in u16 entries):
     - 31 single-byte encodings * 128 = 3,968
     - JIS X 0208 (94 * 94)           = 8,836
@@ -14,7 +16,6 @@ Format of uncompressed payload:
 """
 
 import os
-import subprocess
 import sys
 import zlib
 
@@ -121,8 +122,14 @@ def main():
 
     assert len(u16s) == 31 * 128 + 94 * 94 + 126 * 190 + 126 * 157 + 126 * 178
 
-    hi = bytes((v >> 8) & 0xFF for v in u16s)
-    lo = bytes(v & 0xFF for v in u16s)
+    previous = 0
+    deltas = []
+    for value in u16s:
+        delta = (value - previous + 32768) % 65536 - 32768
+        deltas.append((delta << 1) ^ (delta >> 15))
+        previous = value
+    hi = bytes(v >> 8 for v in deltas)
+    lo = bytes(v & 0xFF for v in deltas)
     compressed = zlib.compress(hi + lo, 9)
     with open(OUT, "wb") as f:
         f.write(compressed)

@@ -290,7 +290,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
     let cx = call.cx;
     let lua = cx.lua;
     let budget = CellBudget::new(cell_limit_for(cx.lua));
-    match call.name {
+    weavon_ast::match_name! { call.name,
         "SimpleTable" => userdata(
             lua,
             SimpleTable {
@@ -310,14 +310,14 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                 ))),
             })?;
             userdata(lua, to_simple(&table, budget.get())?)
-        }
+        },
         "from_simple_table" => {
             let table =
                 call.required(0, "simple_tbl", |v| retrieving("SimpleTable", read(cx, v)))?;
             let block = from_simple(table);
             check_blocks(cx, std::slice::from_ref(&block))?;
             Ok(push::block(lua, &block)?)
-        }
+        },
         "get" | "set" => property(call),
         "__eq" => {
             let left = call.argument(0);
@@ -326,7 +326,7 @@ pub(crate) fn call(call: &Call) -> Peek<Value> {
                 return Ok(Value::Boolean(false));
             }
             Ok(Value::Boolean(read(cx, &left)? == read(cx, &right)?))
-        }
+        },
         "tostring" => Ok(push::text(
             lua,
             &show(&read(cx, &call.argument(0))?, cx.max_depth),

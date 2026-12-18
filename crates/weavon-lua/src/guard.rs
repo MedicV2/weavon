@@ -71,38 +71,6 @@ impl fmt::Debug for LoaderGuard {
 const NATIVE: &str =
     "Weavon does not load a native library from the folder of a trusted weavon.yaml";
 
-/// Sets the Lua loaders to the guarded Rust functions. Only these Rust
-/// functions hold the standard loaders, so no upvalue and no table that a
-/// script can read gives a loader that skips the check.
-const WRAPPERS: &str = r#"
-local loadfile_checked, searcher_lua, searcher_c, loadlib_checked = ...
-local error = error
-local searchers = package.searchers
-
-local function raise(ok, ...)
-  if ok then return ... end
-  error((...), 0)
-end
-
-loadfile = loadfile_checked
-
-dofile = function(filename)
-  local chunk, message = loadfile_checked(filename)
-  if not chunk then error(message, 0) end
-  return chunk()
-end
-
-searchers[2] = function(name) return raise(searcher_lua(name)) end
-
-for index = 3, 4 do
-  if searchers[index] then
-    searchers[index] = function(name) return raise(searcher_c(index, name)) end
-  end
-end
-
-package.loadlib = loadlib_checked
-"#;
-
 struct Standard {
     load: Function,
     loadfile: Function,
@@ -289,7 +257,7 @@ pub(crate) fn install(lua: &Lua, guard: &LoaderGuard) -> mlua::Result<()> {
         std.loadlib.call::<MultiValue>(args)
     })?;
 
-    lua.load(WRAPPERS)
+    lua.load(crate::chunks::guard_wrappers())
         .set_name("=weavon-loader-guard")
         .call::<()>((loadfile, searcher_lua, searcher_c, loadlib))
 }

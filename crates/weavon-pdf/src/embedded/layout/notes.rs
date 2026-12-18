@@ -429,7 +429,7 @@ impl<'d> Layout<'d, '_> {
             .iter()
             .map(|id| (id + 1).to_string())
             .collect();
-        self.pending_diagnostics.push(
+        self.defer(
             Diagnostic::warning(
                 "W_PDF_FOOTNOTE_MOVED",
                 concat_parts(&[

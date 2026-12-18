@@ -822,7 +822,7 @@ pub(super) fn is_xhtml_void(lower: &str) -> bool {
 }
 
 pub(super) fn confluence_macro_to_callout_kind(name: &str) -> CalloutKind {
-    match name {
+    weavon_ast::match_name! { name,
         "info" | "information" => CalloutKind::Info,
         "note" => CalloutKind::Note,
         "warning" => CalloutKind::Warning,
@@ -836,7 +836,7 @@ pub(super) fn confluence_macro_to_callout_kind(name: &str) -> CalloutKind {
 
 pub(super) fn normalize_code_lang(raw: &str) -> String {
     let trimmed = raw.trim().to_ascii_lowercase();
-    match trimmed.as_str() {
+    weavon_ast::match_name! { trimmed.as_str(),
         "py" => "python".to_owned(),
         "js" => "javascript".to_owned(),
         "ts" => "typescript".to_owned(),

@@ -84,7 +84,7 @@ impl Eqn {
                     symbol(accent_char(mark.mathml))
                 )
             }
-            Exp::Space(space) => match space.width.as_str() {
+            Exp::Space(space) => weavon_ast::match_name! { space.width.as_str(),
                 "0.167em" => "^".into(),
                 "0.222em" | "0.278em" => "~".into(),
                 "-0.167em" => "back 16".into(),

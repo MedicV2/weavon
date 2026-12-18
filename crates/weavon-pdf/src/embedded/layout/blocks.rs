@@ -328,7 +328,7 @@ impl<'d> Layout<'d, '_> {
         if unsupported && self.s.fallback == PdfFallbackMode::Fragment {
             match self.fragment(text, x, w)? {
                 None => return Ok(()),
-                Some(reason) => self.pending_diagnostics.push(
+                Some(reason) => self.defer(
                     Diagnostic::warning(
                         "W_PDF_FRAGMENT_FAILED",
                         cat3(
@@ -382,7 +382,7 @@ impl<'d> Layout<'d, '_> {
                         } else {
                             "Use --pdf-fallback=fragment or an external engine, for example --pdf-engine=lualatex."
                         };
-                        self.pending_diagnostics.push(
+                        self.defer(
                             Diagnostic::warning(
                                 "W_PDF_LATEX_PACKAGE_UNSUPPORTED",
                                 cat3(

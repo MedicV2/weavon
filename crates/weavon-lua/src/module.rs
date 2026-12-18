@@ -302,14 +302,14 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
     let operation = name_argument(arguments, 0)?;
     let rest = arguments.get(1..).unwrap_or_default();
     let lua = cx.lua;
-    match operation.as_str() {
+    weavon_ast::match_name! { operation.as_str(),
         "typename" => {
             let value = argument(rest, 0);
             match node_type_name(&value) {
                 Some(name) => one(push::text(lua, name)?),
                 None => one(Value::Nil),
             }
-        }
+        },
         "userdata_name" => {
             let name = match argument(rest, 0) {
                 Value::UserData(userdata) => userdata.type_name().ok(),
@@ -319,7 +319,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 Some(name) => one(Value::String(name)),
                 None => one(Value::Nil),
             }
-        }
+        },
         "cache" => match argument(rest, 0) {
             Value::UserData(object) => one(Value::Table(ensure_cache(lua, &object)?)),
             other => Err(mismatch("userdata", &other)),
@@ -328,7 +328,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
         "repl_banner" => {
             crate::repl::banner_stdout(lua);
             Ok(Vec::new())
-        }
+        },
         "error" => error_operation(rest),
         "construct" => {
             let name = name_argument(rest, 0)?;
@@ -342,17 +342,17 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 result?;
             }
             one(value)
-        }
+        },
         "get" => get_operation(cx, rest),
         "method" => {
             let type_name = name_argument(rest, 0)?;
             let name = name_argument(rest, 1)?;
             method(cx, &type_name, &name, rest.get(2..).unwrap_or_default()).and_then(one)
-        }
+        },
         "walk" => {
             let type_name = name_argument(rest, 0)?;
             method(cx, &type_name, "walk", rest.get(1..).unwrap_or_default()).and_then(one)
-        }
+        },
         "eq" => eq_operation(cx, rest),
         "tostring" => tostring_operation(cx, rest),
         "concat" => concat_operation(cx, rest),
@@ -372,7 +372,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
             } else {
                 utils::call(&call, &name).and_then(one)
             }
-        }
+        },
         "structure" | "layout" | "image" | "simple_table" | "options" | "source" => {
             let name = name_argument(rest, 0)?;
             let call = Call {
@@ -389,7 +389,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 _ => crate::simple_table::call(&call),
             }
             .and_then(one)
-        }
+        },
         "template" => {
             let name = name_argument(rest, 0)?;
             let call = Call {
@@ -398,7 +398,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 arguments: rest.get(1..).unwrap_or_default(),
             };
             crate::template::call(&call, &name).and_then(one)
-        }
+        },
         "path" | "text" | "json" | "format" => {
             let name = name_argument(rest, 0)?;
             let call = Call {
@@ -412,7 +412,7 @@ fn dispatch(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 "format" => formats::call(&call, &name),
                 _ => json::call(&call, &name),
             }
-        }
+        },
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown operation ",
             other
@@ -682,7 +682,7 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
     let lua = cx.lua;
     let operation = name_argument(arguments, 0)?;
     let first = argument(arguments, 1);
-    match operation.as_str() {
+    weavon_ast::match_name! { operation.as_str(),
         "construct" => {
             let call = Call {
                 cx,
@@ -694,14 +694,14 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 lua,
                 Node::Version(SVersion::new_lua(lua, parts)?),
             )?])
-        }
+        },
         "new" => {
             let parts = version(cx, &first).map_err(PeekError::thrown)?;
             Ok(vec![new_object(
                 lua,
                 Node::Version(SVersion::new_lua(lua, parts)?),
             )?])
-        }
+        },
         "compare" => {
             let call = Call {
                 cx,
@@ -715,7 +715,7 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 std::cmp::Ordering::Equal => 0,
                 std::cmp::Ordering::Greater => 1,
             })])
-        }
+        },
         "set" => {
             let Value::UserData(ref userdata) = first else {
                 return Err(mismatch("Version", &first).thrown());
@@ -740,7 +740,7 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
             let value = argument(arguments, 3);
             push::raw_set_value_key(&cache, key, value)?;
             Ok(Vec::new())
-        }
+        },
         "index" => {
             let key = argument(arguments, 2);
             if let Value::UserData(ref userdata) = first
@@ -759,7 +759,7 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
             };
             let part = index.and_then(|index| parts.get(index));
             Ok(vec![part.map_or(Value::Nil, |part| Value::Integer(*part))])
-        }
+        },
         "len" | "list" => {
             let call = Call {
                 cx,
@@ -773,7 +773,7 @@ fn versions(cx: &Cx, arguments: &[Value]) -> Peek<Vec<Value>> {
                 let values = parts.into_iter().map(Value::Integer).collect();
                 Ok(vec![Value::Table(push::seq(lua, values)?)])
             }
-        }
+        },
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown operation ",
             other

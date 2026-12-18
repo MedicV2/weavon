@@ -1,6 +1,6 @@
 //! Main DOCX-to-Pandoc AST conversion pipeline.
 
-use weavon_ast::slicing::EditExt as _;
+use weavon_ast::slicing::{EditExt as _, SliceExt as _};
 use weavon_core::shared::{IntoText, text_from};
 mod blocks;
 mod body_stream;
@@ -157,7 +157,7 @@ pub(crate) fn read_docx(
         } else {
             Vec::with_capacity(capacity)
         },
-        list_counters: ListCounters::new(),
+        list_counters: ListCounters::default(),
         raw_xml: replay.then(Vec::new),
         scene,
         doc_rels: &doc_rels,
@@ -438,7 +438,35 @@ enum BodyItem {
 /// `w:tc` in the table.
 type CellSources = Vec<(PandocCell, u32)>;
 
-type ListCounters = BTreeMap<i64, HashMap<Text, i64>>;
+/// Only active levels need storage. A nested list can finish before its parent.
+#[derive(Default)]
+struct ListCounters {
+    levels: Vec<(i64, HashMap<Text, i64>)>,
+}
+
+impl ListCounters {
+    fn reset_deeper(&mut self, level: i64) {
+        while self.levels.last().is_some_and(|(n, _)| *n > level) {
+            self.levels.pop();
+        }
+    }
+
+    fn previous(&self, level: i64, id: &str) -> Option<i64> {
+        let index = self.levels.binary_search_by_key(&level, |&(n, _)| n).ok()?;
+        self.levels.at(index).1.get(id).copied()
+    }
+
+    fn record(&mut self, level: i64, id: Text, value: i64) {
+        let index = match self.levels.binary_search_by_key(&level, |&(n, _)| n) {
+            Ok(index) => index,
+            Err(index) => {
+                self.levels.insert_at(index, (level, HashMap::new()));
+                index
+            }
+        };
+        self.levels.at_mut(index).1.insert(id, value);
+    }
+}
 
 /// Returns true when `last` is an empty paragraph equal to `before`. The
 /// blocks skip each empty paragraph, so the second one changes no output.
@@ -456,18 +484,6 @@ fn repeats_empty_paragraph(before: &BodyItem, last: &BodyItem) -> bool {
             && !p.is_bibl_end
     };
     plain(a) && plain(b) && a.props == b.props && a.style_names == b.style_names
-}
-
-#[inline]
-fn reset_deeper_lists(counters: &mut ListCounters, level: i64) {
-    if counters
-        .keys()
-        .next_back()
-        .is_some_and(|&max_lvl| max_lvl > level)
-        && let Some(deeper_level) = level.checked_add(1)
-    {
-        counters.split_off(&deeper_level);
-    }
 }
 
 struct BodyFacts {
@@ -967,4 +983,25 @@ fn has_edge_ws(text: &str) -> bool {
     let bytes = text.as_bytes();
     matches!(bytes.first(), Some(b' ' | b'\t' | b'\n' | b'\r'))
         || matches!(bytes.last(), Some(b' ' | b'\t' | b'\n' | b'\r'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ListCounters;
+
+    #[test]
+    fn a_parent_resets_only_deeper_list_counters() {
+        let mut counters = ListCounters::default();
+        counters.record(i64::MAX, "child".into(), 3);
+        counters.record(0, "first".into(), 4);
+        counters.record(0, "second".into(), 7);
+        counters.record(0, "first".into(), 5);
+        counters.reset_deeper(i64::MAX);
+        assert_eq!(counters.previous(i64::MAX, "child"), Some(3));
+
+        counters.reset_deeper(0);
+        assert_eq!(counters.previous(i64::MAX, "child"), None);
+        assert_eq!(counters.previous(0, "first"), Some(5));
+        assert_eq!(counters.previous(0, "second"), Some(7));
+    }
 }

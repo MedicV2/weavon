@@ -263,16 +263,16 @@ impl Scanner<'_> {
             italic: italic.unwrap_or(flags.italic),
             mono: mono.unwrap_or(flags.mono),
         };
-        match name {
-            "" => {}
+        weavon_ast::match_name! { name,
+            "" => {},
             "\\" | "newline" | "linebreak" | "par" => {
                 self.optional();
                 self.out.push(Tex::Break);
-            }
+            },
             "newpage" | "clearpage" | "pagebreak" | "cleardoublepage" => {
                 self.optional();
                 self.out.push(Tex::PageBreak);
-            }
+            },
             "vspace" | "vskip" => {
                 if self.peek() == Some('*') {
                     self.pos += 1;
@@ -280,12 +280,12 @@ impl Scanner<'_> {
                 let length = self.argument();
                 let points = self.length(&length).unwrap_or(0.0);
                 self.out.push(Tex::VSpace(points));
-            }
+            },
             "bigskip" => self.out.push(Tex::VSpace(12.0)),
             "medskip" => self.out.push(Tex::VSpace(6.0)),
             "smallskip" => self.out.push(Tex::VSpace(3.0)),
             "noindent" | "indent" | "centering" | "nopagebreak" | "relax" | "vfill"
-            | "raggedright" | "raggedleft" | "maketitle" => {}
+            | "raggedright" | "raggedleft" | "maketitle" => {},
             "hfill" | "quad" | "qquad" | "enspace" | "," | " " => self.text(" ", *flags),
             "textbf" | "emph" | "textit" | "texttt" | "textrm" | "textsf" | "textmd" | "textup"
             | "textsl" | "underline" | "mbox" => {
@@ -300,7 +300,7 @@ impl Scanner<'_> {
                     _ => *flags,
                 };
                 self.nested(&argument, inner, depth);
-            }
+            },
             "bfseries" => flags.bold = true,
             "itshape" | "em" | "slshape" => flags.italic = true,
             "ttfamily" => flags.mono = true,
@@ -316,7 +316,7 @@ impl Scanner<'_> {
                         });
                     }
                 }
-            }
+            },
             "newcommand" | "renewcommand" | "providecommand" | "DeclareRobustCommand" => {
                 if self.peek() == Some('*') {
                     self.pos += 1;
@@ -338,7 +338,7 @@ impl Scanner<'_> {
                         body,
                     });
                 }
-            }
+            },
             "DeclareMathOperator" => {
                 if self.peek() == Some('*') {
                     self.pos += 1;
@@ -352,7 +352,7 @@ impl Scanner<'_> {
                         body: format!("\\operatorname{{{text}}}"),
                     });
                 }
-            }
+            },
             "begin" => {
                 let start = self.pos - "\\begin".len();
                 let env = self.argument();
@@ -384,7 +384,7 @@ impl Scanner<'_> {
                     name: env,
                     source: str_range(self.src, start, end).to_owned(),
                 });
-            }
+            },
             "%" | "&" | "$" | "#" | "_" | "{" | "}" => self.text(name, *flags),
             "LaTeX" => self.text("LaTeX", *flags),
             "TeX" => self.text("TeX", *flags),

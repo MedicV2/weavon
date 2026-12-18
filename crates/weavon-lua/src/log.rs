@@ -49,13 +49,13 @@ impl UserData for LuaError {
 
 pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
     let lua = host.cx.lua;
-    match call.name {
+    weavon_ast::match_name! { call.name,
         "error" => {
             let text = call.text(0, "message")?;
             Ok(vec![Value::UserData(
                 lua.create_userdata(LuaError(lua.create_string(text)?))?,
             )])
-        }
+        },
         "info" | "warn" => {
             let text = call.text(0, "message")?;
             let position = caller_position(lua);
@@ -69,7 +69,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 context.report(message);
                 Ok(vec![])
             })
-        }
+        },
         "hold" => host.context(|context| {
             context.hold_messages();
             Ok(vec![])
@@ -89,7 +89,7 @@ pub(crate) fn call(host: &Host, call: &Call) -> Peek<Vec<Value>> {
                 ));
             }
             Ok(vec![push::list_of(lua, "List", values)?])
-        }
+        },
         "set" => Err(PeekError::string_error(
             "Cannot set unknown property.".into(),
         )),

@@ -28,7 +28,7 @@ pub(super) fn decode(name: &str, data: &[u8], limit: u64) -> Result<Vec<u8>, Fil
         bytes: Vec::new(),
         limit: usize::try_from(limit).unwrap_or(usize::MAX),
     };
-    match name {
+    weavon_ast::match_name! { name,
         "FlateDecode" | "Fl" => return inflate(data, limit),
         "ASCIIHexDecode" | "AHx" => ascii_hex(data, &mut out)?,
         "ASCII85Decode" | "A85" => ascii85(data, &mut out)?,

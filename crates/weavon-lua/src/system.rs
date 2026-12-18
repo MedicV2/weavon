@@ -33,7 +33,7 @@ pub(crate) fn call(
         arguments,
     };
     os.set_host_directory(scoped_working_directory(host));
-    match name {
+    weavon_ast::match_name! { name,
         "read_file" => {
             let file = call.text(0, "filepath")?;
             check_nul_binary_file(&file)?;
@@ -41,7 +41,7 @@ pub(crate) fn call(
                 .read_file(&file)
                 .map_err(|e| ghc_error(Some(&file), "withBinaryFile", &e, true))?;
             Ok(vec![Value::String(lua.create_string(bytes)?)])
-        }
+        },
         "write_file" => {
             let file = call.text(0, "filepath")?;
             let contents = call.required(1, "contents", |v| bytes(cx, v))?;
@@ -49,7 +49,7 @@ pub(crate) fn call(
             host.write_file(&file, &contents)
                 .map_err(|e| ghc_error(Some(&file), "withBinaryFile", &e, false))?;
             Ok(Vec::new())
-        }
+        },
         "list_directory" => list_directory(&call, host),
         "make_directory" => {
             let directory = call.text(0, "dirname")?;
@@ -57,14 +57,14 @@ pub(crate) fn call(
             host.create_directory(&directory, truthy(&call, 1))
                 .map_err(|e| ghc_error(Some(&directory), "createDirectory", &e, false))?;
             Ok(Vec::new())
-        }
+        },
         "remove" => {
             let file = call.text(0, "filename")?;
             check_nul_posix(&file, None)?;
             host.remove_file(&file)
                 .map_err(|e| ghc_error(Some(&file), "removeLink", &e, false))?;
             Ok(Vec::new())
-        }
+        },
         "remove_directory" => remove_directory(&call, host, os),
         "rename" => rename(&call, host),
         "copy" => copy(&call, os),
@@ -78,34 +78,34 @@ pub(crate) fn call(
                 push::text(lua, &iso_time(&times.modified))?,
                 push::text(lua, &iso_time(&times.accessed))?,
             ])
-        }
+        },
         "get_working_directory" => {
             let directory = host
                 .working_directory()
                 .map_err(|e| ghc_error(None, "getCurrentDirectory", &e, false))?;
             text(lua, &directory)
-        }
+        },
         "set_working_directory" => {
             let directory = call.text(0, "directory")?;
             check_nul_posix(&directory, None)?;
             host.set_working_directory(&directory)
                 .map_err(|e| ghc_error(Some(&directory), "changeWorkingDirectory", &e, false))?;
             Ok(Vec::new())
-        }
+        },
         "environment" => {
             let table = lua.create_table()?;
             for (variable, value) in os.variables() {
                 push::set_text(lua, &table, &variable, &value)?;
             }
             Ok(vec![Value::Table(table)])
-        }
+        },
         "getenv" => {
             let variable = call.text(0, "name")?;
             Ok(vec![match os.variable(&variable) {
                 Some(value) => Value::String(lua.create_string(value)?),
                 None => Value::Nil,
             }])
-        }
+        },
         "shell_command" => match os.shell_command(&call.text(0, "command")?) {
             Some(command) => text(lua, &command),
             None => Ok(vec![Value::Nil]),
@@ -125,24 +125,24 @@ pub(crate) fn call(
                 None => Value::Nil,
             };
             Ok(vec![push::text(lua, &old)?, own])
-        }
+        },
         "with_environment" => {
             let wanted = call.required(0, "environment", |v| string_pairs(cx, v))?;
             callback(&call, 1)?;
             os.enter(set_env_semantics(wanted)?);
             Ok(Vec::new())
-        }
+        },
         "leave_environment" => {
             os.leave();
             Ok(Vec::new())
-        }
+        },
         "with_temporary_directory" => with_temporary_directory(&call, host, os),
         "remove_tree" => {
             // Pandoc ignores an error of the removal of a temporary directory.
             let directory = call.text(0, "directory")?;
             let _ = remove_dir_tree(std::path::Path::new(&os.resolve(&directory)));
             Ok(Vec::new())
-        }
+        },
         "exists" => exists(&call, host, os),
         "command" | "pipe" => {
             let program = call.text(0, "command")?;
@@ -192,12 +192,12 @@ pub(crate) fn call(
                 Value::String(lua.create_string(&output.stdout)?),
                 Value::String(lua.create_string(&output.stderr)?),
             ])
-        }
+        },
         "cputime" => {
             let picoseconds =
                 crate::c_os::picoseconds(host).map_err(|e| PeekError::throw(e.to_string()))?;
             Ok(vec![Value::Integer(picoseconds)])
-        }
+        },
         "xdg" => xdg(cx, os, &call),
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown function ",
@@ -462,7 +462,7 @@ fn truthy(call: &Call, index: usize) -> bool {
 
 /// The name of the Haskell function in the messages of argument errors.
 fn haskell_name(name: &str) -> &str {
-    match name {
+    weavon_ast::match_name! { name,
         "command" => "cmd",
         "copy" => "cp",
         "list_directory" => "ls",

@@ -18,34 +18,34 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
     let lua = cx.lua;
     let text = |value: &str| -> Peek<Vec<Value>> { Ok(vec![push::text(lua, value)?]) };
     let input = |parameter: &str| call.text(0, parameter);
-    match name {
+    weavon_ast::match_name! { name,
         "len" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
             Ok(vec![Value::Integer(s.chars().count() as i64)])
-        }
+        },
         "lower" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
             text(&s.chars().flat_map(char::to_lowercase).collect::<String>())
-        }
+        },
         "upper" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
             text(&s.chars().flat_map(char::to_uppercase).collect::<String>())
-        }
+        },
         "reverse" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
             text(&s.chars().rev().collect::<String>())
-        }
+        },
         "sub" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
             let start = call.integral(1, "i")?;
             let end = call.opt_integral(2, "j")?;
             text(&substring(&s, start, end.unwrap_or(-1)))
-        }
+        },
         "subscript" | "superscript" => {
             let s = input("input")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
@@ -59,7 +59,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
                 Some(mapped) => text(&mapped),
                 None => Ok(vec![Value::Nil]),
             }
-        }
+        },
         "fromencoding" => {
             let bytes = call.required(0, "s", |v| string_bytes(cx, v))?;
             crate::runtime::charge_host_work(lua, (bytes.len() as u64).max(1))?;
@@ -69,7 +69,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
                 Some(name) => Encoding::parse(&name)?.decode(&bytes)?,
             };
             text(&decoded)
-        }
+        },
         "toencoding" => {
             let s = input("s")?;
             crate::runtime::charge_host_work(lua, (s.len() as u64).max(1))?;
@@ -79,7 +79,7 @@ pub(crate) fn call(call: &Call, name: &str) -> Peek<Vec<Value>> {
                 Some(name) => Encoding::parse(&name)?.encode(&s)?,
             };
             Ok(vec![Value::String(lua.create_string(bytes)?)])
-        }
+        },
         other => Err(PeekError::throw(weavon_ast::join_text!(
             "internal error: unknown function ",
             other
@@ -257,7 +257,7 @@ impl Encoding {
             .filter(|c| *c != '-' && *c != '_')
             .map(|c| c.to_ascii_uppercase())
             .collect();
-        let kind = match key.as_str() {
+        let kind = weavon_ast::match_name! { key.as_str(),
             "UTF8" => Kind::Utf8,
             "UTF16" => Kind::Utf16(Order::Mark),
             "UTF16BE" => Kind::Utf16(Order::Big),

@@ -129,7 +129,7 @@ impl<'d> Layout<'d, '_> {
         };
 
         if truncated_columns || bands.len() > 1 || too_narrow || finite_overflow {
-            self.pending_diagnostics.push(
+            self.defer(
                 Diagnostic::warning(
                     "W_PDF_TABLE_OVERFLOW",
                     {

@@ -696,7 +696,7 @@ impl DiffRequest {
             Ok(())
         };
         for (key, value) in entries {
-            match key {
+            weavon_ast::match_name! { key,
                 "old" => {
                     if old.is_some() {
                         return Err(invalid("duplicate field `old`"));
@@ -712,7 +712,7 @@ impl DiffRequest {
                             })?
                             .to_owned(),
                     );
-                }
+                },
                 "new" => {
                     if new.is_some() {
                         return Err(invalid("duplicate field `new`"));
@@ -728,7 +728,7 @@ impl DiffRequest {
                             })?
                             .to_owned(),
                     );
-                }
+                },
                 "old_from" => set_opt(&mut old_from, key, value)?,
                 "new_from" => set_opt(&mut new_from, key, value)?,
                 "to" => set_opt(&mut to, key, value)?,

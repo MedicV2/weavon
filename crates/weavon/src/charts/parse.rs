@@ -141,7 +141,7 @@ pub(crate) fn parse_spec(
         .ok_or_else(|| {
             "the chart specification is missing `type` (bar, line, scatter, or area)".to_owned()
         })?;
-    let kind = match kind_raw.trim().to_ascii_lowercase().as_str() {
+    let kind = weavon_ast::match_name! { kind_raw.trim().to_ascii_lowercase().as_str(),
         "bar" | "bars" | "column" => ChartKind::Bar,
         "line" | "lines" => ChartKind::Line,
         "scatter" | "points" | "xy" => ChartKind::Scatter,

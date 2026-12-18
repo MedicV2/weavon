@@ -65,7 +65,7 @@ pub(crate) fn decode(
         let parms = parms.get(index).and_then(Option::as_ref);
         let limit = max_stream.min(*budget);
         let mut output = Vec::new();
-        let result = match &**filter {
+        let result = weavon_ast::match_name! { &**filter,
             "FlateDecode" | "Fl" => inflate(input, limit, &mut output),
             "LZWDecode" | "LZW" => {
                 let early = parms
@@ -74,7 +74,7 @@ pub(crate) fn decode(
                     .unwrap_or(1)
                     != 0;
                 lzw(input, early, limit, &mut output)
-            }
+            },
             "ASCIIHexDecode" | "AHx" => ascii_hex(input, limit, &mut output),
             "ASCII85Decode" | "A85" => ascii85(input, limit, &mut output),
             "RunLengthDecode" | "RL" => run_length(input, limit, &mut output),

@@ -240,7 +240,7 @@ impl Omml {
                 self.property("sty", "p");
             }
             if let Some(style) = style {
-                let (script, weight) = match style {
+                let (script, weight) = weavon_ast::match_name! { style,
                     "italic" => (None, "i"),
                     "bold" => (None, "b"),
                     "bold-italic" => (None, "bi"),

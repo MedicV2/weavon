@@ -87,16 +87,16 @@ impl<'d> Layout<'d, '_> {
         Ok(())
     }
 
+    pub(super) fn defer(&mut self, diagnostic: Diagnostic) {
+        self.pending_diagnostics.push((diagnostic, None));
+    }
+
     /// Gives the deferred pass diagnostics and raw HTML warnings.
     /// Font missing-glyph and complex-script diagnostics are reported by the
     /// caller after watermark/Bates stamps have also shaped their text.
     pub(super) fn report(&mut self) {
-        let mut nodes = std::mem::take(&mut self.pending_nodes);
-        for (index, diagnostic) in std::mem::take(&mut self.pending_diagnostics)
-            .into_iter()
-            .enumerate()
-        {
-            match nodes.remove(&index) {
+        for (diagnostic, node) in std::mem::take(&mut self.pending_diagnostics) {
+            match node {
                 Some(node) => self.ctx.emit_node_diagnostic(diagnostic, node),
                 None => self.ctx.emit_diagnostic(diagnostic),
             }
