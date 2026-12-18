@@ -7,6 +7,8 @@
     reason = "a failed step stops the test with a panic"
 )]
 
+mod support;
+
 use std::process::Command;
 
 use weavon_ast::{Block, Inline, Pandoc};
@@ -39,9 +41,8 @@ fn printed_curdir(environment: &FilterEnvironment, compat: CompatMode) -> String
 
 fn oracle_curdir() -> Option<String> {
     let pandoc = std::env::var_os("WEAVON_ORACLE_PANDOC")?;
-    let directory = std::env::temp_dir().join(format!("weavon-curdir-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).unwrap();
-    let path = directory.join("curdir.lua");
+    let directory = support::TempDir::new();
+    let path = directory.path().join("curdir.lua");
     std::fs::write(&path, FILTER).unwrap();
     let output = Command::new(pandoc)
         .args(["--sandbox", "-f", "markdown", "-t", "plain", "--wrap=none"])
@@ -49,7 +50,6 @@ fn oracle_curdir() -> Option<String> {
         .arg(&path)
         .output()
         .unwrap();
-    std::fs::remove_dir_all(&directory).unwrap();
     assert!(output.status.success(), "{output:?}");
     Some(String::from_utf8(output.stdout).unwrap().trim_end().into())
 }

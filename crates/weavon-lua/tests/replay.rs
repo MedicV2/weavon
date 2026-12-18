@@ -15,6 +15,8 @@
     reason = "a failed step stops the test with a panic"
 )]
 
+mod support;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -1090,6 +1092,24 @@ fn run_script_case(case: &ScriptCase, folder: &std::path::Path) -> (i32, String)
     }
 }
 
+#[test]
+fn temporary_directories_are_independent_and_removed_on_panic() {
+    let first = support::TempDir::new();
+    let second = support::TempDir::new();
+    let path = first.path().to_owned();
+    std::fs::create_dir(path.join("nested")).unwrap();
+    let result = std::panic::catch_unwind(move || {
+        let _folder = first;
+        panic!("script failed");
+    });
+    assert!(result.is_err());
+    assert!(!path.try_exists().unwrap());
+    assert!(second.path().is_dir());
+    let other = second.path().to_owned();
+    drop(second);
+    assert!(!other.try_exists().unwrap());
+}
+
 /// The entrances for the command line give the output, the error texts
 /// and the exit codes of `pandoc -f s.lua`, `pandoc -t s.lua` and
 /// `pandoc lua s.lua` (`tools/script-matrix.py`).
@@ -1103,8 +1123,7 @@ fn each_script_case_gives_the_result_of_the_oracle() {
         };
         expected.insert(name.to_string(), (exit.parse::<i32>().unwrap(), body));
     }
-    let folder = std::env::temp_dir().join(format!("lua-scripts-{}", std::process::id()));
-    std::fs::create_dir_all(&folder).unwrap();
+    let folder = support::TempDir::new();
     let cases = script_cases(cases);
     assert!(cases.len() >= 30, "{} cases", cases.len());
     let mut failures = Vec::new();
@@ -1112,7 +1131,7 @@ fn each_script_case_gives_the_result_of_the_oracle() {
         let record = expected
             .get(case.name)
             .unwrap_or_else(|| panic!("{}: no oracle result", case.name));
-        let result = run_script_case(case, &folder);
+        let result = run_script_case(case, folder.path());
         let known = KNOWN_SCRIPTS.iter().find(|(name, _)| *name == case.name);
         match (known, result == *record) {
             (Some((_, issue)), true) => {
@@ -1132,7 +1151,6 @@ fn each_script_case_gives_the_result_of_the_oracle() {
             _ => {}
         }
     }
-    std::fs::remove_dir_all(&folder).unwrap();
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",
