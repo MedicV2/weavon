@@ -230,6 +230,10 @@ impl Words {
     pub(crate) fn contains(self, word: &str) -> bool {
         self.get(word).is_some()
     }
+
+    pub(crate) fn position(self, word: &str) -> Option<usize> {
+        self.0.split(' ').position(|item| item == word)
+    }
 }
 
 pub(crate) fn hidden_ranges(

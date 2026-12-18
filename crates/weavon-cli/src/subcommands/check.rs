@@ -298,7 +298,8 @@ impl Report {
             .with_intent_multilingual()
             .with_markup_markdown()
             .with_markup_basic()
-            .with_markup_html_css();
+            .with_markup_html_css()
+            .with_markup_latex_rtf();
         let report = scan_with_stages(&shield, &ShieldOptions::default(), &stages);
         diagnostics.extend(
             report

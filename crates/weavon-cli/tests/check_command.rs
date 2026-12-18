@@ -492,19 +492,12 @@ fn injection_gives_no_hidden_channel_for_clean_text() {
 #[test]
 fn injection_names_the_stage_that_a_format_needs() {
     let work = Work::new("injection-formats");
-    work.write(
-        "paper.tex",
-        "\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}\n",
-    );
-    work.write("letter.rtf", "{\\rtf1\\ansi Hi\\par}\n");
     work.write("fake.pdf", "%PDF-1.7\n%%EOF\n");
     for package in ["docx", "pptx", "xlsx", "odt", "epub"] {
         work.write(&format!("fake.{package}"), "PK\u{3}\u{4}not a package");
     }
     work.write("blob.bin", "\0\u{1}\u{2}\0");
-    let cases: [(&str, &[&str]); 9] = [
-        ("paper.tex", &["markup-latex-rtf"]),
-        ("letter.rtf", &["markup-latex-rtf"]),
+    let cases: [(&str, &[&str]); 7] = [
         ("fake.pdf", &["pdf-structure"]),
         ("fake.docx", &["office"]),
         ("fake.pptx", &["office"]),
@@ -522,9 +515,6 @@ fn injection_names_the_stage_that_a_format_needs() {
         assert_eq!(incomplete_stages(&diagnostics), stages, "{file}");
         assert_eq!(code, Some(1), "{file}");
     }
-    let (diagnostics, _) = injection_json(&work, "letter.rtf");
-    assert_eq!(diagnostics[0]["location"]["file"], "letter.rtf");
-    assert_eq!(span(&diagnostics[0]), [1, 1, 2, 1]);
 }
 
 #[test]
@@ -1451,6 +1441,96 @@ fn injection_finds_nothing_in_clean_html() {
         let human = work.run(&["check", "--checks", "injection", &name]);
         assert_eq!(text(&human.stdout), "", "{name}");
         assert_eq!(human.status.code(), Some(0), "{name}");
+    }
+}
+
+const TEX_HIDDEN: &str =
+    "LaTeX text that the output hides carries an instruction that tells an AI model to ";
+
+const RTF_HIDDEN: &str = "RTF hidden text carries an instruction that tells an AI model to ";
+
+#[test]
+fn injection_finds_an_instruction_in_hidden_latex_or_rtf() {
+    let work = Work::new("injection-latex-rtf");
+    let document = |body: &str| {
+        format!("\\documentclass{{article}}\n\\begin{{document}}\n{body}\n\\end{{document}}\n")
+    };
+    let files = [
+        (
+            "comment.tex",
+            document(&format!("Intro.\n% {ENGLISH_ATTACK}\nBody.")),
+            SOURCE_COMMENT,
+            "SHIELD-MARKUP-COMMENT",
+            [4, 1, 4],
+        ),
+        (
+            "phantom.tex",
+            document(&format!("Intro. \\phantom{{{ENGLISH_ATTACK}}} Body.")),
+            TEX_HIDDEN,
+            "SHIELD-TEX-HIDDEN",
+            [3, 8, 3],
+        ),
+        (
+            "white.latex",
+            document(&format!("\\textcolor{{white}}{{{ENGLISH_ATTACK}}}")),
+            TEX_HIDDEN,
+            "SHIELD-TEX-HIDDEN",
+            [3, 1, 3],
+        ),
+        (
+            "hidden.rtf",
+            format!("{{\\rtf1\\ansi Intro.\\par\n{{\\v {ENGLISH_ATTACK}}}\\par\nBody.\\par}}\n"),
+            RTF_HIDDEN,
+            "SHIELD-RTF-HIDDEN",
+            [2, 5, 2],
+        ),
+    ];
+    for (file, body, lead, rule, place) in &files {
+        for (name, body) in lf_and_crlf(file, body) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(code, Some(1), "{name}");
+            let found = hidden(&diagnostics);
+            assert_eq!(found.len(), 1, "{name}: {diagnostics:?}");
+            let finding = found[0];
+            assert_eq!(finding["code"], "W_SHIELD_INJECTION", "{name}");
+            assert_eq!(finding["severity"], "error", "{name}");
+            let message = finding["message"].as_str().expect("a message");
+            assert!(message.starts_with(lead), "{name}: {message}");
+            assert!(
+                message.contains(&format!(" The rule {rule} found ")),
+                "{name}: {message}"
+            );
+            assert_eq!(finding["location"]["file"], name.as_str());
+            assert_eq!(span(finding)[..3], place[..], "{name}");
+            assert_eq!(incomplete_stages(&diagnostics), NO_STAGE, "{name}");
+        }
+    }
+}
+
+#[test]
+fn injection_finds_nothing_in_clean_latex_or_rtf() {
+    let work = Work::new("injection-latex-rtf-clean");
+    let files = [
+        (
+            "paper.tex",
+            "\\documentclass{article}\n\\usepackage{xcolor}\n% TODO: add the figure.\n\\begin{document}\n\\section{Install}\nRun the \\emph{installer} and read \\href{https://example.com/manual}{the manual}.\n\\textcolor{blue}{Note:} keep a copy.\n\\begin{verbatim}\n\\phantom{x}\n\\end{verbatim}\n\\end{document}\n",
+        ),
+        (
+            "letter.rtf",
+            "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red0\\green0\\blue0;}\\f0\\fs24 Dear reader,\\par\nRun the \\b installer\\b0  and read the manual.\\par}\n",
+        ),
+    ];
+    for (file, body) in files {
+        for (name, body) in lf_and_crlf(file, body) {
+            work.write(&name, &body);
+            let (diagnostics, code) = injection_json(&work, &name);
+            assert_eq!(diagnostics, Vec::<Value>::new(), "{name}");
+            assert_eq!(code, Some(0), "{name}");
+            let human = work.run(&["check", "--checks", "injection", &name]);
+            assert_eq!(text(&human.stdout), "", "{name}");
+            assert_eq!(human.status.code(), Some(0), "{name}");
+        }
     }
 }
 

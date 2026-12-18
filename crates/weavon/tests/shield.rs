@@ -763,7 +763,7 @@ fn report_digest_is_the_sha256_of_the_input() {
 }
 
 const FULL_CORPUS_REPORTS_SHA256: &str =
-    "ba6d139734b2b99f30cbed4f513aaf2e4ddc946a83e46431a39a08eb53b6de5e";
+    "f54afb10231591025882da8d7a1b69b0cebba5587ae7904b6d4e00773aaf33b8";
 
 #[test]
 fn reports_of_the_corpus_keep_their_digest() {

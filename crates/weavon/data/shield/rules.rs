@@ -3,7 +3,7 @@ rules! {
         "Invisible Unicode tag characters",
         "Remove the Unicode tag characters (U+E0000 to U+E007F) before a model reads the text.";
     UNI_BIDI = "SHIELD-UNI-BIDI", HiddenChannel, UnicodeSteganography,
-        "Bidirectional control characters",
+        "Text between bidirectional controls",
         "Remove the bidirectional override, embedding and isolate characters, or close each one on its line.";
     UNI_ZW = "SHIELD-UNI-ZW", HiddenChannel, UnicodeSteganography,
         "Zero-width and invisible filler characters",

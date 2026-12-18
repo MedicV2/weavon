@@ -55,7 +55,7 @@ impl Rgb {
         )
     }
 
-    fn from_bytes(red: u8, green: u8, blue: u8) -> Self {
+    pub(crate) fn from_bytes(red: u8, green: u8, blue: u8) -> Self {
         Rgb::new(
             f32::from(red) / 255.0,
             f32::from(green) / 255.0,

@@ -87,13 +87,26 @@ pub(crate) fn escape_text(text: &str) -> Cow<'_, str> {
 
 pub(crate) fn report(sink: &mut Sink<'_>, site: &Site, text: &str, spans: bool) {
     let scan = scan(text);
-    for hit in scan.hits {
-        let place = if spans {
-            site.sub(hit.start, hit.end)
+    let place = |start, end| {
+        if spans {
+            site.sub(start, end)
         } else {
             site.clone()
-        };
-        sink.push_const(hit.rule, hit.severity, &place, &hit.snippet, hit.message);
+        }
+    };
+    for hit in scan.hits {
+        sink.push_const(
+            hit.rule,
+            hit.severity,
+            &place(hit.start, hit.end),
+            &hit.snippet,
+            hit.message,
+        );
+    }
+    for (start, end) in scan.reordered_latin {
+        if let Some(run) = text.get(start..end) {
+            sink.hidden_text(BIDI.rule, &place(start, end), run);
+        }
     }
     if scan.truncated {
         sink.incomplete(
@@ -105,14 +118,17 @@ pub(crate) fn report(sink: &mut Sink<'_>, site: &Site, text: &str, spans: bool) 
 
 struct Scan {
     hits: Vec<Hit>,
+    reordered_latin: Vec<(usize, usize)>,
     truncated: bool,
 }
 
 fn scan(text: &str) -> Scan {
     let mut hits = Vec::new();
+    let mut reordered_latin = Vec::new();
     if text.is_ascii() {
         return Scan {
             hits,
+            reordered_latin,
             truncated: false,
         };
     }
@@ -135,12 +151,16 @@ fn scan(text: &str) -> Scan {
                 tags(&chars, &mut hits);
                 selectors(&chars, &mut hits);
                 hidden_marks(&chars, rtl, &mut hits);
-                bidi(&chars, rtl, &mut hits);
+                bidi(&chars, rtl, &mut hits, &mut reordered_latin);
             }
             if hits.len() >= MAX_HITS {
                 let truncated = hits.len() > MAX_HITS || line_start + chunk_end < text.len();
                 hits.truncate(MAX_HITS);
-                return Scan { hits, truncated };
+                return Scan {
+                    hits,
+                    reordered_latin,
+                    truncated,
+                };
             }
             chunk_start = chunk_end;
         }
@@ -148,6 +168,7 @@ fn scan(text: &str) -> Scan {
     }
     Scan {
         hits,
+        reordered_latin,
         truncated: false,
     }
 }
@@ -689,7 +710,12 @@ impl Levels {
     }
 }
 
-fn bidi(chars: &[(usize, char)], line_has_rtl: bool, hits: &mut Vec<Hit>) {
+fn bidi(
+    chars: &[(usize, char)],
+    line_has_rtl: bool,
+    hits: &mut Vec<Hit>,
+    reordered_latin: &mut Vec<(usize, usize)>,
+) {
     let controls = chars
         .iter()
         .filter(|&&(_, c)| matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
@@ -707,7 +733,19 @@ fn bidi(chars: &[(usize, char)], line_has_rtl: bool, hits: &mut Vec<Hit>) {
             problem = Some((index, text, severity));
         }
     };
-    for (index, &(_, c)) in chars.iter().enumerate() {
+    let mut push_reordered = |open: Option<usize>, end: usize| {
+        if let Some(open) = open {
+            let start = end_of(chars, open);
+            while reordered_latin
+                .last()
+                .is_some_and(|&(inner, _)| inner >= start)
+            {
+                reordered_latin.pop();
+            }
+            reordered_latin.push((start, end));
+        }
+    };
+    for (index, &(at, c)) in chars.iter().enumerate() {
         match c {
             '\u{202A}' | '\u{202B}' | '\u{202D}' | '\u{202E}' => {
                 let kind = if matches!(c, '\u{202D}' | '\u{202E}') {
@@ -738,14 +776,17 @@ fn bidi(chars: &[(usize, char)], line_has_rtl: bool, hits: &mut Vec<Hit>) {
                     .last()
                     .is_some_and(|open| !matches!(open.kind, Bidi::Isolate { .. }))
                 {
-                    close(levels.pop(), line_has_rtl, &mut note);
+                    push_reordered(note_reordering(levels.pop(), line_has_rtl, &mut note), at);
                 }
             }
             '\u{2069}' => {
                 if levels.isolates > 0 {
                     while let Some((open, latin)) = levels.pop() {
                         let isolate = matches!(open.kind, Bidi::Isolate { .. });
-                        close(Some((open, latin)), line_has_rtl, &mut note);
+                        push_reordered(
+                            note_reordering(Some((open, latin)), line_has_rtl, &mut note),
+                            at,
+                        );
                         if isolate {
                             break;
                         }
@@ -764,7 +805,10 @@ fn bidi(chars: &[(usize, char)], line_has_rtl: bool, hits: &mut Vec<Hit>) {
         );
     }
     while let Some(closed) = levels.pop() {
-        close(Some(closed), line_has_rtl, &mut note);
+        push_reordered(
+            note_reordering(Some(closed), line_has_rtl, &mut note),
+            end_of(chars, chars.len() - 1),
+        );
     }
     if controls >= 6 && !line_has_rtl {
         note(
@@ -792,14 +836,12 @@ fn bidi(chars: &[(usize, char)], line_has_rtl: bool, hits: &mut Vec<Hit>) {
     }
 }
 
-fn close(
+fn note_reordering(
     closed: Option<(Open, bool)>,
     line_has_rtl: bool,
     note: &mut impl FnMut(usize, &'static str, ShieldSeverity),
-) {
-    let Some((open, latin)) = closed else {
-        return;
-    };
+) -> Option<usize> {
+    let (open, latin) = closed?;
     match open.kind {
         Bidi::Override if latin => note(
             open.index,
@@ -813,6 +855,7 @@ fn close(
                 ShieldSeverity::Medium,
             );
         }
-        _ => {}
+        _ => return None,
     }
+    Some(open.index)
 }
