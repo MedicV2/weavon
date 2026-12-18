@@ -57,7 +57,22 @@ pub(super) fn check(args: &[String]) -> Result<i32> {
         let text = format!("The file did not pass the redaction check.\n{lines}");
         return Err(Error::App(text.into()));
     }
-    crate::write_stdout(b"No term or area content remains, and each object was checked.\n")?;
+    if targets
+        .iter()
+        .any(|target| matches!(target, RedactTarget::Text { .. }))
+    {
+        crate::write_stdout(
+            b"The specified terms were not found in file bytes, object strings, decoded streams or page text.\n",
+        )?;
+    }
+    if targets
+        .iter()
+        .any(|target| matches!(target, RedactTarget::Region { .. }))
+    {
+        crate::write_stdout(
+            b"No glyph, image, shading or annotation overlaps the specified page rectangles.\n",
+        )?;
+    }
     Ok(0)
 }
 

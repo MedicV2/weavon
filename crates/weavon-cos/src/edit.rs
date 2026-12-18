@@ -1,3 +1,5 @@
+mod reading_order;
+
 use std::io::Write;
 
 use crate::doc::CosDoc;
@@ -226,7 +228,9 @@ pub fn crop_pages(
 /// the order of `order`. Each byte of the source stays unchanged.
 ///
 /// The update writes the root node of the page tree with each page as its
-/// kid. A page under another node gets the root as its parent, and its
+/// kid. In a tagged PDF, sibling tags follow the new page order when
+/// their page ranges permit it. Tags on the same page keep their order.
+/// A page under another node gets the root as its parent, and its
 /// dictionary gets the attributes that it inherits (ISO 32000-1, 7.7.3.4).
 ///
 /// # Errors
@@ -241,8 +245,8 @@ pub fn reorder_pages(doc: &CosDoc<'_>, order: &PageRange, out: &mut dyn Write) -
     if order.len() != all.len() {
         return Err(CosError::Invalid("the page order leaves out a page"));
     }
-    let root = doc
-        .catalog()?
+    let catalog = doc.catalog()?;
+    let root = catalog
         .get_ref(b"Pages")
         .ok_or_else(|| CosError::malformed(0, "the catalog has no /Pages reference"))?;
     let mut node = live_dict(doc, root)?
@@ -254,6 +258,14 @@ pub fn reorder_pages(doc: &CosDoc<'_>, order: &PageRange, out: &mut dyn Write) -
     node.insert("Count", Object::Int(all.len() as i64));
     let mut writer = IncrementalWriter::new(doc)?;
     writer.set_object(root, Object::Dict(node));
+    if let Some(tree) = catalog.get(b"StructTreeRoot") {
+        let ranks = order
+            .iter()
+            .enumerate()
+            .map(|(rank, &i)| (all[i].r, rank))
+            .collect();
+        reading_order::reorder(doc, &mut writer, tree, &ranks)?;
+    }
     for page in all
         .iter()
         .filter(|page| page.dict.get_ref(b"Parent") != Some(root))

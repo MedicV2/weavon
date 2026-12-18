@@ -137,6 +137,125 @@ const FONT: &str =
     "<</Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding>>";
 const BOX: &str = "/Type /XObject /Subtype /Form /BBox [0 0 20 20]";
 
+#[test]
+fn reorder_moves_tagged_content_in_physical_and_logical_order() {
+    let work = Work::new("reading-order");
+    let input = build(&[
+        (
+            1,
+            "<</Type /Catalog /Pages 2 0 R /StructTreeRoot 8 0 R /MarkInfo <</Marked true>>>>",
+            None,
+        ),
+        (
+            2,
+            "<</Type /Pages /Kids [3 0 R 4 0 R] /Count 2 /MediaBox [0 0 612 792] /Resources <</Font <</F1 7 0 R>>>>>>",
+            None,
+        ),
+        (
+            3,
+            "<</Type /Page /Parent 2 0 R /Contents 5 0 R /StructParents 0>>",
+            None,
+        ),
+        (
+            4,
+            "<</Type /Page /Parent 2 0 R /Contents 6 0 R /StructParents 1>>",
+            None,
+        ),
+        (
+            5,
+            "",
+            Some(b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 720 Td (Alpha) Tj ET EMC"),
+        ),
+        (
+            6,
+            "",
+            Some(b"/P <</MCID 0>> BDC BT /F1 12 Tf 72 720 Td (Beta) Tj ET EMC"),
+        ),
+        (7, FONT, None),
+        (
+            8,
+            "<</Type /StructTreeRoot /K 9 0 R /ParentTree <</Nums [0 [10 0 R] 1 [11 0 R]]>>>>",
+            None,
+        ),
+        (
+            9,
+            "<</Type /StructElem /S /Document /P 8 0 R /K [10 0 R 11 0 R]>>",
+            None,
+        ),
+        (
+            10,
+            "<</Type /StructElem /S /P /P 9 0 R /Pg 3 0 R /K 0>>",
+            None,
+        ),
+        (
+            11,
+            "<</Type /StructElem /S /P /P 9 0 R /Pg 4 0 R /K 0>>",
+            None,
+        ),
+    ]);
+    work.write("tagged.pdf", &input);
+    work.ok(&["pdf", "reorder", "tagged.pdf", "2,1", "-o", "out.pdf"]);
+    let bytes = work.read("out.pdf");
+    assert!(bytes.starts_with(&input));
+    let (source, limits) = open(&bytes);
+    let doc = CosDoc::open(&source, limits).unwrap();
+    let pages = doc.pages().unwrap();
+    assert_eq!([pages[0].r.num, pages[1].r.num], [4, 3]);
+    for (page, word) in pages.iter().zip(["Beta", "Alpha"]) {
+        assert!(String::from_utf8_lossy(&decoded_contents(&doc, page)[0]).contains(word));
+    }
+    for (tool, args) in [
+        ("pdftotext", ["out.pdf", "-"]),
+        ("pdfinfo", ["-struct-text", "out.pdf"]),
+    ] {
+        let result = Command::new(tool).current_dir(&work.0).args(args).output();
+        if matches!(&result, Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            continue;
+        }
+        let result = result.unwrap();
+        assert!(result.status.success(), "{tool}: {result:?}");
+        let text = String::from_utf8(result.stdout).unwrap();
+        assert!(
+            text.find("Beta").unwrap() < text.find("Alpha").unwrap(),
+            "{tool}: {text}"
+        );
+    }
+    let tree = doc
+        .resolve(&catalog_entry(&doc, b"StructTreeRoot").unwrap())
+        .unwrap();
+    let tree = tree.dict().unwrap();
+    let document = doc.resolve(tree.get(b"K").unwrap()).unwrap();
+    let kids = document
+        .dict()
+        .unwrap()
+        .get(b"K")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    let nums = tree
+        .get(b"ParentTree")
+        .unwrap()
+        .as_dict()
+        .unwrap()
+        .get(b"Nums")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    assert_eq!(kids.len(), pages.len());
+    for (page, kid) in pages.iter().zip(kids) {
+        let elem = doc.resolve(kid).unwrap();
+        assert_eq!(elem.dict().unwrap().get_ref(b"Pg"), Some(page.r));
+        let key = page.dict.get_int(b"StructParents").unwrap();
+        let pair = nums
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .find(|pair| pair[0].as_int() == Some(key))
+            .unwrap();
+        assert_eq!(pair[1].as_array().unwrap(), std::slice::from_ref(kid));
+    }
+}
+
 fn form_pdf(signed: bool) -> Vec<u8> {
     let (annots, fields) = if signed {
         (
@@ -708,6 +827,23 @@ fn clipped_pdf() -> Vec<u8> {
 }
 
 #[test]
+fn verify_redaction_reports_only_the_requested_checks() {
+    let work = Work::new("verify-scope");
+    work.write("input.pdf", &clipped_pdf());
+    let area = "No glyph, image, shading or annotation overlaps the specified page rectangles.\n";
+    let terms = "The specified terms were not found in file bytes, object strings, decoded streams or page text.\n";
+    let check = |targets: &[&str]| {
+        work.ok(&[&["pdf", "verify-redaction", "input.pdf"][..], targets].concat())
+    };
+    assert_eq!(check(&["--rect", "1:0,0,50,50"]), area);
+    assert_eq!(check(&["--term", "Absent"]), terms);
+    assert_eq!(
+        check(&["--term", "Absent", "--rect", "1:0,0,50,50"]),
+        format!("{terms}{area}")
+    );
+}
+
+#[test]
 fn verify_redaction_finds_a_clipped_or_overlapping_glyph_in_a_rect() {
     let work = Work::new("area");
     let input = clipped_pdf();
@@ -721,17 +857,6 @@ fn verify_redaction_finds_a_clipped_or_overlapping_glyph_in_a_rect() {
             "The file did not pass the redaction check.\nArea 1 of page 1 still holds content.\n"
         );
     }
-    let report = work.ok(&[
-        "pdf",
-        "verify-redaction",
-        "input.pdf",
-        "--rect",
-        "1:0,0,50,50",
-    ]);
-    assert_eq!(
-        report,
-        "No term or area content remains, and each object was checked.\n"
-    );
     let error = work.fails(&[
         "pdf",
         "verify-redaction",

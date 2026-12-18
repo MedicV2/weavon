@@ -1,6 +1,6 @@
 use weavon_core::byte_source::SliceSource;
 use weavon_cos::{
-    CosDoc, CosError, CosLimits, Dict, Limit, Object, extract_pages, merge_documents,
+    CosDoc, CosError, CosLimits, Dict, Limit, Object, extract_pages, merge_documents, reorder_pages,
 };
 
 use crate::common::{Pdf, contains, no_repair};
@@ -357,6 +357,63 @@ fn a_deep_structure_and_a_cancelled_read_stop_before_output() {
         Err(CosError::Cancelled)
     ));
     assert!(out.is_empty());
+}
+
+#[test]
+fn reorder_moves_whole_parts_and_keeps_their_parent_keys() {
+    let source = SliceSource(merge([
+        tagged("en", "TD", "Start"),
+        tagged("fr", "TH", "End"),
+    ]));
+    let doc = CosDoc::open(&source, no_repair()).unwrap();
+    let original = parts(&doc);
+    for (order, first) in [("4,3,2,1", 1), ("2,4,1,3", 0)] {
+        let mut out = Vec::new();
+        reorder_pages(&doc, &order.parse().unwrap(), &mut out).unwrap();
+        let source = SliceSource(out);
+        let result = CosDoc::open(&source, no_repair()).unwrap();
+        assert_eq!(struct_root(&result), struct_root(&doc));
+        let reordered = parts(&result);
+        assert_eq!(reordered.len(), 2);
+        for (part, index) in reordered.iter().zip([first, 1 - first]) {
+            let mut kids = children(&original[index]).to_vec();
+            kids.reverse();
+            assert_eq!(children(part), kids);
+        }
+    }
+}
+
+#[test]
+fn reorder_keeps_a_shared_tag_and_moves_its_content_references() {
+    let mut pdf = tagged("en", "TD", "Start");
+    pdf.object(9, "<</S /Document /K 10 0 R>>")
+        .object(10, "<</S /P /Pg 3 0 R /K 15 0 R>>")
+        .object(
+            14,
+            "<</Limits [3 9] /Nums [3 [null 10 0 R] 8 [10 0 R] 9 10 0 R]>>",
+        )
+        .object(
+            15,
+            "[0 <</Type /OBJR /Obj 12 0 R>> <</Type /MCR /Pg 4 0 R /MCID 1>>]",
+        );
+    pdf.xref_table("/Root 1 0 R");
+    let source = SliceSource(pdf.bytes);
+    let doc = CosDoc::open(&source, no_repair()).unwrap();
+    let mut out = Vec::new();
+    reorder_pages(&doc, &"2,1".parse().unwrap(), &mut out).unwrap();
+    let source = SliceSource(out);
+    let result = CosDoc::open(&source, no_repair()).unwrap();
+    let document = dict(&result, &children(&struct_root(&result))[0]);
+    let tag = dict(&result, &children(&document)[0]);
+    let content = result.resolve(tag.get(b"K").unwrap()).unwrap();
+    let kids = content.as_object().unwrap().as_array().unwrap();
+    assert_eq!(kids.len(), 3);
+    assert_eq!(kids[1], Object::Int(0));
+    assert_eq!(
+        dict(&result, &kids[0]).get_ref(b"Pg"),
+        Some(result.pages().unwrap()[0].r)
+    );
+    assert!(dict(&result, &kids[2]).has_name(b"Type", b"OBJR"));
 }
 
 #[test]

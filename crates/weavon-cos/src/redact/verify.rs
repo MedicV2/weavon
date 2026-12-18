@@ -25,7 +25,8 @@ use crate::xref::XrefEntry;
 #[non_exhaustive]
 pub struct RedactionReport {
     /// `true` when the check found no target of the list and read each
-    /// object and stream that it had to read.
+    /// object and stream that it had to read. A region checks page geometry.
+    /// Only a text target triggers a search across all revisions.
     pub clean: bool,
     /// Each place that holds a target of the list. For each text, the
     /// list keeps a fixed number of [`LeakPlace::Bytes`] places, the first

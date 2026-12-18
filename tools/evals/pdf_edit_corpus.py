@@ -9,9 +9,10 @@ metadata and object order.
 A case passes when the output gives the expected pages, each kept page keeps
 its content stream bytes (after decoding), a tagged input keeps its
 structure tree, and an incremental edit keeps the input as a byte prefix and
-changes no object outside the address. A redact case passes only when no
-redacted term is recoverable from the bytes, a decoded stream, a string of
-any revision, or the text of a page.
+changes no object outside the address. Each page keeps its unedited
+properties. Each marked content identifier must point back to its tag.
+A redaction must preserve all other page text. No redacted term can remain
+in the bytes, a decoded stream, an object string or page text.
 
 usage: pdf_edit_corpus.py generate CORPUS
        pdf_edit_corpus.py reference CORPUS OUTPUTS
@@ -23,6 +24,7 @@ usage: pdf_edit_corpus.py generate CORPUS
 
 from __future__ import annotations
 
+import re
 import sys
 import zlib
 from dataclasses import dataclass
@@ -303,6 +305,18 @@ def build_reorder(pick: Picker) -> Built:
     )
 
 
+def reorder_reference(inputs: tuple[bytes, ...], params: dict) -> bytes:
+    output = reference.reorder(inputs, params)
+    document = ps.parse_pdf(inputs[0])
+    tree = document.get(document.root().get("StructTreeRoot"))
+    if tree is None:
+        return output
+    ref = tree["K"]
+    element = document.get(ref)
+    kids = [element["K"][p - 1] for p in params["order"]]
+    return ps.append_update(output, {ref.num: {**element, "K": kids}})
+
+
 def form_fields(pick: Picker, filled: bool) -> tuple[Field, ...]:
     names = pick.sample("fields", ("name", "city", "account", "date", "amount"), pick.int("field-count", 1, 3))
     return tuple(Field(name, f"{name.title()} {pick.int(f'value-{name}', 100, 999)}" if filled else None) for name in names)
@@ -409,8 +423,23 @@ def incremental_faults(original: bytes, source: ps.Document, output: bytes, docu
     return [f"objects {outside} changed outside the address (allowed: {sorted(may_change)})"] if outside else []
 
 
-def numbers_equal(got: object, want: list[float]) -> bool:
-    return isinstance(got, list) and len(got) == len(want) and all(isinstance(a, (int, float)) and abs(a - b) < 0.01 for a, b in zip(got, want))
+def page_properties(document: ps.Document, page: dict, edit: dict) -> dict:
+    media = ps.inherited(document, page, "MediaBox")
+    crop = edit.get("cropbox", ps.inherited(document, page, "CropBox"))
+    if crop is None:
+        crop = media
+    rotation = edit.get("rotate", ps.inherited(document, page, "Rotate"))
+    properties = {
+        "MediaBox": media,
+        "CropBox": crop,
+        "Rotate": 0 if rotation is None else rotation % 360,
+        "UserUnit": document.get(page.get("UserUnit", 1)),
+    }
+    for key in ("BleedBox", "TrimBox", "ArtBox"):
+        properties[key] = document.get(page.get(key, crop))
+    for key in page.keys() - properties.keys() - {"Parent", "Resources", "Contents", "Annots", "StructParents"}:
+        properties[key] = document.get(page[key])
+    return properties
 
 
 def page_faults(index: int, document: ps.Document, page: dict, source: ps.Document, source_page: dict, want: dict) -> list[str]:
@@ -420,40 +449,119 @@ def page_faults(index: int, document: ps.Document, page: dict, source: ps.Docume
         faults.append(f"page {index + 1}: the content stream differs from source page {want['source'][1] + 1}")
     if want["content"] == "contains" and original not in content:
         faults.append(f"page {index + 1}: the content no longer holds the content of source page {want['source'][1] + 1}")
-    if "rotate" in want and (ps.inherited(document, page, "Rotate") or 0) % 360 != want["rotate"]:
-        faults.append(f"page {index + 1}: /Rotate {ps.inherited(document, page, 'Rotate')}, expected {want['rotate']}")
-    if "cropbox" in want and not numbers_equal(ps.inherited(document, page, "CropBox"), want["cropbox"]):
-        faults.append(f"page {index + 1}: /CropBox {ps.inherited(document, page, 'CropBox')}, expected {want['cropbox']}")
-    if "text" in want:
+    actual = page_properties(document, page, {})
+    expected = page_properties(source, source_page, want)
+    for key in sorted(actual.keys() | expected.keys()):
+        if actual.get(key) != expected.get(key):
+            faults.append(f"page {index + 1}: /{key} {actual.get(key)}, expected {expected.get(key)}")
+    if "redacted" in want:
+        remaining = ps.page_text(source, source_page)
+        for term in want["redacted"]:
+            remaining = re.sub(re.escape(term), "", remaining, flags=re.IGNORECASE)
+        if ps.page_text(document, page) != remaining:
+            faults.append(f"page {index + 1}: the remaining text differs from the source after redaction")
+    elif "text" in want:
         text = ps.page_text(document, page)
         faults += [f"page {index + 1}: the text {value!r} is missing" for value in want["text"] if value not in text]
     return faults
 
 
-def structure_faults(document: ps.Document, pages: set[int], expected: int) -> list[str]:
-    tree = document.get(document.root().get("StructTreeRoot"))
+def parent_entries(document: ps.Document, root: object) -> dict[int, list]:
+    entries = {}
+    seen = set()
+
+    def visit(ref: object, depth: int) -> tuple[int, int]:
+        node = document.get(ref)
+        if depth > ps.MAX_DEPTH or not isinstance(node, dict) or id(node) in seen:
+            raise ps.PdfError("missing or repeated number tree node")
+        seen.add(id(node))
+        nums, kids = document.get(node.get("Nums")), document.get(node.get("Kids"))
+        if isinstance(nums, list) and nums and len(nums) % 2 == 0 and kids is None:
+            for key, value in zip(nums[::2], nums[1::2]):
+                parents = document.get(value)
+                if type(key) is not int or key < 0 or not isinstance(parents, list):
+                    raise ps.PdfError("invalid page entry in /Nums")
+                if entries and key <= next(reversed(entries)):
+                    raise ps.PdfError("duplicate or unordered key in /Nums")
+                entries[key] = parents
+            first, last = nums[0], nums[-2]
+        elif isinstance(kids, list) and kids and nums is None:
+            ranges = [visit(kid, depth + 1) for kid in kids]
+            first, last = ranges[0][0], ranges[-1][1]
+        else:
+            raise ps.PdfError("expected /Nums or /Kids")
+        if "Limits" in node and document.get(node["Limits"]) != [first, last]:
+            raise ps.PdfError("incorrect /Limits")
+        return first, last
+
+    visit(root, 0)
+    return entries
+
+
+def structure_faults(document: ps.Document, pages: list[Ref], expected: int) -> list[str]:
+    root = document.root().get("StructTreeRoot")
+    tree = document.get(root)
     if not isinstance(tree, dict):
         return ["the structure tree (/StructTreeRoot) is missing"]
-    marked: list[object] = []
-    stack, seen = [tree.get("K")], 0
-    while stack and seen < 100000:
-        seen += 1
-        node = stack.pop()
-        if isinstance(node, Ref):
-            node = document.get(node)
+    try:
+        parents = parent_entries(document, tree.get("ParentTree"))
+    except ps.PdfError as error:
+        return [f"invalid /ParentTree: {error}"]
+
+    owners = {}
+    for ref in pages:
+        page = document.get(ref)
+        key = document.get(page.get("StructParents"))
+        if type(key) is not int or key not in parents:
+            return [f"page object {ref.num}: /StructParents has no unique /ParentTree entry"]
+        slots = parents.pop(key)
+        before = len(owners)
+        tokens = ps.content_tokens(ps.page_content(document, page))
+        for props, op in zip(tokens, tokens[1:]):
+            if op != "BDC" or not isinstance(props, dict) or "MCID" not in props:
+                continue
+            mcid = props["MCID"]
+            if type(mcid) is not int or not 0 <= mcid < len(slots) or (ref, mcid) in owners:
+                return [f"page object {ref.num}: missing or duplicate /ParentTree slot for MCID {mcid}"]
+            owners[ref, mcid] = slots[mcid]
+        if len(owners) == before:
+            return [f"page object {ref.num}: the content has no MCID"]
+        if any(item is not None and (ref, i) not in owners for i, item in enumerate(slots)):
+            return [f"page object {ref.num}: /ParentTree refers to absent marked content"]
+    if parents:
+        return ["the /ParentTree has entries for missing pages"]
+
+    if len(owners) != expected:
+        return [f"the tagged pages have {len(owners)} MCID entries, expected {expected}"]
+    stack = [(tree.get("K"), root, None)]
+    seen = set()
+    marked = 0
+    while stack:
+        ref, parent, page = stack.pop()
+        node = document.get(ref)
+        if isinstance(node, (list, dict)):
+            if id(node) in seen:
+                return ["the structure tree has a repeated node"]
+            seen.add(id(node))
         if isinstance(node, list):
-            stack += node
-        elif isinstance(node, dict) and node.get("Type", "StructElem") == "StructElem" and "S" in node:
-            if "Pg" in node:
-                marked.append(node["Pg"])
-            stack.append(node.get("K"))
-    faults = []
-    if len(marked) != expected:
-        faults.append(f"the structure tree has {len(marked)} elements on pages, expected {expected}")
-    stray = [ref for ref in marked if not isinstance(ref, Ref) or ref.num not in pages]
-    if stray:
-        faults.append(f"{len(stray)} structure elements point to pages that are not in the file")
-    return faults
+            stack.extend((kid, parent, page) for kid in node)
+            continue
+        if isinstance(node, dict):
+            page = node.get("Pg", page)
+            if "Pg" in node and page not in pages:
+                return ["a structure element points outside the page tree"]
+            if "S" in node and node.get("Type", "StructElem") == "StructElem":
+                if not isinstance(ref, Ref) or node.get("P") != parent:
+                    return ["a structure element has an invalid parent"]
+                marked += "Pg" in node
+                stack.append((node.get("K"), ref, page))
+                continue
+            node = node.get("MCID") if node.get("Type") == "MCR" else None
+        if not isinstance(page, Ref) or type(node) is not int or owners.pop((page, node), None) != parent:
+            return ["a structure element does not match its page and MCID in the /ParentTree"]
+    if owners or marked != expected:
+        return ["marked content has no matching structure element"]
+    return []
 
 
 def field_values(document: ps.Document) -> dict[str, str]:
@@ -531,15 +639,26 @@ def check(case, inputs: tuple[bytes, ...], output: bytes) -> list[str]:
         return [f"the output does not parse: {error}"]
     faults = []
     if expect["mode"] == "incremental":
-        faults += incremental_faults(inputs[0], sources[0], output, document, expect["may_change"])
+        allowed = expect["may_change"]
+        if case.op == "reorder" and expect["struct_elements"] is not None:
+            tree = sources[0].get(sources[0].root()["StructTreeRoot"])
+            ref = tree["K"]
+            element = sources[0].get(ref)
+            kids = [element["K"][page["source"][1]] for page in expect["pages"]]
+            if document.get(ref) != {**element, "K": kids}:
+                faults.append("the document tag must change only its reading order to match the pages")
+            allowed = [*allowed, ref.num]
+        faults += incremental_faults(inputs[0], sources[0], output, document, allowed)
     if len(refs) != len(expect["pages"]):
         return faults + [f"{len(refs)} pages, expected {len(expect['pages'])}"]
     for index, (ref, want) in enumerate(zip(refs, expect["pages"])):
         source = sources[want["source"][0]]
         source_page = source.get(ps.page_refs(source)[want["source"][1]])
+        if "redacted" in expect:
+            want = {**want, "redacted": expect["redacted"]}
         faults += page_faults(index, document, document.get(ref), source, source_page, want)
     if expect.get("struct_elements") is not None:
-        faults += structure_faults(document, {ref.num for ref in refs}, expect["struct_elements"])
+        faults += structure_faults(document, refs, expect["struct_elements"])
     if "fields" in expect and field_values(document) != expect["fields"]:
         faults.append(f"form values {field_values(document)}, expected {expect['fields']}")
     if expect.get("no_widgets"):
@@ -556,7 +675,7 @@ OPERATIONS = (
     ("crop", build_crop, reference.crop),
     ("extract", build_extract, reference.extract),
     ("merge", build_merge, reference.merge),
-    ("reorder", build_reorder, reference.reorder),
+    ("reorder", build_reorder, reorder_reference),
     ("fill", build_fill, reference.fill),
     ("flatten", build_flatten, reference.flatten),
     ("stamp", build_stamp, reference.stamp),

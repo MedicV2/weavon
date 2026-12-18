@@ -200,6 +200,66 @@ class PdfGateTest(unittest.TestCase):
         output = ps.Writer().write(document.objects, reference.roots(document))
         self.assertIn("the structure tree (/StructTreeRoot) is missing", faults_of(PDF, case, output))
 
+    def test_reorder_cannot_leave_the_tags_in_source_order(self) -> None:
+        case = first(PDF_CASES, "reorder", lambda c: c.expect["struct_elements"] is not None)
+        output = reference.reorder(case.inputs, case.params)
+        self.assertIn("reading order", " ".join(faults_of(PDF, case, output)))
+
+    def test_rotation_cannot_change_other_page_properties(self) -> None:
+        case = first(PDF_CASES, "rotate")
+        self.assertEqual(case.id, "pdf-0001")
+        rotated = reference.rotate(case.inputs, case.params)
+        document = ps.parse_pdf(rotated)
+        page = ps.page_refs(document)[case.params["pages"][0] - 1]
+        box = [0, 0, 500, 700]
+        for key in ("MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "UserUnit"):
+            with self.subTest(key=key):
+                changed = {**document.get(page), key: 2 if key == "UserUnit" else box}
+                output = ps.append_update(rotated, {page.num: changed})
+                self.assertIn(f"/{key}", " ".join(faults_of(PDF, case, output)))
+
+    def test_tagged_pages_cannot_drop_all_marked_content(self) -> None:
+        case = first(PDF_CASES, "redact", lambda c: c.expect["struct_elements"] is not None)
+        document = ps.parse_pdf(reference.redact(case.inputs, case.params))
+        page = document.get(ps.page_refs(document)[0])
+        stream = document.get(page["Contents"])
+        stream.data = stream.data.replace(b"/MCID", b"/Other")
+        tree = document.get(document.root()["StructTreeRoot"])
+        slots = tree["ParentTree"]["Nums"][1]
+        document.get(slots.pop())["K"] = []
+        output = ps.Writer().write(document.objects, reference.roots(document))
+        self.assertIn("MCID", " ".join(faults_of(PDF, case, output)))
+
+    def test_a_missing_parent_tree_fails(self) -> None:
+        case = first(PDF_CASES, "extract", lambda c: c.expect["struct_elements"] is not None)
+        output = reference.extract(case.inputs, case.params)
+        damaged = output.replace(b"/ParentTree ", b"/OtherEntry ")
+        self.assertNotEqual(output, damaged)
+        self.assertIn("/ParentTree", " ".join(faults_of(PDF, case, damaged)))
+
+    def test_parent_tree_kids_must_map_each_mcid_to_its_element(self) -> None:
+        case = first(PDF_CASES, "extract", lambda c: (c.expect["struct_elements"] or 0) >= 2)
+        document = ps.parse_pdf(reference.extract(case.inputs, case.params))
+        tree = document.get(document.root()["StructTreeRoot"])
+        nums = tree["ParentTree"]["Nums"]
+        child = ps.Ref(max(document.objects) + 1)
+        document.objects[child.num] = {"Nums": nums, "Limits": [nums[0], nums[-2]]}
+        tree["ParentTree"] = {"Kids": [child]}
+
+        def faults() -> list[str]:
+            return faults_of(PDF, case, ps.Writer().write(document.objects, reference.roots(document)))
+
+        self.assertEqual(faults(), [])
+        nums[1], nums[3] = nums[3], nums[1]
+        self.assertIn("/ParentTree", " ".join(faults()))
+        nums[1], nums[3] = nums[3], nums[1]
+        first_page = document.get(ps.page_refs(document)[0])
+        key = first_page.pop("StructParents")
+        self.assertIn("/StructParents", " ".join(faults()))
+        first_page["StructParents"] = key
+        document.get(nums[1][0])["K"] = 1
+        self.assertIn("MCID", " ".join(faults()))
+
     def test_an_optimized_file_must_be_smaller(self) -> None:
         case = first(PDF_CASES, "optimize")
         self.assertTrue(any("not fewer than" in fault for fault in faults_of(PDF, case, case.inputs[0])))
@@ -220,9 +280,30 @@ class RedactionTest(unittest.TestCase):
         self.assertEqual(pdf_edit_corpus.verify_redaction(self.clean, self.terms), [])
         self.assertEqual(faults_of(PDF, self.case, self.clean), [])
 
+    def test_redaction_cannot_keep_only_the_anchor_words(self) -> None:
+        def drop_lines(document: ps.Document) -> None:
+            for ref, want in zip(ps.page_refs(document), self.case.expect["pages"]):
+                stream = document.get(ref)["Contents"]
+                text = " ".join(want["text"]).encode()
+                document.objects[stream.num] = ps.Stream({}, b"BT /F1 11 Tf (" + text + b") Tj ET")
+
+        output = self.rewrite(drop_lines)
+        self.assertEqual(pdf_edit_corpus.verify_redaction(output, self.terms), [])
+        faults = faults_of(PDF, self.case, output)
+        for index in range(len(self.case.expect["pages"])):
+            self.assertIn(f"page {index + 1}: the remaining text", " ".join(faults))
+
     def test_the_input_holds_each_term(self) -> None:
         faults = pdf_edit_corpus.verify_redaction(self.case.inputs[0], self.terms)
         self.assertEqual({term for term in self.terms if any(repr(term) in fault for fault in faults)}, set(self.terms))
+
+    def test_redaction_must_preserve_line_breaks(self) -> None:
+        def combine(document: ps.Document) -> None:
+            page = document.get(ps.page_refs(document)[0])
+            text = " ".join(ps.page_text(document, page).split()).encode()
+            document.objects[page["Contents"].num] = ps.Stream({}, b"BT /F1 11 Tf (" + text + b") Tj ET")
+
+        self.assertIn("the remaining text", " ".join(faults_of(PDF, self.case, self.rewrite(combine))))
 
     def test_a_planted_term_in_the_document_information_fails(self) -> None:
         def leak(document: ps.Document) -> None:

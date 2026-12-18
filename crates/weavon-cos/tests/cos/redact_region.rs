@@ -440,6 +440,29 @@ fn areas_found(bytes: &[u8], targets: &[RedactTarget]) -> Vec<(usize, LeakPlace)
 }
 
 #[test]
+fn only_text_targets_check_strings_outside_page_content() {
+    let source = SliceSource(page_with(
+        "<<>>",
+        b"",
+        &[(5, "<</Subject (Hidden)>>", None)],
+    ));
+    let rect = region(0.0, 0.0, 10.0, 10.0);
+    let term = crate::redact::text_target("Hidden");
+    let area = verify_redaction(&source, std::slice::from_ref(&rect), no_repair()).unwrap();
+    assert!(area.clean);
+    for targets in [vec![term.clone()], vec![term, rect]] {
+        let report = verify_redaction(&source, &targets, no_repair()).unwrap();
+        assert!(!report.clean);
+        assert!(
+            report
+                .leaks
+                .iter()
+                .any(|leak| matches!(leak.place, LeakPlace::Object(r) if r.num == 5))
+        );
+    }
+}
+
+#[test]
 fn a_region_check_finds_a_clipped_glyph_an_edge_an_image_and_an_annotation() {
     let content = b"q 0 0 1 1 re W n BT /F1 12 Tf 300 300 Td (Clipped) Tj ET Q \
         BT /F1 12 Tf 72 700 Td (Hello) Tj ET q 50 0 0 50 400 100 cm /Im1 Do Q";
