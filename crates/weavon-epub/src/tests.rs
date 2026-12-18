@@ -65,6 +65,50 @@ fn native_epub_keeps_the_primary_creator_first() {
 }
 
 #[test]
+fn native_epub_preserves_chapter_language_without_hiding_headings() {
+    let package = OPF
+        .replace("</metadata>", "<dc:language>en</dc:language></metadata>")
+        .replace(r#"<item id="cover" href="images/cover.png" media-type="image/png" properties="cover-image"/>"#, "");
+    let bytes = fixture(
+        &package,
+        r##"<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="fr-CA">
+          <head><title>Arrivées</title></head>
+          <body><p>Bienvenue.</p><h1 id="arrivals">Arrivées</h1>
+          <p>Très bien. <a href="#arrivals">Retour</a></p>
+          <div lang="de"><p>Guten Morgen.</p></div></body></html>"##,
+        r#"<html xmlns="http://www.w3.org/1999/xhtml" lang="EN">
+          <head><title>Arrivals</title></head><body><h1>Arrivals</h1><p>Hello.</p></body></html>"#,
+    );
+    let mut context = Context::pure().with_compat(weavon_core::CompatMode::Native);
+    let doc = read(&bytes, &mut context).unwrap();
+    let [
+        Block::Para(_),
+        Block::Div(intro),
+        Block::Header(french),
+        Block::Div(body),
+        Block::Para(_),
+        Block::Header(english),
+        Block::Para(_),
+    ] = doc.blocks.as_slice()
+    else {
+        panic!(
+            "Expected language wrappers with top-level headings: {:?}",
+            doc.blocks
+        );
+    };
+    assert_eq!(intro.0.get("lang"), Some("fr-CA"));
+    assert_eq!(french.1.get("lang"), Some("fr-CA"));
+    assert_eq!(french.1.id, "one.xhtml_arrivals");
+    assert!(
+        matches!(body.1.first(), Some(Block::Para(inlines)) if matches!(inlines.last(),
+            Some(Inline::Link(link)) if link.2.url == "#one.xhtml_arrivals"))
+    );
+    assert_eq!(body.0.get("lang"), Some("fr-CA"));
+    assert_eq!(english.1.get("lang"), None);
+    assert!(matches!(body.1.last(), Some(Block::Div(inner)) if inner.0.get("lang") == Some("de")));
+}
+
+#[test]
 fn reads_spine_metadata_links_and_cover() {
     let bytes = fixture(
         OPF,

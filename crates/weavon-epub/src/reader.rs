@@ -224,8 +224,8 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
         context.limits.max_nesting_depth = depth;
         let chapter = html.read(&sources, options, context);
         context.limits = original;
-        let mut chapter = chapter?.blocks;
-        let used = tree::inspect(&chapter, None, original.max_nesting_depth)?;
+        let mut chapter = chapter?;
+        let used = tree::inspect(&chapter.blocks, None, original.max_nesting_depth)?;
         remaining = remaining.checked_sub(used).ok_or_else(|| {
             Error::Parse(weavon_core::shared::text_owned(weavon_data::wrap_u64(
                 "the tables need more than ",
@@ -234,7 +234,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
             )))
         })?;
         if options.extensions.contains(Extension::EpubHtmlExts) {
-            remove_title_pages(&mut chapter);
+            remove_title_pages(&mut chapter.blocks);
         }
         let rename = |attr: &mut Attr| {
             if !attr.id.is_empty() {
@@ -245,7 +245,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
                 ));
             }
         };
-        walk_blocks_mut(&mut chapter, |block| {
+        walk_blocks_mut(&mut chapter.blocks, |block| {
             let table = matches!(block, Block::Table(..));
             let prefix_id = !matches!(block, Block::Table(..) | Block::Figure(..));
             tree::block_attrs(block, |attr| {
@@ -258,7 +258,7 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
             });
         });
         let mut result = Ok(());
-        walk_inlines_mut(&mut chapter, |inline| {
+        walk_inlines_mut(&mut chapter.blocks, |inline| {
             let is_image = matches!(inline, Inline::Image(..));
             if let Some(attr) = tree::inline_attr(inline) {
                 rename(attr);
@@ -289,12 +289,53 @@ fn read(bytes: &[u8], options: &ReaderOptions, context: &mut Context) -> Result<
             }
         });
         result?;
-        blocks.extend(chapter);
+        append_chapter(&mut blocks, chapter, metadata, native);
     }
     Ok(Pandoc {
         meta: read_metadata(metadata, context.compat_mode().is_native()),
         blocks,
     })
+}
+
+fn append_chapter(
+    output: &mut Vec<Block>,
+    chapter: Pandoc,
+    metadata: Option<&XmlElement>,
+    native: bool,
+) {
+    let language = native
+        .then(|| chapter.meta.get("lang"))
+        .flatten()
+        .map(weavon_core::shared::stringify_meta);
+    let Some(language) = language.filter(|lang| {
+        !lang.trim().is_empty()
+            && metadata
+                .and_then(|element| element.child(DC, "language"))
+                .is_some_and(|primary| !lang.trim().eq_ignore_ascii_case(primary.all_text().trim()))
+    }) else {
+        output.extend(chapter.blocks);
+        return;
+    };
+    let lang_attr = || ("lang".into(), language.clone());
+    let wrap = |blocks| Block::div(Attr::new("", Vec::new(), vec![lang_attr()]), blocks);
+    // Keep headings visible to the EPUB chapter splitter and table of contents.
+    let mut body = Vec::new();
+    for mut block in chapter.blocks {
+        if let Block::Header(heading) = &mut block {
+            if !body.is_empty() {
+                output.push(wrap(std::mem::take(&mut body)));
+            }
+            if heading.1.get("lang").is_none() {
+                heading.1.attributes.push(lang_attr());
+            }
+            output.push(block);
+        } else {
+            body.push(block);
+        }
+    }
+    if !body.is_empty() {
+        output.push(wrap(body));
+    }
 }
 
 fn remove_title_pages(blocks: &mut Vec<Block>) {
