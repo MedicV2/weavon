@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import gate  # noqa: E402
 
-CHECKS = ["rust-fmt", "binding-locks", "licence-packs", "clean-spec", "repo-hygiene", "adr-records", "adr-crates", "site-build", "issues-tidy", "generated-files", "licence-scan"]
+CHECKS = ["rust-fmt", "binding-locks", "packaging-scratch", "licence-packs", "clean-spec", "repo-hygiene", "adr-records", "adr-crates", "site-build", "proof-receipts", "issues-tidy", "generated-files", "licence-scan"]
 
 
 def env_without_ci(**changes: str) -> dict[str, str]:

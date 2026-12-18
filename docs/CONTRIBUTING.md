@@ -193,8 +193,7 @@ Only maintainers make a release. A tag `vX.Y.Z` on `main` starts three workflows
 6. When the GitHub Release exists, install its Linux packages on clean Debian stable, Ubuntu LTS and Fedora VMs. On each VM, download the `.deb` or `.rpm` file for the CPU of the VM and `packaging/linux/install-check.sh`, then run `sudo sh install-check.sh PACKAGE X.Y.Z`. The CI job `linux-packages` runs the same script in clean containers on the CI runner, not on clean VMs.
 7. When the GitHub Release exists, put these changes in one commit:
    - the new result files of the `Benchmarks` workflow in `benchmarks/results/`
-   - the output of `python3 packaging/update_manifests.py vX.Y.Z SHA256SUMS.txt`, run with the checksum file of the release, which updates `packaging/homebrew/weavon.rb` and `packaging/scoop/weavon.json`
-   - `packaging/winget/` and `packaging/homebrew-core/weavon.rb`, updated by hand
+   - the Homebrew tap and core formulas, Scoop and WinGet manifests, and AUR package from [the manifest update command](INTEGRATIONS.md#publish-a-release-to-the-package-managers)
    - the release badge in `README.md`, set to the new tag
    - the output of `build_site.py --update-facts` and `build_site.py`, run again after you add the result files
 

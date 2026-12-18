@@ -708,7 +708,7 @@ PDF_NO_LATEX = {
 {_related([
     ("./embedded-pdf.html", "Embedded PDF reference", "Full feature list, PDF presets, font packs, and known limits."),
     ("./pandoc-wasm-browser.html", "Browser WebAssembly", "Export Markdown to PDF 1.7 completely client-side."),
-    ("./install.html", "Install Weavon", "One-line binary install and distroless Docker image."),
+    ("./install.html", "Install Weavon", "Install the binary or use the Docker image built from scratch."),
 ])}""",
     "howto": {
         "name": "Convert Markdown to PDF without LaTeX",
@@ -718,7 +718,7 @@ PDF_NO_LATEX = {
         "steps": [
             {"id": "step-install", "name": "Install Weavon", "text": f"Install a prebuilt archive with one shell command. The v{RB} archives are {RELEASE_ARCHIVE_RANGE} compressed.", "code": INSTALL_SH},
             {"id": "step-convert", "name": "Write PDF directly", "text": "Pass `--pdf-engine=embedded` and a preset to render PDF 1.7 in pure Rust.", "code": "weavon report.md --pdf-engine=embedded --pdf-preset=report -o report.pdf"},
-            {"id": "step-docker", "name": "Run in CI or Docker", "text": "Use the distroless container image with no TeX layer and deterministic timestamps.", "code": 'SOURCE_DATE_EPOCH=1700000000 docker run --rm -v "$PWD:/data" \\\n  ghcr.io/weavon/weavon report.md --pdf-engine=embedded -o report.pdf'},
+            {"id": "step-docker", "name": "Run in CI or Docker", "text": "The container image uses a static musl binary and starts FROM scratch. You do not need TeX.", "code": 'SOURCE_DATE_EPOCH=1700000000 docker run --rm -v "$PWD:/data" \\\n  ghcr.io/weavon/weavon report.md --pdf-engine=embedded -o report.pdf'},
         ],
     },
     "faqs": [

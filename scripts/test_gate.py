@@ -1162,7 +1162,7 @@ class CargoSemverChecksTests(GateTestCase):
         self.assertEqual(argv[:3], ["cargo", "semver-checks", "check-release"])
         packages = [argv[i + 1] for i, arg in enumerate(argv) if arg == "--package"]
         self.assertEqual(packages, ["weavon", "weavon-ast", "weavon-core", "weavon-c"])
-        self.assertEqual(argv[argv.index("--baseline-version") + 1], "0.3.0")
+        self.assertEqual(argv[argv.index("--baseline-version") + 1], "0.3.1")
         self.assertEqual(argv[argv.index("--release-type") + 1], "minor")
 
     def test_baseline_is_a_published_release_of_the_current_release_line(self) -> None:
@@ -1247,12 +1247,50 @@ class SiteAssetsAndSizeLedgerTests(GateTestCase):
         with mock.patch.object(
             gate,
             "run_cmd",
-            side_effect=[(0, "")] * (len(gate.EXPECTED_WEAVON_FEATURES) + 3)
+            side_effect=[(0, "")] * (len(gate.EXPECTED_WEAVON_FEATURES) + 4)
             + [(0, "weavon-cli v0.3.0\n└── weavon-lua v0.3.0\n")],
         ):
             reason = gate.check_cargo_features(gate.GateContext(root=gate.ROOT, profile="ci"))
             reason = self.assertFails(reason)
             self.assertIn("weavon-lua", reason)
+
+    @planted_fault("cargo-features")
+    def test_cargo_features_runs_the_pdf_edit_tests_of_the_cli(self) -> None:
+        cli = tomllib.loads((gate.ROOT / "crates/weavon-cli/Cargo.toml").read_text(encoding="utf-8"))
+        self.assertIn("pdf-edit", cli["features"])
+        self.assertTrue((gate.ROOT / "crates/weavon-cli/tests/pdf_ops.rs").is_file())
+        pdf_edit = "cargo test --locked -p weavon-cli --features pdf-edit --test pdf_ops"
+        with mock.patch.object(gate, "run_cmd", side_effect=lambda argv, *_, **__: (101 if " ".join(argv) == pdf_edit else 0, "")):
+            reason = self.assertFails(gate.check_cargo_features(gate.GateContext(root=gate.ROOT, profile="ci")))
+        self.assertIn(f"feature check failed: {pdf_edit} (exit 101)", reason)
+
+    @planted_fault("packaging-scratch")
+    def test_packaging_scratch_fails_on_a_runtime_image_that_is_not_scratch(self) -> None:
+        check = gate.CHECKS_BY_NAME["packaging-scratch"]
+        with tempfile.TemporaryDirectory(prefix="weavon-scratch-") as tmp:
+            root = Path(tmp)
+            shutil.copytree(gate.ROOT / "packaging", root / "packaging", ignore=shutil.ignore_patterns("__pycache__"))
+            (root / ".github/workflows").mkdir(parents=True)
+            shutil.copy2(gate.ROOT / ".github/workflows/release.yml", root / ".github/workflows/release.yml")
+            dockerfile = (gate.ROOT / "Dockerfile").read_text(encoding="utf-8")
+            (root / "Dockerfile").write_text(dockerfile, encoding="utf-8")
+            self.assertPasses(check.run(gate.GateContext(root=root, profile="ci", log_path=root / "log")))
+            (root / "Dockerfile").write_text(dockerfile.replace("\nFROM scratch\n", "\nFROM debian:12-slim\n"), encoding="utf-8")
+            reason = self.assertFails(check.run(gate.GateContext(root=root, profile="ci", log_path=root / "log")))
+            self.assertIn("exit code 1", reason)
+            self.assertIn("the final stage starts FROM debian:12-slim, not FROM scratch", (root / "log").read_text(encoding="utf-8"))
+
+    @planted_fault("proof-receipts")
+    def test_proof_receipts_fails_on_a_receipt_that_fails_the_check(self) -> None:
+        check = gate.CHECKS_BY_NAME["proof-receipts"]
+        with tempfile.TemporaryDirectory(prefix="weavon-proof-") as tmp:
+            root = Path(tmp)
+            self.assertPasses(check.run(gate.GateContext(root=gate.ROOT, profile="ci", log_path=root / "log")))
+            script = root / "tools/site/collect_proof.py"
+            script.parent.mkdir(parents=True)
+            script.write_text("import sys\nprint('fail eval-shield.json: stale')\nsys.exit(1)\n", encoding="utf-8")
+            reason = self.assertFails(check.run(gate.GateContext(root=root, profile="ci", log_path=root / "log")))
+            self.assertIn("exit code 1", reason)
 
     @planted_fault("docs-fmt")
     def test_docs_fmt_fails_on_unformatted_canonical_doc(self) -> None:
@@ -2319,6 +2357,18 @@ class RepositoryPlantedFaultTests(GateTestCase):
             )
             reason = self.assertFails(gate.check_tool_tests(gate.GateContext(root=root, profile="ci", log_path=root / "log")))
         self.assertIn("tools/demo", reason)
+
+    @planted_fault("tool-tests")
+    def test_planted_fault_failing_packaging_test(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="weavon-tools-") as tmp:
+            root = Path(tmp)
+            (root / "packaging").mkdir()
+            (root / "packaging/test_demo.py").write_text(
+                "import unittest\nclass T(unittest.TestCase):\n    def test_planted(self):\n        self.fail('planted')\n",
+                encoding="utf-8",
+            )
+            reason = self.assertFails(gate.check_tool_tests(gate.GateContext(root=root, profile="ci", log_path=root / "log")))
+        self.assertIn("packaging", reason)
 
     @planted_fault("tool-tests")
     def test_planted_fault_failing_crate_tool_test(self) -> None:

@@ -102,8 +102,9 @@ first.
 | [`packaging/homebrew-core/weavon.rb`](../packaging/homebrew-core/weavon.rb) | Source-build Homebrew formula for submission to `homebrew-core` |
 | [`packaging/scoop/weavon.json`](../packaging/scoop/weavon.json) | Scoop manifest for the 64-bit Windows archive |
 | [`packaging/winget/`](../packaging/winget/) | WinGet manifests (`Weavon.Weavon`) for the 64-bit Windows archive |
+| [`packaging/aur/PKGBUILD`](../packaging/aur/PKGBUILD) | Arch User Repository (AUR) package for the static musl binaries |
 | [`packaging/linux/install-check.sh`](../packaging/linux/install-check.sh) | Installs a `.deb` package with `apt` or an `.rpm` package with `dnf` on a clean Debian, Ubuntu or Fedora system, then checks the package, `weavon --version` and one conversion |
-| [`packaging/update_manifests.py`](../packaging/update_manifests.py) | Writes the version and the SHA-256 values of a release into the Homebrew and Scoop manifests from the `SHA256SUMS.txt` file of the GitHub Release |
+| [`packaging/update_manifests.py`](../packaging/update_manifests.py) | Updates the Homebrew tap, Scoop, WinGet and AUR manifests. Use `--source-sha256` to update Homebrew core. |
 
 ### Tools
 

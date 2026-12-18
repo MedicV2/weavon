@@ -59,7 +59,7 @@ Each release has prebuilt archives of the C library `weavon-c` with the header `
 
 ## Docker
 
-The image `ghcr.io/weavon/weavon` holds the program, the system libraries that it needs and the CA certificates. It has no shell and no TeX. It still writes PDF, because Weavon has a built-in PDF engine. Mount the current folder at `/data` and give the usual arguments.
+The Dockerfile builds `ghcr.io/weavon/weavon` from `scratch` with a static musl binary. The image has no shell, system certificate bundle or TeX installation. Weavon uses its built-in PDF engine. Mount the current folder at `/data` and give the usual arguments.
 
 ```sh
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/data" ghcr.io/weavon/weavon notes.md -o notes.pdf
@@ -237,11 +237,21 @@ export function exportPdf(weavonBin, inputPath, outputPath, cjkFontPath) {
 
 ## Publish a release to the package managers
 
-The Homebrew formula and the Scoop manifest live in `packaging`. After a release, write the version and the checksums of that release into both files.
+Download the release checksums. Set `SOURCE_SHA256` to the SHA-256 of the source tarball for the tag. Set `RELEASE_DATE` to the release date in `YYYY-MM-DD` format.
 
 ```sh
 gh release download v0.3.1 --pattern SHA256SUMS.txt
-python3 packaging/update_manifests.py v0.3.1 SHA256SUMS.txt
+python3 packaging/update_manifests.py v0.3.1 SHA256SUMS.txt \
+  --source-sha256 "$SOURCE_SHA256" --release-date "$RELEASE_DATE"
 ```
 
-Then copy `packaging/homebrew/weavon.rb` to the `weavon/homebrew-tap` repository and `packaging/scoop/weavon.json` to the `weavon/scoop-bucket` repository. The container image needs no step, because the Container image workflow builds and pushes it for each tag.
+The command updates both Homebrew formulas, the Scoop and WinGet manifests, and the Arch User Repository (AUR) package. Without `--source-sha256`, the command leaves the Homebrew core formula unchanged.
+
+Publish the files through each package manager.
+
+- Copy `packaging/homebrew/weavon.rb` to `weavon/homebrew-tap` and `packaging/scoop/weavon.json` to `weavon/scoop-bucket`.
+- Submit `packaging/homebrew-core/weavon.rb` to `Homebrew/homebrew-core`.
+- Submit the manifests in `packaging/winget/` to `microsoft/winget-pkgs`.
+- In `packaging/aur/`, run `makepkg --printsrcinfo > .SRCINFO`. Publish `PKGBUILD` and `.SRCINFO` to the `weavon-bin` AUR repository.
+
+The Container image workflow waits for both musl archives and their checksums before it builds and pushes the image.

@@ -53,23 +53,25 @@ jobs:
         run: |
           set -euo pipefail
           wanted=(
-            "weavon-$TAG-x86_64-unknown-linux-gnu.tar.gz.sha256"
-            "weavon-$TAG-aarch64-unknown-linux-gnu.tar.gz.sha256"
+            "weavon-$TAG-x86_64-unknown-linux-musl.tar.gz"
+            "weavon-$TAG-x86_64-unknown-linux-musl.tar.gz.sha256"
+            "weavon-$TAG-aarch64-unknown-linux-musl.tar.gz"
+            "weavon-$TAG-aarch64-unknown-linux-musl.tar.gz.sha256"
           )
           for attempt in $(seq 1 180); do
-            names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
+            names=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true)
             missing=0
             for name in "${wanted[@]}"; do
               grep -qxF "$name" <<<"$names" || missing=1
             done
             if [ "$missing" -eq 0 ]; then
-              echo "The release $TAG has the Linux archives."
+              echo "The release $TAG has both musl archives and their checksums."
               exit 0
             fi
-            echo "Attempt $attempt. The release $TAG has no Linux archives yet."
+            echo "Attempt $attempt. The release $TAG still needs a musl archive or checksum."
             sleep 30
           done
-          echo "::error::the release $TAG has no Linux archives after 90 minutes."
+          echo "::error::the release $TAG still lacks a musl archive or checksum after 90 minutes."
           exit 1
 
       - name: Log in to the GitHub Container Registry

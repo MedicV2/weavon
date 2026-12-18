@@ -31,6 +31,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before you change code. [`do
 | `docker/` | The [sandbox Dockerfiles](docker/sandbox/README.md) for agents and runners |
 | `devcontainer-feature/` | The [Weavon Dev Container Feature](devcontainer-feature/weavon/README.md) |
 | `skills/` | The [Weavon agent skill](skills/weavon/SKILL.md) |
+| `packaging/aur/` | The Arch User Repository (AUR) package for the static Linux binaries |
 | `packaging/mcp/` | MCP Registry and Docker MCP Catalog manifests |
 | `packaging/homebrew/` | The Homebrew formula of the `weavon/homebrew-tap` repository |
 | `packaging/homebrew-core/` | The Homebrew formula that builds from source, for `homebrew-core` |

@@ -140,7 +140,7 @@ PINNED_TOOLS = {"cargo-deny": "0.22.1", "cargo-audit": "0.23.0", "cargo-semver-c
 PLUGIN_PACKS = "plugins/packs/Cargo.toml"
 # The Asciidoctor gem that ci.yml installs for the asciidoc-grid check.
 ASCIIDOCTOR_VERSION = "2.0.26"
-SEMVER_BASELINE = "0.3.0"
+SEMVER_BASELINE = "0.3.1"
 SEMVER_CRATES = ("weavon", "weavon-ast", "weavon-core", "weavon-c")
 SEMVER_CHECKS = [
     "cargo",
@@ -1063,6 +1063,9 @@ def check_site_wasm(ctx: GateContext) -> Result:
     return PASSED
 
 
+PDF_EDIT_TESTS = ["cargo", "test", "--locked", "-p", "weavon-cli", "--features", "pdf-edit", "--test", "pdf_ops"]
+
+
 def check_cargo_features(ctx: GateContext) -> Result:
     manifest = tomllib.loads((ctx.root / "crates/weavon/Cargo.toml").read_text(encoding="utf-8"))
     declared = sorted(
@@ -1092,6 +1095,7 @@ def check_cargo_features(ctx: GateContext) -> Result:
             "convert_bytes_handles_1000_random_and_truncated_inputs_per_binary_format",
         ]
     )
+    combos.append(PDF_EDIT_TESTS)
     for argv in combos:
         code, _ = run_cmd(argv, ctx)
         if code != 0:
@@ -1376,9 +1380,7 @@ def tool_test_folders(root: Path) -> list[Path]:
 
 
 def check_tool_tests(ctx: GateContext) -> Result:
-    folders: list[Path] = []
-    if (ctx.root / "scripts/test_gate.py").is_file():
-        folders.append(ctx.root / "scripts")
+    folders = [ctx.root / name for name in ("scripts", "packaging") if any((ctx.root / name).glob("test_*.py"))]
     folders.extend(tool_test_folders(ctx.root))
     failures: list[str] = []
     for folder in folders:
@@ -2368,6 +2370,7 @@ CHECKS: list[Check] = [
     Check("no-oracle-call", check_no_oracle_call, ("local", "quick", "ci", "platform", "release", "publish", "measure"), "No Pandoc oracle calls in library crates"),
     Check("msrv-metadata", check_msrv_metadata, ("local", "quick", "ci", "platform", "msrv", "release", "publish", "measure"), "Single-source MSRV metadata consistency"),
     Check("release-manifests", check_release_manifests, ("local", "quick", "ci", "release", "publish", "measure"), "Package manifest versions and internal workspace pins"),
+    Check("packaging-scratch", cmd_check([PYTHON, "-B", "packaging/verify_scratch.py"]), ("local", "quick", "ci", "release", "publish", "precheck"), "The Dockerfile makes a scratch image, and update_manifests.py writes a release into each package manifest"),
     Check("notices-check", cmd_check([PYTHON, "-B", "tools/check_notices.py"]), ("local", "ci", "release", "publish", "publish-crates", "measure"), "Crate third-party NOTICE.md coverage"),
     Check("licence-packs", cmd_check([PYTHON, "-I", "tools/measure/licence_scan.py", "packs"]), ("local", "quick", "ci", "release", "publish", "measure", "precheck"), "Each pack and model weight has a licence on the pack list of docs/DATA_FILES_LICENCES.md"),
     Check("clean-spec", cmd_check([PYTHON, "-I", "tools/measure/licence_scan.py", "clean-spec"]), ("local", "quick", "ci", "release", "publish", "measure", "precheck"), "No file starts with the licence header of a project whose code Weavon never copies"),
@@ -2378,6 +2381,7 @@ CHECKS: list[Check] = [
     Check("adr-records", cmd_check([PYTHON, "-B", "tools/check_adrs.py"]), ("local", "quick", "ci", "platform", "release", "publish", "measure", "precheck"), "docs/adr/ index, record status and required record sections"),
     Check("adr-crates", cmd_check([PYTHON, "-B", "tools/adr/check_crates.py"]), ("local", "quick", "ci", "platform", "release", "publish", "measure", "precheck"), "Crate rows, layers and plane arrows of docs/adr/0006 and 0005 match cargo metadata"),
     Check("site-build", cmd_check([PYTHON, "-B", "tools/site/build_site.py", "--check"]), ("local", "ci", "platform", "pages", "release", "publish", "measure", "precheck", "dashboard"), "site/ matches site generator output"),
+    Check("proof-receipts", cmd_check([PYTHON, "-B", "tools/site/collect_proof.py", "--check"]), ("local", "quick", "ci", "pages", "release", "publish", "precheck"), "Each receipt in spec/proof/ matches the proof schema and the suite, corpus or task file of its gate"),
     Check("dashboard-data", cmd_check([PYTHON, "-B", "tools/site/check_dashboard.py"]), ("dashboard",), "site/data/latest.json matches its schema, and its summary counts match its rows"),
     Check("issues-tidy", cmd_check([PYTHON, "-B", "tools/issues_tidy.py", "--check"]), ("local", "quick", "ci", "platform", "release", "publish", "measure", "precheck"), "docs/ISSUES.md table sorting and closed rows"),
     Check("generated-files", check_generated_files, ("local", "quick", "ci", "platform", "release", "publish", "measure", "precheck"), "Generated files match the output of their generator"),
@@ -2402,7 +2406,7 @@ CHECKS: list[Check] = [
     Check("rust-tests", check_rust_tests, ("local", "ci", "platform"), "Workspace tests and conformance baseline", not_for=docs_only_pull_request),
     Check("trust-check-cost", check_trust_check_cost, ("platform",), "The cost of the owner check of weavon trust on Windows", hosts=("windows",), not_for=docs_only_pull_request),
     Check("trust-second-user", check_trust_second_user, ("ci",), "A second user cannot change a trusted program, in a container with two users", hosts=("linux",)),
-    Check("cargo-features", check_cargo_features, ("ci",), "Each Cargo feature set of weavon, and server isolation"),
+    Check("cargo-features", check_cargo_features, ("ci",), "Each Cargo feature set of weavon, the pdf-edit tests of weavon-cli, and server isolation"),
     Check("wasm-check", check_wasm, ("ci",), "WebAssembly wasm32 build and all-formats tests"),
     Check("plugin-packs", check_plugin_packs, ("local", "plugin-packs"), "Format, wasm32 build, clippy, rustdoc, and tests of the plugins/packs workspace"),
     Check("docs-fmt", check_docs_fmt, ("local", "ci", "release"), "weavon fmt --check and AST round-trip on repo docs"),

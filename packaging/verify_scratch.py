@@ -6,11 +6,11 @@ usage: verify_scratch.py [--dockerfile FILE] [--binary FILE]
 
 Without --trace-cmd, the script checks the final stage of the Dockerfile and
 the package manifests. The final stage must start FROM scratch, run no
-program, copy only to the paths of weavon, its data, the CA certificates and
-the user files, run as a user other than root, and start weavon. Each manifest
-in packaging/ must belong to a channel, and update_manifests.py must write a
-new release into it. --binary also checks that an ELF program has no dynamic
-loader, so FROM scratch can run it.
+program, copy only to the paths of weavon, its data, /tmp, the CA
+certificates and the user files, run as a user other than root, and start
+weavon. Each package manager manifest must belong to a channel, and
+update_manifests.py must write a new release into it. --binary also checks
+that an ELF program has no dynamic loader, so FROM scratch can run it.
 
 --trace-cmd runs COMMAND under strace -f and fails when the command makes a
 spawn call or a network call. A spawn call is fork, vfork, clone or clone3
@@ -48,7 +48,7 @@ FORBIDDEN = {
     "ADD": "can download a file",
     "ONBUILD": "adds a step to a later build",
 }
-ALLOWED_DIRS = ("/usr/local/bin", "/usr/share/doc/weavon", "/data", "/etc/ssl/certs")
+ALLOWED_DIRS = ("/usr/local/bin", "/usr/share/doc/weavon", "/data", "/tmp", "/etc/ssl/certs")
 ALLOWED_FILES = ("/etc/passwd", "/etc/group")
 ROOT_USERS = ("root", "0")
 
@@ -96,6 +96,14 @@ def exec_form(value: str) -> list[str] | None:
     return parsed if isinstance(parsed, list) and all(isinstance(part, str) for part in parsed) else None
 
 
+def copy_targets(words: list[str], workdir: str) -> list[str]:
+    *sources, destination = [word for word in words if not word.startswith("--")]
+    target = destination if destination.startswith("/") else str(PurePosixPath(workdir, destination))
+    if "--parents" not in words:
+        return [target]
+    return [str(PurePosixPath(target, source.split("/./", 1)[-1].lstrip("/"))) for source in sources]
+
+
 def dockerfile_problems(text: str) -> list[str]:
     stage = final_stage(instructions(text))
     if not stage:
@@ -110,10 +118,8 @@ def dockerfile_problems(text: str) -> list[str]:
         elif step.keyword == "WORKDIR":
             workdir = str(PurePosixPath(workdir, step.value))
         elif step.keyword == "COPY":
-            destination = (exec_form(step.value) or step.value.split())[-1]
-            target = destination if destination.startswith("/") else str(PurePosixPath(workdir, destination))
-            if not allowed(target):
-                problems.append(f"{where} writes {target}, which is not an allowed path")
+            problems += [f"{where} writes {target}, which is not an allowed path"
+                         for target in copy_targets(exec_form(step.value) or step.value.split(), workdir) if not allowed(target)]
         elif step.keyword == "USER":
             user = step
         elif step.keyword == "ENTRYPOINT":
@@ -167,21 +173,21 @@ CHANNELS = (
     Channel("winget", ("winget/Weavon.Weavon.yaml", "winget/Weavon.Weavon.installer.yaml", "winget/Weavon.Weavon.locale.en-US.yaml")),
     Channel("deb", release_step="cargo deb"),
     Channel("rpm", release_step="cargo generate-rpm"),
-    Channel("aur"),
+    Channel("aur", ("aur/PKGBUILD",)),
 )
-TOOLS = ("update_manifests.py", "verify_scratch.py", "test_verify_scratch.py", "linux/install-check.sh")
+TOOLS = {"update_manifests.py", "verify_scratch.py", "test_verify_scratch.py", "linux/install-check.sh"}
+MCP_FILES = {"mcp/README.md", "mcp/docker-catalog.yaml", "mcp/server.json", "mcp/test_mcp_manifests.py"}
 BREW_CORE = "homebrew-core/weavon.rb"
 NEXT_RELEASE = (99, 0, 0)
 
 
 def rewritten(packaging: Path, names: set[str]) -> set[str]:
     version = ".".join(map(str, NEXT_RELEASE))
-    targets = (*update_manifests.HOMEBREW_TARGETS, update_manifests.SCOOP_TARGET)
-    sums = "".join(f"{index:064x}  {update_manifests.archive_name('v' + version, target)}\n" for index, target in enumerate(targets))
+    sums = "".join(f"{index:064x}  {update_manifests.archive_name('v' + version, target)}\n" for index, target in enumerate(update_manifests.TARGETS))
     with tempfile.TemporaryDirectory() as work:
         copy = Path(work) / "packaging"
         shutil.copytree(packaging, copy, ignore=shutil.ignore_patterns("__pycache__"))
-        update_manifests.update("v" + version, sums, copy)
+        update_manifests.update("v" + version, sums, copy, source_sha256="f" * 64, date="2099-01-01")
         return {name for name in names if (copy / name).is_file() and version in (copy / name).read_text(encoding="utf-8")}
 
 
@@ -189,7 +195,7 @@ def manifest_problems(packaging: Path, channels: tuple[Channel, ...], release: s
     named = {name for channel in channels for name in channel.manifests}
     present = {path.relative_to(packaging).as_posix() for path in packaging.rglob("*") if path.is_file() and "__pycache__" not in path.parts}
     updated = rewritten(packaging, named)
-    problems = [f"packaging/{name} belongs to no channel" for name in sorted(present - named - set(TOOLS))]
+    problems = [f"packaging/{name} belongs to no channel" for name in sorted(present - named - TOOLS - MCP_FILES)]
     for channel in channels:
         if channel.release_step:
             if channel.release_step not in release:

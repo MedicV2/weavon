@@ -134,7 +134,7 @@
     },
     {
       "path": ".github/workflows/docker.yml",
-      "text": "echo \"::error::the release $TAG has no Linux archives after 90 minutes.\"",
+      "text": "echo \"::error::the release $TAG still lacks a musl archive or checksum after 90 minutes.\"",
       "class": "not-a-fact",
       "reason": "workflow or verification timeout constant (90 minutes)"
     },
