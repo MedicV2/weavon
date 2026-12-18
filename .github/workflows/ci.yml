@@ -82,7 +82,12 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-22.04, macos-15, windows-latest]
-    runs-on: ${{ matrix.runner }}
+    runs-on: >-
+      ${{ matrix.runner == 'macos-15' &&
+      github.repository == 'weavon/weavon' &&
+      vars.USE_M5MAX_MACOS_RUNNER == 'true' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == 'weavon/weavon') &&
+      fromJSON('["self-hosted","m5max-tart"]') || matrix.runner }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2

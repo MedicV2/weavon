@@ -378,6 +378,41 @@ class WorkflowAuditTests(GateTestCase):
                 reason = self._audit_with(rel, lambda t: t.replace("Fetch the annotated release tag", "Fetch the tag"))
                 self.assertIn("must run the step 'Fetch the annotated release tag' before the gate step", reason)
 
+    def test_platform_runner_routing(self) -> None:
+        workflow = (gate.ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        job = gate.workflow_audit.workflow_yaml.loads(workflow)["jobs"]["platform"]
+        self.assertNotIn("name", job)
+        self.assertEqual(job["strategy"]["matrix"], {"runner": ["ubuntu-22.04", "macos-15", "windows-latest"]})
+        repo = "weavon/weavon"
+        mac = "macos-15"
+        labels = ["self-hosted", "m5max-tart"]
+        expression = " ".join(job["runs-on"].split())
+        self.assertEqual(
+            expression,
+            "${{ matrix.runner == 'macos-15' && github.repository == 'weavon/weavon' && "
+            "vars.USE_M5MAX_MACOS_RUNNER == 'true' && (github.event_name == 'push' || "
+            "github.event.pull_request.head.repo.full_name == 'weavon/weavon') && "
+            """fromJSON('["self-hosted","m5max-tart"]') || matrix.runner }}""",
+        )
+
+        for runner, base, enabled, event, head, expected in [
+            (mac, repo, "true", "pull_request", repo, labels),
+            (mac, repo, "true", "push", "", labels),
+            (mac, repo, "true", "pull_request", "MedicV2/weavon", mac),
+            (mac, repo, "true", "pull_request", "VimWei/weavon", mac),
+            (mac, repo, "false", "pull_request", repo, mac),
+            (mac, repo, "", "pull_request", repo, mac),
+            ("ubuntu-22.04", repo, "true", "pull_request", repo, "ubuntu-22.04"),
+            ("windows-latest", repo, "true", "pull_request", repo, "windows-latest"),
+            (mac, "MedicV2/weavon", "true", "push", "", mac),
+        ]:
+            with self.subTest(runner=runner, base=base, enabled=enabled, event=event, head=head):
+                selected = (
+                    runner == mac and base == repo and enabled == "true"
+                    and (event == "push" or head == repo) and labels or runner
+                )
+                self.assertEqual(selected, expected)
+
     def test_planted_fault_macos_job_that_does_not_wait_for_check_fails(self) -> None:
         reason = self._audit_with(".github/workflows/ci.yml", lambda t: t.replace("    needs: [check]\n", "", 1))
         self.assertIn("a macOS job must have `needs: [check]`", reason)
